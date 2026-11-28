@@ -53,7 +53,7 @@ export const VI: Record<string, string> = {
   '7-day': '7 ngày',
   '7-day Opus': '7 ngày Opus',
   '7-day Sonnet': '7 ngày Sonnet',
-  'A new version {version} of the AI Worker Office plugin is available. ': 'Có bản mới {version} của plugin Văn phòng AI Worker. ',
+  'A new version {version} of the AI Worker plugin is available. ': 'Có bản mới {version} của plugin AI Worker. ',
   'AI OFFICE': 'VĂN PHÒNG AI',
   'AI Worker Office': 'Văn phòng AI Worker',
   'Answer in the language of the request, unless asked otherwise.': 'Trả lời bằng tiếng Việt có dấu, trừ khi được yêu cầu khác.',

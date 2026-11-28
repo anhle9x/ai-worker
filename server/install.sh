@@ -380,7 +380,7 @@ if [ "$FIRST_RUN" = 1 ]; then
   say "  Webhook address : https://<your-domain> (behind Caddy/nginx; the webhook listens only inside the machine by default, port $PORT)" "  Địa chỉ webhook : https://<tên-miền-của-bạn> (đặt sau Caddy/nginx; webhook mặc định chỉ nghe trong máy, cổng $PORT)"
   say "  INGEST_KEY      : $INGEST_KEY      (put it in the install package for staff)" "  INGEST_KEY      : $INGEST_KEY      (đưa vào gói cài cho nhân viên)"
   echo
-  say "If the server has a firewall, open port $PORT to the internal network, for example: ufw allow from 192.168.0.0/16 to any port $PORT" "Nếu máy chủ bật tường lửa, mở cổng $PORT cho mạng nội bộ, ví dụ: ufw allow from 192.168.0.0/16 to any port $PORT"
+  say "Behind Caddy or nginx there is no port to open for the webhook. Only if you set BIND_ADDR to listen on the network: open port $PORT to the internal network, for example ufw allow from 192.168.0.0/16 to any port $PORT" "Đặt sau Caddy hay nginx thì không phải mở cổng nào cho webhook. Chỉ khi bạn đặt BIND_ADDR để nghe trên mạng: mở cổng $PORT cho mạng nội bộ, ví dụ ufw allow from 192.168.0.0/16 to any port $PORT"
 else
   say "Updated; INGEST_KEY is unchanged (see $ENV if you need it)." "Đã cập nhật; INGEST_KEY giữ nguyên (xem trong $ENV nếu cần)."
 fi

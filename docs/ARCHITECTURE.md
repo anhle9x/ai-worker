@@ -80,7 +80,8 @@ Let a company see how Claude and the AI assistants are used, across all staff co
 | Requests answered at once | Past 32 (`BUSY_REQUESTS`), a send or a request from someone not logged in gets 503 with a `Retry-After` of 30 to 90 seconds; people logged in, computers with their own key and `/health` are still answered |
 | Wrong logins | 5 per IP and 20 per account, in 15 minutes |
 | Connections | 256 in total, 16 per IP, 120 seconds each |
-| Probing | 20 errors (401/404) in 10 minutes blocks an IP that is not logged in for 15 minutes; a 401 for a session that ended (the server started again) and the 404 of `/sse/ticket` for someone logged in without the receiver are not counted, nor is a board with an ended session loading the login page, so an office sharing one address is not locked out after a restart |
+| Probing | More than 60 requests a minute, or 20 errors (401/404) in 10 minutes, blocks an IP that is not logged in for 15 minutes; a 401 for a session that ended (the server started again) and the 404 of `/sse/ticket` for someone logged in without the receiver are not counted, nor is a board with an ended session loading the login page, so an office sharing one address is not locked out after a restart |
+| Accounts | 200; at most 2 menu bar computers per account |
 | TV screens | 20 joined, 3 waiting per IP, 30 waiting in total |
 | Keys for AI tools (MCP) | 50 keys; 120 requests per key in 10 minutes; a message of 16 KB |
 | Keys for AI projects and applications | 20 keys; 120 sends per key in 10 minutes; a send of at most 256 KB and 500 turns; 100,000 turns per key a day |
@@ -94,7 +95,7 @@ Let a company see how Claude and the AI assistants are used, across all staff co
 |---|---|
 | Hourly numbers of a device | 8 days |
 | Totals per person per day (cost, tokens, tasks delegated, office) | The current month and the 12 before it |
-| The copy of a database made before a schema upgrade | 30 days |
+| The copy of a database made before a schema upgrade | 30 days for `board.db`, 7 days for `accounts.db` |
 | A computer that stopped sending | Shown as offline after 12 minutes, deleted after 30 days |
 | A report from the connector for Codex, Cursor and Gemini CLI | Counted for 2 hours after it was sent, its "working" for 30 minutes; on the computer, a session with no event for 2 hours is dropped |
 | Action log | 12 months |
@@ -559,7 +560,7 @@ node tests/extension/check-extension.js
 node tests/check-map-layout.js
 ```
 
-`.github/workflows/test-install.yml` runs on each push to a public repository, and anywhere when it is started by hand; a push to a private repository, such as a development copy, skips every job, so there the checks above are run on the developer's computer. The `code-check` job lints the Python code, runs the hooks' tests, every test module of the server (`python3 -m unittest`), `go vet` and `go test` of the receiver, the connector and meter tests, the extension check and the map layout check. On Ubuntu it builds the package, tests the private-data check (`tests/test-check-clean.sh`), the skills' front matter, the two-language rules (`tests/check-i18n.py`) and the maps, then tries installing the plugin, the server and the Go receiver (`tests/linux/test-receiver.sh`), and tests the menu bar script and the .deb (`tests/menubar/test-menubar.sh`, `test-deb.sh`). Three jobs run on Windows: one tries installing, reopening the app after `/update`, the connector and the tray icon (`tests/menubar/test-menubar.ps1`); one builds `AI Worker.exe` and `AI Worker.msi`, installs it without admin rights, pairs with a fake server, installs a newer build over the running app, and removes it (`tests/menubar/test-windows-app.ps1`); one builds the plugin's `.msi` and tests it (`tests/windows/test-msi.ps1`). More in [TEST-PLAN.md](TEST-PLAN.md), section 1.
+`.github/workflows/test-install.yml` runs on each push to a public repository, and anywhere when it is started by hand; a push to a private repository, such as a development copy, skips every job, so there the checks above are run on the developer's computer. The `code-check` job lints the Python code, runs the hooks' tests, every test module of the server (`python3 -m unittest`), `go vet` and `go test` of the receiver, the connector and meter tests, the extension check and the map layout check. A `build` job makes the package and tests the private-data check (`tests/test-check-clean.sh`), the skills' front matter, the two-language rules (`tests/check-i18n.py`) and the maps; the `ubuntu` job then tries installing the plugin, the server and the Go receiver (`tests/linux/test-receiver.sh`), and tests the menu bar script and the .deb (`tests/menubar/test-menubar.sh`, `test-deb.sh`). Three Windows jobs, run only when a push changes something they test or when the workflow is started by hand: one tries installing, reopening the app after `/update`, the connector and the tray icon (`tests/menubar/test-menubar.ps1`); one builds `AI Worker.exe` and `AI Worker.msi`, installs it without admin rights, pairs with a fake server, installs a newer build over the running app, and removes it (`tests/menubar/test-windows-app.ps1`); one builds the plugin's `.msi` and tests it (`tests/windows/test-msi.ps1`). More in [TEST-PLAN.md](TEST-PLAN.md), section 1.
 
 `server/test_webhook.py` compares the field names of the pages with what the server sends, but it only reads the code, so a page change still needs looking at in a browser.
 

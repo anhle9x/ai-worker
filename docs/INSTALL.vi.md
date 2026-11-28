@@ -114,7 +114,7 @@ Máy chủ có một cổng MCP ở `/mcp`. MCP (Model Context Protocol) là cá
 - Máy chủ lưu dạng băm của khoá, không bao giờ lưu khoá. Trang Quản trị hiện vài ký tự đầu, khoá đọc được gì và lần dùng cuối; bấm **Thu hồi** là khoá hết dùng được ngay. Khoá đã mất thì không hiện lại được: thu hồi rồi xin khoá mới.
 - Khoá hết hạn sau 30 ngày không dùng, và tối đa sau 1 năm.
 - Mỗi khoá được hỏi 120 lần trong 10 phút. Tối đa 50 khoá.
-- Mỗi lần đọc được ghi nhật ký 3 tháng và hiện ở trang Quản trị, mục **Các lần công cụ AI đọc bảng**: khoá nào, công cụ nào, từ IP nào. Bản thân câu hỏi không bao giờ tới máy chủ.
+- Mỗi lần đọc được ghi nhật ký 3 tháng và hiện ở trang Quản trị, mục **Các lần công cụ AI và chat Telegram đọc bảng**: khoá nào, công cụ nào, từ IP nào. Bản thân câu hỏi không bao giờ tới máy chủ.
 - Những gì công cụ đọc sẽ được gửi tới hãng làm ra công cụ đó, như một phần câu hỏi của người dùng. Khoá chỉ đọc số gộp thì tên người không đi theo.
 
 **Đã thử tới đâu.** Trong công cụ thật, trên macOS: Claude Code 2.1.318 và Codex CLI 0.164.0 đều đọc được bảng và trả lời từ đó. Claude Code nói giao thức bản 2026-07-28 và, khi được bảo, cả kiểu bắt tay cũ mở đầu bằng `initialize`; Codex nói bản 2025-06-18. Khoá chỉ đọc số gộp đã được thử với Claude Code: nó trả lời rằng số liệu của từng người có tồn tại nhưng khoá của nó không được đọc. Hai dòng `claude mcp add` và `codex mcp add` mà trang đưa ra đã được chạy đúng nguyên văn. Cursor và Gemini CLI chưa được thử trong công cụ thật, và chưa công cụ nào được thử trên Windows hay Linux; các dòng đó viết theo tài liệu của từng công cụ. Tab Chat của app Claude trên máy tính cũng đã được thử, qua một kết nối của claude.ai: xem mục kế tiếp.

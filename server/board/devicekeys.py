@@ -33,6 +33,7 @@ import json
 import re
 import secrets
 import threading
+import time
 from typing import Optional
 
 from board.db import data_db, keys_db
@@ -42,6 +43,11 @@ PREFIX = "awd1"
 # một khoá sống chừng này; khoá cũ hơn RENEW_AFTER_DAYS được cấp khoá mới trong câu trả lời của lần gửi kế tiếp
 KEY_DAYS = 90
 RENEW_AFTER_DAYS = 30
+# the keys are read once and kept; this often the running webhook asks the database whether another program (webhook.py
+# --revoke-device) revoked or forgot a computer since, and reads the keys again if so
+# khoá được đọc một lần rồi giữ; cứ chừng này giây webhook đang chạy hỏi cơ sở dữ liệu xem chương trình khác (webhook.py
+# --revoke-device) có thu hồi hay quên máy nào kể từ đó không, có thì đọc lại khoá
+REVOKED_RECHECK_SECONDS = 5
 DEVICE_RE = re.compile(r"device-[a-z0-9]{1,40}")
 PART_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 SECRETS_KEY = "device_signing_secrets"
@@ -102,6 +108,10 @@ class DeviceKeys:
         # máy -> (từ lúc, quản trị) cho các máy được gửi từ mọi mạng (device_roaming)
         self.roaming = {}
         self.used_only = False
+        # (how many revoked, the sum of their times) when the keys were read, and when that was last asked (monotonic)
+        # (bao nhiêu máy bị thu hồi, tổng thời điểm của chúng) lúc đọc khoá, và lần cuối hỏi lại (đồng hồ đơn điệu)
+        self.revoked_mark = None
+        self.revoked_asked_at = 0.0
         # person_key -> the code of their row on the board, for the keys database it was made with
         # person_key -> mã dòng của người đó trên bảng, cho cơ sở dữ liệu khoá đã dùng để làm nó
         self.row_codes = {}
@@ -143,8 +153,17 @@ class DeviceKeys:
         self.renew_before = int(renew_before) if renew_before.isdigit() else 0
         self.org, self.id_salt, self.alias_secret, self.loaded_for = org, salt.encode(), alias_secret.encode(), db
 
+    def _revoked_mark(self, db) -> tuple:
+        return tuple(db.rows("SELECT COUNT(*), COALESCE(SUM(revoked_at), 0) FROM device_keys WHERE revoked_at > 0")[0])
+
     def _rows(self):
         db = data_db()
+        if self.rows_for is db and time.monotonic() - self.revoked_asked_at >= REVOKED_RECHECK_SECONDS:
+            # another program may have revoked or forgotten a computer: read the keys again only when the revoked ones changed
+            # chương trình khác có thể đã thu hồi hay quên một máy: chỉ đọc lại khoá khi các máy bị thu hồi đã đổi
+            self.revoked_asked_at = time.monotonic()
+            if self._revoked_mark(db) != self.revoked_mark:
+                self.rows_for = None
         if self.rows_for is not db:
             self._secrets()
             if not self.used_only:
@@ -159,6 +178,8 @@ class DeviceKeys:
                 self.used_only = True
             self.rows = {d: (iat, revoked) for d, iat, revoked in db.rows("SELECT device, iat, revoked_at FROM device_keys")}
             self.roaming = {d: (since, by) for d, since, by in db.rows("SELECT device, since, by FROM device_roaming")}
+            self.revoked_mark = self._revoked_mark(db)
+            self.revoked_asked_at = time.monotonic()
             self.rows_for = db
         return db
 

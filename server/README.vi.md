@@ -95,7 +95,7 @@ Nhật ký thao tác: bảng `audit` trong `data/board.db`, ghi đăng nhập, t
 
 - Ai có quyền sudo trên máy chủ cũng tự cấp được khoá (và đọc được mọi số liệu): giữ ít người có sudo. Mỗi lần cấp/thu hồi được ghi lại, xem: `journalctl -t ai-worker-otp`.
 - Mỗi người một khoá riêng, thu hồi riêng.
-- Khởi động lại webhook là phải nhập mã lại, kể cả màn hình treo tường. Mỗi mã chỉ dùng được một lần.
+- Khởi động lại webhook thì mọi người đăng nhập bằng mã bị đăng xuất, kể cả tài khoản treo tường; màn hình TV đã ghép ở `/admin` vẫn đăng nhập. Mỗi mã chỉ dùng được một lần.
 - Nhập sai 5 lần trong 15 phút thì IP đó bị chặn 15 phút. Nhật ký ghi ai đăng nhập, từ IP nào: `journalctl -u ai-worker-webhook`.
 - Giờ "hôm nay" theo `TZ_OFFSET` (mặc định 7, giờ Việt Nam); tỷ giá theo `USD_RATE` (mặc định 26000), chỉ dùng cho trang tiếng Việt (trang tiếng Anh hiện đô la Mỹ, không quy đổi).
 - Ngôn ngữ của trang: ưu tiên lựa chọn của người xem (nút EN / VI, ghi trong cookie `lang`), rồi `DEFAULT_LANG` trong `/etc/ai-worker.env` (`en` hoặc `vi`; để trống thì theo trình duyệt), rồi tiếng Anh. Đổi `DEFAULT_LANG` xong chạy `sudo systemctl restart ai-worker-webhook`.
@@ -104,7 +104,7 @@ Nhật ký thao tác: bảng `audit` trong `data/board.db`, ghi đăng nhập, t
 - Bộ nhận Go (tuỳ chọn, cho tổ chức hàng chục nghìn máy): `sudo sh install-receiver.sh` cài nó cạnh webhook bằng một lệnh và kiểm IP, cổng, DNS, chứng chỉ, tường lửa; sau đó mỗi lần `install.sh` cũng cập nhật nó. Xem [docs/RECEIVER.vi.md](../docs/RECEIVER.vi.md#bộ-cài). Một văn phòng không cần.
 - Hỏi bảng qua Telegram (tuỳ chọn): thêm `TELEGRAM_ASK=1` vào `/etc/ai-worker.env` rồi chạy `install.sh`, ghi token của một bot tạo riêng cho việc này vào `/etc/ai-worker-telegram.env`, chạy `install.sh` lần nữa. Khi đó một dịch vụ thứ hai, `ai-worker-telegram`, nói chuyện với Telegram; chính webhook không bao giờ kết nối ra ngoài. Các bước và ý nghĩa với dữ liệu của mọi người có trong [docs/INSTALL.vi.md](../docs/INSTALL.vi.md), mục "Hỏi bảng qua Telegram".
 - Khung bảng bên trong Telegram (tuỳ chọn, cần việc hỏi qua Telegram): thêm `TELEGRAM_APP=1` và `TELEGRAM_APP_URL=https://<domain của bảng>/tg/app` (domain bạn dùng để mở bảng, ví dụ `https://aiworker.example.com/tg/app`) vào `/etc/ai-worker.env` rồi chạy `install.sh`; nó ghi `TELEGRAM_APP_KEY` từ khoá của bot. Sau đó cho phép từng chat ở `/admin`. Mỗi chat còn tự bật được tin báo khi có người chờ quá lâu (`/baocho`), không cần đặt gì trên máy chủ. Các bước trong [docs/INSTALL.vi.md](../docs/INSTALL.vi.md).
-- Kết nối HTTP không mã hoá: chỉ nên mở trang này trong mạng công ty. Muốn xem từ ngoài thì cần HTTPS trước.
+- Mặc định webhook chỉ nghe ở 127.0.0.1 và được truy cập qua Caddy hoặc nginx bằng HTTPS; nếu bạn cho nó nghe trên mạng (`BIND_ADDR`) thì kết nối HTTP thuần đó không mã hoá, nên chỉ để trong mạng công ty.
 
 ## Vận hành
 
@@ -126,5 +126,5 @@ Gỡ: `sudo systemctl disable --now ai-worker-webhook`, xoá `/opt/ai-worker`, `
 
 Tên, email tài khoản Claude, mã máy ngẫu nhiên, **IP máy gửi** (máy chủ tự ghi từ kết nối, máy nhân viên không tự khai được), IP nội bộ máy tự khai (máy chủ nhớ các IP đã dùng trong 30 ngày, tối đa 10), dấu máy (mã phần cứng đã băm một chiều; máy cùng dấu được tính là một máy, dấu không hiện trên trang), số phiên mở / đang làm / chờ trả lời, token và tiền theo từng giờ
 (8 ngày gần nhất), số việc giao cho Gemini/ChatGPT/Gemma theo giờ, số lần mỗi giờ plugin đã chặn hay hỏi lại (chỉ số đếm), và một con số tổng về chi phí, token và số việc cho mỗi người mỗi ngày (tối đa 13 tháng, kèm tên, email và văn phòng). **Không có** nội dung chat, câu hỏi, tên file,
-tên dự án. Khi có `AI_PROJECTS=1`, dự án hay ứng dụng AI do nhóm tự làm có thể gửi thêm số nó đã đo (thời gian và số token mỗi lượt, không bao giờ có câu hỏi hay câu trả lời) bằng khoá do quản trị tạo; lượt giữ 30 ngày, tổng theo ngày giữ 13 tháng, xem [docs/AI-PROJECTS.vi.md](../docs/AI-PROJECTS.vi.md). Kết nối là HTTP trong mạng nội bộ (không mã hoá); muốn HTTPS thì đặt sau nginx/Caddy sẵn có và dùng
-địa chỉ `https://...` khi đóng gói; khi đó thêm `TRUST_PROXY=1` vào `/etc/ai-worker.env` để ghi đúng IP máy nhân viên thay vì IP của proxy.
+tên dự án. Khi có `AI_PROJECTS=1`, dự án hay ứng dụng AI do nhóm tự làm có thể gửi thêm số nó đã đo (thời gian và số token mỗi lượt, không bao giờ có câu hỏi hay câu trả lời) bằng khoá do quản trị tạo; lượt giữ 30 ngày, tổng theo ngày giữ 13 tháng, xem [docs/AI-PROJECTS.vi.md](../docs/AI-PROJECTS.vi.md). Mặc định webhook chỉ nghe ở 127.0.0.1: đặt nó sau nginx/Caddy sẵn có để có HTTPS và dùng
+địa chỉ `https://...` khi đóng gói; khi đó IP máy nhân viên được ghi đúng, không phải IP của proxy (`TRUST_PROXY` mặc định bật khi webhook chỉ nghe ở 127.0.0.1).

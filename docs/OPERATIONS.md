@@ -15,7 +15,7 @@ All commands run on the server unless stated otherwise.
 | Accounts | `/opt/ai-worker/keys/accounts.db` |
 | Settings | `/etc/ai-worker.env` (root only) |
 | Service | `ai-worker-webhook` (systemd), runs as user `ai-worker` |
-| The key that seals the OTP secrets | `/etc/ai-worker-otp.key` (root only); keep a copy apart from the backups |
+| The key that seals the OTP secrets | `/etc/ai-worker-otp.key` (root only; readable by the `ai-worker` group on systemd older than 247); keep a copy apart from the backups |
 | Telegram bot, only with `TELEGRAM_ASK=1` | Service `ai-worker-telegram`, its own user of the same name, settings in `/etc/ai-worker-telegram.env` |
 | Go receiver, only when set up with `install-receiver.sh` | Service `ai-worker-receiver` (user `ai-worker`), program `/opt/ai-worker/ai-worker-receiver`, settings in `/etc/ai-worker-receiver.env` |
 | HTTPS and IP allow-list | Caddy, for example `/etc/caddy/aiworker.caddy` (sample: `server/aiworker.caddy`) |
@@ -55,7 +55,7 @@ On the dashboard, a computer silent for 12 minutes shows as offline and one sile
 | One computer missing | Its IP is outside the allow-list, or it was installed with an old package | Ask the user to run `/office`; check the Caddy access log for its IP |
 | Log shows `401 wrong ingest key` | The package was built with another `INGEST_KEY` | Rebuild the package with the current key and reinstall on that computer |
 | Log shows `use this computer's own key` | The computer has already sent with a key of its own but now sends with the shared key, usually because its plugin data was wiped. A key the server only gave, never used, does not cause this | `--forget-device <device id>` (as for a computer that changed hands); it enrols again at its next send |
-| A computer must stop sending (lost, stolen, left) | | On the Admin page, **Computers and their keys**, press **Revoke** on its row; or from the command line `sudo -u ai-worker env DATA_DIR=/opt/ai-worker/data KEYS_DIR=/opt/ai-worker/keys python3 /opt/ai-worker/webhook.py --revoke-device <device id>`: its key stops at once and the shared key no longer sends for it |
+| A computer must stop sending (lost, stolen, left) | | On the Admin page, **Computers and their keys**, press **Revoke** on its row; or from the command line `sudo -u ai-worker env DATA_DIR=/opt/ai-worker/data KEYS_DIR=/opt/ai-worker/keys python3 /opt/ai-worker/webhook.py --revoke-device <device id>`: the Admin page's **Revoke** takes effect at once, the command line within 5 seconds while the webhook runs; either way the shared key no longer sends for it |
 | Log shows `outside the office network` or `this computer may not send from outside the office` | A send or `/update` came from outside `OFFICE_NETS`: with the shared key, or from a computer not let send from any network. If it comes from computers in the office, `OFFICE_NETS` and the Caddy list differ (the Admin page warns when your own address counts as outside) | Make `OFFICE_NETS` in `/etc/ai-worker.env` the same as `remote_ip` in the Caddy file and restart the webhook; or press **Any network** on that computer's row ([INSTALL.md](INSTALL.md#sending-from-outside-the-office-chosen-computers)). A lost computer: **Revoke** it, do not let it back |
 | Every computer must get a new key (the secret that signs them is old, or the file of secrets leaked) | | Stop the webhook, run `sudo -u ai-worker env DATA_DIR=/opt/ai-worker/data KEYS_DIR=/opt/ai-worker/keys python3 /opt/ai-worker/webhook.py --rotate-device-secret`, start it again: every computer gets a new key at its next send, and old keys still work until then. With `--drop-old` the old keys stop at once and every computer enrols again with the shared key ([RECEIVER.md](RECEIVER.md), section 6) |
 | Log shows `409 this device is linked to another person` | The computer changed hands | `sudo systemctl stop ai-worker-webhook`, then `sudo -u ai-worker env DATA_DIR=/opt/ai-worker/data KEYS_DIR=/opt/ai-worker/keys python3 /opt/ai-worker/webhook.py --forget-device <device id>`, then start the service |
@@ -68,7 +68,7 @@ On the dashboard, a computer silent for 12 minutes shows as offline and one sile
 | Staff do not get the update | Plugin older than 0.23.0, signature check failed, or the plugin folder has `.git` | See section 5 |
 | Lost every admin | | `sudo bash manage-otp.sh --rescue <name>` in the `server/` folder |
 | Service will not start after an upgrade, log says `Cannot back up ... before upgrading its schema` | The disk is full, or the service may not write in the data folder | Nothing was changed. Free some space (`df -h /opt/ai-worker/data`), check the folder belongs to `ai-worker`, start the service again |
-| Service will not start, log says `has schema version 2, newer than this program` | An older program was installed over a database the newer one had upgraded | Install the newer version again, or go back with the copy from before the upgrade: section 5 |
+| Service will not start, log says `has schema version <n>, newer than this program (<m>)` | An older program was installed over a database the newer one had upgraded | Install the newer version again, or go back with the copy from before the upgrade: section 5 |
 | Telegram's page says the bot domain is invalid | The bot is not tied to the board's address | Send `/setdomain` to @BotFather with the board's domain |
 | "This Telegram account is not linked yet" | The person has not linked Telegram | They log in with name and code, then link it on `/telegram` |
 | The Telegram token leaked | Anyone with it can sign a login | Revoke it with `/revoke` in @BotFather, put the new token in `/etc/ai-worker.env`, restart the service |
@@ -91,7 +91,7 @@ Back up every day, while the server runs. Use SQLite's own backup: `tar` or `cp`
 sudo python3 -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).backup(sqlite3.connect(sys.argv[2]))' /opt/ai-worker/data/board.db /backup/ai-worker-board-$(date +%F).db
 ```
 
-Back up the accounts separately, readable by root only, because they hold the OTP secrets (and the linked Telegram users). Keep a copy of `/etc/ai-worker.env` the same way: it holds `INGEST_KEY` and, when used, the Telegram bot token:
+Back up the accounts separately, readable by root only, because they hold the OTP secrets (and the linked Telegram users). Keep copies of `/etc/ai-worker.env` the same way: it holds `INGEST_KEY` and, when used, the login bot's token; and, when used, `/etc/ai-worker-telegram.env` (the asking bot's token) and `/etc/ai-worker-receiver.env` (the Go receiver's settings):
 
 ```bash
 sudo python3 -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).backup(sqlite3.connect(sys.argv[2]))' /opt/ai-worker/keys/accounts.db /root/ai-worker-accounts-$(date +%F).db && sudo chmod 600 /root/ai-worker-accounts-*.db
@@ -214,7 +214,7 @@ Rolling back the plugin: release the old code again under a new version number, 
 ### Keys
 
 - **Signing key:** add the new key to `~/.ai-worker-keys/allowed_signers`, release one version, then sign with the new key. If the main key leaks, sign at once with the backup key and drop the old key in that version.
-- **`INGEST_KEY`:** changing it stops every computer until it gets a package built with the new key. Change it only when it has leaked.
+- **`INGEST_KEY`:** changing it stops computers that have no key of their own yet, and new installs, until they get a package built with the new key; computers that already send with their own key keep sending and updating. Change it only when it has leaked.
 
 ## 6. Logging policy
 

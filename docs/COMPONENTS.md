@@ -8,9 +8,9 @@ Every part of AI Worker, where it runs, what it needs and which version is pinne
 
 | Part | Runs on | Language | Version |
 |---|---|---|---|
-| Plugin (hooks, `/office`, skills) | Staff computers, inside Claude Code | TypeScript | `version` in `.claude-plugin/plugin.json` (now 0.52.1) |
+| Plugin (hooks, `/office`, skills) | Staff computers, inside Claude Code | TypeScript | `version` in `.claude-plugin/plugin.json` (now 0.52.2) |
 | Dashboard server (webhook) | Linux server | Python, standard library only; data in SQLite | Same as the plugin release |
-| 3D office page | Browser | JavaScript, three.js | Same as the plugin release |
+| Board page (the diagram in Default, 2.5D or 3D view, and the map of offices in 2D, 2.5D or a 3D globe) | Browser | JavaScript, three.js for the 3D diagram and the 2.5D and 3D maps | Same as the plugin release |
 | Menu bar icon | macOS, Windows, Ubuntu | Python (SwiftBar on Mac, Ubuntu), Swift app (`macos-app/`), PowerShell and C# (Windows) | Built by the server for each download |
 | Manager browser extension | Chrome, Edge | JavaScript | `version` in `extensions/manager/manifest.json` (now 0.1.0) |
 | Receiver in Go (`receiver/`, set up by `server/install-receiver.sh`), optional, for tens of thousands of computers | Linux server, beside the webhook, as a service of its own | Go 1.22 or later, standard library only; built on the packaging computer, so the server needs no Go | Same as the plugin release |

@@ -5693,6 +5693,19 @@ class DeviceKeys(unittest.TestCase):
         devicekeys.DEVICE_KEYS.forget("device-k08")
         self.assertTrue(self.enrol("device-k08").startswith("awd1."))
 
+    def test_a_computer_revoked_from_the_command_line_is_refused_while_the_webhook_runs(self):
+        """webhook.py --revoke-device runs in a process of its own: the running webhook sees the revocation within seconds, with no restart.
+        webhook.py --revoke-device chạy trong một tiến trình riêng: webhook đang chạy thấy lần thu hồi trong vài giây, không phải khởi động lại."""
+        key = self.enrol("device-k21")
+        self.assertEqual(self.send("device-k21", key)[0], 200)
+        self.addCleanup(setattr, devicekeys, "REVOKED_RECHECK_SECONDS", devicekeys.REVOKED_RECHECK_SECONDS)
+        devicekeys.REVOKED_RECHECK_SECONDS = 0
+        # a store of its own, as the command line has: the running webhook's store is not told
+        # một kho riêng, như dòng lệnh có: kho của webhook đang chạy không được báo
+        self.assertTrue(devicekeys.DeviceKeys().revoke("device-k21", time.time()))
+        self.assertEqual(self.send("device-k21", key), (401, {"error": "device revoked"}))
+        self.assertEqual(self.send("device-k21", self.SHARED), (403, {"error": "device revoked"}))
+
     def test_the_shared_key_can_be_narrowed_and_turned_off(self):
         self.enrol("device-k09")
         devicekeys.DEVICE_KEYS.forget("device-k09")

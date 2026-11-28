@@ -27,7 +27,7 @@ The server does not trust the IP of a request unless the request comes through t
 
 | Data | `admin` | `viewer` | `wall` |
 |---|---|---|---|
-| 3D office, status, cost, tasks, quota | Yes | Yes | Yes |
+| The board (diagram and map of offices), status, cost, tasks, quota | Yes | Yes | Yes |
 | Email | Yes | Yes | No: replaced by a short code made with a secret kept in the keys database, the same after a restart |
 | Name that is an email or IP | Yes | Yes | No: shown as "Device xxxxxx" |
 | The code of each person's row (`row`, only with `RECEIVER=1`), which the Go receiver's live feed puts its numbers on | Yes | Yes | Yes: 12 characters made with the same secret under another label, so it gives back neither the email nor the name, and is not the code above |
@@ -60,6 +60,12 @@ The fields each role receives are fixed in `server/board/views.py` (`COMMON_FIEL
 | Approve, rename, revoke TV screens, extensions, keys for AI tools and Telegram chats; choose what such a key or chat may read; allow a chat the window inside Telegram, from the office network only or from **Any network** | `POST /admin/tv-*` | `admin` | Re-enter OTP, valid 5 minutes |
 | Reload a TV screen | `POST /admin/tv-reload` | `admin` | Same-origin request |
 | Approve own menu bar icon | `POST /mini/pair` | Account with role `admin` or `viewer` | That account's OTP |
+| Hand the menu bar window over to the browser, change its settings, unpair it | `POST /mini/handoff`, `/mini/settings`, `/mini/unpair` | The menu bar's own login | Same-origin request (`/mini/handoff` when an `Origin` is sent) |
+| Ask for a pairing code and wait for its approval (TV, browser extension) | `POST /tv/request-code`, `/tv/poll`, `/ext/request-code`, `/ext/poll` | Anyone; the extension's paths only from an extension origin | The code does nothing until an admin approves it on `/admin`; limited per IP |
+| Unpair a browser extension from its side | `POST /ext/unpair` | The extension's own key, from an extension origin | Ends that key only |
+| Link or unlink one's own Telegram | `POST /telegram/start`, `/telegram/unlink` | Logged-in account that is not `wall` | Linking needs the 6-digit code and a one-time step |
+| Re-enter the OTP before an admin change | `POST /admin/confirm` | `admin` | 5 wrong codes stop it; valid 5 minutes |
+| Read the last 24 hours for the replay | `GET /history` | Logged in (`wall` too) | Filtered by role, as `/data` is |
 | Ask for a key for an AI tool | `GET /mcp/connect`, `POST /mcp/request-code`, `/mcp/poll` | Anyone the IP allow-list lets in | The request must come from the board's own page. Nothing is given out until an admin approves the code |
 | Read the board from an AI tool | `POST /mcp` | AI tool with a key for the MCP endpoint | Read-only. 120 requests per key in 10 minutes; a web page on another site is refused; each call of the tool is logged for 3 months |
 | The board's window inside Telegram: trade Telegram's signed fields for a session, read the wall view (the team's totals alone for a chat that reads totals only), read and set its own chat's alerts, disconnect its own chat | `POST /tg/session`, `GET /tg/data`, `GET /tg/state`, `POST /tg/settings`, `POST /tg/unpair` | A chat an admin approved and allowed the window, from the office network unless an admin chose **Any network** for it; the session from `/tg/session` in the Authorization header | Off (404) unless `TELEGRAM_APP=1`. Telegram's signature checked with a key derived from the bot token, fields at most 5 minutes old; session in memory, 1 hour after last use, 12 hours at most, 3 per chat; the chat is found again on every call. 10 sessions per IP a minute, 20 per chat in 10 minutes, 60 reads per session in 10 minutes |
@@ -75,7 +81,8 @@ The fields each role receives are fixed in `server/board/views.py` (`COMMON_FIEL
 
 - **At least one admin:** the server refuses to delete or demote the last admin.
 - **Wrong OTP:** 5 wrong codes from one address in 15 minutes lock that address. 20 wrong codes on one account in 15 minutes lock that account, so a stranger cannot lock the whole site.
+- **Probing:** an address that is not logged in may make 60 requests a minute; past that, or after 20 answers of 401 or 404 in 10 minutes, it is blocked for 15 minutes.
 - **Telegram:** linking needs the 6-digit code and a one-time step tied to that session, so a stolen session or a link sent by someone else cannot add a Telegram. One Telegram per account; wall accounts cannot use it. Reissuing a key or making an account a wall account unlinks it.
-- **Account limit:** 200 accounts, 20 TV screens, 50 keys for AI tools, 20 keys for AI projects and applications, 300 computers by default (`MAX_DEVICES` raises it).
+- **Account limit:** 200 accounts, 20 TV screens, 50 keys for AI tools, 20 keys for AI projects and applications, 50 Telegram chats (10 waiting), 300 computers by default (`MAX_DEVICES` raises it).
 - **Every refusal and every change is written to the audit log** (table `audit` in `board.db`), with who, role, IP and path. CSV content is not copied into it. Each day of cost totals is sealed into the same log once it is no longer counted again; only admins see the seals, on `/admin`, and only a Telegram chat linked to an admin account gets the morning message with the day's fingerprint (day, number of rows, fingerprint: no name, no money).
 - **If every admin is lost:** someone with sudo on the server runs `sudo bash manage-otp.sh --rescue <name>` in the `server/` folder. See [USER-GUIDE.md](USER-GUIDE.md).

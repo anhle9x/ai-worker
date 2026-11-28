@@ -27,7 +27,7 @@ Máy chủ chỉ tin IP ghi trong yêu cầu khi yêu cầu đi qua proxy trên 
 
 | Dữ liệu | `admin` | `viewer` | `wall` |
 |---|---|---|---|
-| Văn phòng 3D, trạng thái, chi phí, việc giao, hạn mức | Có | Có | Có |
+| Bảng (sơ đồ và bản đồ văn phòng), trạng thái, chi phí, việc giao, hạn mức | Có | Có | Có |
 | Email | Có | Có | Không: thay bằng mã ngắn làm từ một bí mật giữ trong cơ sở dữ liệu khoá, giữ nguyên sau khi khởi động lại |
 | Tên máy là email hoặc IP | Có | Có | Không: hiện "Máy xxxxxx" |
 | Mã dòng của mỗi người (`row`, chỉ khi `RECEIVER=1`), nơi luồng số trực tiếp của bộ nhận Go ghép số vào | Có | Có | Có: 12 ký tự làm từ cùng bí mật với nhãn khác, nên không cho ngược lại email hay tên, và không trùng mã ở trên |
@@ -60,6 +60,12 @@ Các trường mỗi vai nhận được cố định trong `server/board/views.
 | Duyệt, đổi tên, thu hồi màn hình TV, tiện ích, khoá cho công cụ AI và chat Telegram; chọn khoá hay chat đó được đọc gì; cho một chat mở khung bên trong Telegram, chỉ từ mạng văn phòng hay từ **Mọi mạng** | `POST /admin/tv-*` | `admin` | Nhập lại OTP, có hiệu lực 5 phút |
 | Tải lại một màn hình TV | `POST /admin/tv-reload` | `admin` | Yêu cầu phải cùng nguồn trang |
 | Tự duyệt biểu tượng thanh menu của mình | `POST /mini/pair` | Tài khoản vai `admin` hoặc `viewer` | OTP của chính tài khoản đó |
+| Chuyển cửa sổ thanh menu sang trình duyệt, đổi thiết lập của nó, bỏ ghép | `POST /mini/handoff`, `/mini/settings`, `/mini/unpair` | Phiên đăng nhập riêng của thanh menu | Yêu cầu phải cùng nguồn trang (`/mini/handoff` khi có gửi `Origin`) |
+| Xin mã ghép và chờ duyệt (TV, tiện ích trình duyệt) | `POST /tv/request-code`, `/tv/poll`, `/ext/request-code`, `/ext/poll` | Bất kỳ ai; các đường của tiện ích chỉ từ nguồn của tiện ích | Mã không làm được gì cho tới khi quản trị duyệt ở `/admin`; giới hạn theo IP |
+| Bỏ ghép tiện ích trình duyệt từ phía nó | `POST /ext/unpair` | Khoá của chính tiện ích, từ nguồn của tiện ích | Chỉ chấm dứt khoá đó |
+| Liên kết hay bỏ liên kết Telegram của chính mình | `POST /telegram/start`, `/telegram/unlink` | Tài khoản đã đăng nhập, không phải `wall` | Liên kết cần mã 6 số và một bước dùng một lần |
+| Nhập lại OTP trước một thay đổi của quản trị | `POST /admin/confirm` | `admin` | Sai 5 mã thì dừng; có hiệu lực 5 phút |
+| Đọc 24 giờ gần nhất để tua lại | `GET /history` | Đã đăng nhập (cả `wall`) | Lọc theo vai, như `/data` |
 | Xin khoá cho một công cụ AI | `GET /mcp/connect`, `POST /mcp/request-code`, `/mcp/poll` | Bất kỳ ai được danh sách IP cho vào | Yêu cầu phải đi từ trang của chính bảng. Không cấp gì cho tới khi quản trị duyệt mã |
 | Đọc bảng từ một công cụ AI | `POST /mcp` | Công cụ AI có khoá cho cổng MCP | Chỉ đọc. Mỗi khoá 120 yêu cầu trong 10 phút; trang web ở nơi khác bị từ chối; mỗi lần gọi công cụ được ghi nhật ký 3 tháng |
 | Khung bảng bên trong Telegram: đổi các trường Telegram đã ký lấy một phiên, đọc phần treo tường (chỉ số tổng của cả team với chat chỉ đọc số gộp), đọc và đặt tin báo của chính chat, ngắt chính chat của nó | `POST /tg/session`, `GET /tg/data`, `GET /tg/state`, `POST /tg/settings`, `POST /tg/unpair` | Chat đã được quản trị duyệt và cho mở khung, từ mạng văn phòng trừ khi quản trị đã chọn **Mọi mạng** cho nó; phiên lấy từ `/tg/session` trong header Authorization | Tắt (404) trừ khi `TELEGRAM_APP=1`. Chữ ký của Telegram được kiểm bằng khoá suy ra từ khoá bot, các trường cũ tối đa 5 phút; phiên nằm trong bộ nhớ, sống 1 giờ sau lần dùng cuối, tối đa 12 giờ, 3 phiên mỗi chat; chat được tìm lại ở mỗi lần gọi. 10 phiên mỗi IP mỗi phút, 20 phiên mỗi chat trong 10 phút, 60 lần đọc mỗi phiên trong 10 phút |
@@ -76,6 +82,7 @@ Các trường mỗi vai nhận được cố định trong `server/board/views.
 - **Luôn còn ít nhất một quản trị:** máy chủ từ chối xoá hoặc hạ vai quản trị cuối cùng.
 - **Nhập sai OTP:** sai 5 lần từ một địa chỉ trong 15 phút thì khoá địa chỉ đó. Sai 20 lần trên một tài khoản trong 15 phút thì khoá tài khoản đó, nên người lạ không khoá được cả trang.
 - **Telegram:** liên kết phải nhập mã 6 số và đi qua một bước dùng một lần gắn với phiên đó, nên lấy được phiên hay bấm đường dẫn người khác gửi cũng không thêm được Telegram. Mỗi tài khoản một Telegram; tài khoản treo tường không dùng được. Cấp lại khoá hoặc chuyển sang treo tường sẽ gỡ liên kết.
-- **Giới hạn:** 200 tài khoản, 20 màn hình TV, 50 khoá cho công cụ AI, 20 khoá cho dự án hay ứng dụng AI, 300 máy theo mặc định (`MAX_DEVICES` nâng được).
+- **Dò quét:** một địa chỉ chưa đăng nhập được gửi 60 yêu cầu một phút; quá mức đó, hoặc sau 20 lần trả 401 hay 404 trong 10 phút, địa chỉ bị chặn 15 phút.
+- **Giới hạn:** 200 tài khoản, 20 màn hình TV, 50 khoá cho công cụ AI, 20 khoá cho dự án hay ứng dụng AI, 50 chat Telegram (10 đang chờ), 300 máy theo mặc định (`MAX_DEVICES` nâng được).
 - **Mọi lần từ chối và mọi thay đổi đều ghi vào nhật ký quản trị** (bảng `audit` trong `board.db`): ai, vai gì, IP nào, đường dẫn nào. Nội dung CSV không chép vào. Mỗi ngày tổng chi phí được niêm phong vào chính nhật ký này khi không còn được đếm lại; chỉ quản trị thấy các dòng niêm phong, trên `/admin`, và chỉ chat Telegram đã liên kết với tài khoản quản trị nhận tin buổi sáng có mã của ngày (ngày, số dòng, mã: không tên, không tiền).
 - **Mất hết quản trị:** người có quyền sudo trên máy chủ chạy `sudo bash manage-otp.sh --rescue <tên>` trong thư mục `server/`. Xem [USER-GUIDE.vi.md](USER-GUIDE.vi.md).

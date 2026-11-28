@@ -15,7 +15,7 @@ Mọi lệnh chạy trên máy chủ, trừ khi ghi khác.
 | Tài khoản | `/opt/ai-worker/keys/accounts.db` |
 | Thiết lập | `/etc/ai-worker.env` (chỉ root đọc) |
 | Dịch vụ | `ai-worker-webhook` (systemd), chạy bằng tài khoản `ai-worker` |
-| Khoá niêm phong khoá OTP | `/etc/ai-worker-otp.key` (chỉ root đọc); giữ một bản tách khỏi các bản sao lưu |
+| Khoá niêm phong khoá OTP | `/etc/ai-worker-otp.key` (chỉ root đọc; nhóm `ai-worker` đọc được trên systemd cũ hơn 247); giữ một bản tách khỏi các bản sao lưu |
 | Bot Telegram, chỉ khi có `TELEGRAM_ASK=1` | Dịch vụ `ai-worker-telegram`, tài khoản riêng cùng tên, thiết lập ở `/etc/ai-worker-telegram.env` |
 | Bộ nhận Go, chỉ khi cài bằng `install-receiver.sh` | Dịch vụ `ai-worker-receiver` (tài khoản `ai-worker`), file chạy `/opt/ai-worker/ai-worker-receiver`, thiết lập ở `/etc/ai-worker-receiver.env` |
 | HTTPS và danh sách IP được vào | Caddy, ví dụ `/etc/caddy/aiworker.caddy` (mẫu: `server/aiworker.caddy`) |
@@ -55,7 +55,7 @@ Trên bảng tổng, máy im 12 phút hiện ngoại tuyến, im một ngày th�
 | Thiếu một máy | IP của máy nằm ngoài danh sách, hoặc máy cài gói cũ | Nhờ người đó gõ `/office`; tìm IP của máy trong nhật ký truy cập Caddy |
 | Nhật ký báo `401 wrong ingest key` | Gói cài được đóng với `INGEST_KEY` khác | Đóng lại gói với khoá hiện tại và cài lại cho máy đó |
 | Nhật ký báo `use this computer's own key` | Máy đã từng gửi bằng khoá riêng nhưng nay lại gửi bằng khoá chung, thường do dữ liệu plugin trên máy bị xoá. Khoá máy chủ mới cấp mà máy chưa dùng thì không gây ra lỗi này | `--forget-device <mã máy>` (như với máy đổi chủ); máy ghi danh lại ở lần gửi sau |
-| Một máy phải ngừng gửi (mất, bị lấy, nghỉ việc) | | Trên trang Quản trị, mục **Máy nhân viên và khoá riêng**, bấm **Thu hồi** ở dòng của máy đó; hoặc bằng lệnh `sudo -u ai-worker env DATA_DIR=/opt/ai-worker/data KEYS_DIR=/opt/ai-worker/keys python3 /opt/ai-worker/webhook.py --revoke-device <mã máy>`: khoá của máy thôi hiệu lực ngay và khoá chung cũng không gửi cho nó được nữa |
+| Một máy phải ngừng gửi (mất, bị lấy, nghỉ việc) | | Trên trang Quản trị, mục **Máy nhân viên và khoá riêng**, bấm **Thu hồi** ở dòng của máy đó; hoặc bằng lệnh `sudo -u ai-worker env DATA_DIR=/opt/ai-worker/data KEYS_DIR=/opt/ai-worker/keys python3 /opt/ai-worker/webhook.py --revoke-device <mã máy>`: nút **Thu hồi** trên trang Quản trị có hiệu lực ngay, còn lệnh thì trong vòng 5 giây khi webhook đang chạy; cách nào thì khoá chung cũng không gửi cho máy đó được nữa |
 | Nhật ký báo `outside the office network` hoặc `this computer may not send from outside the office` | Một lần gửi hay `/update` tới từ ngoài `OFFICE_NETS`: bằng khoá chung, hoặc từ máy chưa được gửi từ mọi mạng. Nếu nó tới từ các máy trong văn phòng thì `OFFICE_NETS` và danh sách trong Caddy lệch nhau (trang Quản trị cảnh báo khi địa chỉ của chính bạn bị tính là ở ngoài) | Đặt `OFFICE_NETS` trong `/etc/ai-worker.env` giống `remote_ip` trong file Caddy rồi khởi động lại webhook; hoặc bấm **Mọi mạng** ở dòng của máy đó ([INSTALL.vi.md](INSTALL.vi.md#gửi-từ-ngoài-văn-phòng-máy-được-chọn)). Máy bị mất: **Thu hồi**, đừng cho quay lại |
 | Mọi máy phải nhận khoá mới (bí mật ký khoá đã cũ, hoặc file bí mật bị lộ) | | Dừng webhook, chạy `sudo -u ai-worker env DATA_DIR=/opt/ai-worker/data KEYS_DIR=/opt/ai-worker/keys python3 /opt/ai-worker/webhook.py --rotate-device-secret`, rồi bật lại: mọi máy nhận khoá mới ở lần gửi kế tiếp, khoá cũ vẫn dùng được cho tới lúc đó. Với `--drop-old` các khoá cũ thôi hiệu lực ngay và mọi máy ghi danh lại bằng khoá chung ([RECEIVER.vi.md](RECEIVER.vi.md), mục 6) |
 | Nhật ký báo `409 this device is linked to another person` | Máy đổi người dùng | `sudo systemctl stop ai-worker-webhook`, rồi `sudo -u ai-worker env DATA_DIR=/opt/ai-worker/data KEYS_DIR=/opt/ai-worker/keys python3 /opt/ai-worker/webhook.py --forget-device <mã máy>`, rồi bật lại dịch vụ |
@@ -68,7 +68,7 @@ Trên bảng tổng, máy im 12 phút hiện ngoại tuyến, im một ngày th�
 | Nhân viên không nhận bản cập nhật | Plugin cũ hơn 0.23.0, kiểm chữ ký hỏng, hoặc thư mục plugin có `.git` | Xem mục 5 |
 | Mất hết quản trị | | `sudo bash manage-otp.sh --rescue <tên>` trong thư mục `server/` |
 | Dịch vụ không lên sau khi nâng cấp, nhật ký báo `Cannot back up ... before upgrading its schema` | Đĩa đầy, hoặc dịch vụ không được ghi vào thư mục dữ liệu | Chưa có gì bị đổi. Dọn bớt đĩa (`df -h /opt/ai-worker/data`), kiểm thư mục thuộc về `ai-worker`, rồi bật lại dịch vụ |
-| Dịch vụ không lên, nhật ký báo `has schema version 2, newer than this program` | Cài bản cũ đè lên cơ sở dữ liệu mà bản mới đã nâng | Cài lại bản mới, hoặc quay lui bằng bản sao làm trước khi nâng: mục 5 |
+| Dịch vụ không lên, nhật ký báo `has schema version <n>, newer than this program (<m>)` | Cài bản cũ đè lên cơ sở dữ liệu mà bản mới đã nâng | Cài lại bản mới, hoặc quay lui bằng bản sao làm trước khi nâng: mục 5 |
 | Trang Telegram báo tên miền của bot không hợp lệ | Bot chưa gắn với địa chỉ bảng tổng | Gửi `/setdomain` cho @BotFather kèm tên miền bảng tổng |
 | "Tài khoản Telegram này chưa liên kết" | Người đó chưa liên kết Telegram | Đăng nhập bằng tên và mã, rồi liên kết ở `/telegram` |
 | Lộ khoá bot Telegram | Ai có khoá cũng ký được lần đăng nhập | Thu hồi bằng `/revoke` trong @BotFather, ghi khoá mới vào `/etc/ai-worker.env`, khởi động lại dịch vụ |
@@ -91,7 +91,7 @@ Sao lưu mỗi ngày, khi máy chủ đang chạy. Dùng lệnh sao lưu của c
 sudo python3 -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).backup(sqlite3.connect(sys.argv[2]))' /opt/ai-worker/data/board.db /backup/ai-worker-board-$(date +%F).db
 ```
 
-Sao lưu tài khoản riêng, chỉ root đọc được, vì có mã bí mật OTP (và người dùng Telegram đã liên kết). Giữ một bản `/etc/ai-worker.env` theo cùng cách: file này chứa `INGEST_KEY` và, khi dùng, khoá bot Telegram:
+Sao lưu tài khoản riêng, chỉ root đọc được, vì có mã bí mật OTP (và người dùng Telegram đã liên kết). Giữ các bản của `/etc/ai-worker.env` theo cùng cách: file này chứa `INGEST_KEY` và, khi dùng, khoá của bot đăng nhập; cùng với, khi dùng, `/etc/ai-worker-telegram.env` (khoá của bot hỏi bảng) và `/etc/ai-worker-receiver.env` (thiết lập của bộ nhận Go):
 
 ```bash
 sudo python3 -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).backup(sqlite3.connect(sys.argv[2]))' /opt/ai-worker/keys/accounts.db /root/ai-worker-accounts-$(date +%F).db && sudo chmod 600 /root/ai-worker-accounts-*.db
@@ -214,7 +214,7 @@ Quay về bản cũ: phát hành lại code cũ với số phiên bản mới, c
 ### Khoá
 
 - **Khoá ký:** thêm khoá mới vào `~/.ai-worker-keys/allowed_signers`, phát hành một bản, rồi từ bản sau ký bằng khoá mới. Nếu lộ khoá chính, ký ngay bằng khoá dự phòng và bỏ khoá cũ trong bản đó.
-- **`INGEST_KEY`:** đổi khoá này thì mọi máy ngừng gửi cho tới khi cài gói đóng với khoá mới. Chỉ đổi khi khoá bị lộ.
+- **`INGEST_KEY`:** đổi khoá này thì các máy chưa có khoá riêng, và các máy cài mới, ngừng gửi cho tới khi cài gói đóng với khoá mới; máy đã gửi bằng khoá riêng của nó vẫn gửi và cập nhật bình thường. Chỉ đổi khi khoá bị lộ.
 
 ## 6. Chính sách ghi nhật ký
 

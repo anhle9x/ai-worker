@@ -80,7 +80,8 @@ Giúp công ty thấy Claude và các trợ lý AI được dùng thế nào tr�
 | Số yêu cầu được trả lời cùng lúc | Quá 32 (`BUSY_REQUESTS`), lần gửi hay yêu cầu của người chưa đăng nhập nhận 503 kèm `Retry-After` từ 30 tới 90 giây; người đã đăng nhập, máy có khoá riêng và `/health` vẫn được trả lời |
 | Đăng nhập sai | 5 mỗi IP và 20 mỗi tài khoản, trong 15 phút |
 | Kết nối | Tổng 256, 16 mỗi IP, mỗi kết nối 120 giây |
-| Dò quét | 20 lỗi (401/404) trong 10 phút thì chặn IP chưa đăng nhập 15 phút; 401 vì phiên đã hết (máy chủ khởi động lại) và 404 của `/sse/ticket` cho người đã đăng nhập khi không có bộ nhận thì không tính, bảng có phiên đã hết tải trang đăng nhập cũng không tính, để văn phòng chung một địa chỉ không bị khoá sau một lần khởi động lại |
+| Dò quét | Quá 60 yêu cầu một phút, hoặc 20 lỗi (401/404) trong 10 phút thì chặn IP chưa đăng nhập 15 phút; 401 vì phiên đã hết (máy chủ khởi động lại) và 404 của `/sse/ticket` cho người đã đăng nhập khi không có bộ nhận thì không tính, bảng có phiên đã hết tải trang đăng nhập cũng không tính, để văn phòng chung một địa chỉ không bị khoá sau một lần khởi động lại |
+| Tài khoản | 200; mỗi tài khoản tối đa 2 máy chạy thanh menu |
 | Màn hình TV | 20 đã ghép, 3 đang chờ mỗi IP, tổng 30 đang chờ |
 | Khoá cho công cụ AI (MCP) | 50 khoá; mỗi khoá 120 yêu cầu trong 10 phút; mỗi thông điệp 16 KB |
 | Khoá cho dự án hay ứng dụng AI | 20 khoá; mỗi khoá 120 lần gửi trong 10 phút; mỗi lần gửi tối đa 256 KB và 500 lượt; mỗi khoá 100.000 lượt một ngày |
@@ -94,7 +95,7 @@ Giúp công ty thấy Claude và các trợ lý AI được dùng thế nào tr�
 |---|---|
 | Số liệu theo giờ của một máy | 8 ngày |
 | Tổng theo từng người từng ngày (chi phí, token, số việc giao, văn phòng) | Tháng hiện tại và 12 tháng trước đó |
-| Bản sao cơ sở dữ liệu làm trước một lần nâng lược đồ | 30 ngày |
+| Bản sao cơ sở dữ liệu làm trước một lần nâng lược đồ | 30 ngày với `board.db`, 7 ngày với `accounts.db` |
 | Máy không gửi nữa | Hiện ngoại tuyến sau 12 phút, xoá sau 30 ngày |
 | Báo cáo của bộ nối cho Codex, Cursor và Gemini CLI | Được tính trong 2 giờ kể từ lúc gửi, riêng "đang làm" trong 30 phút; trên máy, phiên không có sự kiện nào trong 2 giờ thì bị bỏ |
 | Nhật ký thao tác | 12 tháng |
@@ -559,7 +560,7 @@ node tests/extension/check-extension.js
 node tests/check-map-layout.js
 ```
 
-`.github/workflows/test-install.yml` chạy ở mỗi lần đẩy code lên repo công khai, và ở mọi nơi khi được bấm chạy tay; lần đẩy lên repo riêng tư, như bản phát triển, bỏ qua mọi việc, nên ở đó các bước kiểm ở trên được chạy trên máy người phát triển. Việc `code-check` kiểm mã Python, chạy test của hook, mọi module test của máy chủ (`python3 -m unittest`), `go vet` và `go test` của bộ nhận, test bộ nối và bộ đo, bước kiểm tiện ích và bước kiểm bố cục bản đồ. Trên Ubuntu thì đóng gói, thử bước kiểm dữ liệu riêng (`tests/test-check-clean.sh`), phần đầu của các skill, quy tắc hai ngôn ngữ (`tests/check-i18n.py`) và các bản đồ, rồi cài thử plugin, máy chủ và bộ nhận Go (`tests/linux/test-receiver.sh`), và thử script thanh menu và gói .deb (`tests/menubar/test-menubar.sh`, `test-deb.sh`). Trên Windows có ba việc: một việc cài thử, thử mở lại app sau `/update`, bộ nối và biểu tượng ở khay (`tests/menubar/test-menubar.ps1`); một việc dựng `AI Worker.exe` và `AI Worker.msi`, cài không cần quyền quản trị, ghép với máy chủ giả, cài bản mới đè lên app đang chạy rồi gỡ (`tests/menubar/test-windows-app.ps1`); một việc dựng gói `.msi` của plugin và thử nó (`tests/windows/test-msi.ps1`). Xem thêm [TEST-PLAN.vi.md](TEST-PLAN.vi.md), mục 1.
+`.github/workflows/test-install.yml` chạy ở mỗi lần đẩy code lên repo công khai, và ở mọi nơi khi được bấm chạy tay; lần đẩy lên repo riêng tư, như bản phát triển, bỏ qua mọi việc, nên ở đó các bước kiểm ở trên được chạy trên máy người phát triển. Việc `code-check` kiểm mã Python, chạy test của hook, mọi module test của máy chủ (`python3 -m unittest`), `go vet` và `go test` của bộ nhận, test bộ nối và bộ đo, bước kiểm tiện ích và bước kiểm bố cục bản đồ. Việc `build` đóng gói, thử bước kiểm dữ liệu riêng (`tests/test-check-clean.sh`), phần đầu của các skill, quy tắc hai ngôn ngữ (`tests/check-i18n.py`) và các bản đồ; việc `ubuntu` sau đó cài thử plugin, máy chủ và bộ nhận Go (`tests/linux/test-receiver.sh`), và thử script thanh menu và gói .deb (`tests/menubar/test-menubar.sh`, `test-deb.sh`). Ba việc Windows chỉ chạy khi một lần đẩy code làm đổi thứ chúng kiểm, hoặc khi được bấm chạy tay: một việc cài thử, thử mở lại app sau `/update`, bộ nối và biểu tượng ở khay (`tests/menubar/test-menubar.ps1`); một việc dựng `AI Worker.exe` và `AI Worker.msi`, cài không cần quyền quản trị, ghép với máy chủ giả, cài bản mới đè lên app đang chạy rồi gỡ (`tests/menubar/test-windows-app.ps1`); một việc dựng gói `.msi` của plugin và thử nó (`tests/windows/test-msi.ps1`). Xem thêm [TEST-PLAN.vi.md](TEST-PLAN.vi.md), mục 1.
 
 `server/test_webhook.py` đối chiếu tên trường giữa trang và máy chủ, nhưng chỉ đọc mã, nên sửa trang vẫn phải mở trình duyệt xem.
 

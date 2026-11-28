@@ -2,6 +2,14 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.52.2 - 2026-11-28
+
+### Fixed
+- `webhook.py --revoke-device` from the command line now stops the computer's key while the webhook runs, within 5 seconds. It runs as a program of its own, and the running webhook kept the keys it had read until it was restarted, so a revoked computer could go on sending. The webhook now asks the database every 5 seconds whether the revoked computers changed, and reads the keys again when they did.
+
+### Changed
+- The docs were checked against the code and brought back in line: the board is a diagram (Default, 2.5D, 3D) and a Map (2D, 2.5D, 3D globe), no longer a "3D office"; what changing `INGEST_KEY` stops, which settings files to back up, how long the copy of `accounts.db` before an upgrade is kept (7 days), the limit on probing (60 requests a minute), the CI jobs, `skip_log` on a Caddy older than 2.8, and the paths, tests and Admin page sections that were missing. `install.sh` no longer tells every server to open the webhook's port: behind Caddy or nginx there is none to open.
+
 ## 0.52.1 - 2026-11-28
 
 ### Added

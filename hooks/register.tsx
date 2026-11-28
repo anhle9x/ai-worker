@@ -2444,7 +2444,7 @@ export const register: Register = on => {
       }
       return (
         <Box>
-          <Text>{tx('A new version {version} of the AI Worker Office plugin is available. ', { version: pending.version })}</Text>
+          <Text>{tx('A new version {version} of the AI Worker plugin is available. ', { version: pending.version })}</Text>
           <Button key="update" label={tx('Update')} onPress={async () => {
             const message = await updatePlugin($).catch(() => tx('Could not update. Try again later with /update.'))
             $.ui.toast(message)

@@ -63,7 +63,7 @@ Type these in the chat box of the Code tab:
 - **Helper assistants** (see 1.4): Claude hands side tasks to Gemma, ChatGPT or Gemini by itself, but only to the ones installed on your computer. The list says which ones yours has.
 - **Skills for people who write code or run systems,** such as `/ai-worker:tdd`, `/ai-worker:qa-test`, `/ai-worker:security-audit` and `/ai-worker:write-spec`, and the `planner` assistant for big decisions. They come with the plugin too; if you do not do that kind of work, ignore them. A few need extra tools: see [SKILLS.md](SKILLS.md).
 
-The plugin has no MCP server of its own.
+The plugin adds its own tools (the helper assistants, and the board once paired) by itself: Claude Code lists them under `ai-worker`, and there is no separate MCP server to install.
 
 ### 1.3 The office page (`/office`)
 
@@ -73,7 +73,7 @@ It shows only the sessions on **your** computer:
 - **Click a session** to see its plan, how full its context is, and its cost.
 - **When a conversation gets long,** a note warns you at 60% and at 80% of the context. Past 80%, Claude is told too: it finishes what you asked, then writes a handoff note and suggests a new session in one line. If Claude then summarizes the older part by itself to make room, the plugin asks that summary to keep your instructions, the decisions, what failed and what is still open, and a note tells you so: carry on in the same conversation, no new session is needed.
 - **Carrying on in a new session.** When you have written handoff notes with `/ai-worker:handoff`, each new session is told the names and dates of the newest five. Say "continue the monthly report" and Claude reads that note first; say only "continue" and it asks which one. The plugin gives names and dates only: a note is opened when you ask to carry on with it.
-- **Cost:** today, the last 7 days, and a chart you can change (line, bars, candles; by hour or by day). In the time range menu, **Date range** shows just the days you pick, from one day to another; **Last 7 days** goes back.
+- **Cost:** today, the last 7 days, and a chart you can change (candles, line, bars, area, columns or heat map; by hour or by day). In the time range menu, **Date range** shows just the days you pick, from one day to another; **Last 7 days** goes back.
 - **Activity:** what was done in the open sessions, with a filter.
 - **Models & quota:** how much of your Claude account's 5-hour and 7-day limits are used. From 80% it turns red, and a bar appears above the chat box. Click **Hide** to hide that bar until the level rises again.
 
@@ -95,7 +95,7 @@ Claude hands side jobs to the helper assistants following the company rules:
 
 Before sending anything to ChatGPT or Gemini, Claude asks you, unless a permission rule already allows that assistant. A permission mode that asks nothing does not count as such a rule: you are still asked, because the text leaves your computer. Text that holds what looks like a key, a token or a password (an AWS or GitHub key, a private key, a password in a connection string or in a `.env` line, and the like) is not sent at all, whatever the rule or the mode: Claude is told what was found and on which line, without the value, so it can take it out and send again. A desk for an assistant that is not installed is hidden in the office.
 
-Before Claude runs `git commit`, the lines the commit adds are read the same way. If one holds what looks like a secret, you are asked first, with the file and the line but not the value: once a secret is in git it stays in the history, even if a later commit takes it out. And when a web page or a search result Claude reads holds text aimed at an AI (an order to ignore earlier instructions, to hide something from you, or to send keys somewhere), you see a short notice and Claude is told it is the page's text, not your request.
+Before Claude runs `git commit`, the lines the commit adds are read the same way. If one holds what looks like a secret, you are asked first, with the file and the line but not the value: once a secret is in git it stays in the history, even if a later commit takes it out. And when a web page or a search result Claude reads holds text aimed at an AI (an order to ignore earlier instructions, to hide something from you, or to send keys somewhere), you see a short notice and Claude is told it is the page's text, not your request. Answers that come back from a helper are read the same way: one that holds a secret, text aimed at an AI or a command that cannot be undone is flagged to Claude and counted.
 
 When you open Claude in a repository whose files set up the AI themselves, you see one line about what is new: for example `.mcp.json declares an MCP server "helper" that runs node tools/server.js`, or `.claude/settings.json lets Claude run any command without asking (Bash(*))`. These files come with a clone or a pull. If you did not add them, open them and check before you go on; Claude is told the same and asks you before it runs something because of them. Nothing is blocked. You are told once per change: the next session in the same repository says nothing until one of these files changes, and a repository you have had for more than 14 days says nothing the first time.
 
@@ -103,7 +103,7 @@ To sign in later: open Terminal or PowerShell and type `codex login` (ChatGPT) o
 
 ### 1.5 Updates
 
-When your admin releases a new version, a bar above the chat box shows **New version** with an **Update** button; you can also type `/update`.
+When your admin releases a new version, a bar above the chat box says a new version is available, with **Update** and **Later**; you can also type `/update`.
 
 1. Click **Update** and wait for the message that it is installed.
 2. In the Claude desktop app (Mac, Windows, Linux), a question offers to close the app and open it again: choose **Reopen now** (sessions that are still working stop), or **Later** and do it yourself. Anywhere else, quit the Claude app completely and open it again.
@@ -114,7 +114,7 @@ A version is installed only when it carries the admin's signature. Your computer
 
 Only a company package sends anything; a normal package sends nothing.
 
-- **Sent to the company server:** your name, your Claude account email, a computer ID, IP addresses, how many sessions are open, working or waiting, tokens, cost, quota, how many tasks went to each assistant, the plugin version.
+- **Sent to the company server:** your name, your Claude account email, a computer ID, IP addresses, how many sessions are open, working or waiting, tokens, cost, quota, how many tasks went to each assistant, the plugin version; also a one-way hash of the computer's hardware ID, the Claude models and kinds of helper in use, which assistants are installed, counts of what the plugin stopped, and one record per task given to a helper (its lengths, outcome and a fingerprint, never the text).
 - **Sent by the connector for Codex, Cursor and Gemini CLI,** if you installed it (see 1.10): your name and email, a computer ID, and for each tool how many sessions are open, working or waiting.
 - **Never sent:** chat content, questions, answers, file names, file contents, project names.
 
@@ -202,7 +202,7 @@ It updates by itself every second:
 - **Diagram:** each person linked to Claude and the helper assistants; moving dots mean work is happening or being handed over. **Click a person** to see their numbers.
 - **Heat map:** who used the most, and at what hour, over the past 24 hours.
 - **Today's numbers, usage per assistant, an event log** (newest on top) **and a 24-hour chart.**
-- **View mode:** switch between the diagram and the map of branches, in 2D or 3D.
+- **View mode** (bottom left): Default (flat), 2.5D (tilted) or 3D (drag to rotate) for the diagram, or **Map** for the offices, which has its own 2D, 2.5D and 3D globe. The page on your own computer has the three diagram views only.
 - **Replay last 24 hours:** play back the day; **Back to now** returns to live.
 - **Explain** shows what each colour and line means.
 - **Detail board** (`/board`): the same numbers as a table, with the Plugin column showing which computers are not on the latest version. Below the table, **Use by week and month** starts with charts: the team's cost per week for the last 12 weeks and per month for up to 13 months, then a small row of columns for each office, all on one scale. A striped column is a week or month that is not whole: the current one, or the one the numbers start in. Point at a column, or tap it on a phone, to see its dates and exact amount. Under the charts, a table shows the cost of this week and this month for the whole team, each office and each person, next to last week and last month. ▲ and ▼ compare with the same number of days before, so a Wednesday is measured against Monday to Wednesday of last week. A dash means the server had no numbers yet for that time. Wall screens do not have this part.
@@ -342,13 +342,16 @@ Personal plans (Pro, Max) are not in that report.
 
 - **Open sessions:** who is logged in, from where. **End** one, or **End the other sessions** to log everyone else out.
 - **Audit log:** logins, changes and refusals for the chosen month. Kept 12 months; the page shows the newest 300 lines. **Log check** above it says whether any line was changed or taken out of the database by hand, and shows the last fingerprint: note it down now and then to compare later. It also says if the cost of a day older than a week was changed by hand (**Cost check**). **Sealed days** below lists the fingerprint of each of the last 14 days no longer counted again; an admin who linked Telegram gets the newest one each morning. Keep those messages, or note the fingerprints: a different one later means the log was rewritten.
-- **Stopped by ai-worker:** how many times, across the team in the last 7 days, a key or password was kept from ChatGPT or Gemini, a commit or a risky command was asked about, or a page that tried to steer Claude was flagged. Counts only, never what it was.
+- **Stopped by ai-worker:** how many times, across the team in the last 7 days, a key or password was kept from ChatGPT or Gemini, a commit or a risky command was asked about, or a page or a helper's answer that tried to steer Claude or held a secret was flagged. Counts only, never what it was.
 - **Keys for AI tools not used for 30 days** are listed above the table in **Paired devices and keys**; revoke the ones nobody needs.
 - **Computers and their keys** lists every staff computer that has its own key. When a computer is lost, stolen or its owner leaves, click **Revoke** on its row and enter your OTP: it stops sending at once, and the key in the install package cannot bring it back. **Let back** lets it enrol again. **Any network** lets that computer send its numbers and get updates from outside the office networks, and **Office only** takes that back; viewing the board still needs an office network.
+- **Work handed to AI helpers:** one record per task given to ChatGPT, Gemini or Gemma for the chosen month (lengths, outcome, never the text); kept 3 months, the newest 50 shown.
+- **Reads by AI tools and Telegram chats:** each time a key for an AI tool or a Telegram chat read the board; kept 3 months, the newest 100 shown.
+- **Gemma server:** the address computers too weak to run Gemma ask instead, with **Check** and **Save** (see Gemma on a server in INSTALL.md).
 
 ### 3.7 Menu bar downloads
 
-The **Menu bar icon** section offers the installers for managers (see 2.3). The server writes its own address into each file, so a manager only installs and pairs.
+The **Menu bar icon** section offers the installers for managers (see 2.3). The server writes its own address into each file, so a manager only installs and pairs. **Plugin for staff computers (Windows)** offers `AI-Worker-Plugin.msi`, the plugin already set up for this board.
 
 ### 3.8 AI projects and applications
 

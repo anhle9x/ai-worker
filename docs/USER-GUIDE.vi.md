@@ -63,7 +63,7 @@ Gõ trong ô chat của thẻ Code:
 - **Trợ lý phụ** (xem 1.4): Claude tự giao việc phụ cho Gemma, ChatGPT hoặc Gemini, nhưng chỉ cho những trợ lý đã cài trên máy bạn. Danh sách cho biết máy bạn có cái nào.
 - **Skill cho người viết code hoặc vận hành hệ thống,** như `/ai-worker:tdd`, `/ai-worker:qa-test`, `/ai-worker:security-audit`, `/ai-worker:write-spec`, và trợ lý `planner` cho quyết định lớn. Chúng cũng đi kèm plugin; bạn không làm loại việc đó thì cứ bỏ qua. Một vài skill cần thêm công cụ: xem [SKILLS.vi.md](SKILLS.vi.md).
 
-Plugin không có máy chủ MCP nào của riêng nó.
+Plugin tự thêm các công cụ của nó (các trợ lý phụ, và bảng khi đã ghép): Claude Code liệt kê chúng dưới tên `ai-worker`, và không có máy chủ MCP riêng nào để cài thêm.
 
 ### 1.3 Trang văn phòng (`/office`)
 
@@ -73,7 +73,7 @@ Trang chỉ hiện các phiên trên **máy của bạn**:
 - **Bấm vào một phiên** để xem kế hoạch, mức đầy của ngữ cảnh và chi phí.
 - **Khi cuộc trò chuyện dài,** có dòng nhắc ở mức 60% và 80% ngữ cảnh. Quá 80% thì Claude cũng được báo: nó làm xong việc bạn nhờ, rồi ghi bàn giao và đề nghị một dòng mở phiên mới. Nếu sau đó Claude tự tóm tắt phần cũ để lấy chỗ, plugin dặn bản tóm tắt giữ lại lời dặn của bạn, các quyết định, việc đã hỏng và việc còn bỏ ngỏ, rồi có dòng báo cho bạn biết: cứ làm tiếp trong cùng cuộc trò chuyện, không cần mở phiên mới.
 - **Làm tiếp trong phiên mới.** Khi bạn đã ghi bàn giao bằng `/ai-worker:handoff`, mỗi phiên mới được báo tên và ngày của năm ghi chú mới nhất. Bạn nói "làm tiếp báo cáo tháng" thì Claude đọc ghi chú đó trước; chỉ nói "làm tiếp" thì nó hỏi việc nào. Plugin chỉ đưa tên và ngày: ghi chú chỉ được mở khi bạn nhờ làm tiếp việc đó.
-- **Chi phí:** hôm nay, 7 ngày qua, và biểu đồ đổi được kiểu (đường, cột, nến; theo giờ hoặc theo ngày). Trong menu khung thời gian, mục **Khoảng ngày** chỉ hiện những ngày bạn chọn, từ ngày này tới ngày kia; **7 ngày gần nhất** để quay về.
+- **Chi phí:** hôm nay, 7 ngày qua, và biểu đồ đổi được kiểu (nến, đường, thanh, vùng, cột hay bản đồ nhiệt; theo giờ hoặc theo ngày). Trong menu khung thời gian, mục **Khoảng ngày** chỉ hiện những ngày bạn chọn, từ ngày này tới ngày kia; **7 ngày gần nhất** để quay về.
 - **Hoạt động:** những việc đã làm trong các phiên đang mở, có ô lọc.
 - **Models & quota:** đã dùng bao nhiêu hạn mức 5 giờ và 7 ngày của tài khoản Claude. Từ 80% thì chuyển đỏ, và một thanh hiện trên ô chat. Bấm **Ẩn** để ẩn thanh đó cho tới khi mức dùng tăng tiếp.
 
@@ -95,7 +95,7 @@ Claude giao việc phụ cho các trợ lý theo quy định của công ty:
 
 Trước khi gửi gì sang ChatGPT hay Gemini, Claude hỏi bạn, trừ khi đã có một quy tắc quyền cho phép sẵn trợ lý đó. Chế độ quyền không hỏi gì thì không được tính là quy tắc như vậy: bạn vẫn được hỏi, vì chữ sẽ rời khỏi máy bạn. Trợ lý nào chưa cài thì bàn của trợ lý đó bị ẩn trong văn phòng. Chữ có thứ trông như khoá, token hay mật khẩu (khoá AWS hay GitHub, khoá riêng, mật khẩu trong chuỗi kết nối hay trong một dòng `.env`, và tương tự) thì hoàn toàn không được gửi, dù có quy tắc hay chế độ nào: Claude được báo đã thấy gì và ở dòng nào, không kèm giá trị, để bỏ nó ra rồi gửi lại.
 
-Trước khi Claude chạy `git commit`, các dòng commit thêm vào cũng được đọc như vậy. Dòng nào có thứ trông như bí mật thì bạn được hỏi trước, kèm file và dòng nhưng không kèm giá trị: bí mật đã vào git thì ở lại trong lịch sử, kể cả khi commit sau bỏ nó đi. Còn khi một trang web hay kết quả tìm kiếm Claude đọc có chữ nhắm vào AI (lệnh bỏ qua hướng dẫn trước, giấu bạn điều gì, hay gửi khoá đi đâu đó), bạn thấy một thông báo ngắn và Claude được báo đó là chữ của trang, không phải yêu cầu của bạn.
+Trước khi Claude chạy `git commit`, các dòng commit thêm vào cũng được đọc như vậy. Dòng nào có thứ trông như bí mật thì bạn được hỏi trước, kèm file và dòng nhưng không kèm giá trị: bí mật đã vào git thì ở lại trong lịch sử, kể cả khi commit sau bỏ nó đi. Còn khi một trang web hay kết quả tìm kiếm Claude đọc có chữ nhắm vào AI (lệnh bỏ qua hướng dẫn trước, giấu bạn điều gì, hay gửi khoá đi đâu đó), bạn thấy một thông báo ngắn và Claude được báo đó là chữ của trang, không phải yêu cầu của bạn. Câu trả lời từ trợ lý phụ gửi về cũng được đọc như vậy: câu nào có bí mật, chữ nhắm vào AI hay lệnh không hoàn tác được thì Claude được báo và được đếm lại.
 
 Khi bạn mở Claude trong một repo có file tự cấu hình AI, bạn thấy một dòng về những gì mới: ví dụ `.mcp.json khai báo server MCP "helper" chạy lệnh node tools/server.js`, hay `.claude/settings.json cho Claude chạy mọi lệnh mà không hỏi (Bash(*))`. Các file này đến cùng một lần clone hay pull. Nếu không phải bạn thêm, hãy mở ra xem trước khi làm tiếp; Claude cũng được báo như vậy và hỏi bạn trước khi chạy gì vì chúng. Không có gì bị chặn. Mỗi thay đổi chỉ báo một lần: phiên sau trong cùng repo không nói gì cho tới khi một file trong số đó đổi, và repo bạn đã có hơn 14 ngày thì lần đầu cũng không nói gì.
 
@@ -103,7 +103,7 @@ Khi bạn mở Claude trong một repo có file tự cấu hình AI, bạn thấ
 
 ### 1.5 Cập nhật
 
-Khi người quản trị phát hành bản mới, thanh trên ô chat hiện **Có bản mới** kèm nút **Cập nhật**; gõ `/update` cũng được.
+Khi người quản trị phát hành bản mới, thanh trên ô chat báo có bản mới, kèm nút **Cập nhật** và **Để sau**; gõ `/update` cũng được.
 
 1. Bấm **Cập nhật** và chờ báo đã cài xong.
 2. Trong app Claude desktop (Mac, Windows, Linux), một câu hỏi hiện ra đề nghị đóng app rồi mở lại: chọn **Mở lại ngay** (các phiên đang làm dở sẽ dừng), hoặc **Để sau** rồi tự làm. Ở nơi khác thì thoát hẳn app Claude rồi mở lại.
@@ -114,7 +114,7 @@ Bản mới chỉ được cài khi có chữ ký đúng của người quản t
 
 Chỉ gói của công ty mới gửi; gói thường không gửi gì.
 
-- **Gửi lên máy chủ công ty:** họ tên, email tài khoản Claude, mã máy, địa chỉ IP, số phiên đang mở, đang làm, đang chờ, token, chi phí, hạn mức, số việc giao cho từng trợ lý, phiên bản plugin.
+- **Gửi lên máy chủ công ty:** họ tên, email tài khoản Claude, mã máy, địa chỉ IP, số phiên đang mở, đang làm, đang chờ, token, chi phí, hạn mức, số việc giao cho từng trợ lý, phiên bản plugin; cùng với bản băm một chiều của mã phần cứng máy, các model Claude và loại trợ lý đang dùng, trợ lý nào đã cài, số lần plugin đã chặn, và một bản ghi cho mỗi việc giao cho trợ lý (độ dài, kết quả và dấu vân tay, không bao giờ có chữ).
 - **Bộ nối cho Codex, Cursor và Gemini CLI gửi,** nếu bạn đã cài (xem 1.10): họ tên và email, mã máy, và với mỗi công cụ là số phiên đang mở, đang làm, đang chờ.
 - **Không bao giờ gửi:** nội dung chat, câu hỏi, câu trả lời, tên file, nội dung file, tên dự án.
 
@@ -202,7 +202,7 @@ Trang tự cập nhật mỗi giây:
 - **Sơ đồ:** mỗi người nối với Claude và các trợ lý phụ; hạt sáng chạy nghĩa là đang làm hoặc đang giao việc. **Bấm vào một người** để xem số liệu của người đó.
 - **Bản đồ nhiệt:** ai dùng nhiều nhất, vào giờ nào, trong 24 giờ qua.
 - **Chỉ số hôm nay, mức dùng từng trợ lý, nhật ký sự kiện** (mới nhất ở trên) **và biểu đồ 24 giờ.**
-- **Chế độ xem:** chuyển giữa sơ đồ và bản đồ các chi nhánh, dạng 2D hoặc 3D.
+- **Chế độ xem** (góc dưới bên trái): Mặc định (phẳng), 2.5D (nghiêng) hoặc 3D (kéo để xoay) cho sơ đồ, hay **Bản đồ** cho các văn phòng, có riêng ba kiểu 2D, 2.5D và quả địa cầu 3D. Trang trên máy của chính bạn chỉ có ba kiểu xem sơ đồ.
 - **Tua lại 24 giờ:** xem lại diễn biến trong ngày; **Về hiện tại** để quay về số liệu đang chạy.
 - **Giải thích** cho biết mỗi màu, mỗi đường nghĩa là gì.
 - **Bảng chi tiết** (`/board`): cùng số liệu dạng bảng, có cột Plugin cho biết máy nào chưa lên bản mới nhất. Bên dưới bảng, phần **Mức dùng theo tuần và theo tháng** mở đầu bằng biểu đồ: chi phí của cả đội theo tuần trong 12 tuần gần nhất và theo tháng trong tối đa 13 tháng, rồi mỗi văn phòng một hàng cột nhỏ, tất cả cùng một thang đo. Cột sọc là tuần hoặc tháng chưa trọn: tuần, tháng hiện tại, hoặc tuần, tháng bắt đầu có số liệu. Rê chuột vào một cột, hoặc chạm vào nó trên điện thoại, để xem ngày tháng và số tiền chính xác. Dưới biểu đồ là bảng cho thấy chi phí tuần này và tháng này của cả đội, từng văn phòng và từng người, đặt cạnh tuần trước và tháng trước. ▲ và ▼ là so với cùng số ngày trước đó, nên ngày thứ Tư được đem so với thứ Hai tới thứ Tư của tuần trước. Dấu gạch nghĩa là lúc đó máy chủ chưa có số liệu. Màn hình treo tường không có phần này.
@@ -342,13 +342,16 @@ Gói cá nhân (Pro, Max) không có trong báo cáo này.
 
 - **Phiên đang mở:** ai đang đăng nhập, từ đâu. Bấm **Kết thúc** một phiên, hoặc **Kết thúc các phiên khác** để đăng xuất mọi người khác.
 - **Nhật ký:** đăng nhập, thay đổi và các lần bị từ chối trong tháng đã chọn. Giữ 12 tháng; trang hiện 300 dòng mới nhất. Dòng **Kiểm nhật ký** phía trên cho biết có dòng nào bị sửa hay bị xoá khỏi cơ sở dữ liệu bằng tay không, và hiện dấu vân tay cuối: thỉnh thoảng ghi lại để so về sau. Trang cũng báo nếu chi phí của một ngày cũ hơn một tuần bị sửa bằng tay (**Kiểm sổ chi phí**). Bảng **Các ngày đã niêm phong** bên dưới liệt kê mã của 14 ngày gần nhất không còn được đếm lại; quản trị đã liên kết Telegram nhận mã mới nhất mỗi sáng. Giữ các tin đó, hoặc chép lại mã: về sau mã khác đi nghĩa là nhật ký đã bị viết lại.
-- **ai-worker đã chặn:** trên cả team trong 7 ngày qua, bao nhiêu lần khoá hay mật khẩu không được gửi sang ChatGPT hay Gemini, bao nhiêu commit hay lệnh rủi ro được hỏi lại, bao nhiêu trang tìm cách lái Claude bị cảnh báo. Chỉ số đếm, không bao giờ có nội dung.
+- **ai-worker đã chặn:** trên cả team trong 7 ngày qua, bao nhiêu lần khoá hay mật khẩu không được gửi sang ChatGPT hay Gemini, bao nhiêu commit hay lệnh rủi ro được hỏi lại, bao nhiêu trang hay câu trả lời của trợ lý phụ tìm cách lái Claude hoặc chứa bí mật bị cảnh báo. Chỉ số đếm, không bao giờ có nội dung.
 - **Khoá cho công cụ AI không dùng 30 ngày** được liệt kê phía trên bảng ở mục **Thiết bị và khoá đã ghép**; thu hồi khoá nào không ai cần.
 - **Máy nhân viên và khoá riêng** liệt kê mọi máy nhân viên đã có khoá riêng. Khi một máy bị mất, bị lấy, hay người dùng nghỉ việc, bấm **Thu hồi** ở dòng của máy đó rồi nhập OTP: máy dừng gửi ngay, và khoá trong gói cài cũng không đưa nó quay lại được. **Cho gửi lại** để máy ghi danh lại. **Mọi mạng** cho máy đó gửi số liệu và nhận bản cập nhật từ ngoài các mạng văn phòng, **Chỉ văn phòng** thì rút lại; xem bảng vẫn cần mạng văn phòng.
+- **Việc giao cho nhân viên AI:** một bản ghi cho mỗi việc giao cho ChatGPT, Gemini hay Gemma trong tháng đã chọn (độ dài, kết quả, không bao giờ có chữ); giữ 3 tháng, hiện 50 bản ghi mới nhất.
+- **Các lần công cụ AI và chat Telegram đọc bảng:** mỗi lần một khoá cho công cụ AI hay một chat Telegram đọc bảng; giữ 3 tháng, hiện 100 lần mới nhất.
+- **Máy chủ Gemma:** địa chỉ mà các máy quá yếu để chạy Gemma sẽ hỏi thay, có nút **Kiểm tra** và **Lưu** (xem phần Gemma trên máy chủ trong INSTALL.vi.md).
 
 ### 3.7 File cài biểu tượng thanh menu
 
-Mục **Biểu tượng thanh menu** có các file cài cho quản lý (xem 2.3). Máy chủ tự điền địa chỉ của mình vào từng file, nên quản lý chỉ việc cài và ghép.
+Mục **Biểu tượng thanh menu** có các file cài cho quản lý (xem 2.3). Máy chủ tự điền địa chỉ của mình vào từng file, nên quản lý chỉ việc cài và ghép. Mục **Plugin cho máy nhân viên (Windows)** có `AI-Worker-Plugin.msi`, plugin đã cài sẵn cho bảng này.
 
 ### 3.8 Dự án và ứng dụng AI
 

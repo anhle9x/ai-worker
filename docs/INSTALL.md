@@ -114,7 +114,7 @@ The server has an MCP endpoint at `/mcp`. MCP (Model Context Protocol) is the co
 - The server stores a hash of it, never the key. The Admin page shows its first characters, what it reads and when it was last used, and **Revoke** stops it at once. A key that is lost cannot be shown again: revoke it and ask for a new one.
 - It lapses after 30 days without use, and after 1 year at most.
 - One key may ask 120 times in 10 minutes. At most 50 keys.
-- Each read is logged for 3 months and shown on the Admin page under **Reads by AI tools**: which key, which tool, from which IP. The question itself never reaches the server.
+- Each read is logged for 3 months and shown on the Admin page under **Reads by AI tools and Telegram chats**: which key, which tool, from which IP. The question itself never reaches the server.
 - What the tool reads is sent to the company that makes the tool, as part of the person's question. A key that reads totals only keeps people's names out of that.
 
 **Tried so far.** In the real tools, on macOS: Claude Code 2.1.318 and Codex CLI 0.164.0 each read the board and answered from it. Claude Code spoke protocol revision 2026-07-28 and, when told to, the older handshake that opens with `initialize`; Codex spoke revision 2025-06-18. A key that reads totals only was tried with Claude Code: it said that each person's numbers exist but its key may not read them. The `claude mcp add` and `codex mcp add` lines the page gives were run as written. Cursor and Gemini CLI have not been tried in the real tools yet, and no tool has been tried on Windows or Linux; those lines follow each tool's documentation. The Chat tab of the Claude desktop app was tried as well, through a claude.ai connector: see the next section.

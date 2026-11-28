@@ -18,7 +18,7 @@ Standard library only, Python 3.8+. Settings come from environment variables:
   POST /ingest   Authorization: Bearer <INGEST_KEY>   body: the numbers of one computer (JSON)
   GET  /health                                answers: ok
   GET  /                                        operations dashboard of the whole team (text board: /board), login with a 6-digit OTP
-  GET  /data, /static/<file>                   numbers and files of the 3D page (login required)
+  GET  /data, /static/<file>                   numbers and files of the board page (login required)
   POST /locations, /team-csv, /team-sale         name locations, load the Team plan CSV, mark the sales team (login required)
   POST /mcp      Authorization: Bearer <key approved by an admin>   one MCP message; read-only, the wall view as text (MCP=0 removes it)
 
@@ -57,7 +57,7 @@ Only numbers are stored (sessions, tokens, money, tasks delegated); a computer n
   POST /ingest   Authorization: Bearer <INGEST_KEY>   thân: số liệu một máy (JSON)
   GET  /health                                trả: ok
   GET  /                                        bảng điều khiển vận hành cả team (bảng chữ: /board), đăng nhập bằng mã OTP 6 số
-  GET  /data, /static/<file>                   số liệu và file của trang 3D (cần đăng nhập)
+  GET  /data, /static/<file>                   số liệu và file của trang bảng (cần đăng nhập)
   POST /locations, /team-csv, /team-sale         đặt tên địa điểm, nạp CSV gói Team, đánh dấu đội sale (cần đăng nhập)
   POST /mcp      Authorization: Bearer <khoá do quản trị duyệt>   một thông điệp MCP; chỉ đọc, phần treo tường dạng chữ (MCP=0 thì gỡ)
 
@@ -2097,8 +2097,10 @@ if __name__ == "__main__":
         print("forgot %s" % sys.argv[2] if forgotten else "no such device: %s" % sys.argv[2])
         sys.exit(0 if forgotten else 1)
     if len(sys.argv) == 3 and sys.argv[1] == "--revoke-device":
-        # the computer's key stops working at once, and the shared key no longer sends for it; --forget-device lets it back
-        # khoá của máy thôi có hiệu lực ngay, và khoá chung cũng không gửi cho nó được nữa; --forget-device cho nó quay lại
+        # the computer's key stops working within REVOKED_RECHECK_SECONDS in the running webhook, and the shared key no longer sends for it;
+        # --forget-device lets it back
+        # khoá của máy thôi có hiệu lực trong webhook đang chạy sau tối đa REVOKED_RECHECK_SECONDS, và khoá chung cũng không gửi cho nó được
+        # nữa; --forget-device cho nó quay lại
         revoked = DEVICE_KEYS.revoke(sys.argv[2], time.time())
         if revoked:
             AUDIT_LOG.write(action="device-revoked", device=sys.argv[2], actor="command line")
