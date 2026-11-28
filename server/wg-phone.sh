@@ -27,20 +27,30 @@ if ! printf '%s' "$IP" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; then
   say "Give the server's public IPv4 address, the one the board's name points to: sudo bash $0 203.0.113.10" "Hãy ghi IPv4 công khai của máy chủ, địa chỉ mà tên miền của bảng trỏ tới: sudo bash $0 203.0.113.10"
   exit 1
 fi
-# behind NAT the phone's packets for the public IP would not be delivered on this machine: not handled here
-# sau NAT, gói của điện thoại gửi tới IP công khai sẽ không được giao trên máy này: script không xử lý trường hợp đó
-if ! ip -4 -o addr | grep -q " $IP/"; then
-  say "$IP is not on this machine (behind NAT?). This script only handles a server that holds its public IP: nothing changed." "$IP không nằm trên máy này (máy sau NAT?). Script chỉ dùng cho máy chủ giữ IP công khai của chính nó: chưa sửa gì."
-  exit 1
-fi
 if [ -e /etc/wireguard/wg0.conf ]; then
   say "/etc/wireguard/wg0.conf already exists: nothing changed." "Đã có /etc/wireguard/wg0.conf: chưa sửa gì."
   exit 1
 fi
-if ip -4 addr | grep -q " $NET\."; then
-  say "The range $NET.0/24 is already used by a network card: nothing changed." "Dải $NET.0/24 đã có card mạng dùng: chưa sửa gì."
-  exit 1
-fi
+# the addresses read once into a variable: with pipefail, grep -q stopping early would make `ip ... | grep -q` fail on a machine with many
+# network cards (Docker, Tailscale), and the checks below would answer wrong
+# đọc địa chỉ một lần vào biến: với pipefail, grep -q dừng sớm làm `ip ... | grep -q` lỗi trên máy nhiều card mạng (Docker, Tailscale),
+# và các bước kiểm dưới đây sẽ trả lời sai
+ADDRS=$(ip -4 -o addr)
+# behind NAT the phone's packets for the public IP would not be delivered on this machine: not handled here
+# sau NAT, gói của điện thoại gửi tới IP công khai sẽ không được giao trên máy này: script không xử lý trường hợp đó
+case "$ADDRS" in
+  *" $IP/"*) ;;
+  *)
+    say "$IP is not on this machine (behind NAT?). This script only handles a server that holds its public IP: nothing changed." "$IP không nằm trên máy này (máy sau NAT?). Script chỉ dùng cho máy chủ giữ IP công khai của chính nó: chưa sửa gì."
+    exit 1
+    ;;
+esac
+case "$ADDRS" in
+  *" $NET."*)
+    say "The range $NET.0/24 is already used by a network card: nothing changed." "Dải $NET.0/24 đã có card mạng dùng: chưa sửa gì."
+    exit 1
+    ;;
+esac
 if ! command -v apt-get >/dev/null; then
   say "No apt-get: install wireguard-tools and qrencode yourself, then run this again." "Không có apt-get: hãy tự cài wireguard-tools và qrencode rồi chạy lại."
   exit 1
@@ -83,7 +93,7 @@ AllowedIPs = $IP/32
 PersistentKeepalive = 25
 EOF
 
-if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active'; then
+if command -v ufw >/dev/null && case "$(ufw status 2>/dev/null)" in "Status: active"*) true ;; *) false ;; esac; then
   ufw allow "$PORT/udp" comment 'wireguard admin phone'
 fi
 systemctl enable --now wg-quick@wg0
@@ -92,8 +102,12 @@ wg show wg0 | grep -E 'interface|listening|peer|allowed'
 echo
 say "=== On the phone: open the WireGuard app, tap +, choose 'Scan from QR code' and scan this code. Do not photograph or send it: it holds the phone's key. ===" "=== Trên điện thoại: mở app WireGuard, bấm +, chọn 'Quét từ mã QR' rồi quét mã này. Đừng chụp hay gửi mã: trong đó có khoá của điện thoại. ==="
 qrencode -t ansiutf8 < "$D/phone.conf"
-say "Once scanned and named, press Enter to shred the temporary keys on the server..." "Quét xong, đặt tên rồi bấm Enter để huỷ khoá tạm trên máy chủ..."
-read -r _ < /dev/tty
+# with nobody at a terminal (a test, a pipe), nothing to wait for: the keys are shredded at once
+# không có ai ở terminal (bài thử, đường ống) thì không có gì để chờ: khoá bị huỷ ngay
+if (: < /dev/tty) 2>/dev/null; then
+  say "Once scanned and named, press Enter to shred the temporary keys on the server..." "Quét xong, đặt tên rồi bấm Enter để huỷ khoá tạm trên máy chủ..."
+  read -r _ < /dev/tty
+fi
 shred -u "$D"/*
 rmdir "$D"
 

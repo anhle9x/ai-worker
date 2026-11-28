@@ -127,6 +127,8 @@ jobs:
           go-version-file: receiver/go.mod
       - name: Test the Go receiver install
         run: sh packaging/build-receiver.sh && sudo bash tests/linux/test-receiver.sh
+      - name: Test the WireGuard script for an admin's phone
+        run: sudo bash tests/linux/test-wg-phone.sh
       - name: Test the menu bar script
         run: bash tests/menubar/test-menubar.sh
       - name: Test the Ubuntu menu bar package

@@ -2,6 +2,14 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.52.3 - 2026-11-28
+
+### Fixed
+- `server/wg-phone.sh` could say the server's IP was not on the machine, or miss that `10.99.0.0/24` was taken, on a server with many network cards (Docker, Tailscale): under `pipefail`, `grep -q` stopping early made `ip addr | grep -q` fail. It also could skip opening 51820/udp in ufw for the same reason. It now reads the addresses and ufw's state once, checks `wg0.conf` first, and does not wait for Enter when nobody is at a terminal. Measured in Ubuntu 24.04 with 250 addresses: the old check failed 9 times in 20, the new one never.
+
+### Added
+- `tests/linux/test-wg-phone.sh`, run by the `ubuntu` job: the script's refusals, a real run (`wg0` up on 51820 with one peer, settings for root only, the QR code, no temporary key left) and a second run refused.
+
 ## 0.52.2 - 2026-11-28
 
 ### Fixed
