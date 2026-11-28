@@ -189,6 +189,26 @@ Trước khi mở:
 - **CDN hay proxy khác đứng trước Caddy** (ví dụ Cloudflare) làm mọi yêu cầu như tới từ CDN, nên máy nào cũng bị tính là ở ngoài. Cách này không dành cho trường hợp đó.
 - **Có bộ nhận Go** (`RECEIVER=1`, [RECEIVER.vi.md](RECEIVER.vi.md)) thì bộ nhận không tự kiểm danh sách này. Khi đã đặt `OFFICE_NETS` (hoặc `TRUST_PROXY` với Caddy đứng trước), máy để **Chỉ văn phòng** không bao giờ được báo địa chỉ của bộ nhận và vẫn gửi tới webhook, nơi kiểm danh sách; chỉ máy được cho gửi từ **Mọi mạng** mới sang bộ nhận.
 
+## Trang Quản trị từ điện thoại ở ngoài văn phòng (tuỳ chọn)
+
+Khi dùng 4G hay ở nhà, điện thoại của quản trị tới bằng một IP không có trong danh sách của Caddy, nên bảng và `/admin` trả *Forbidden*. Đừng mở `/login` và `/admin` ra Internet vì việc này: đăng nhập chỉ là tên và mã 6 số, không có mật khẩu, và mã được thử tối đa 20 lần cho mỗi tài khoản trong 15 phút. Ai biết tên một tài khoản có thể đoán dần mã của nó từ nhiều địa chỉ qua nhiều tháng, và cũng có thể cố tình khoá tài khoản đó, dù chủ của nó đang ở đâu. Thay vào đó, cho riêng chiếc điện thoại ấy một lối vào riêng: một đường hầm WireGuard từ điện thoại tới máy chủ, được Caddy cho vào như một văn phòng.
+
+**Thay đổi gì.** Máy chủ có thêm một mạng nhỏ riêng cho đường hầm (`10.99.0.1`, điện thoại là `10.99.0.2`) và một cổng UDP mở, 51820. WireGuard không trả lời gói nào không có đúng khoá. Trên điện thoại, chỉ lưu lượng tới IP của máy chủ đi qua đường hầm; mọi thứ khác vẫn đi mạng của điện thoại. Bảng vẫn hỏi tên và mã.
+
+1. **Trên điện thoại,** cài app **WireGuard** (Google Play hay App Store, của WireGuard Development Team).
+2. **Trên máy chủ,** trong thư mục `server/`, với IP mà tên miền của bảng trỏ tới (`dig +short aiworker.example.com`):
+   ```bash
+   sudo bash wg-phone.sh 203.0.113.10
+   ```
+   Script dừng mà không sửa gì khi IP đó không nằm trên máy (máy chủ sau NAT, trường hợp nó không xử lý), khi đã có `/etc/wireguard/wg0.conf`, hoặc khi dải `10.99.0.0/24` đã có người dùng. Nếu không, nó cài `wireguard-tools` và `qrencode`, tạo khoá, mở 51820/udp trên ufw khi ufw đang chạy, bật `wg-quick@wg0` rồi hiện một mã QR. Trong app, bấm **+**, **Quét từ mã QR**, quét mã rồi đặt tên đường hầm; sau đó bấm Enter, script huỷ các khoá nó còn giữ. Đừng chụp hay gửi mã QR đó: trong đó có khoá của điện thoại. Nếu nhà cung cấp có tường lửa riêng đứng trước máy chủ, mở UDP 51820 ở đó nữa.
+3. **Kiểm đường hầm.** Bật đường hầm trong app, dùng 4G, rồi trên máy chủ chạy `sudo wg show wg0 latest-handshakes`. Kết quả đúng: một khoá và một số lớn (một thời điểm). Ra `0` nghĩa là gói của điện thoại không tới: nhiều khả năng do tường lửa đứng trước máy chủ.
+4. **Cho điện thoại qua Caddy.** Sao lưu file (`sudo cp /etc/caddy/aiworker.caddy /etc/caddy/aiworker.caddy.bak-wg`), thêm `10.99.0.2` vào cuối dòng `not remote_ip` của `@outside`, chạy `sudo caddy validate --config /etc/caddy/Caddyfile` rồi `sudo systemctl reload caddy`. Đừng thêm vào `@away`: như vậy điện thoại vẫn được tính là ở ngoài văn phòng, trang Quản trị báo như vậy, và khung bảng bên trong Telegram đi theo **Mọi mạng** hay **Chỉ văn phòng** của chính chat đó ([Mở khung từ ngoài văn phòng](#mở-khung-từ-ngoài-văn-phòng)).
+5. **Thử trên 4G.** Bật đường hầm: địa chỉ của bảng hiện trang đăng nhập, và `/admin` dùng được với mã của bạn. Tắt đường hầm: *Forbidden*.
+
+**Nếu mất điện thoại:** chép lại file Caddy từ `aiworker.caddy.bak-wg` rồi nạp lại, chạy `sudo systemctl disable --now wg-quick@wg0` và `sudo ufw delete allow 51820/udp`, rồi cấp mã mới cho quản trị đó (app mã nằm trên cùng điện thoại). Cũng các lệnh đó là đóng hẳn lối vào. Chỉ một điện thoại: script từ chối chạy lần hai.
+
+**Đã thử tới đâu.** Ngày 2026-11-28, trên một máy chủ thật giữ IP công khai trên máy và đang bật ufw, từ một điện thoại Android dùng 5G: có handshake, `/admin` dùng được khi bật đường hầm và trả *Forbidden* khi tắt, và khung bảng bên trong Telegram, với **Mọi mạng**, mở được dù bật hay tắt đường hầm. Script chạy ở đó là một bản trước có ghi sẵn IP của máy chủ ấy; bản này, nhận IP làm tham số, mới chỉ được kiểm cú pháp. Chưa thử: iPhone, máy chủ sau NAT, và số liệu trực tiếp của bảng qua đường hầm (bộ nhận Go kiểm vé của bảng và `Origin` của trang, không kiểm IP, nên lẽ ra vẫn tới).
+
 ## Gemma trên máy chủ (cho máy quá yếu không tự chạy được)
 
 Gemma trên máy nhân viên luôn là `gemma4:26b`. File cài chỉ cài nó trên máy chạy nổi: RAM từ 32 GB, chip Apple hoặc có card đồ hoạ rời (Linux: NVIDIA; Windows: NVIDIA hoặc Radeon), và ổ trống từ 25 GB. Các bản nhỏ (`e4b`, `e2b`) không còn được cài hay dùng. Máy dưới mức đó không có Gemma của riêng mình; nó có thể dùng một Gemma đặt trên máy chủ.

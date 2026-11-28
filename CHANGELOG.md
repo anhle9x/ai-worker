@@ -2,6 +2,14 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.52.1 - 2026-11-28
+
+### Added
+- `server/wg-phone.sh` and a new part of `docs/INSTALL.md`, "The Admin page from a phone away from the office": one admin's phone reaches the board and `/admin` from 4G or home through a WireGuard tunnel to the server, which Caddy lets in like an office, instead of opening the login (a name and a 6-digit code) to the Internet. The script takes the server's public IP, stops with nothing changed behind NAT or when WireGuard is already set up, and shows the phone's key once as a QR code. Tried in an earlier form on one production server from an Android phone on 5G; this form only checked for its syntax.
+
+### Changed
+- `ARCHITECTURE`, `PERMISSIONS`, `TEST-PLAN` and `OPERATIONS` now say what 0.52.0 changed for the window inside Telegram: **Any network** per chat, the capped log of refusals, and what to do when the window says it opens from the office only.
+
 ## 0.52.0 - 2026-11-28
 
 ### Added
@@ -10,14 +18,12 @@ Changes that matter to people who install or run AI Worker. The format follows [
 ### Changed
 - **On a server whose Caddy marks requests from outside (`@away`, `X-AiWorker-Away`) or that sets `OFFICE_NETS`:** a chat allowed the window now opens it from the offices only, until an admin clicks **Any network** on its row; from outside the window says so. A server with neither sees no change. If you already let `/tg/` in from outside, click **Any network** for the chats that need it after updating.
 - A refused `/tg/session` goes into the Admin log once per address in 10 minutes, and at most 30 times in 10 minutes for all addresses together; past that one row with the reason `many` says more were refused. With `/tg/` open to the Internet, a scan from many addresses no longer fills the log.
+- "Gemma on a server" in `docs/INSTALL.md` now holds what setting one up for real taught: `skip_log` in place of `log_skip` on a Caddy older than 2.8, keeping the model in memory with `OLLAMA_KEEP_ALIVE` (loading it again took about 50 seconds), a test from a computer with its own key, the speeds measured on a machine with no graphics card, and how to turn Gemma on a server off and remove it.
 
 ### Fixed
 - `server/gemma.caddy` names its matchers `@gemma_away` and `@gemma_other`: imported inside a dashboard block that already had an `@away` of its own, Caddy refused the whole configuration with "matcher is defined more than once".
 - **Check** in the Admin page's section "Gemma server" finds a model typed without its tag: `ollama create gemma4-26b-server` lists it as `gemma4-26b-server:latest`, and the check said the server did not have it, though Gemma answered.
 - **Check** tells apart the dashboard's own address: a server often cannot reach its own public address from inside, so it said "did not answer: timed out" for a Gemma that worked. It now says so plainly and gives a `curl` to run from another computer, which must print 401.
-
-### Changed
-- "Gemma on a server" in `docs/INSTALL.md` now holds what setting one up for real taught: `skip_log` in place of `log_skip` on a Caddy older than 2.8, keeping the model in memory with `OLLAMA_KEEP_ALIVE` (loading it again took about 50 seconds), a test from a computer with its own key, the speeds measured on a machine with no graphics card, and how to turn Gemma on a server off and remove it.
 
 ## 0.51.0 - 2026-11-28
 

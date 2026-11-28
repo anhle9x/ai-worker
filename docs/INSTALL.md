@@ -189,6 +189,26 @@ Before you open it:
 - **A CDN or another proxy in front of Caddy** (Cloudflare, for example) makes every request look like it comes from the CDN, so every computer counts as outside. This setup is not for that case.
 - **With the Go receiver** (`RECEIVER=1`, [RECEIVER.md](RECEIVER.md)) the receiver does not check this list itself. With `OFFICE_NETS` set (or `TRUST_PROXY` with Caddy in front), a computer kept **Office only** is never told the receiver's address and keeps sending to the webhook, which checks the list; only a computer let send from **Any network** goes to the receiver.
 
+## The Admin page from a phone away from the office (optional)
+
+On 4G or at home, the phone of an admin comes from an IP that is not on Caddy's list, so the board and `/admin` answer *Forbidden*. Do not open `/login` and `/admin` to the Internet for this: the login is a name and a 6-digit code, with no password, and the code is tried at most 20 times per account in 15 minutes. Someone who knows an account's name could guess its code from many addresses over the months, and could also lock that account out on purpose, wherever its owner is. Give that one phone a private way in instead: a WireGuard tunnel from the phone to the server, which Caddy lets in like an office.
+
+**What it changes.** The server gets a small network of its own for the tunnel (`10.99.0.1`, the phone `10.99.0.2`) and one open UDP port, 51820. WireGuard answers nothing to a packet without the right key. On the phone, only traffic to the server's IP goes through the tunnel; everything else stays on the phone's network. The board still asks for the name and code.
+
+1. **On the phone,** install the **WireGuard** app (Google Play or the App Store, by WireGuard Development Team).
+2. **On the server,** in the `server/` folder, with the IP the board's name points to (`dig +short aiworker.example.com`):
+   ```bash
+   sudo bash wg-phone.sh 203.0.113.10
+   ```
+   It stops with nothing changed when that IP is not on the machine (a server behind NAT, which it does not handle), when `/etc/wireguard/wg0.conf` exists, or when `10.99.0.0/24` is taken. Otherwise it installs `wireguard-tools` and `qrencode`, makes the keys, opens 51820/udp in ufw when ufw runs, starts `wg-quick@wg0` and shows a QR code. In the app, tap **+**, **Scan from QR code**, scan it and name the tunnel; then press Enter, and the script shreds the keys it kept. Do not photograph or send that QR code: it holds the phone's key. If your provider has a firewall of its own in front of the server, open UDP 51820 there too.
+3. **Check the tunnel.** Turn the tunnel on in the app, on 4G, then on the server run `sudo wg show wg0 latest-handshakes`. Correct result: a key and a large number (a time). `0` means the phone's packets do not arrive: a firewall in front of the server, most likely.
+4. **Let the phone past Caddy.** Copy the file (`sudo cp /etc/caddy/aiworker.caddy /etc/caddy/aiworker.caddy.bak-wg`), add `10.99.0.2` at the end of the `not remote_ip` line of `@outside`, run `sudo caddy validate --config /etc/caddy/Caddyfile` and `sudo systemctl reload caddy`. Do not add it to `@away`: the phone then still counts as outside the office, the Admin page says so, and the board's window inside Telegram follows the chat's own **Any network** or **Office only** ([Opening the window from outside your offices](#opening-the-window-from-outside-your-offices)).
+5. **Try it on 4G.** Tunnel on: the board's address shows the login, and `/admin` works with your code. Tunnel off: *Forbidden*.
+
+**If the phone is lost:** put the Caddy file back from `aiworker.caddy.bak-wg` and reload, run `sudo systemctl disable --now wg-quick@wg0` and `sudo ufw delete allow 51820/udp`, then give that admin a new code (the code app was on the same phone). The same commands close the way in for good. One phone only: the script refuses to run twice.
+
+**Tried so far.** On 2026-11-28, on one production server with its public IP on the machine and ufw on, from an Android phone on 5G: the handshake came, `/admin` worked with the tunnel on and answered *Forbidden* with it off, and the board's window inside Telegram, with **Any network**, opened with the tunnel on or off. The script was run there in an earlier form that had that server's IP written in it; this form, which takes the IP as its argument, has only been checked for its syntax. Not tried: an iPhone, a server behind NAT, and the board's live numbers through the tunnel (the Go receiver checks the board's ticket and the page's `Origin`, not the IP, so they should arrive).
+
 ## Gemma on a server (for computers too weak to run it)
 
 Gemma on an employee's computer is always `gemma4:26b`. The installer puts it only on a computer that can run it: 32 GB RAM or more, Apple silicon or a dedicated graphics card (NVIDIA on Linux; NVIDIA or Radeon on Windows), and 25 GB free. The smaller sizes (`e4b`, `e2b`) are no longer installed or used. A computer below that line has no Gemma of its own; it can use one Gemma on a server instead.
