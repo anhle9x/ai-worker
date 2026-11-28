@@ -635,7 +635,7 @@ class TvStore(Store):
         """Never includes the session hash.
         Không bao giờ có băm phiên."""
         return sorted(({"id": k, "exitedAt": v.get("exitedAt", 0), "owner": v.get("owner", ""), "kind": v.get("kind", ""), "scope": v.get("scope", ""), "keyStart": v.get("keyStart", ""),
-                        "telegramUser": v.get("telegramUser", ""), "telegramId": v.get("telegramId", ""), "app": v.get("app") is True,
+                        "telegramUser": v.get("telegramUser", ""), "telegramId": v.get("telegramId", ""), "app": v.get("app") is True, "appAway": v.get("appAway") is True,
                         **{f: v[f] for f in ("name", "createdAt", "expiresAt", "ceilingAt", "approvedBy", "device", "lastIp", "lastUsedAt")}}
                        for k, v in self.d.items() if v["expiresAt"] > now), key=lambda x: x["name"].lower())
 
@@ -713,6 +713,22 @@ class TvStore(Store):
             if tv_id not in d or d[tv_id].get("kind") != KIND_TELEGRAM:
                 raise ValueError(tx("This screen no longer exists"))
             d[tv_id]["app"] = on
+            # taking the window away also puts the chat back to the office network
+            # thôi cho mở khung thì chat cũng trở về chỉ mạng văn phòng
+            if not on:
+                d[tv_id].pop("appAway", None)
+            return dict(d[tv_id])
+        return self.mutate(change)
+
+    def set_app_away(self, tv_id: str, on: bool) -> dict:
+        """Let a chat allowed the window open it from any network too (home, 4G), or from the office network only, as an admin chooses.
+        Cho chat đã được mở khung mở được cả từ mọi mạng (ở nhà, 4G), hay chỉ từ mạng văn phòng, theo lựa chọn của quản trị."""
+        def change(d):
+            if tv_id not in d or d[tv_id].get("kind") != KIND_TELEGRAM:
+                raise ValueError(tx("This screen no longer exists"))
+            if d[tv_id].get("app") is not True:
+                raise ValueError(tx("Invalid settings"))
+            d[tv_id]["appAway"] = on
             return dict(d[tv_id])
         return self.mutate(change)
 

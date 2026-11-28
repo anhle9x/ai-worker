@@ -79,7 +79,7 @@ def _get(url: str, seconds: float):
         return 0, str(getattr(e, "reason", e))[:160]
 
 
-def probe(url: str, model: str, local: str = LOCAL_OLLAMA, seconds: float = CHECK_SECONDS) -> dict:
+def probe(url: str, model: str, local: str = LOCAL_OLLAMA, seconds: float = CHECK_SECONDS, own_host: str = "") -> dict:
     """What the Check button reports. The address is asked with no key: a refusal (401/403) means the gate in front of Ollama is on,
     an answer means anyone could use it. Ollama on this server is asked for its models, since Gemma usually runs here.
     Điều nút Kiểm tra báo. Địa chỉ được hỏi mà không kèm khoá: bị từ chối (401/403) nghĩa là cổng đứng trước Ollama đang bật,
@@ -88,6 +88,12 @@ def probe(url: str, model: str, local: str = LOCAL_OLLAMA, seconds: float = CHEC
     code, text = _get(url + "/api/tags", seconds)
     out = {"status": code, "reachable": code != 0, "guarded": code in (401, 403), "open": code == 200, "error": text if code == 0 else "",
            "ms": int((time.monotonic() - started) * 1000)}
+    # the address is this dashboard's own: many servers cannot reach their own public address from inside (behind NAT or a
+    # firewall), so no answer here says nothing about the computers outside, which must be asked instead
+    # địa chỉ là của chính bảng tổng này: nhiều máy chủ không tự gọi được địa chỉ công khai của chính nó từ bên trong (đứng sau
+    # NAT hay tường lửa), nên không có trả lời ở đây chưa nói gì về các máy ở ngoài, phải hỏi từ máy khác
+    m = URL_RE.fullmatch(url)
+    out["ownHost"] = bool(own_host) and bool(m) and m.group(1).lower() == own_host.lower()
     code, text = _get(local + "/api/tags", 3)
     names = []
     if code == 200:
@@ -97,5 +103,8 @@ def probe(url: str, model: str, local: str = LOCAL_OLLAMA, seconds: float = CHEC
             names = []
     out["localOllama"] = code == 200
     out["localModels"] = names[:20]
-    out["hasModel"] = (model or "gemma4:31b") in names if code == 200 else None
+    # a name with no tag is Ollama's ":latest", as `ollama create gemma4-26b-server` stores it
+    # tên không có tag là ":latest" của Ollama, như cách `ollama create gemma4-26b-server` lưu nó
+    want = model or "gemma4:31b"
+    out["hasModel"] = (want in names or (":" not in want and want + ":latest" in names)) if code == 200 else None
     return out

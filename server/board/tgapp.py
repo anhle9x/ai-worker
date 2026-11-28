@@ -21,7 +21,7 @@ from typing import Optional
 from urllib.parse import parse_qsl
 
 from board import settings
-from board.security import CallLimit
+from board.security import CallLimit, ip_bucket
 from board.settings import KIND_TELEGRAM
 from board.stores import TV, chat_key
 from board.summary import SCOPE_PEOPLE
@@ -40,6 +40,12 @@ SESSIONS_PER_CHAT = 3
 SESSION_LIMIT_IP = CallLimit(10, 60)
 SESSION_LIMIT_CHAT = CallLimit(20, 600)
 DATA_LIMIT = CallLimit(60, 600)
+# a refused /tg/session goes into the log once per address in 10 minutes, and at most 30 times in 10 minutes for all addresses
+# together; past that one row says more were refused, so a scan from many addresses cannot bury the log
+# /tg/session bị từ chối được ghi vào nhật ký một lần cho mỗi địa chỉ trong 10 phút, và tối đa 30 lần trong 10 phút cho mọi địa chỉ
+# cộng lại; quá mức đó thì một dòng báo còn nữa bị từ chối, để một lượt quét từ nhiều địa chỉ không vùi lấp nhật ký
+REFUSAL_LOG_IP = CallLimit(1, 600)
+REFUSAL_LOG_ALL = CallLimit(30, 600)
 SESSION_PREFIX = "tgs_"
 # the text on the menu button: a name, the same in every language
 # chữ trên nút menu: một cái tên, như nhau ở mọi ngôn ngữ
@@ -88,6 +94,22 @@ def app_key_from_token(token: str) -> str:
     """The key the installer writes as TELEGRAM_APP_KEY; here for the tests and for anyone checking the installer's work.
     Khoá bộ cài ghi thành TELEGRAM_APP_KEY; để ở đây cho bài test và cho ai muốn kiểm việc của bộ cài."""
     return hmac.new(b"WebAppData", token.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def refusal_to_log(ip: str, now: float) -> str:
+    """Whether a refused /tg/session goes into the log: "" not at all, "one" this refusal, "many" a row that says more are being refused.
+    Một lần /tg/session bị từ chối có vào nhật ký không: "" không, "one" chính lần này, "many" một dòng báo còn nữa đang bị từ chối."""
+    if not REFUSAL_LOG_IP.first_refusal(ip_bucket(ip), now):
+        return ""
+    if REFUSAL_LOG_ALL.allow("all", now):
+        return "one"
+    return "many" if REFUSAL_LOG_ALL.first_refusal("all", now) else ""
+
+
+def opens_from_here(chat: dict, away: bool) -> bool:
+    """A chat opens the window from the office network always, and from outside it only when an admin chose Any network for it.
+    Chat mở khung từ mạng văn phòng thì luôn được, từ ngoài thì chỉ khi quản trị đã chọn Mọi mạng cho nó."""
+    return not away or chat.get("appAway") is True
 
 
 def allowed_chat(telegram_id: str, now: float) -> Optional[dict]:

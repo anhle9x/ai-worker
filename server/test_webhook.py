@@ -3168,7 +3168,7 @@ class SecurityLimits(unittest.TestCase):
             time.sleep(0.2)
             saved = settings.TRUST_PROXY
             settings.TRUST_PROXY = False
-            self.addCleanup(setattr, w, "TRUST_PROXY", saved)
+            self.addCleanup(setattr, settings, "TRUST_PROXY", saved)
             extra = socket.create_connection(("127.0.0.1", self.port), timeout=3)
             self.assertEqual(extra.recv(10), b"")
             extra.close()
@@ -4330,7 +4330,8 @@ class TelegramApp(unittest.TestCase):
         self.tgapp = tgapp
         tgapp.SESSIONS.__init__()
         tgapp.MENUS.__init__()
-        for limit, args in ((tgapp.SESSION_LIMIT_IP, (10, 60)), (tgapp.SESSION_LIMIT_CHAT, (20, 600)), (tgapp.DATA_LIMIT, (60, 600))):
+        for limit, args in ((tgapp.SESSION_LIMIT_IP, (10, 60)), (tgapp.SESSION_LIMIT_CHAT, (20, 600)), (tgapp.DATA_LIMIT, (60, 600)),
+                            (tgapp.REFUSAL_LOG_IP, (1, 600)), (tgapp.REFUSAL_LOG_ALL, (30, 600))):
             limit.__init__(*args)
         self.app_was = (settings.TELEGRAM_APP_ENABLED, settings.TELEGRAM_APP_KEY, settings.TELEGRAM_APP_URL)
         settings.TELEGRAM_APP_ENABLED, settings.TELEGRAM_APP_KEY, settings.TELEGRAM_APP_URL = True, tgapp.app_key_from_token(self.TOKEN), self.URL
@@ -4481,6 +4482,36 @@ class TelegramApp(unittest.TestCase):
         self.assertEqual(self.call("GET", "/tg/data", Authorization="Bearer " + token)[0], 401)
         self.assertEqual(self.session(self.signed())[0], 403)
 
+    def test_a_chat_opens_the_window_from_outside_only_when_an_admin_lets_it(self):
+        """The proxy marks a request from outside the offices (X-AiWorker-Away). A chat allowed the window opens it from the office
+        only, until an admin chooses Any network for that chat; taking the window away puts it back to the office.
+        Proxy đánh dấu yêu cầu từ ngoài văn phòng (X-AiWorker-Away). Chat được mở khung chỉ mở được từ văn phòng, cho tới khi quản trị
+        chọn Mọi mạng cho chat đó; thôi cho mở khung thì chat trở về chỉ văn phòng."""
+        away = {"X-AiWorker-Away": "1"}
+        tv_id = self.allowed()
+        status, d = self.session(self.signed(), **away)
+        self.assertEqual(status, 403)
+        self.assertIn("office", d["error"])
+        token = self.open_window()
+        self.assertEqual(self.call("GET", "/tg/data", Authorization="Bearer " + token)[0], 200)
+        self.assertEqual(self.call("GET", "/tg/data", Authorization="Bearer " + token, **away)[0], 403)
+        self.assertEqual(self.admin("/admin/tv-app", {"id": tv_id, "on": True, "away": True})[0], 200)
+        self.assertIs(next(s for s in stores.TV.list_screens(time.time()) if s["id"] == tv_id)["appAway"], True)
+        self.assertEqual(self.call("GET", "/tg/data", Authorization="Bearer " + token, **away)[0], 200)
+        self.assertEqual(self.session(self.signed(), **away)[0], 200)
+        self.assertEqual(self.admin("/admin/tv-app", {"id": tv_id, "on": True, "away": False})[0], 200)
+        self.assertEqual(self.call("GET", "/tg/data", Authorization="Bearer " + token, **away)[0], 403)
+        self.admin("/admin/tv-app", {"id": tv_id, "on": True, "away": True})
+        self.admin("/admin/tv-app", {"id": tv_id, "on": False})
+        self.admin("/admin/tv-app", {"id": tv_id, "on": True})
+        self.assertEqual(self.session(self.signed(), **away)[0], 403)
+        self.assertEqual(self.admin("/admin/tv-app", {"id": tv_id, "on": True, "away": "yes"})[0], 400)
+        self.admin("/admin/tv-app", {"id": tv_id, "on": False})
+        self.assertEqual(self.admin("/admin/tv-app", {"id": tv_id, "on": False, "away": True})[0], 400)
+        actions = [r.get("action") for r in stores.AUDIT_LOG.read(datetime.now(settings.LOCAL_TZ).strftime("%Y-%m"), 50)]
+        self.assertIn("telegram-app-away-on", actions)
+        self.assertIn("telegram-app-away-off", actions)
+
     def test_stop_in_the_chat_ends_the_window_too(self):
         self.allowed()
         token = self.open_window()
@@ -4552,6 +4583,29 @@ class TelegramApp(unittest.TestCase):
         logged = json.dumps(rows)
         self.assertNotIn(raw.split("hash=")[1], logged)
         self.assertNotIn("AAH-test", logged)
+
+    def refused_rows(self, ips):
+        rows = stores.AUDIT_LOG.read(datetime.now(settings.LOCAL_TZ).strftime("%Y-%m"), 10000)
+        return [r for r in rows if r.get("action") == "telegram-app-refused" and r.get("clientIp") in ips]
+
+    def test_refusals_from_outside_do_not_fill_the_log(self):
+        """/tg/ is open to the Internet: a wrong signature is logged once per address in 10 minutes, and past a cap for all
+        addresses together one row says more were refused, so a scan from many addresses cannot bury the log.
+        /tg/ mở ra Internet: chữ ký sai được ghi một lần cho mỗi địa chỉ trong 10 phút, và quá một mức cho mọi địa chỉ cộng lại
+        thì một dòng báo còn nữa bị từ chối, để một lượt quét từ nhiều địa chỉ không vùi lấp nhật ký."""
+        self.addCleanup(setattr, settings, "TRUST_PROXY", settings.TRUST_PROXY)
+        settings.TRUST_PROXY = True
+        self.tgapp.REFUSAL_LOG_ALL.__init__(2, 600)
+        bad =self.signed(token="987654321:" + "B" * 35)
+        ips = ["203.0.113.71", "203.0.113.72", "203.0.113.73", "203.0.113.74"]
+        for _ in range(3):
+            self.assertEqual(self.session(bad, **{"X-Forwarded-For": ips[0]})[0], 401)
+        self.assertEqual(len(self.refused_rows(ips[:1])), 1)
+        for ip in ips[1:]:
+            self.assertEqual(self.session(bad, **{"X-Forwarded-For": ip})[0], 401)
+        rows = self.refused_rows(ips)
+        self.assertEqual(sorted(r["clientIp"] for r in rows), ips[:3])
+        self.assertEqual([r.get("reason") for r in rows if r["clientIp"] == ips[2]], ["many"])
 
     def test_the_key_the_installer_writes_follows_telegrams_rule(self):
         self.assertEqual(self.tgapp.app_key_from_token(self.TOKEN), hmac.new(b"WebAppData", self.TOKEN.encode(), hashlib.sha256).hexdigest())
@@ -5832,7 +5886,7 @@ class DeviceKeys(unittest.TestCase):
         class Fake(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 code = answers.get(self.path, 404)
-                body = json.dumps({"models": [{"name": "gemma4:26b"}]}).encode() if code == 200 else b""
+                body = json.dumps({"models": [{"name": n} for n in answers.get("names", ["gemma4:26b"])]}).encode() if code == 200 else b""
                 self.send_response(code)
                 self.end_headers()
                 self.wfile.write(body)
@@ -5850,8 +5904,17 @@ class DeviceKeys(unittest.TestCase):
         both = gemma.probe(here, "gemma4:26b", local=here)
         self.assertEqual((both["open"], both["localOllama"], both["hasModel"], both["localModels"]), (True, True, True, ["gemma4:26b"]))
         self.assertFalse(gemma.probe(here, "gemma4:31b", local=here)["hasModel"])
+        # a copy made with `ollama create` is listed with ":latest"; the name typed without it still counts
+        # bản sao tạo bằng `ollama create` được liệt kê kèm ":latest"; tên gõ không kèm nó vẫn được tính
+        answers["names"] = ["gemma4-26b-server:latest"]
+        self.assertTrue(gemma.probe(here, "gemma4-26b-server", local=here)["hasModel"])
+        self.assertFalse(gemma.probe(here, "gemma4-26b", local=here)["hasModel"])
         gone = gemma.probe("http://127.0.0.1:9", "", local="http://127.0.0.1:9", seconds=2)
-        self.assertEqual((gone["reachable"], gone["localOllama"], gone["hasModel"]), (False, False, None))
+        self.assertEqual((gone["reachable"], gone["localOllama"], gone["hasModel"], gone["ownHost"]), (False, False, None, False))
+        # the dashboard's own address is told apart: the server often cannot call itself
+        # địa chỉ của chính bảng tổng được nhận ra riêng: máy chủ thường không tự gọi được chính nó
+        self.assertTrue(gemma.probe("https://127.0.0.1:9/gemma", "", local="http://127.0.0.1:9", seconds=2, own_host="127.0.0.1")["ownHost"])
+        self.assertFalse(gemma.probe("https://127.0.0.1:9/gemma", "", local="http://127.0.0.1:9", seconds=2, own_host="aiworker.example.com")["ownHost"])
         self.assertTrue(gone["error"])
         # from the page: only https, and the check is written in the audit log without needing the OTP again
         # từ trang: chỉ https, và lần kiểm được ghi vào nhật ký mà không cần nhập lại OTP
@@ -5859,6 +5922,9 @@ class DeviceKeys(unittest.TestCase):
         status, answer = self.admin("/admin/gemma-check", {"url": "https://127.0.0.1:9/gemma"}, confirmed=False)
         self.assertEqual(status, 200)
         self.assertFalse(answer["check"]["reachable"])
+        # the page was reached at 127.0.0.1, the address checked is 127.0.0.1 too
+        # trang được vào qua 127.0.0.1, địa chỉ được kiểm cũng là 127.0.0.1
+        self.assertTrue(answer["check"]["ownHost"])
         self.assertEqual(all_audit_rows()[-1]["action"], "gemma-check")
 
     def test_updates_still_download_with_either_key(self):

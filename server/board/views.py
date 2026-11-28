@@ -682,6 +682,14 @@ def tv_action(path: str, body: dict, actor: str) -> tuple:
         tv_id, on = str(body.get("id") or ""), body.get("on")
         if not isinstance(on, bool):
             raise ValueError(tx("Invalid settings"))
+        # with "away": a chat allowed the window may open it from any network too, or from the office network only
+        # có "away": chat đã được mở khung được mở cả từ mọi mạng, hay chỉ từ mạng văn phòng
+        if "away" in body:
+            away = body.get("away")
+            if not isinstance(away, bool) or not on:
+                raise ValueError(tx("Invalid settings"))
+            row = TV.set_app_away(tv_id, away)
+            return {"action": "telegram-app-away-on" if away else "telegram-app-away-off", "tv": row["name"], "id": tv_id, "kind": KIND_TELEGRAM}, {}
         row = TV.set_app(tv_id, on)
         if not on:
             TG_APP_SESSIONS.end_chat(str(row.get("telegramId", "")))

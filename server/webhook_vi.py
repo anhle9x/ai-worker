@@ -340,6 +340,7 @@ VI = {
     "Disconnect this chat? It reads nothing more until an admin approves it again.": "Ngắt chat này? Chat sẽ không đọc được gì nữa cho tới khi quản trị duyệt lại.",
     "Open this window from the bot's menu button in Telegram.": "Mở khung này từ nút menu của bot trong Telegram.",
     "This chat may not open the board's window. Ask an admin of the board.": "Chat này không được mở khung của bảng. Hãy hỏi quản trị của bảng.",
+    "This chat opens the board's window from the office network only. Ask an admin of the board.": "Chat này chỉ mở được khung của bảng từ mạng văn phòng. Hãy hỏi quản trị của bảng.",
     "Too many tries. Try again in a minute.": "Thử quá nhiều lần. Một phút nữa hãy thử lại.",
     "Alerts are off.": "Tin báo đang tắt.",
     "Log up to the end of {day}: fingerprint {hash}, {n} cost rows. Keep this message to compare later.": "Nhật ký tới hết ngày {day}: mã {hash}, {n} dòng chi phí. Giữ tin này để so về sau.",

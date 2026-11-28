@@ -2,6 +2,23 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.52.0 - 2026-11-28
+
+### Added
+- The board's window inside Telegram can be opened from outside the offices, chat by chat. `docs/INSTALL.md` has a new part, "Opening the window from outside your offices": what it exposes, the two Caddy blocks that let only the window's own paths in from anywhere (also in `server/aiworker.caddy` as a commented sample), and how to check and close it again. On `/admin`, a chat allowed the window gets **Any network** and **Office only** (`POST /admin/tv-app` with `away`, OTP again, a line in the Admin log); taking the window away puts the chat back to the office.
+
+### Changed
+- **On a server whose Caddy marks requests from outside (`@away`, `X-AiWorker-Away`) or that sets `OFFICE_NETS`:** a chat allowed the window now opens it from the offices only, until an admin clicks **Any network** on its row; from outside the window says so. A server with neither sees no change. If you already let `/tg/` in from outside, click **Any network** for the chats that need it after updating.
+- A refused `/tg/session` goes into the Admin log once per address in 10 minutes, and at most 30 times in 10 minutes for all addresses together; past that one row with the reason `many` says more were refused. With `/tg/` open to the Internet, a scan from many addresses no longer fills the log.
+
+### Fixed
+- `server/gemma.caddy` names its matchers `@gemma_away` and `@gemma_other`: imported inside a dashboard block that already had an `@away` of its own, Caddy refused the whole configuration with "matcher is defined more than once".
+- **Check** in the Admin page's section "Gemma server" finds a model typed without its tag: `ollama create gemma4-26b-server` lists it as `gemma4-26b-server:latest`, and the check said the server did not have it, though Gemma answered.
+- **Check** tells apart the dashboard's own address: a server often cannot reach its own public address from inside, so it said "did not answer: timed out" for a Gemma that worked. It now says so plainly and gives a `curl` to run from another computer, which must print 401.
+
+### Changed
+- "Gemma on a server" in `docs/INSTALL.md` now holds what setting one up for real taught: `skip_log` in place of `log_skip` on a Caddy older than 2.8, keeping the model in memory with `OLLAMA_KEEP_ALIVE` (loading it again took about 50 seconds), a test from a computer with its own key, the speeds measured on a machine with no graphics card, and how to turn Gemma on a server off and remove it.
+
 ## 0.51.0 - 2026-11-28
 
 ### Changed
@@ -11,6 +28,9 @@ Changes that matter to people who install or run AI Worker. The format follows [
 ### Added
 - Gemma on a server, for computers too weak to run it: give the computers an address (`gemmaServer` in the company package or in `config.js`) and they ask the Gemma there (`gemma4:31b`, or the model named beside the address), over HTTPS only. The text goes straight to Ollama behind Caddy (`server/gemma.caddy`) and never through the dashboard, which is only asked, with the head of the request at the new `GET /gemma/auth`, whether the computer's own key is good; a computer revoked on `/admin` loses Gemma at once. Because the text then leaves the computer, the plugin names the server in the tool, the rules and `/ai-worker:help`, asks the person before each send, and refuses text holding a key or a password. Work meant for the computer's own Gemma never moves to the server by itself: with Ollama off the person is told to open it. A computer that runs Gemma itself and is given the server too has both: Claude keeps sensitive data, short tasks and anything it is unsure of on the computer and may send long text with no sensitive data to the server; when the server cannot be reached, answers with an error or is cut off, Gemma on the computer answers instead, says so, and the server is left alone for five minutes. `gemmaMode` in `config.js` (`here` or `server`) takes the choice away. How many people one server carries has not been measured. An admin sets the Gemma server on the Admin page, section "Gemma server" (`POST /admin/gemma-server`, with the OTP again and a line in the Admin log), after a **Check** that asks the address with no key and Ollama on the server for its models; each computer with a key of its own hears of it in the answer to its sends (`gemmaServer`, `null` when it is turned off) and uses it from its next session, so no package has to be built again. An address written on the computer itself still wins, and a key of `gemma-server.json` is never sent to an address the dashboard announced. `server/gemma.caddy` now puts Gemma at the path `/gemma` of the dashboard's own address, loaded with `import gemma.caddy` inside its block: no DNS name, certificate or port to add. See "Gemma on a server" in `docs/INSTALL.md`.
 - The meter for AI projects now measures apps built with LangChain or LangGraph, in Python and in JavaScript: one more file next to the meter (`ai_meter_langchain.py`, `ai-meter-langchain.cjs`) gives a callback that counts every model call of a user turn, with cache reads and writes taken out of the input so no token is counted twice, failed calls and the first streamed piece marked. It reads token counts and the model's name only, never a prompt, an answer or an error's text. Tried with the real libraries and a scripted model; not yet with a real provider's key (docs/AI-PROJECTS.md, "LangChain and LangGraph").
+
+### Fixed
+- The Activity tab showed a message that came from another session as a line of "You". Such a message makes no line now, and lines already written are left out when the page draws them.
 
 ## 0.50.38 - 2026-11-28
 

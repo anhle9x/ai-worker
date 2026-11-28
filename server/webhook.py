@@ -510,6 +510,11 @@ class Handler(BaseHTTPRequestHandler):
                 return None
             telegram_id = tgapp.SESSIONS.owner(self.bearer(), now)
             chat_row = tgapp.allowed_chat(telegram_id, now) if telegram_id else None
+            if chat_row and not tgapp.opens_from_here(chat_row, self.from_away()):
+                # a session taken in the office, used from outside by a chat kept to the office: refused, the session stays
+                # phiên lấy ở văn phòng, dùng từ ngoài bởi chat chỉ được ở văn phòng: từ chối, phiên vẫn giữ
+                self.reply(403, {"error": tx("This chat opens the board's window from the office network only. Ask an admin of the board.")}, quiet=True)
+                return None
             if chat_row:
                 return RequestCtx("tg:" + telegram_id, WALL, "", now)
             if telegram_id:
@@ -810,12 +815,19 @@ class Handler(BaseHTTPRequestHandler):
             # the same fields with a signature that still holds, only too old: a quiet answer; anything else is counted against the IP
             # cùng các trường với chữ ký vẫn đúng, chỉ quá cũ: trả lời êm; mọi thứ khác bị tính vào IP
             stale = self.signed_but_old(raw)
-            AUDIT_LOG.write(action="telegram-app-refused", reason="old" if stale else "signature", clientIp=ip)
+            # once per address in a while, and a cap for all addresses together: /tg/ may be open to the Internet
+            # mỗi địa chỉ một lần trong một khoảng, và một mức chung cho mọi địa chỉ: /tg/ có thể đang mở ra Internet
+            logged = tgapp.refusal_to_log(ip, y.now)
+            if logged:
+                AUDIT_LOG.write(action="telegram-app-refused", reason="many" if logged == "many" else ("old" if stale else "signature"), clientIp=ip)
             return self.reply(401, {"error": tx("Close this window and open it again from the chat.")}, quiet=stale)
         chat_row = tgapp.allowed_chat(telegram_id, y.now)
         if not chat_row or not tgapp.SESSION_LIMIT_CHAT.allow(telegram_id, y.now):
             AUDIT_LOG.write(action="telegram-app-refused", reason="not-allowed" if not chat_row else "rate", telegramId=telegram_id, clientIp=ip)
             return self.reply(403, {"error": tx("This chat may not open the board's window. Ask an admin of the board.")}, quiet=True)
+        if not tgapp.opens_from_here(chat_row, self.from_away()):
+            AUDIT_LOG.write(action="telegram-app-refused", reason="away", telegramId=telegram_id, clientIp=ip)
+            return self.reply(403, {"error": tx("This chat opens the board's window from the office network only. Ask an admin of the board.")}, quiet=True)
         token = tgapp.SESSIONS.issue(telegram_id, y.now)
         chat_id = TV.id_of(chat_key(telegram_id))
         TV_STATUS.mark_seen(chat_id, "", y.now)
@@ -1531,7 +1543,10 @@ class Handler(BaseHTTPRequestHandler):
                 cleaned = gemma.clean(body.get("url"), body.get("model"))
                 if not cleaned:
                     raise ValueError(tx("the address must start with https:// and hold no password or ?"))
-                result = gemma.probe(cleaned["url"], cleaned.get("model", ""))
+                # the address this admin reached the page by, to tell when the checked address is the dashboard's own
+                # địa chỉ quản trị này dùng để vào trang, để biết khi địa chỉ được kiểm là của chính bảng tổng
+                own_host = (self.headers.get("Host") or "").strip().lower().rsplit(":", 1)[0] if not (self.headers.get("Host") or "").strip().startswith("[") else ""
+                result = gemma.probe(cleaned["url"], cleaned.get("model", ""), own_host=own_host)
                 details, extra = {"action": "gemma-check", "toUrl": cleaned["url"], "status": result["status"]}, {"check": result}
             elif self.path == "/admin/project-delete":
                 # only a project whose key is already revoked: a live project would only send again

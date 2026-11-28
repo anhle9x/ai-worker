@@ -16,7 +16,7 @@
     'device-roaming-on': tx('Let a computer send from any network'), 'device-roaming-off': tx('Kept a computer to the office network'),
     'gemma-server-set': tx('Set the Gemma server'), 'gemma-server-off': tx('Turned the Gemma server off'), 'gemma-check': tx('Checked a Gemma server'),
     'account-telegram-unlink': tx('Unlink Telegram'), 'telegram-link': tx('Link Telegram'), 'telegram-unlink': tx('Unlink Telegram'), 'telegram-link-failed': tx('Telegram link failed'),
-    'telegram-app-on': tx('Allowed a chat the window'), 'telegram-app-off': tx('Stopped a chat\'s window'), 'telegram-app-open': tx('Chat opened the window'), 'telegram-app-refused': tx('Window refused'),
+    'telegram-app-on': tx('Allowed a chat the window'), 'telegram-app-off': tx('Stopped a chat\'s window'), 'telegram-app-open': tx('Chat opened the window'), 'telegram-app-refused': tx('Window refused'), 'telegram-app-away-on': tx('Let a chat open the window from any network'), 'telegram-app-away-off': tx('Kept a chat\'s window to the office network'),
   }
   // Error text that means "the admin cancelled", so no error toast is shown.
   // Chữ lỗi nghĩa là "quản trị viên đã huỷ", nên không hiện thông báo lỗi.
@@ -375,7 +375,10 @@
       // each line with its own colour: a warning only where something needs doing
       // mỗi dòng một màu riêng: chỉ cảnh báo ở chỗ cần làm gì đó
       const lines = [
-        !c.reachable ? [tx('{url} did not answer: {error}', { url: c.url, error: c.error || '?' }), true]
+        // this dashboard's own address: the server often cannot call itself, so say so and give the check to run from another computer
+        // địa chỉ của chính bảng tổng: máy chủ thường không tự gọi được chính nó, nên nói rõ và đưa lệnh kiểm để chạy từ máy khác
+        !c.reachable && c.ownHost ? [tx('This server could not reach its own address ({error}); many servers cannot, and that is not a fault of Gemma. Check from another computer instead: {command} must print 401.', { error: c.error || '?', command: 'curl -s -o /dev/null -w "%{http_code}" ' + c.url + '/api/tags' }), false]
+        : !c.reachable ? [tx('{url} did not answer: {error}', { url: c.url, error: c.error || '?' }), true]
         : c.guarded ? [tx('{url} answered in {ms} ms and refused a request with no key: the gate is on.', { url: c.url, ms: c.ms }), false]
         : c.open ? [tx('{url} answered with no key: anyone could use this Gemma. Put the Caddy block in front of it before saving.', { url: c.url }), true]
         : [tx('{url} answered with code {code}: check the Caddy block and the address.', { url: c.url, code: c.status }), true],
@@ -635,6 +638,17 @@
                 ? tx('Let {name} open the board\'s window inside Telegram? It shows what the menu bar window shows: each person waiting and working, costs and quotas.', { name: t.name })
                 : tx('Let {name} open the board\'s window inside Telegram? This chat reads totals only, so the window shows the team\'s counts and costs and names nobody.', { name: t.name }))) post('/admin/tv-app', { id: t.id, on: true }, () => toast(tx('{name} gets a button for the window within a minute', { name: t.name })))
             }))
+          // a chat allowed the window opens it from the office network only, until an admin lets it from any network (home, 4G)
+          // chat được mở khung chỉ mở được từ mạng văn phòng, cho tới khi quản trị cho nó mở từ mọi mạng (ở nhà, 4G)
+          if (t.app) {
+            actions.append(t.appAway
+              ? button(tx('Office only'), () => {
+                if (confirm(tx('Keep the window of {name} to the office network? From outside the office it stops at once.', { name: t.name }))) post('/admin/tv-app', { id: t.id, on: true, away: false }, () => toast(tx('{name} opens the window from the office only', { name: t.name })))
+              })
+              : button(tx('Any network'), () => {
+                if (confirm(tx('Let {name} open the window from any network (home, 4G)? It still needs Telegram\'s signature, and the proxy must let the window\'s paths in from outside (docs/INSTALL.md).', { name: t.name }))) post('/admin/tv-app', { id: t.id, on: true, away: true }, () => toast(tx('{name} opens the window from any network', { name: t.name })))
+              }))
+          }
         }
         actions.append(button(tx('Rename'), () => {
           const newName = prompt(tx('New name for the screen'), t.name)
@@ -649,7 +663,7 @@
         const statusText = idleKey ? tx('Not used for {n} days', { n: t.idleDays }) : t.kind === 'mcp' || t.kind === 'telegram' || t.kind === 'project' ? (t.running ? tx('Used just now') : t.lastSeenAt ? tx('Last used {time}', { time: dateTime(t.lastSeenAt) }) : tx('Not used since the server started')) : t.exitedAt ? tx('Exited at {time}', { time: dateTime(t.exitedAt * 1000) }) : t.running ? tx('Running') : t.lastSeenAt ? tx('Not seen for a while, last seen {time}', { time: dateTime(t.lastSeenAt) }) : tx('Not seen since the server started')
         const statusCell = o('td', idleKey ? 'qt-old' : t.running ? '' : 'qt-muted', statusText)
         const versionCell = o('td', t.upToDate === false ? 'qt-old' : '', t.upToDate === null ? '—' : t.upToDate ? tx('Latest') : tx('Old version'))
-        h.append(o('td', '', t.name), statusCell, versionCell, o('td', '', t.kind === 'telegram' ? tx('Telegram chat, {who}, {scope}', { who: t.telegramUser ? '@' + t.telegramUser : t.telegramId, scope: t.scope === 'people' ? tx('reads each person') : tx('reads totals only') }) + (t.app ? ', ' + tx('opens the window') : '') : t.kind === 'mcp' ? tx('Key for an AI tool, {start}…, {scope}', { start: t.keyStart, scope: t.scope === 'people' ? tx('reads each person') : tx('reads totals only') }) : t.kind === 'project' ? tx('Key for an AI project or application, {start}…, sends only', { start: t.keyStart }) : t.kind === 'plugin' ? t.device : t.kind === 'extension' ? tx('Browser extension · {device}', { device: t.device }) : t.device), o('td', '', t.branch || '—'), o('td', '', t.lastIp || '—'), o('td', '', t.owner ? tx('{name} (paired by themselves)', { name: t.owner }) : t.approvedBy), actions)
+        h.append(o('td', '', t.name), statusCell, versionCell, o('td', '', t.kind === 'telegram' ? tx('Telegram chat, {who}, {scope}', { who: t.telegramUser ? '@' + t.telegramUser : t.telegramId, scope: t.scope === 'people' ? tx('reads each person') : tx('reads totals only') }) + (t.app ? ', ' + tx('opens the window') + ' · ' + (t.appAway ? tx('Any network') : tx('Office only')) : '') : t.kind === 'mcp' ? tx('Key for an AI tool, {start}…, {scope}', { start: t.keyStart, scope: t.scope === 'people' ? tx('reads each person') : tx('reads totals only') }) : t.kind === 'project' ? tx('Key for an AI project or application, {start}…, sends only', { start: t.keyStart }) : t.kind === 'plugin' ? t.device : t.kind === 'extension' ? tx('Browser extension · {device}', { device: t.device }) : t.device), o('td', '', t.branch || '—'), o('td', '', t.lastIp || '—'), o('td', '', t.owner ? tx('{name} (paired by themselves)', { name: t.owner }) : t.approvedBy), actions)
         board.append(h)
       }
       p.append(addLabel(board))

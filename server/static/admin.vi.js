@@ -105,6 +105,12 @@ window.I18n.add({
   'Window refused': 'Từ chối mở khung',
   'Stop the window': 'Thôi mở khung',
   'opens the window': 'mở được khung',
+  'Keep the window of {name} to the office network? From outside the office it stops at once.': 'Chỉ cho {name} mở khung từ mạng văn phòng? Ở ngoài văn phòng khung dừng ngay.',
+  '{name} opens the window from the office only': '{name} chỉ mở được khung từ văn phòng',
+  'Let {name} open the window from any network (home, 4G)? It still needs Telegram\'s signature, and the proxy must let the window\'s paths in from outside (docs/INSTALL.md).': 'Cho {name} mở khung từ mọi mạng (ở nhà, 4G)? Vẫn cần chữ ký của Telegram, và proxy phải cho các đường của khung vào từ ngoài (docs/INSTALL.vi.md).',
+  '{name} opens the window from any network': '{name} mở được khung từ mọi mạng',
+  'Let a chat open the window from any network': 'Cho một chat mở khung từ mọi mạng',
+  'Kept a chat\'s window to the office network': 'Chỉ cho một chat mở khung từ văn phòng',
   "Let {name} open the board's window inside Telegram? It shows what the menu bar window shows: each person waiting and working, costs and quotas.": 'Cho {name} mở khung của bảng bên trong Telegram? Khung hiện đúng những gì khung thanh menu hiện: từng người đang chờ và đang làm, chi phí và hạn mức.',
   '{name} gets a button for the window within a minute': '{name} có nút mở khung trong vòng một phút',
   '{name} no longer opens the window': '{name} không còn mở được khung',
@@ -376,4 +382,5 @@ window.I18n.add({
   '{url} answered with code {code}: check the Caddy block and the address.': '{url} trả lời mã {code}: kiểm lại khối Caddy và địa chỉ.',
   '{url} answered with no key: anyone could use this Gemma. Put the Caddy block in front of it before saving.': '{url} trả lời dù không có khoá: ai cũng dùng được Gemma này. Đặt khối Caddy đứng trước nó rồi hãy lưu.',
   '{url} did not answer: {error}': '{url} không trả lời: {error}',
+  'This server could not reach its own address ({error}); many servers cannot, and that is not a fault of Gemma. Check from another computer instead: {command} must print 401.': 'Máy chủ này không tự gọi được địa chỉ của chính nó ({error}); nhiều máy chủ như vậy, đây không phải lỗi của Gemma. Hãy kiểm từ một máy khác: {command} phải in ra 401.',
 })

@@ -25,18 +25,20 @@ handle_path /gemma/* {
 	# không ghi dòng nào vào nhật ký truy cập cho các yêu cầu của Gemma (Caddy 2.8 trở lên; bản cũ hơn thì xoá dòng này: nhật ký khi
 	# đó giữ giờ, IP và kích thước của mỗi yêu cầu, không bao giờ có chữ)
 	log_skip
-	# `route` keeps the lines below in the order written (Caddy would otherwise run forward_auth before request_header)
-	# `route` giữ các dòng dưới theo đúng thứ tự viết (nếu không Caddy sẽ chạy forward_auth trước request_header)
+	# `route` keeps the lines below in the order written (Caddy would otherwise run forward_auth before request_header). The matchers'
+	# names start with gemma_: a name holds for the whole site, and the dashboard's block may already have an @away of its own
+	# `route` giữ các dòng dưới theo đúng thứ tự viết (nếu không Caddy sẽ chạy forward_auth trước request_header). Tên các bộ lọc
+	# bắt đầu bằng gemma_: một tên có hiệu lực cho cả trang, và khối của bảng tổng có thể đã có một @away riêng
 	route {
 		# only asking Gemma and listing the models: pulling, deleting or copying a model is not reachable from outside
 		# chỉ hỏi Gemma và liệt kê mô hình: tải, xoá hay chép mô hình thì không với tới được từ ngoài
-		@other not path /api/chat /api/tags
-		respond @other "Not found" 404
+		@gemma_other not path /api/chat /api/tags
+		respond @gemma_other "Not found" 404
 		# a mark the sender cannot bring in by itself; then mark every request from outside the office (the same ranges as in aiworker.caddy)
 		# dấu mà bên gửi không tự mang vào được; rồi đánh dấu mọi yêu cầu từ ngoài văn phòng (cùng các dải như trong aiworker.caddy)
 		request_header -X-AiWorker-Away
-		@away not remote_ip 203.0.113.0/24 198.51.100.0/24
-		request_header @away X-AiWorker-Away 1
+		@gemma_away not remote_ip 203.0.113.0/24 198.51.100.0/24
+		request_header @gemma_away X-AiWorker-Away 1
 		forward_auth 127.0.0.1:8788 {
 			uri /gemma/auth
 		}
