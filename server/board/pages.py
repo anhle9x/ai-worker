@@ -8,7 +8,7 @@ import re
 from datetime import datetime
 
 from board.assets import UI_VERSION, asset_version
-from board.devices import group_by_person, read_all_devices
+from board.devices import group_by_person, read_all_devices, wait_reason_of
 from board.lang import current_lang, tx
 from board.security import WALL
 from board import settings
@@ -504,7 +504,10 @@ def mini_state(token: str, now: float) -> dict:
     Only names as the wall screen shows them.
     Những gì script thanh menu cần mỗi phút: ai đang chờ và từ lúc nào, cùng cài đặt thông báo của máy này. Chỉ có tên như màn hình treo tường."""
     view = role_view(WALL, now)
-    waiting = [{"name": p["name"], "since": p.get("waitingSince")} for p in view["people"] if p.get("waiting") and p.get("status") != "offline"]
+    # "why" only when known: a menu bar script older than it reads name and since as before
+    # "why" chỉ khi biết: script thanh menu cũ hơn trường này vẫn đọc name và since như trước
+    waiting = [{"name": p["name"], "since": p.get("waitingSince"), **({"why": p["waitReason"]} if p.get("waitReason") else {})}
+               for p in view["people"] if p.get("waiting") and p.get("status") != "offline"]
     working = sum(1 for p in view["people"] if p.get("working") and p.get("status") != "offline")
     return {"waiting": waiting, "working": working, **TV.mini_settings(token, now)}
 
@@ -606,6 +609,9 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
         "Open sessions": tx("Open sessions"),
         "Delegated, 24 h": tx("Delegated, 24 h"),
         "Nobody is waiting": tx("Nobody is waiting"),
+        "Permission": tx("Permission"),
+        "Question": tx("Question"),
+        "Sign in again": tx("Sign in again"),
         "Nobody is working": tx("Nobody is working"),
         "No quota reading yet": tx("No quota reading yet"),
         "{n} min": tx("{n} min"),
@@ -1181,6 +1187,11 @@ def usage_section(role: str, now: float) -> str:
                 html.escape(tx("Whole team")), cells(d["team"])))
 
 
+# the words for why a person waits, as the menu bar window shows them
+# chữ cho lý do một người đang chờ, như khung thanh menu hiện
+WAIT_WORDS = {"permission": "Permission", "question": "Question", "auth": "Sign in again"}
+
+
 def page_board(viewer_name: str, now: float, role: str = WALL) -> bytes:
     """The text board. The part with use by week and month follows the role; with no role given it is left out, as for the role that sees least.
     Bảng chữ. Phần mức dùng theo tuần và theo tháng đi theo vai; không truyền vai thì bỏ phần đó, như với vai thấy ít nhất."""
@@ -1197,10 +1208,14 @@ def page_board(viewer_name: str, now: float, role: str = WALL) -> bytes:
         if not r["online"]:
             status_text = '<span class="off">%s</span>' % html.escape(tx("offline"))
         elif r["waiting"] or r["working"]:
+            reason = wait_reason_of(r)
             # sessions waiting and sessions running can be open at once: show both
             # phiên đang chờ và phiên đang chạy có thể cùng mở: hiện cả hai
             status_text = " · ".join(part for part in (
                 '<span class="waiting">%s</span>' % html.escape(tx("waiting for reply ({n})", n=r["waiting"])) if r["waiting"] else "",
+                # why, the most pressing reason of their computers; a new sign-in in red, since no answer clears it
+                # vì sao, lý do gấp nhất trong các máy của họ; đăng nhập lại tô đỏ, vì không câu trả lời nào gỡ được nó
+                '<span class="%s">%s</span>' % ("error" if reason == "auth" else "waiting", html.escape(tx(WAIT_WORDS[reason]))) if reason else "",
                 '<span class="working">%s</span>' % html.escape(tx("working ({n})", n=r["working"])) if r["working"] else "",
             ) if part)
         else:

@@ -12,7 +12,7 @@ import type { EngineInterface, Register, ToolCallResult } from 'claude-code'
 import type { Activity, BlockKind, Job, TeamState, WorkerId } from '../types'
 import { MAX_SHOT_BYTES, applyPlan, describeTool, finishPlan, folderName, mergeActivity, savedActivity, sayEntry, shotFile, shotName, staleSessionFiles, unusedShots, youEntry } from './activity'
 import { EDIT_TOOLS, addUsage, buildFileEdit, compactKeepInstructions, compactedNotice, contextAdvice, contextFill, contextNoteForClaude, contextWarning, costDelta, formatUsd, shortCount, toUsage } from './edits'
-import { answerModel, buildMachineSummary, PACE_MIN_MS, quotaWarning, HARDWARE_ID_PROBES, hardwareMark, LAN_IP_PROBES, mergeShare, mergeTeam, newDeviceId, OPEN_MS, parseHardwareId, parseLanIp, parseSessionFile, readShareConfig, SHARE_OFF, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, toQuota } from './team'
+import { answerModel, buildMachineSummary, PACE_MIN_MS, quotaWarning, HARDWARE_ID_PROBES, hardwareMark, LAN_IP_PROBES, mergeShare, mergeTeam, newDeviceId, OPEN_MS, parseHardwareId, parseLanIp, parseSessionFile, permissionPrompted, readShareConfig, SHARE_OFF, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, toQuota } from './team'
 import { chatTitle, cleanTitle, newTitles, nextTitle, notePrompt, noteRename, titleDue } from './titles'
 import { lastCost, logSpend, readLedger, rememberCost, repairLedgerOnce, writeLedger, writeLongSpend, type LedgerIo } from './ledger'
 import { DEVICE_KEY, GEMMA_BOARD_KEY, send, type SendMem, type SendTarget } from './send'
@@ -1704,6 +1704,10 @@ async function commit($: EngineInterface, fn: (s: TeamState) => TeamState): Prom
 // Bộ đếm giữ thời gian trôi chạy chừng nào còn thứ đang bận hoặc còn huy hiệu hiện.
 let ticker: { cancel(): void } | undefined
 
+// a permission prompt is open in this session: set by PermissionRequest, cleared when the tool call it was for returns
+// một hộp xin quyền đang mở ở phiên này: PermissionRequest đặt, xoá khi lệnh gọi công cụ của nó trả về
+let permissionOpen = false
+
 function isLively(s: TeamState, now: number): boolean {
   if (s.claudeBusySince !== undefined) return true
   if (s.subagents?.length) return true
@@ -1884,6 +1888,7 @@ async function readHandoffNotes($: EngineInterface) {
   handoffNotes = handoffSection(newestNotes(notes), folder)
 }
 const SHELL_TOOL = /^(Bash|PowerShell)$/
+
 
 // what Claude is told about the repository's AI settings, and the root it was read for; read when the session starts
 // and again when /cd moves the session to another root
@@ -2105,6 +2110,40 @@ export const register: Register = on => {
   on('command.run', { command: 'board' }, ($, e) => runBoard($, e.args))
   on('command.run', { command: 'ai-worker:board' }, ($, e) => runBoard($, e.args))
 
+  // why Claude waits, for the board: a permission prompt is open from the engine's PermissionRequest until the call it was for
+  // has run or been refused (tool.call's next covers the prompt); a login that failed holds until the person starts the next turn
+  // vì sao Claude chờ, cho bảng: hộp xin quyền mở từ PermissionRequest của engine cho tới khi lệnh gọi của nó đã chạy hay bị từ chối
+  // (next của tool.call bao cả hộp đó); đăng nhập hỏng thì giữ tới khi người dùng bắt đầu lượt kế tiếp
+  on('classic.PermissionRequest', async ($, e, next) => {
+    const done = await next(e)
+    // a question put to the person is already counted as a question, by the AskUserQuestion branch of tool.call
+    // một câu hỏi đặt cho người dùng đã được tính là câu hỏi, ở nhánh AskUserQuestion của tool.call
+    if (permissionPrompted(e.tool_name, done)) {
+      permissionOpen = true
+      await commit($, st => ({ ...st, asking: true, waitingFor: 'permission' as const }))
+    }
+    return done
+  })
+  // every tool: whatever the call did, a permission prompt it opened is over once it returns
+  // mọi công cụ: dù lệnh gọi làm gì, hộp xin quyền nó mở đã xong khi nó trả về
+  on('tool.call', { tool: /./ }, async ($, e, next) => {
+    try {
+      return await next(e)
+    } finally {
+      // the flag, not the state: a read inside this call does not see what the prompt's own event wrote meanwhile
+      // dùng cờ, không dùng trạng thái: đọc bên trong lệnh gọi này không thấy thứ sự kiện của hộp hỏi vừa ghi trong lúc đó
+      if (permissionOpen) {
+        permissionOpen = false
+        await commit($, st => (st.waitingFor === 'permission' ? { ...st, asking: false, waitingFor: undefined } : st))
+      }
+    }
+  })
+  on('classic.StopFailure', async ($, e, next) => {
+    const done = await next(e)
+    if (!e.agent_id && signInAgain(e.error)) await commit($, st => ({ ...st, asking: true, waitingFor: 'auth' as const, claudeBusySince: undefined, claudeTool: undefined }))
+    return done
+  })
+
   // the chat's title rides on the settings hooks' session start and prompt events
   // tiêu đề cuộc trò chuyện đi theo các sự kiện bắt đầu phiên và gửi lời nhắc của các hook cài đặt
   on('classic.SessionStart', async ($, e, next) => {
@@ -2163,7 +2202,7 @@ export const register: Register = on => {
       const cwd = await $.session.cwd()
       const home = (await $.env.get('HOME')) ?? ''
       await commit($, s => {
-        const st = { ...s, now, claudeBusySince: now, claudeTool: undefined, asking: false }
+        const st = { ...s, now, claudeBusySince: now, claudeTool: undefined, asking: false, waitingFor: undefined }
         const pasted = pastedImages
         pastedImages = 0
         const shots = pastedShots
@@ -2298,9 +2337,9 @@ export const register: Register = on => {
       }
       const args = e as unknown as Record<string, unknown>
       if (e.tool === 'AskUserQuestion' && !e.agentId) {
-        await commit($, st => ({ ...st, asking: true }))
+        await commit($, st => ({ ...st, asking: true, waitingFor: 'question' as const }))
         const answered = await next(e)
-        await commit($, st => ({ ...st, asking: false }))
+        await commit($, st => ({ ...st, asking: false, waitingFor: undefined }))
         return answered
       }
       const trail = commitTrail && SHELL_TOOL.test(e.tool) && typeof args.command === 'string' ? await trailStart($, args.command) : undefined
@@ -2312,7 +2351,7 @@ export const register: Register = on => {
       if (WRAP_UP.test(e.tool) && !e.agentId && typeof args.ask === 'string' && args.ask.trim() && ran.deny === undefined) {
         // the turn ends on a question: stays true until the person starts the next turn
         // lượt kết thúc bằng một câu hỏi: giữ đúng cho tới khi người dùng bắt đầu lượt kế tiếp
-        await commit($, st => ({ ...st, asking: true }))
+        await commit($, st => ({ ...st, asking: true, waitingFor: 'question' as const }))
       }
       if (EDIT_TOOLS.has(e.tool) && ran.deny === undefined && !ran.isError) {
         const at = await $.clock.now()
@@ -2489,7 +2528,7 @@ export const register: Register = on => {
       const v = workerView(s, w.id, now)
       const status =
         v.state === 'asking'
-          ? tx('waiting for your answer')
+          ? s.waitingFor === 'auth' ? tx('sign in to Claude again') : s.waitingFor === 'permission' ? tx('waiting for your permission') : tx('waiting for your answer')
           : v.state === 'working'
           ? tx('working on {kind} · {time}', { kind: v.kind ?? tx('a task'), time: formatSecs(v.secs ?? 0) })
           : v.state === 'done'

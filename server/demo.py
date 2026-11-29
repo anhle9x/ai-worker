@@ -101,6 +101,11 @@ def sample_hours(rnd: random.Random, hour: int, hours: int, busy: float) -> tupl
     return ledger, tasks
 
 
+# why each waiting sample person waits, so the board shows each reason: one asks a question, one a permission, one must sign in again
+# vì sao mỗi nhân viên giả lập đang chờ, để bảng hiện đủ các lý do: một người được hỏi, một người được xin quyền, một người cần đăng nhập lại
+WAIT_REASONS = {2: "question", 6: "permission", 9: "auth"}
+
+
 def sample_reports(now: float, plugin_version: str = "1.0.0", seed: int = 7) -> list:
     """One report per sample person, in the shape a real computer sends: the last 8 days of cost per hour, tasks handed to the
     helper assistants, quota, and what the person is doing now. The same seed gives the same numbers.
@@ -116,6 +121,7 @@ def sample_reports(now: float, plugin_version: str = "1.0.0", seed: int = 7) -> 
             "v": 1, "device": "device-demo%02d" % i, "name": name, "account": email_of(i), "updatedAt": int(last_seen * 1000),
             "openSessions": 0 if state == "offline" else rnd.randint(2 if i in ALSO_WORKING else 1, 3), "working": 1 if state == "working" or i in ALSO_WORKING else 0,
             "waiting": 1 if state == "waiting" else 0, "models": {model: rnd.randint(2, 9)}, "ledger": ledger, "tasks": tasks,
+            **({"waitingFor": {WAIT_REASONS[i]: 1}} if state == "waiting" and i in WAIT_REASONS else {}),
             # one person is a version behind, so the board shows how an old plugin looks
             # một người chậm một phiên bản, để bảng cho thấy plugin cũ hiện ra sao
             "pluginVersion": "0.9.0" if i == 7 else plugin_version,
@@ -194,6 +200,11 @@ def refresh_reports(reports: list, now: float, rnd: random.Random) -> None:
         r = rnd.choice(online)
         state = rnd.choice(("working", "waiting", "idle"))
         r["working"], r["waiting"] = (1 if state == "working" else 0), (1 if state == "waiting" else 0)
+        r.pop("waitingFor", None)
+        if state == "waiting":
+            # picked by the computer, not by rnd, so the rest of the sample moves as it always did
+            # chọn theo máy, không theo rnd, để phần còn lại của dữ liệu mẫu đi đúng như trước
+            r["waitingFor"] = {("permission", "question")[int(r["device"][-2:]) % 2]: 1}
 
 
 def plugin_version() -> str:

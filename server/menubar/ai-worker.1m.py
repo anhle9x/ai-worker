@@ -373,6 +373,15 @@ def pairing(server):
     return True
 
 
+# the notification's title says why the person waits, when the board says; an older board sends no "why": an answer, as before
+# tiêu đề thông báo nói vì sao người đó chờ, khi bảng có nói; bảng cũ không gửi "why": chờ trả lời, như trước
+WAIT_TITLES = {"permission": "Waiting for permission", "auth": "Sign in to Claude again"}
+
+
+def wait_title(why) -> str:
+    return WAIT_TITLES.get(why, "Waiting for an answer") if isinstance(why, str) else "Waiting for an answer"
+
+
 def remind(state):
     """One notification per wait that passed the limit; forget waits that ended.
     Mỗi lần chờ quá hạn chỉ báo một lần; quên những lần chờ đã xong."""
@@ -386,7 +395,7 @@ def remind(state):
         current.add(key)
         minutes = int((now_ms - p["since"]) / 60000)
         if state.get("notify") and minutes >= state.get("notifyMinutes", 10) and key not in done:
-            notify(tx("Waiting for an answer"), tx("{name} has waited {n} minutes", name=p.get("name", "?"), n=minutes), p.get("name") or "?")
+            notify(tx(wait_title(p.get("why"))), tx("{name} has waited {n} minutes", name=p.get("name", "?"), n=minutes), p.get("name") or "?")
             done.add(key)
     save_private(NOTIFIED, json.dumps(sorted(done & current)))
 

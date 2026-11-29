@@ -53,6 +53,10 @@ body.ops-mode{margin:0}
 .o-row .bar i{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,var(--o-cyan),var(--o-purple))}
 .o-row .s{grid-column:2/4;font-size:10.5px;color:var(--o-muted);letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .o-row .s.o-subagent{color:var(--o-purple)}
+/* why a person waits; a new sign-in is boxed so it reads from across the room */
+/* vì sao một người đang chờ; đăng nhập lại được đóng khung để nhìn từ xa vẫn thấy */
+.o-row .s .o-why{font-weight:600}
+.o-row .s .o-why.auth{padding:0 4px;border:1px solid currentColor;border-radius:3px}
 /* "delegating → GEMINI": a blinking dot and the helper names in their colours, so the row says the same as the graph */
 /* "đang giao → GEMINI": chấm nhấp nháy và tên trợ lý theo màu, để dòng nói đúng như đồ thị */
 .o-row .s.o-delegate{color:var(--o-fg);white-space:normal}

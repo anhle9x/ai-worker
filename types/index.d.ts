@@ -83,6 +83,9 @@ export type Delegation = {
   found?: string[]
 }
 
+/** Why a session waits on the person; `auth` is the one a person cannot clear by answering. */
+export type WaitReason = 'permission' | 'question' | 'auth'
+
 export type TeamState = {
   /** A newer signed plugin is on the server; `tuDong` false when this machine cannot check signatures, so it only says so. */
   update?: { version: string; auto: boolean }
@@ -97,8 +100,10 @@ export type TeamState = {
   now: number
   claudeBusySince?: number
   claudeTool?: string
-  /** Claude is waiting on the person: a question asked mid-turn or at its end. */
+  /** Claude is waiting on the person: a question asked mid-turn or at its end, a permission prompt, or a login that failed. */
   asking?: boolean
+  /** Why Claude waits, when `asking` is true: `permission` a permission prompt, `question` a question to answer, `auth` the account must sign in again. */
+  waitingFor?: WaitReason
   usage?: Usage
   lastTurn?: Usage
   edits?: FileEdit[]

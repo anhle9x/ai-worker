@@ -11,6 +11,8 @@
  "Nobody is waiting": "Không ai đang chờ",
  "{name} has waited {n} minutes": "{name} đã chờ {n} phút",
  "Waiting for an answer": "Đang chờ trả lời",
+ "Waiting for permission": "Đang chờ cho phép",
+ "Sign in to Claude again": "Cần đăng nhập lại Claude",
  "The server refused the pairing, try again later": "Máy chủ từ chối ghép, thử lại sau",
  "Copy the code": "Sao chép mã",
  "Open the approval page": "Mở trang duyệt",

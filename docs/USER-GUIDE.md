@@ -114,7 +114,7 @@ A version is installed only when it carries the admin's signature. Your computer
 
 Only a company package sends anything; a normal package sends nothing.
 
-- **Sent to the company server:** your name, your Claude account email, a computer ID, IP addresses, how many sessions are open, working or waiting, tokens, cost, quota, how many tasks went to each assistant, the plugin version; also a one-way hash of the computer's hardware ID, the Claude models and kinds of helper in use, which assistants are installed, counts of what the plugin stopped, and one record per task given to a helper (its lengths, outcome and a fingerprint, never the text).
+- **Sent to the company server:** your name, your Claude account email, a computer ID, IP addresses, how many sessions are open, working or waiting and why they wait (a permission, a question or a new sign-in, as a count each), tokens, cost, quota, how many tasks went to each assistant, the plugin version; also a one-way hash of the computer's hardware ID, the Claude models and kinds of helper in use, which assistants are installed, counts of what the plugin stopped, and one record per task given to a helper (its lengths, outcome and a fingerprint, never the text).
 - **Sent by the connector for Codex, Cursor and Gemini CLI,** if you installed it (see 1.10): your name and email, a computer ID, and for each tool how many sessions are open, working or waiting.
 - **Never sent:** chat content, questions, answers, file names, file contents, project names.
 
@@ -210,6 +210,13 @@ It updates by itself every second:
 Colours: green is working, yellow is waiting for an answer, light blue is idle, grey is offline.
 
 A person often has several sessions at once. Someone waiting for an answer in one session while another session runs is shown yellow, but counted both as waiting and as working: they are in the **Waiting** and the **Working** tab of the small window, and in both numbers on the board, in Telegram and in the office_board tool. So "working" and "waiting" can add up to more than the people online.
+
+Beside a person who is waiting, the board, the small window and the window inside Telegram say why, in a word:
+- **Permission:** Claude asks to run a command or a tool and waits for your yes or no.
+- **Question:** Claude asked a question, mid-turn or at the end of its turn, and waits for your answer.
+- **Sign in again:** Claude's account was signed out (or the cloud provider's login ran out), so Claude stopped. It is in red, because no answer clears it: the person types `/login` in Claude Code, signs in, then sends their message again. The word stays until they start a new turn.
+
+A person waiting in more than one session shows the most pressing reason: sign in again first, then permission, then question. Someone whose plugin is not yet updated to this version, and the tools of the connector, show only "waiting", with no reason. The menu bar notification after a long wait names the reason in its title too.
 
 A person who uses Codex, Cursor or Gemini CLI has one more line under their name with each tool they have open and what it is doing. For those tools, waiting means the tool asked for an approval or ended its turn with a question; their cost, tokens and quota are not known, so someone who uses only those tools has no cost on the board.
 

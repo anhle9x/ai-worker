@@ -27,6 +27,7 @@ from board.devices import (
     load_branches,
     read_all_devices,
     status_of,
+    wait_reason_of,
 )
 from board.lang import tx
 from board.login import SESSIONS
@@ -271,7 +272,7 @@ COMMON_FIELDS_BY_ROLE = {
 }
 PERSON_FIELDS_ALL = frozenset({
     "branch", "name", "account", "shared", "deviceCount", "status", "openSessions", "working", "waiting", "delegating", "subagents",
-    "usdToday", "usd7d", "tokensIn", "tokensOut", "tasks", "updatedAt", "waitingSince", "models", "assistants", "quota", "pluginVersion", "hourly24", "tools",
+    "usdToday", "usd7d", "tokensIn", "tokensOut", "tasks", "updatedAt", "waitingSince", "waitReason", "models", "assistants", "quota", "pluginVersion", "hourly24", "tools",
     # the code of the row, which the live feed of the Go receiver joins its numbers on; only there with RECEIVER=1 (see _raw_data)
     # mã dòng, thứ luồng số trực tiếp của bộ nhận Go dùng để ghép số; chỉ có khi RECEIVER=1 (xem _raw_data)
     "row",
@@ -899,6 +900,9 @@ def _raw_data(now: float) -> dict:
             "usdToday": round(r["usdToday"], 4), "usd7d": round(r["usd7d"], 4), "tokensIn": r["tokensIn"], "tokensOut": r["tokensOut"],
             "tasks": r["tasks"], "updatedAt": r["updatedAt"],
             "waitingSince": WAIT_TRACKER.note(r["account"] + "|" + r["name"], r["waiting"] if r["online"] else 0, now),
+            # why they wait: permission, question or auth, the most pressing of their computers; null when not known
+            # vì sao họ chờ: permission, question hay auth, lý do gấp nhất trong các máy của họ; null khi không biết
+            "waitReason": wait_reason_of(r),
             "models": r["models"], "assistants": {"known": r["known"], "gemma": r["gemma"], "chatgpt": r["chatgpt"], "gemini": r["gemini"],
                                              "chatgptModels": r["chatgptModels"], "geminiModels": r["geminiModels"]},
             "quota": r["quota"], "pluginVersion": r["pluginVersion"],

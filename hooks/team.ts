@@ -4,7 +4,7 @@
 // Bảng cả team: một máy chia sẻ gì vào thư mục chung, và máy của người
 // quản lý gộp mọi file ở đó ra sao. Chỉ có con số: không bao giờ có tiêu đề cuộc trò chuyện,
 // lời nhắc, tên file hay thư mục. Hàm thuần: không dùng `$`.
-import type { BlockKind, Delegation, Ledger, Spend, TeamState, Quota } from '../types'
+import type { BlockKind, Delegation, Ledger, Spend, TeamState, Quota, WaitReason } from '../types'
 import { LEDGER_HOURS } from './edits'
 import { tx } from './lang'
 
@@ -102,6 +102,9 @@ export type MachineSummary = {
   openSessions: number
   working: number
   waiting: number
+  /** Why the waiting sessions wait, as counts per reason; only there when one is known, so an old server that does not read it loses nothing. */
+  /** Vì sao các phiên đang chờ, đếm theo từng lý do; chỉ có khi biết một lý do, nên máy chủ cũ không đọc trường này cũng không mất gì. */
+  waitingFor?: Partial<Record<WaitReason, number>>
   ledger: Ledger
   /** Tasks handed to each worker, by hour since the epoch (UTC). */
   /** Số việc giao cho từng trợ lý, theo giờ kể từ epoch (UTC). */
@@ -382,6 +385,22 @@ export function parseSessionFile(raw: string): (TeamState & { seenAt?: number; u
   }
 }
 
+/** The reasons a session may wait for, the only words that leave this machine about it. */
+/** Các lý do một phiên có thể chờ, những chữ duy nhất về chuyện đó rời khỏi máy này. */
+export const WAIT_REASONS: readonly WaitReason[] = ['permission', 'question', 'auth']
+
+/** The API errors that only a new sign-in clears: the Claude account's login, or the cloud provider's credentials. */
+/** Các lỗi API chỉ đăng nhập lại mới hết: đăng nhập tài khoản Claude, hoặc thông tin đăng nhập của nhà cung cấp đám mây. */
+const SIGN_IN_ERRORS = new Set(['authentication_failed', 'cloud_credential_error'])
+export const signInAgain = (error: unknown): boolean => typeof error === 'string' && SIGN_IN_ERRORS.has(error)
+
+/** Whether a PermissionRequest puts a prompt to the person: not when a hook already decided it, not for a question (counted apart). */
+/** PermissionRequest có đưa hộp hỏi tới người dùng không: không khi một hook đã quyết, không với một câu hỏi (được đếm riêng). */
+export function permissionPrompted(tool: unknown, done: unknown): boolean {
+  if (tool === 'AskUserQuestion') return false
+  return !(done && typeof done === 'object' && (done as { decision?: unknown }).decision !== undefined)
+}
+
 /** This machine's numbers, from its session files and its hourly ledger. */
 /** Số liệu của máy này, từ các file phiên và sổ theo giờ của nó. */
 /** A helper's job older than this without an end is taken as abandoned. */
@@ -401,6 +420,7 @@ export function buildMachineSummary(
   let openSessions = 0
   let working = 0
   let waiting = 0
+  const waitingFor: Partial<Record<WaitReason, number>> = {}
   const delegating: WorkerCount = { gemini: 0, chatgpt: 0, gemma: 0 }
   const models: Record<string, number> = {}
   const subagents: Record<string, number> = {}
@@ -411,8 +431,10 @@ export function buildMachineSummary(
       openSessions++
       if (typeof s.model === 'string' && s.model) models[s.model] = (models[s.model] ?? 0) + 1
       for (const a of s.subagents ?? []) if (/^[A-Za-z0-9:_.-][A-Za-z0-9:_. ()-]{0,39}$/.test(a.name)) subagents[a.name] = (subagents[a.name] ?? 0) + 1
-      if (s.asking) waiting++
-      else if (s.claudeBusySince) working++
+      if (s.asking) {
+        waiting++
+        if (s.waitingFor && WAIT_REASONS.includes(s.waitingFor)) waitingFor[s.waitingFor] = (waitingFor[s.waitingFor] ?? 0) + 1
+      } else if (s.claudeBusySince) working++
       // a job left open by a session that crashed stops counting after a while
       // một việc bị bỏ dở bởi phiên đã sập thì sau một lúc thôi không được tính
       for (const j of s.jobs ?? []) if (j.worker !== 'claude' && j.endedAt === undefined && now - j.startedAt < BUSY_MS) delegating[j.worker]++
@@ -437,6 +459,7 @@ export function buildMachineSummary(
     ...(pluginVersion ? { pluginVersion } : {}),
     ...(hardwareMark ? { hardwareMark } : {}),
     ...(Object.keys(subagents).length ? { subagents } : {}),
+    ...(Object.keys(waitingFor).length ? { waitingFor } : {}),
     ...(Object.keys(blocks).length ? { blocks } : {}),
     ...(delegations.length ? { delegations: [...delegations] } : {}),
     updatedAt: now, openSessions, working, waiting, delegating, models, ledger: ledger ?? {}, tasks,

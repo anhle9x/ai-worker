@@ -203,3 +203,8 @@ footer{justify-content:flex-end}
 .stat{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .stat b{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.01em;color:var(--fg)}
 .stat small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* why a person waits (last, so it wins over the rules above): a quiet tag, and a red one for a new sign-in, the one wait no answer clears */
+/* vì sao một người đang chờ (để cuối, để thắng các luật bên trên): một nhãn nhạt, và nhãn đỏ cho đăng nhập lại, lần chờ duy nhất không câu trả lời nào gỡ được */
+.why{flex:none;font-size:11px;line-height:16px;padding:0 6px;border-radius:5px;background:var(--seg);color:var(--muted);white-space:nowrap}
+.why.auth{background:var(--bad);color:#fff;font-weight:600}
+li.auth .dot{background:var(--bad)} li.auth .val{color:var(--bad)} li.auth .bar i.w{background:var(--bad)}

@@ -114,7 +114,7 @@ Bản mới chỉ được cài khi có chữ ký đúng của người quản t
 
 Chỉ gói của công ty mới gửi; gói thường không gửi gì.
 
-- **Gửi lên máy chủ công ty:** họ tên, email tài khoản Claude, mã máy, địa chỉ IP, số phiên đang mở, đang làm, đang chờ, token, chi phí, hạn mức, số việc giao cho từng trợ lý, phiên bản plugin; cùng với bản băm một chiều của mã phần cứng máy, các model Claude và loại trợ lý đang dùng, trợ lý nào đã cài, số lần plugin đã chặn, và một bản ghi cho mỗi việc giao cho trợ lý (độ dài, kết quả và dấu vân tay, không bao giờ có chữ).
+- **Gửi lên máy chủ công ty:** họ tên, email tài khoản Claude, mã máy, địa chỉ IP, số phiên đang mở, đang làm, đang chờ và vì sao chờ (xin quyền, câu hỏi hay cần đăng nhập lại, mỗi loại một con số), token, chi phí, hạn mức, số việc giao cho từng trợ lý, phiên bản plugin; cùng với bản băm một chiều của mã phần cứng máy, các model Claude và loại trợ lý đang dùng, trợ lý nào đã cài, số lần plugin đã chặn, và một bản ghi cho mỗi việc giao cho trợ lý (độ dài, kết quả và dấu vân tay, không bao giờ có chữ).
 - **Bộ nối cho Codex, Cursor và Gemini CLI gửi,** nếu bạn đã cài (xem 1.10): họ tên và email, mã máy, và với mỗi công cụ là số phiên đang mở, đang làm, đang chờ.
 - **Không bao giờ gửi:** nội dung chat, câu hỏi, câu trả lời, tên file, nội dung file, tên dự án.
 
@@ -210,6 +210,13 @@ Trang tự cập nhật mỗi giây:
 Màu: xanh lá là đang làm, vàng là đang chờ trả lời, xanh nhạt là đang rảnh, xám là không kết nối.
 
 Một người thường mở nhiều phiên cùng lúc. Ai đang chờ trả lời ở một phiên trong khi phiên khác vẫn chạy thì hiện màu vàng, nhưng được đếm cả đang chờ lẫn đang làm: có tên ở cả thẻ **Đang chờ** và thẻ **Đang làm** của khung nhỏ, và nằm trong cả hai con số trên bảng, trong Telegram và trong công cụ office_board. Vì vậy số "đang làm" cộng số "đang chờ" có thể lớn hơn số người đang trực tuyến.
+
+Cạnh một người đang chờ, bảng, khung nhỏ và khung trong Telegram ghi lý do bằng vài chữ:
+- **Xin quyền:** Claude xin chạy một lệnh hay một công cụ và chờ bạn đồng ý hoặc từ chối.
+- **Câu hỏi:** Claude đã hỏi một câu, giữa lượt hay cuối lượt, và chờ bạn trả lời.
+- **Cần đăng nhập lại:** tài khoản Claude bị đăng xuất (hoặc đăng nhập của nhà cung cấp đám mây đã hết hạn), nên Claude dừng. Chữ này màu đỏ, vì không câu trả lời nào gỡ được: người đó gõ `/login` trong Claude Code, đăng nhập, rồi gửi lại tin nhắn. Chữ giữ nguyên cho tới khi họ bắt đầu lượt mới.
+
+Người đang chờ ở nhiều phiên thì hiện lý do gấp nhất: cần đăng nhập lại trước, rồi xin quyền, rồi câu hỏi. Người có plugin chưa cập nhật lên bản này, và các công cụ qua bộ nối, chỉ hiện "đang chờ", không có lý do. Thông báo thanh menu khi chờ quá lâu cũng ghi lý do ở tiêu đề.
 
 Người dùng Codex, Cursor hoặc Gemini CLI có thêm một dòng dưới tên, ghi từng công cụ đang mở và nó đang làm gì. Với các công cụ này, đang chờ nghĩa là công cụ xin duyệt hoặc kết thúc lượt bằng một câu hỏi; chi phí, token và hạn mức của chúng không biết được, nên người chỉ dùng các công cụ đó không có số chi phí trên bảng.
 

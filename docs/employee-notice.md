@@ -16,7 +16,7 @@ From [date], [company] will install the AI Worker plugin for Claude Code on [whi
 - Your name, your Claude account email, a computer ID, and your computer's internal and public IP address; the server keeps the internal addresses each computer used in the last 30 days
 - The email you typed when the plugin was installed, if you typed one
 - A hardware mark: your computer's own id after a one-way hash, which cannot be turned back into the id. It only tells the board that a reinstalled plugin is the same computer, and is never shown
-- Number of open sessions, and whether Claude is working or waiting for you
+- Number of open sessions, whether Claude is working or waiting for you, and why it waits: a permission, a question, or a sign-in to do again (never what it asks)
 - [Only if the connector for Codex, Cursor and Gemini CLI is installed] For each of those tools: how many sessions are open, working or waiting for you
 - Tokens used, estimated cost, number of tasks given to each assistant, and quota used
 - How many times per hour the plugin stopped a key or password from leaving, asked about a commit or a risky command, flagged a web page, or flagged an assistant's answer: counts only, never what it was

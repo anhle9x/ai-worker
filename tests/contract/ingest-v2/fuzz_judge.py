@@ -24,11 +24,12 @@ from board import devices  # noqa: E402
 
 NOW = 1795200000.0
 FIELDS = ("v", "device", "updatedAt", "seq", "name", "account", "enteredAccount", "lanIp", "ip", "pluginVersion", "openSessions", "working",
-          "waiting", "tools", "hardwareMark", "ipHistory", "delegating", "models", "subagents", "ledger", "tasks", "blocks", "hours", "full",
+          "waiting", "tools", "hardwareMark", "ipHistory", "delegating", "models", "subagents", "waitingFor", "ledger", "tasks", "blocks", "hours", "full",
           "assistants", "quota", "delegations")
 INNER = ("usd", "usdMicro", "input", "output", "cacheRead", "cacheWrite", "gemini", "chatgpt", "gemma", "secret", "commit", "risky", "page",
          "answer", "codex", "cursor", "openSessions", "working", "waiting", "chatgptModel", "geminiModel", "kind", "pct", "resetsAt", "readAt",
-         "windows", "ip", "from", "to", "id", "tool", "at", "via", "promptChars", "answerChars", "promptHash", "outcome", "check", "found")
+         "windows", "ip", "from", "to", "id", "tool", "at", "via", "promptChars", "answerChars", "promptHash", "outcome", "check", "found",
+         "permission", "question", "auth")
 
 
 class Gen:

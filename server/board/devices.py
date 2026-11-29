@@ -137,6 +137,14 @@ SESSION_COUNTS = ("openSessions", "working", "waiting")
 # answer: an answer from ChatGPT, Gemini or Gemma held a secret, text aimed at an AI or a command that cannot be undone
 # answer: câu trả lời của ChatGPT, Gemini hay Gemma có bí mật, chữ nhắm vào AI hay lệnh không hoàn tác được
 BLOCK_KINDS = ("secret", "commit", "risky", "page", "answer")
+# why a computer's waiting sessions wait, counted per reason: a permission prompt, a question to answer, a login to do again.
+# Only kept when the computer sent one, so a send of an older plugin cleans to what it did before.
+# vì sao các phiên đang chờ của một máy đang chờ, đếm theo lý do: hộp xin quyền, câu hỏi cần trả lời, đăng nhập lại.
+# Chỉ giữ khi máy có gửi, nên lần gửi của plugin cũ làm sạch ra đúng như trước.
+WAIT_REASONS = ("permission", "question", "auth")
+# the one the board shows when a person waits for more than one: a login first, since no answer clears it
+# lý do bảng hiện khi một người chờ vì nhiều lý do: đăng nhập trước, vì không câu trả lời nào gỡ được nó
+WAIT_FIRST = ("auth", "permission", "question")
 
 # The record of one piece of work handed to a helper, as a computer sends it: a fixed list of fields and values.
 # Never the prompt or the answer; the fingerprint is salted on the computer, so it cannot be matched to a guessed text here.
@@ -292,6 +300,9 @@ def clean_payload(d, now: float):
     out["delegating"] = clean_counts(d.get("delegating"), workers)
     out["models"] = clean_counts(d.get("models"), None, 20, 79)
     out["subagents"] = clean_counts(d.get("subagents"), None, 10, 40)
+    waiting_for = clean_counts(d.get("waitingFor"), WAIT_REASONS)
+    if waiting_for:
+        out["waitingFor"] = waiting_for
     # v: 1 carries the whole hour book at the top; v: 2 carries in "hours" only the hours that changed (or all of them with full: true),
     # an hour that is now empty as an empty table. What comes out is always v: 1: merge_hours puts a v: 2 send on the book already kept
     # v: 1 mang cả sổ giờ ở ngoài cùng; v: 2 mang trong "hours" chỉ các giờ đã đổi (hoặc mọi giờ khi full: true),
@@ -359,7 +370,7 @@ def _clean_again(d: dict, now: float):
             history.append({"ip": clean_text(e["ip"], 45), "from": e["from"], "to": e["to"]})
     if history:
         out["ipHistory"] = history[:IP_HISTORY_MAX]
-    for field in ("delegating", "models", "subagents", "assistants", "quota"):
+    for field in ("delegating", "models", "subagents", "waitingFor", "assistants", "quota"):
         if field in d:
             out[field] = d[field]
     return out
@@ -1592,7 +1603,7 @@ def _build_person_row(group: list, now: float, today, since_7_days) -> dict:
         name, group_key = person_name(m), person_key(m)
         r = people.setdefault(group_key, {"key": group_key, "name": name, "account": str(m.get("account") or ""), "deviceCount": 0, "lanIps": [], "ip": [],
                                     "enteredAccounts": [], "delegating": [0, 0, 0], "subagents": {}, "costByHour": {}, "tasksByHour": {}, "models": {},
-                                    "gemma": [], "chatgpt": 0, "gemini": 0, "known": 0, "chatgptModels": [], "geminiModels": [], "updatedAt": 0, "openSessions": 0, "working": 0, "waiting": 0,
+                                    "gemma": [], "chatgpt": 0, "gemini": 0, "known": 0, "chatgptModels": [], "geminiModels": [], "updatedAt": 0, "openSessions": 0, "working": 0, "waiting": 0, "waitingFor": {},
                                     "usdToday": 0, "tokensIn": 0, "tokensOut": 0, "usd7d": 0, "tasks": [0, 0, 0], "quota": None, "pluginVersion": [], "devices": [],
                                     "latestIp": "", "latestIpAt": 0, "online": False, "tools": {}})
         connector = from_connector(m)
@@ -1677,6 +1688,12 @@ def _build_person_row(group: list, now: float, today, since_7_days) -> dict:
             if isinstance(delegating, dict):
                 for i, tool in enumerate(("gemini", "chatgpt", "gemma")):
                     r["delegating"][i] += int(delegating.get(tool) or 0)
+            waiting_for = m.get("waitingFor")
+            if isinstance(waiting_for, dict) and not connector:
+                for reason in WAIT_REASONS:
+                    n = waiting_for.get(reason)
+                    if isinstance(n, (int, float)) and not isinstance(n, bool) and 0 < n <= 100000:
+                        r["waitingFor"][reason] = r["waitingFor"].get(reason, 0) + int(n)
         # the hourly numbers come added up per day once per send (hours_of): only the last 24 hours are gone through here
         # số liệu theo giờ đã được cộng theo ngày một lần cho mỗi lần gửi (hours_of): ở đây chỉ đi qua 24 giờ gần nhất
         hours = hours_of(m)
@@ -1752,6 +1769,17 @@ def group_by_person(devices: list, now: float) -> list:
         if r["account"] in latest_quota:
             r["quota"] = latest_quota[r["account"]]
     return out
+
+
+def wait_reason_of(r: dict):
+    """Why this person waits, in one word the board shows: "auth" (sign in again) before "permission" before "question"; None when they
+    do not wait, are offline, or only computers that do not say why are waiting (a plugin older than this field, or another tool).
+    Vì sao người này đang chờ, một chữ bảng hiện: "auth" (đăng nhập lại) trước "permission" trước "question"; None khi họ không chờ,
+    đang ngoại tuyến, hoặc chỉ có máy không nói lý do đang chờ (plugin cũ hơn trường này, hay công cụ khác)."""
+    if not r.get("online") or not r.get("waiting"):
+        return None
+    counts = r.get("waitingFor") or {}
+    return next((reason for reason in WAIT_FIRST if counts.get(reason)), None)
 
 
 def status_of(r: dict, now: float) -> str:

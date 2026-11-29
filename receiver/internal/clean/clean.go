@@ -34,8 +34,11 @@ const (
 var (
 	// Workers are the helpers a computer counts work for.
 	// Workers là các trợ lý mà máy đếm số việc giao cho.
-	Workers        = []string{"gemini", "chatgpt", "gemma"}
-	BlockKinds     = []string{"secret", "commit", "risky", "page", "answer"}
+	Workers    = []string{"gemini", "chatgpt", "gemma"}
+	BlockKinds = []string{"secret", "commit", "risky", "page", "answer"}
+	// WaitReasons are why a computer's waiting sessions wait, as WAIT_REASONS in board/devices.py.
+	// WaitReasons là lý do các phiên đang chờ của một máy đang chờ, như WAIT_REASONS trong board/devices.py.
+	WaitReasons    = []string{"permission", "question", "auth"}
 	HourKinds      = []string{"ledger", "tasks", "blocks"}
 	sessionCounts  = []string{"openSessions", "working", "waiting"}
 	connectorTools = []string{"codex", "cursor", "gemini"}
@@ -433,6 +436,11 @@ func Payload(d pyjson.Value, now float64) *obj {
 	out.Set("delegating", cleanCounts(get(o, "delegating"), Workers, 16, 24))
 	out.Set("models", cleanCounts(get(o, "models"), nil, 20, 79))
 	out.Set("subagents", cleanCounts(get(o, "subagents"), nil, 10, 40))
+	// only when the computer said why, so a send of an older plugin cleans to what it did before
+	// chỉ khi máy có nói lý do, nên lần gửi của plugin cũ làm sạch ra đúng như trước
+	if w := cleanCounts(get(o, "waitingFor"), WaitReasons, 16, 24); w.Len() > 0 {
+		out.Set("waitingFor", w)
+	}
 	second := equalsInt(v, 2)
 	var book pyjson.Value = o
 	if second {

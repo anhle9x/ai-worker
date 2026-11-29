@@ -430,7 +430,10 @@ function Notify-Long($r) {
     $key = '{0}|{1}' -f $p.name, $p.since; $current += $key
     $minutes = [int](($nowMs - [long]$p.since) / 60000)
     if ($r.Notify -and $minutes -ge $r.NotifyMinutes -and $done -notcontains $key) {
-      Send-Notification (T 'Waiting for an answer') ((T '{name} has waited {n} minutes').Replace('{name}', [string]$p.name).Replace('{n}', [string]$minutes)) ([string]$p.name)
+      # the title says why, when the board says; an older board sends no "why": an answer, as before
+      # tiêu đề nói vì sao, khi bảng có nói; bảng cũ không gửi "why": chờ trả lời, như trước
+      $title = switch ([string]$p.why) { 'permission' { 'Waiting for permission' } 'auth' { 'Sign in to Claude again' } default { 'Waiting for an answer' } }
+      Send-Notification (T $title) ((T '{name} has waited {n} minutes').Replace('{name}', [string]$p.name).Replace('{n}', [string]$minutes)) ([string]$p.name)
       $done += $key
     }
   }

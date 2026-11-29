@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { buildHelp, skillLine } from '../hooks/help'
 import { claudeCandidate, isClaudeCodeVersion, findHostApp, parseLinuxHost, parseWindowsHost, hasSigningKeys, parseHash, parseSignatureResult, parseManifest, releaseKeys, shouldOfferUpdate } from '../hooks/update'
 import { WEBHOOK_BACKOFF_FIRST_MS, WEBHOOK_BACKOFF_MAX_MS, backoff, webhookDown, ROUTE_REST_FIRST_MS, ROUTE_REST_MAX_MS, ROUTE_TTL_DEFAULT_MS, ROUTE_TTL_MAX_MS, ROUTE_TTL_MIN_MS, receiverAllowed, receiverOutcome, routeFrom, routeRested, routeTarget } from '../hooks/team'
-import { BUSY_MAX_MS, DEVICE_ID_LENGTH, OPEN_MS, PACE_MAX_MS, PACE_MIN_MS, paceFrom, REFUSED_FIRST_MS, REFUSED_MAX_MS, buildMachineSummary, deviceKeyIn, refusalAfter, newDeviceId, hardwareMark, parseHardwareId, sha256Hex, isLanIp, mergeShare, mergeTeam, parseLanIp, parseSessionFile, readShareConfig, summarySignature, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, answerModel, toQuota, quotaForecast, quotaWarning, spanLabel } from '../hooks/team'
+import { BUSY_MAX_MS, DEVICE_ID_LENGTH, OPEN_MS, PACE_MAX_MS, PACE_MIN_MS, paceFrom, permissionPrompted, REFUSED_FIRST_MS, REFUSED_MAX_MS, buildMachineSummary, deviceKeyIn, refusalAfter, newDeviceId, hardwareMark, parseHardwareId, sha256Hex, isLanIp, mergeShare, mergeTeam, parseLanIp, parseSessionFile, readShareConfig, summarySignature, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, answerModel, toQuota, quotaForecast, quotaWarning, spanLabel } from '../hooks/team'
 
 const H = 3_600_000
 const NOW = 500_000 * H
@@ -650,4 +650,31 @@ test('the webhook is down when it does not answer or answers 5xx without saying 
   expect(webhookDown({ status: 401 })).toBe(false)
   expect(webhookDown({ status: 200 })).toBe(false)
   expect(WEBHOOK_BACKOFF_FIRST_MS).toBeLessThan(WEBHOOK_BACKOFF_MAX_MS)
+})
+
+test('a machine says why its sessions wait, counts per reason, and nothing when no reason is known', () => {
+  const open = (more: object) => ({ jobs: [], now: NOW, seenAt: NOW - 1000, ...more })
+  const who = { device: 'device-1', name: 'An', account: 'an@example.com' }
+  const m = buildMachineSummary([
+    open({ asking: true, waitingFor: 'auth' }), open({ asking: true, waitingFor: 'permission' }), open({ asking: true, waitingFor: 'permission' }),
+    open({ asking: true, waitingFor: 'question' }), open({ asking: true }),
+    // a reason left over on a session no longer waiting, or a word the plugin never writes, is not sent
+    open({ waitingFor: 'auth', claudeBusySince: NOW - 5 }), open({ asking: true, waitingFor: 'lunch' }),
+  ], undefined, NOW, who)
+  expect(m.waiting).toBe(6)
+  expect(m.working).toBe(1)
+  expect(m.waitingFor).toEqual({ auth: 1, permission: 2, question: 1 })
+  // an old session file, with asking alone, sends what it sent before
+  expect(buildMachineSummary([open({ asking: true })], undefined, NOW, who).waitingFor).toBeUndefined()
+  expect(JSON.stringify(buildMachineSummary([open({ asking: true })], undefined, NOW, who))).not.toContain('waitingFor')
+})
+
+test('only a failed login asks for a new sign-in; a permission prompt a hook settled is no wait', () => {
+  expect(signInAgain('authentication_failed')).toBe(true)
+  expect(signInAgain('cloud_credential_error')).toBe(true)
+  for (const e of ['rate_limit', 'overloaded', 'billing_error', 'server_error', undefined, 3]) expect(signInAgain(e)).toBe(false)
+  expect(permissionPrompted('Bash', {})).toBe(true)
+  expect(permissionPrompted('Bash', undefined)).toBe(true)
+  expect(permissionPrompted('Bash', { decision: { behavior: 'allow' } })).toBe(false)
+  expect(permissionPrompted('AskUserQuestion', {})).toBe(false)
 })

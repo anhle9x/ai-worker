@@ -157,7 +157,7 @@ const secsBetween = (from: number, to: number) => Math.max(0, Math.round((to - f
 
 export function workerView(s: TeamState, id: WorkerId, now: number): View {
   if (id === 'claude') {
-    if (s.asking) return { state: 'asking', kind: tx('Waiting for your answer') }
+    if (s.asking) return { state: 'asking', kind: s.waitingFor === 'auth' ? tx('Sign in to Claude again') : s.waitingFor === 'permission' ? tx('Waiting for your permission') : tx('Waiting for your answer') }
     return s.claudeBusySince === undefined
       ? { state: 'idle' }
       : { state: 'working', kind: s.claudeTool ?? tx('Thinking'), secs: secsBetween(s.claudeBusySince, now) }

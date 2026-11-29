@@ -23,6 +23,14 @@
     { name: 'GEMMA', color: '#b07bff' },
   ]
   const STATUS_ORDER = { working: 0, waiting: 1, open: 2, offline: 3 }
+  // why a waiting person waits, when their computer says: a new sign-in in red, since no answer clears it
+  // vì sao một người đang chờ, khi máy của họ có nói: đăng nhập lại tô đỏ, vì không câu trả lời nào gỡ được nó
+  const WAIT_REASONS = {
+    permission: { name: tx('PERMISSION'), color: COLORS.yellow },
+    question: { name: tx('QUESTION'), color: COLORS.yellow },
+    auth: { name: tx('SIGN IN AGAIN'), color: COLORS.red },
+  }
+  const waitReason = p => (p.status === 'waiting' && WAIT_REASONS[p.waitReason]) || null
   // claude-opus-5-5 -> Opus 5.5; a person's main model is the one with the most sessions
   // claude-opus-5-5 -> Opus 5.5; mô hình chính của một người là mô hình nhiều phiên nhất
   const modelName = id => {
@@ -1256,14 +1264,21 @@
         ...people.map((p, i) => {
           const r = o('div', 'o-row' + (i === selected ? ' selected' : ''))
           const d = o('span', 'd')
-          d.style.background = STATUS_INFO[p.status].color
-          d.style.boxShadow = p.status === 'offline' ? 'none' : `0 0 8px ${STATUS_INFO[p.status].color}`
+          const why = waitReason(p)
+          const dotColor = why && p.waitReason === 'auth' ? why.color : STATUS_INFO[p.status].color
+          d.style.background = dotColor
+          d.style.boxShadow = p.status === 'offline' ? 'none' : `0 0 8px ${dotColor}`
           const pct = totalUsd ? Math.round((p.usdToday / totalUsd) * 100) : 0
           const b = o('div', 'bar')
           const fill = o('i')
           fill.style.width = `${Math.max(2, (p.usdToday / maxUsd) * 100)}%`
           b.append(fill)
           const s = o('span', 's', STATUS_INFO[p.status].name)
+          if (why) {
+            const w = o('b', 'o-why' + (p.waitReason === 'auth' ? ' auth' : ''), why.name)
+            w.style.color = why.color
+            s.append(' · ', w)
+          }
           const model = mainModel(p)
           if (model) {
             const t = o('b', '', model)
@@ -1517,7 +1532,7 @@
         // the account and the addresses each on a line of their own, so a long email does not leave the address hanging
         // tài khoản và địa chỉ mỗi thứ một dòng riêng, để email dài không đẩy địa chỉ xuống lửng lơ
         ...(wallMode ? [''] : [p.account, ...(p.lanIps.length ? [p.lanIps.join(', ')] : [])]),
-        `STATUS   ${STATUS_INFO[p.status].name}`,
+        `STATUS   ${STATUS_INFO[p.status].name}${waitReason(p) ? ' · ' + waitReason(p).name : ''}`,
         ...(openTools(p).length ? [`TOOLS    ${openTools(p).map(t => `${t[0]} ${p.tools[t[2]].openSessions} ${STATUS_INFO[t[1]].name}`).join(' · ')}`] : []),
         ...(subagentNames(p) ? [tx('ASSISTANTS {list}', { list: subagentNames(p) })] : []),
         // the lines below come from the plugin; a person seen only through the connector has none of them

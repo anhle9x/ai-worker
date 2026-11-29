@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.55.0 - 2026-11-29
+
+### Added
+- The board, the menu bar window, the window inside Telegram and the text board now say why a person is waiting: **Permission** (Claude asks to run something), **Question** (Claude asked and waits for an answer) or **Sign in again** (Claude's account or the cloud provider's login ran out), the last in red since no answer clears it. The plugin sends a count per reason beside the waiting count; a server older than this ignores it, and a plugin older than this shows "waiting" as before. The menu bar notification names the reason in its title. The idea is from stablyai/orca (MIT); no code copied.
+- `server/wg-phone.sh --add <name> <IP>` brings one more device into the WireGuard tunnel to `/admin`, which ran for one phone only. A phone gets its keys and a QR code; with `--key` at the end, a computer whose WireGuard app made its own key pastes its public key, which is checked to be 44 characters ending in one `=`, and gets the lines to add as text. The device takes the lowest free `10.99.0.N`, skipping addresses given by hand; its `[Peer]` block goes into `wg0.conf` with its name and into the running `wg0` with no restart. The script names the address to add to Caddy's `@outside` line and does not change Caddy itself. Tried by `tests/linux/test-wg-phone.sh` on Ubuntu 24.04, not yet on a production server.
+
 ## 0.54.0 - 2026-11-29
 
 ### Added

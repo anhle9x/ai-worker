@@ -44,7 +44,9 @@ namespace AIWorker
         public int NotifyMinutes = 10;
     }
 
-    class Waiter { public string Name = ""; public long Since; }
+    // Why: "permission", "question" or "auth" when the board says, "" from an older board
+    // Why: "permission", "question" hay "auth" khi bảng có nói, "" với bảng cũ
+    class Waiter { public string Name = ""; public long Since; public string Why = ""; }
 
     // The part without a window: settings, words, pairing, asking the server, who was notified. Kept apart so tests run it without the tray.
     // Phần không có giao diện: cài đặt, chữ, ghép máy, hỏi máy chủ, đã báo ai. Tách riêng để bài thử chạy được không cần khay.
@@ -250,7 +252,7 @@ namespace AIWorker
                 var round = new Round { Notify = !s.Json.TryGetValue("notify", out var n) || n is bool b && b, NotifyMinutes = (int)Num(s.Json.TryGetValue("notifyMinutes", out var nm) ? nm : 10) };
                 if (s.Json.TryGetValue("waiting", out var w) && w is IEnumerable list)
                     foreach (var o in list)
-                        if (o is Dictionary<string, object> p) round.Waiting.Add(new Waiter { Name = Str(p, "name"), Since = Num(p.TryGetValue("since", out var since) ? since : null) });
+                        if (o is Dictionary<string, object> p) round.Waiting.Add(new Waiter { Name = Str(p, "name"), Since = Num(p.TryGetValue("since", out var since) ? since : null), Why = Str(p, "why") });
                 var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 var longWait = round.Waiting.Any(p => p.Since > 0 && now - p.Since >= round.NotifyMinutes * 60000L);
                 round.Count = round.Waiting.Count;
@@ -493,7 +495,7 @@ namespace AIWorker
             itemText.Text = r.Text;
             if (r.Waiting.Count > 0)
                 foreach (var (who, minutes) in core.ToNotify(r))
-                    Notify(core.T("Waiting for an answer"), core.T("{name} has waited {n} minutes").Replace("{name}", who.Name).Replace("{n}", minutes.ToString()), who.Name);
+                    Notify(core.T(who.Why == "permission" ? "Waiting for permission" : who.Why == "auth" ? "Sign in to Claude again" : "Waiting for an answer"), core.T("{name} has waited {n} minutes").Replace("{name}", who.Name).Replace("{n}", minutes.ToString()), who.Name);
         }
 
         // A click on the icon or on a notification: refresh without a notification, then open the window (or the pairing page)

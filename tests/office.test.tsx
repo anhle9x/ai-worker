@@ -1,6 +1,6 @@
 import type { AgentSpawnInput, On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
-import { assistantName } from '../hooks/office'
+import { assistantName, workerView } from '../hooks/office'
 
 const PANE = {
   plugin: 'ai-worker',
@@ -168,4 +168,52 @@ test('assistantName reads the model the way the board shows it', () => {
   expect(assistantName('Explore')).toBe('Explore')
   expect(assistantName('Explore', 'inherit')).toBe('Explore')
   expect(assistantName('general-purpose', 'some/odd model')).toBe('general-purpose')
+})
+
+test("Claude's desk says why it waits: a permission, an answer, or a new sign-in", () => {
+  const s = { jobs: [], now: 1, asking: true }
+  expect(workerView({ ...s, waitingFor: 'permission' }, 'claude', 1).kind).toBe('Waiting for your permission')
+  expect(workerView({ ...s, waitingFor: 'question' }, 'claude', 1).kind).toBe('Waiting for your answer')
+  expect(workerView({ ...s, waitingFor: 'auth' }, 'claude', 1).kind).toBe('Sign in to Claude again')
+  expect(workerView(s, 'claude', 1).kind).toBe('Waiting for your answer')
+})
+
+test('a permission prompt shows as such until its call returns, and a failed login until the next turn', async ($, on) => {
+  engine(on)
+  // the engine beneath: no settings hook decides anything
+  on('classic.PermissionRequest', () => ({}))
+  on('classic.StopFailure', () => ({}))
+  on('env.get', () => ({ value: undefined }))
+  let seen = ''
+  on('tool.call', async (_, e) => {
+    if (e.tool === 'WebFetch') {
+      await $.classic.PermissionRequest({ tool_name: 'WebFetch', tool_input: { url: 'https://example.com' } })
+      const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+      seen = (await ui.find({ type: 'Text', text: /waiting for your permission/i }))?.text ?? ''
+      await ui.unmount()
+    }
+    return { result: 'ok' }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'WebFetch', url: 'https://example.com', prompt: 'x' })
+  expect(seen.toLowerCase()).toContain('waiting for your permission')
+  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /waiting for your permission/i })).toBeUndefined()
+  await ui.unmount()
+
+  await $.classic.StopFailure({ error: 'authentication_failed' })
+  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /sign in to claude again/i })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a rate limit or a subagent failing is no reason to sign in again', async ($, on) => {
+  engine(on)
+  on('classic.StopFailure', () => ({}))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.classic.StopFailure({ error: 'rate_limit' })
+  await $.classic.StopFailure({ error: 'authentication_failed', agent_id: 'a1' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /sign in to claude again/i })).toBeUndefined()
+  await ui.unmount()
 })

@@ -48,6 +48,15 @@
     var v = document.createElement('span'); v.className = 'val'; v.textContent = val; li.appendChild(v)
     return li
   }
+  // why a person waits, as a short tag beside the name; a new sign-in stands out, since no answer clears it.
+  // A board older than this field sends none: the row is as it was
+  // vì sao một người đang chờ, một nhãn ngắn cạnh tên; đăng nhập lại thì nổi hơn, vì không câu trả lời nào gỡ được nó.
+  // Bảng cũ hơn trường này không gửi gì: dòng giữ như cũ
+  var WHY = { permission: 'Permission', question: 'Question', auth: 'Sign in again' }
+  function why(reason) {
+    if (!WHY[reason]) return null
+    var w = document.createElement('span'); w.className = 'why ' + reason; w.textContent = t(WHY[reason]); return w
+  }
   function empty(text) { var li = document.createElement('li'); li.className = 'empty'; li.textContent = text; return li }
   // a short bar inside a row: a quota turns red from 80%; a wait or a cost passes its own class and never turns red
   // thanh ngắn trong một dòng: hạn mức chuyển đỏ từ 80%; thời gian chờ hay chi phí truyền lớp riêng và không bao giờ đỏ
@@ -201,7 +210,10 @@
       waiting.forEach(function (p) { longest = Math.max(longest, minutesSince(p.waitingSince)) })
       waiting.forEach(function (p) {
         var m = minutesSince(p.waitingSince)
-        list.appendChild(row(m >= settings.notifyMinutes ? 'long' : '', p.name, m ? t('{n} min', m) : t('just now'), bar(100 * m / longest, 'w')))
+        var li = row((m >= settings.notifyMinutes ? 'long' : '') + (p.waitReason === 'auth' ? ' auth' : ''), p.name, m ? t('{n} min', m) : t('just now'), bar(100 * m / longest, 'w'))
+        var tag = why(p.waitReason)
+        if (tag) li.insertBefore(tag, li.querySelector('.name').nextSibling)
+        list.appendChild(li)
       })
       if (!waiting.length) list.appendChild(empty(t('Nobody is waiting')))
     } else if (tab === 'working') {
