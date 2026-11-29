@@ -21,6 +21,22 @@ test('the git commit in a command line, its folder and whether it takes every ch
   expect(diffCommand({ dir: '', all: true })).toContain('HEAD')
 })
 
+test('a folder written as a shell variable set earlier in the line is followed to the real folder', () => {
+  expect(commitIn('d=/tmp/repo && cd "$d" && git commit -m x')).toEqual({ dir: '/tmp/repo', all: false })
+  expect(commitIn('export REPO=~/work/app; git -C "${REPO}" commit -m x')).toEqual({ dir: '~/work/app', all: false })
+  expect(commitIn('base=/srv; d=$base/app && cd $d/server && git commit -m x')).toEqual({ dir: '/srv/app/server', all: false })
+  expect(commitIn('cd $HOME/work/app && git commit -m x')).toEqual({ dir: '~/work/app', all: false })
+  expect(commitIn('cd "${HOME}" && git -C work commit -m x')).toEqual({ dir: '~/work', all: false })
+  // a value only the shell can know stays as written: the caller finds no such folder and says nothing
+  // giá trị chỉ shell mới biết thì giữ nguyên như đã viết: bên gọi không thấy thư mục đó và không nói gì
+  expect(commitIn('d=$(mktemp -d) && cd "$d" && git commit -m x')?.dir).toBe('$d')
+  expect(commitIn('d=/tmp/repo; d=$(pwd) && cd "$d" && git commit -m x')?.dir).toBe('$d')
+  expect(commitIn('cd "$ELSEWHERE" && git commit -m x')?.dir).toBe('$ELSEWHERE')
+  // a variable set for one program only is not the shell's
+  // biến chỉ đặt cho một chương trình thì không phải của shell
+  expect(commitIn('d=/tmp/repo ls && cd "$d" && git commit -m x')?.dir).toBe('$d')
+})
+
 test('a git add earlier in the line is counted, since the hook runs before it stages anything', () => {
   expect(commitIn('git add . && git commit -m x')).toEqual({ dir: '', all: false, added: { paths: [], tracked: false } })
   expect(commitIn('git add src/a.ts "my file.txt" && git commit -m x')).toEqual({ dir: '', all: false, added: { paths: ['src/a.ts', 'my file.txt'], tracked: false } })

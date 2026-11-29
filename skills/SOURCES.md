@@ -6,5 +6,9 @@
 - `ui-ux-pro-max`: nextlevelbuilder/ui-ux-pro-max-skill, MIT.
 - `tdd`, `diagnosing-bugs`, `codebase-design`, `domain-modeling`, `improve-codebase-architecture`, `grilling`, `security-audit`: the LICENSE file in each folder is kept as it is.
 - `qa-test`, `qa-site`, `write-spec`, `draw-flow`, `make-skill`, `ai-cost-report`: written for this project.
+- `wtf`, `ce-noslop`: EveryInc/compound-engineering-plugin at commit `89b2766`, MIT (`LICENSE` in each folder). Kept as the authors wrote them, except that `wtf` may start by itself when the user says they did not understand (its `disable-model-invocation` line removed, its description and `agents/openai.yaml` changed to match); their mentions of `ce-explain` and `ce-promote` name skills of that plugin, not of AI Worker.
+- `keep-lesson`: written for this project; it follows `ce-compound` in EveryInc/compound-engineering-plugin, MIT (`LICENSE` in the folder).
+- `session-retro`: written for this project; it follows `ce-retro` in EveryInc/compound-engineering-plugin, MIT (`LICENSE` in the folder).
+- `write-paper`, `write-patent`: written for this project; their staged flow (verified sources, one record of truth, a review loop that keeps a revision only when it is not worse) follows google-research/paper-orchestra, Apache License 2.0. No code or prompt of it is copied, so its license file is not included.
 - `commit-trail`: written for this project; its rules follow `commit-trail` in kennetvn/nextcore-skills, MIT (`LICENSE` in the folder).
 - `stageshow` is not in the package: the tools installer (`setup/INSTALL-DevTools-*`) asks whether to download it, from benjitaylor/skills at the pinned commit (`299140f`). The code is MIT; the app icons in it are not under MIT.

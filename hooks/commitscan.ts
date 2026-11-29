@@ -17,6 +17,7 @@ export type CommitSecret = { file: string; line: number; kind: string; hint: str
 
 // words that only start the next program: sudo git, env git, VAR=x git, /usr/bin/git
 // các từ chỉ mở đầu chương trình kế tiếp: sudo git, env git, VAR=x git, /usr/bin/git
+const ASSIGN = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s
 const LEADERS = new Set(['sudo', 'command', 'env', 'nohup', 'time', 'exec'])
 function gitAt(words: string[]): number {
   let i = 0
@@ -29,9 +30,28 @@ function gitAt(words: string[]): number {
 export function commitIn(command: string): CommitRun | undefined {
   let dir = ''
   let added: { paths: string[]; tracked: boolean } | undefined
+  // variables the line itself sets (d=/tmp/repo && cd "$d"): without them the folder is "$d", which is no folder, and
+  // the commit would go unread. A value only the shell can know (d=$(mktemp -d)) is left as written.
+  // các biến do chính dòng lệnh đặt (d=/tmp/repo && cd "$d"): thiếu chúng thì thư mục là "$d", không phải thư mục nào,
+  // và commit sẽ không được đọc. Giá trị chỉ shell mới biết (d=$(mktemp -d)) thì giữ nguyên như đã viết.
+  const vars = new Map<string, string>()
+  const expand = (word: string) =>
+    word
+      .replace(/^\$(?:HOME\b|\{HOME\})/, '~')
+      .replace(/\$(?:([A-Za-z_][A-Za-z0-9_]*)|\{([A-Za-z_][A-Za-z0-9_]*)\})/g, (all, a?: string, b?: string) => vars.get((a ?? b)!) ?? all)
   for (const raw of shellWords(command)) {
+    const sets = raw[0] === 'export' ? raw.slice(1) : raw
+    if (sets.length && sets.every(w => ASSIGN.test(w))) {
+      for (const w of sets) {
+        const [, name, value] = ASSIGN.exec(w)!
+        const known = expand(value!)
+        if (/[$`]/.test(known)) vars.delete(name!)
+        else vars.set(name!, known)
+      }
+      continue
+    }
     if (raw[0] === 'cd' && raw[1]) {
-      dir = join(dir, raw[1])
+      dir = join(dir, expand(raw[1]))
       continue
     }
     const at = gitAt(raw)
@@ -44,7 +64,7 @@ export function commitIn(command: string): CommitRun | undefined {
     while (i < words.length && words[i]!.startsWith('-')) {
       const w = words[i]!
       if (w === '-C' && words[i + 1]) {
-        here = join(here, words[i + 1]!)
+        here = join(here, expand(words[i + 1]!))
         i += 2
       } else if (w === '-c') i += 2
       else i++

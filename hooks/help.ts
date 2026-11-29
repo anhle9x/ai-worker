@@ -21,7 +21,7 @@ const ABOUT_MAX = 80
 
 /** The skills anyone may use day to day; the plugin's other skills are for people who write code or run systems. */
 /** Các skill ai cũng dùng được hằng ngày; các skill còn lại của plugin dành cho người viết code hoặc vận hành hệ thống. */
-const EVERYDAY = ['handoff', 'meeting-notes', 'lesson-generator', 'make-skill']
+const EVERYDAY = ['handoff', 'meeting-notes', 'lesson-generator', 'make-skill', 'wtf', 'write-paper', 'write-patent']
 
 /** The skills the plugin ships, each in a few plain words; another skill is told by the first sentence of its own description. */
 /** Các skill plugin mang theo, mỗi cái vài chữ dễ hiểu; skill khác thì dùng câu đầu tiên trong mô tả của chính nó. */
@@ -30,6 +30,12 @@ function plainAbout(name: string): string | undefined {
   if (name === 'meeting-notes') return tx('turn rough meeting notes into tidy minutes')
   if (name === 'lesson-generator') return tx('build a small course with lessons, flashcards and quizzes')
   if (name === 'make-skill') return tx("turn a document or your team's procedure into a new skill, as a draft you review first")
+  if (name === 'wtf') return tx('explain the last answer, a file or a link in plain words')
+  if (name === 'write-paper') return tx('write a journal or conference paper from your own results, with checked references')
+  if (name === 'write-patent') return tx('draft a patent application from your invention, checked against prior art')
+  if (name === 'ce-noslop') return tx('make English writing plain and free of AI tells, keeping every fact')
+  if (name === 'keep-lesson') return tx('keep the lesson of a solved problem so the next change does not learn it again')
+  if (name === 'session-retro') return tx('look back at past sessions for what in the repo keeps tripping Claude up')
   if (name === 'write-spec') return tx('write a specification: goal, scope, roles, numbered requirements')
   if (name === 'draw-flow') return tx('draw how a system really works, as diagrams')
   if (name === 'commit-trail') return tx('write a commit message with the proven cause and what was measured')

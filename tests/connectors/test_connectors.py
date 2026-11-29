@@ -520,7 +520,7 @@ class Installer(unittest.TestCase):
         with open(os.path.join(CONNECTORS, "install.ps1" if WINDOWS else "install.sh"), encoding="utf-8-sig") as f:
             copied = re.search(r"""PORTABLE_?SKILLS\s*=\s*["']([^"']+)["']""", f.read(), re.I).group(1).split()
         shipped = sorted(name for name in os.listdir(os.path.join(ROOT, "skills")) if os.path.isfile(os.path.join(ROOT, "skills", name, "SKILL.md")))
-        self.assertEqual(sorted(copied + ["make-skill", "improve-codebase-architecture"]), shipped)
+        self.assertEqual(sorted(copied + ["make-skill", "improve-codebase-architecture", "session-retro"]), shipped)
 
     def test_a_refused_key_is_reported_in_plain_words(self):
         Board.status = 401
