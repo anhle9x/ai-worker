@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.53.2 - 2026-11-29
+
+### Changed
+- The morning message with the day's fingerprint on Telegram no longer has the "Copy the fingerprint" button under it: tap the fingerprint in the message and Telegram copies it. For that, this one message is sent unprotected, so it can also be forwarded and copied as a whole; it carries a fingerprint and a count of rows, no name and no money. Every other message of the bot stays protected.
+
 ## 0.53.1 - 2026-11-29
 
 ### Changed

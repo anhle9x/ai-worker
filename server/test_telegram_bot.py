@@ -704,6 +704,35 @@ class MenuButtons(BotCase):
         for s in sent[2:]:
             self.assertNotIn("reply_markup", s)
 
+    def test_a_text_the_message_contains_is_copied_by_a_tap_on_it_and_needs_no_button(self):
+        copy = {"label": "Copy the fingerprint", "text": "35ca6e904f93a1c2"}
+        text = "🔏 AI Worker · mã 35ca6e904f93a1c2, 2 dòng"
+        self.board.sends = [{"to": 700100200, "text": text, "app": None, "copy": copy},
+                            {"to": 700100201, "text": text, "app": "https://aiworker.example.com/tg/app", "copy": copy},
+                            {"to": 700100202, "text": "plain", "app": None}]
+        self.bot.step()
+        sent = self.telegram.sent()
+        # the emoji is two UTF-16 units, so the span starts one past where the character count says
+        # emoji chiếm hai đơn vị UTF-16, nên đoạn bắt đầu lệch một so với số ký tự
+        self.assertEqual(text.index("35ca"), 17)
+        for s in sent[:2]:
+            self.assertEqual(s["entities"], [{"type": "code", "offset": 18, "length": 16}])
+            self.assertIs(s["protect_content"], False)
+            self.assertEqual(s["text"], text)
+        self.assertNotIn("reply_markup", sent[0])
+        self.assertEqual(sent[1]["reply_markup"], {"inline_keyboard": [[{"text": "AI Worker", "web_app": {"url": "https://aiworker.example.com/tg/app"}}]]})
+        self.assertIs(sent[2]["protect_content"], True)
+        self.assertNotIn("entities", sent[2])
+
+    def test_a_message_whose_span_telegram_refuses_still_goes_without_it(self):
+        self.board.sends = [{"to": 700100200, "text": "mã 35ca6e904f93a1c2", "app": None, "copy": {"label": "Copy the fingerprint", "text": "35ca6e904f93a1c2"}}]
+        self.telegram.script("sendMessage", 400, {"ok": False, "description": "Bad Request"})
+        self.bot.step()
+        calls = [body for method, body in self.telegram.calls if method == "sendMessage"]
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn("entities", calls[1])
+        self.assertEqual(calls[1]["text"], "mã 35ca6e904f93a1c2")
+
     def test_a_message_whose_buttons_telegram_refuses_still_goes_without_them(self):
         self.board.sends = [{"to": 700100200, "text": "seal", "app": None, "copy": {"label": "Copy the fingerprint", "text": "35ca6e904f93a1c2"}}]
         self.telegram.script("sendMessage", 400, {"ok": False, "description": "Bad Request"})

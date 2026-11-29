@@ -262,10 +262,19 @@ class Bot:
         if isinstance(text, str) and text:
             self.send(chat_id, text, answer)
 
-    def send(self, chat_id: int, text: str, answer: dict, markup=None) -> None:
+    def send(self, chat_id: int, text: str, answer: dict, markup=None, code=None) -> None:
         # protect_content: Telegram's apps do not let the answer be forwarded or saved. No formatting is asked for: the text goes as it is
         # protect_content: các app Telegram không cho chuyển tiếp hay lưu câu trả lời. Không yêu cầu định dạng nào: chữ đi nguyên như nó là
         payload = {"chat_id": chat_id, "text": text[:TEXT_LIMIT], "protect_content": True, "link_preview_options": {"is_disabled": True}}
+        # code: one short text inside the message that a tap copies. Telegram's apps copy a "code" span on a tap, but not in a protected
+        # message, so this one message goes unprotected. Telegram counts the place of the span in UTF-16 units, not in characters
+        # code: một đoạn chữ ngắn trong tin mà bấm vào là chép. Các app Telegram chép một đoạn "code" khi bấm, nhưng không chép trong tin
+        # được bảo vệ, nên riêng tin này đi không bảo vệ. Telegram đếm vị trí của đoạn theo đơn vị UTF-16, không theo ký tự
+        at = payload["text"].find(code) if code else -1
+        if at >= 0:
+            units = lambda part: len(part.encode("utf-16-le")) // 2
+            payload["entities"] = [{"type": "code", "offset": units(payload["text"][:at]), "length": units(code)}]
+            payload["protect_content"] = False
         keyboard = answer.get("keyboard")
         if isinstance(keyboard, list) and keyboard and all(isinstance(row, list) and row and all(isinstance(label, str) and label for label in row) for row in keyboard):
             payload["reply_markup"] = {"keyboard": [[{"text": label} for label in row] for row in keyboard], "resize_keyboard": True, "is_persistent": True}
@@ -277,10 +286,12 @@ class Bot:
         if status == 429:
             self.sleep(self.retry_after(reply, 30))
             status, reply = self.telegram("sendMessage", payload)
-        # Telegram refused the buttons under the message: the words still go, since the webhook has already counted the message as sent
-        # Telegram từ chối các nút dưới tin: phần chữ vẫn được gửi, vì webhook đã tính tin này là đã gửi rồi
-        if status == 400 and markup:
+        # Telegram refused the buttons under the message or the span in it: the words still go, since the webhook has already counted
+        # the message as sent
+        # Telegram từ chối các nút dưới tin hoặc đoạn chữ trong tin: phần chữ vẫn được gửi, vì webhook đã tính tin này là đã gửi rồi
+        if status == 400 and (markup or "entities" in payload):
             payload.pop("reply_markup", None)
+            payload.pop("entities", None)
             status, reply = self.telegram("sendMessage", payload)
         if status != 200:
             self.log("an answer could not be sent (status %d)" % status)
@@ -320,13 +331,20 @@ class Bot:
             if not isinstance(chat_id, int) or isinstance(chat_id, bool) or chat_id <= 0 or not isinstance(text, str) or not text:
                 continue
             buttons = [{"text": "AI Worker", "web_app": {"url": url}}] if isinstance(url, str) and url.startswith("https://") and len(url) <= 512 else []
-            # a button that puts one short text on the clipboard (Telegram's copy_text, 1 to 256 characters): the message itself stays protected
-            # một nút đưa một đoạn chữ ngắn vào bộ nhớ tạm (copy_text của Telegram, 1 tới 256 ký tự): bản thân tin nhắn vẫn được bảo vệ
+            # one short text (1 to 256 characters) the reader can copy with one tap. When the message contains it, the text itself is
+            # what they tap (see send) and the message goes unprotected; when it does not, a button under the still protected message
+            # puts it on the clipboard (Telegram's copy_text)
+            # một đoạn chữ ngắn (1 tới 256 ký tự) người đọc chép được bằng một lần bấm. Khi tin có chứa đoạn đó thì bấm thẳng vào nó
+            # (xem send) và tin đi không bảo vệ; khi không chứa thì một nút dưới tin vẫn được bảo vệ đưa nó vào bộ nhớ tạm (copy_text)
             copy = row.get("copy")
             label, value = (copy.get("label"), copy.get("text")) if isinstance(copy, dict) else (None, None)
+            code = None
             if isinstance(label, str) and 0 < len(label) <= 64 and isinstance(value, str) and 0 < len(value) <= 256:
-                buttons.append({"text": label, "copy_text": {"text": value}})
-            self.send(chat_id, text, {}, {"inline_keyboard": [[b] for b in buttons]} if buttons else None)
+                if value in text[:TEXT_LIMIT]:
+                    code = value
+                else:
+                    buttons.append({"text": label, "copy_text": {"text": value}})
+            self.send(chat_id, text, {}, {"inline_keyboard": [[b] for b in buttons]} if buttons else None, code)
 
     def run(self) -> None:
         # the webhook may still be starting: wait for it, and stop at once if it does not take this process
