@@ -27,6 +27,7 @@ AI Worker's own code is under the MIT License in [LICENSE](LICENSE). These parts
 | `tdd`, `diagnosing-bugs`, `codebase-design`, `domain-modeling`, `improve-codebase-architecture`, `grilling` | see `skills/SOURCES.md` | Matt Pocock | MIT, `LICENSE` in each folder |
 | `security-audit` | see `skills/SOURCES.md` | Cloudflare, Inc. | MIT, `LICENSE` in the folder |
 | the commit message check (`hooks/committrail.ts`, rewritten in TypeScript from `commit-trail.mjs`) | kennetvn/nextcore-skills | NextCore | MIT, `hooks/committrail.LICENSE` |
+| `commit-trail` (the same rules as a skill, written for this project) | kennetvn/nextcore-skills | NextCore | MIT, `LICENSE` in the folder |
 
 ## Optional download, not included
 

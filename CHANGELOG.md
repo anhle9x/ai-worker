@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.52.4 - 2026-11-29
+
+### Added
+- A new skill, `commit-trail`, writes or checks a git commit message a reader can trust later: the kind of change, a fix's proven cause with its file and line, and for a fix, feature, speed or security change the command that was run and what it showed. It never invents a result: what was not run is written as not run, with the reason. These are the rules the plugin's own check uses after a commit (`"commitTrail": true` in `config.js`), now usable beforehand and where that check is off, and it goes to Codex, Cursor and Gemini CLI with the other portable skills. The rules follow `commit-trail` in kennetvn/nextcore-skills (MIT).
+
 ## 0.52.3 - 2026-11-28
 
 ### Fixed

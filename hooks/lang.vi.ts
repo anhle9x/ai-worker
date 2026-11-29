@@ -176,6 +176,7 @@ export const VI: Record<string, string> = {
   'write a handoff note so a new session can carry on': 'ghi bàn giao để phiên mới làm tiếp được',
   'turn rough meeting notes into tidy minutes': 'biến ghi chú họp thô thành biên bản gọn gàng',
   'build a small course with lessons, flashcards and quizzes': 'dựng một khoá học nhỏ có bài học, thẻ ghi nhớ và câu hỏi',
+  'write a commit message with the proven cause and what was measured': 'viết lời commit có nguyên nhân đã chứng minh và kết quả đã đo',
   'write a specification: goal, scope, roles, numbered requirements': 'viết bản đặc tả: mục tiêu, phạm vi, vai trò, yêu cầu đánh số',
   'draw how a system really works, as diagrams': 'vẽ sơ đồ cách một hệ thống thật sự chạy',
   'measure the cost and speed of an AI project your team built, and report it': 'đo chi phí và tốc độ của dự án AI nhóm tự làm, rồi làm báo cáo',
