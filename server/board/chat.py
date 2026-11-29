@@ -143,8 +143,10 @@ def seals_due(now: float) -> list:
                                          day=seal["day"], hash=seal["hash"], n=seal["rows"])
         TV.set_seal_told(c["id"], seal["day"])
         AUDIT_LOG.write(action="telegram-seal", tv=c["name"], id=c["id"], kind=KIND_TELEGRAM, day=seal["day"])
-        # the bot's messages cannot be copied (protect_content), so the fingerprint alone rides on a button that copies it
-        # tin của bot không chép được (protect_content), nên riêng dấu vân tay đi kèm trên một nút bấm để chép nó
+        # the text the reader copies with one tap: the bot marks it in the message so a tap on it copies it, and falls back to a
+        # button with this label when the message does not contain it (telegram_bot.py)
+        # đoạn chữ người đọc chép bằng một lần bấm: bot đánh dấu nó trong tin để bấm vào là chép, và lùi về một nút mang nhãn này
+        # khi tin không chứa nó (telegram_bot.py)
         with speaking(language):
             copy = {"label": tx("Copy the fingerprint"), "text": seal["hash"]}
         out.append({"to": int(c["telegramId"]), "text": text, "app": None, "copy": copy})

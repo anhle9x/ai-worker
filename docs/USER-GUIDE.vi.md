@@ -75,7 +75,7 @@ Trang chỉ hiện các phiên trên **máy của bạn**:
 - **Làm tiếp trong phiên mới.** Khi bạn đã ghi bàn giao bằng `/ai-worker:handoff`, mỗi phiên mới được báo tên và ngày của năm ghi chú mới nhất. Bạn nói "làm tiếp báo cáo tháng" thì Claude đọc ghi chú đó trước; chỉ nói "làm tiếp" thì nó hỏi việc nào. Plugin chỉ đưa tên và ngày: ghi chú chỉ được mở khi bạn nhờ làm tiếp việc đó.
 - **Chi phí:** hôm nay, 7 ngày qua, và biểu đồ đổi được kiểu (nến, đường, thanh, vùng, cột hay bản đồ nhiệt; theo giờ hoặc theo ngày). Trong menu khung thời gian, mục **Khoảng ngày** chỉ hiện những ngày bạn chọn, từ ngày này tới ngày kia; **7 ngày gần nhất** để quay về.
 - **Hoạt động:** những việc đã làm trong các phiên đang mở, có ô lọc.
-- **Models & quota:** đã dùng bao nhiêu hạn mức 5 giờ và 7 ngày của tài khoản Claude. Từ 80% thì chuyển đỏ, và một thanh hiện trên ô chat. Bấm **Ẩn** để ẩn thanh đó cho tới khi mức dùng tăng tiếp.
+- **Models & quota:** đã dùng bao nhiêu hạn mức 5 giờ và 7 ngày của tài khoản Claude. Từ 80% thì chuyển đỏ, và một thanh hiện trên ô chat. Với hạn mức 5 giờ và 7 ngày, thanh còn nói bạn đang đi về đâu theo tốc độ trung bình từ lúc cửa sổ mở: `Theo tốc độ này thì khoảng 30 phút nữa là hết, sớm hơn lúc làm mới 2 giờ 30 phút`, hoặc đủ dùng tới lúc làm mới. Đây là đường thẳng kéo từ mức đã dùng, không phải lời hứa: việc sắp tới nặng hơn thì hết sớm hơn. Bấm **Ẩn** để ẩn thanh đó cho tới khi mức dùng tăng tiếp.
 
 Plugin không bao giờ tự đổi mô hình. Muốn tiết kiệm hạn mức, tự gõ `/model sonnet`.
 

@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import type { Answer } from '../hooks/io'
+import { withTimeout, type Answer, type Fetch } from '../hooks/io'
 import { DEVICE_KEY, GEMMA_BOARD_KEY, PACE_KEY, REFUSED_KEY, ROUTE_KEY, SEND_KEY, send, SHARED_KEY, WEBHOOK_DOWN_KEY, type SendMem, type SendResult, type SendTarget } from '../hooks/send'
 import { buildMachineSummary, PACE_MIN_MS } from '../hooks/team'
 
@@ -289,4 +289,31 @@ test('the Gemma server the dashboard announces is kept, taken away on null, and 
   c.answer(() => ok({ ok: true, gemmaServer: null }))
   await c.send(NOW + 180_000)
   expect(GEMMA_BOARD_KEY in c.data).toBe(false)
+})
+
+test('a server that takes the request and never answers: the wait ends at the limit, and the send reads as no answer', async () => {
+  // a timer under the test's hand: it fires only when the test says so, and says whether it was called off
+  // bộ hẹn giờ do bài test điều khiển: chỉ nổ khi bài test bảo, và cho biết nó đã bị huỷ chưa
+  let fire = () => {}
+  let cancelled = 0
+  const after = (_ms: number, fn: () => void) => { fire = fn; return { cancel: () => { cancelled++ } } }
+  const hang: Fetch = () => new Promise<Answer>(() => {})
+  const hung = withTimeout(hang, after, 15_000, 'no answer within 15 seconds')('https://aiworker.example.com/ingest', { method: 'POST', headers: {} })
+  fire()
+  await expect(hung).rejects.toThrow('no answer within 15 seconds')
+  // an answer in time, and an error in time, both call the timer off and pass through as they are
+  // một câu trả lời kịp lúc, và một lỗi kịp lúc, đều huỷ bộ hẹn giờ và đi qua nguyên vẹn
+  const answered = withTimeout(async () => ok({ ok: true }), after, 15_000, 'late')
+  expect((await answered('u', { method: 'GET', headers: {} })).status).toBe(200)
+  const refused = withTimeout(async () => { throw new Error('refused') }, after, 15_000, 'late')
+  await expect(refused('u', { method: 'GET', headers: {} })).rejects.toThrow('refused')
+  expect(cancelled).toBe(2)
+  // through send: the hung webhook counts as status 0, as one that is down does, and the sends after it back off
+  // qua send: webhook bị treo được tính là mã 0, như webhook đã tắt, và các lần gửi sau lùi lại
+  const data: Record<string, unknown> = {}
+  const store = { get: async (k: string) => data[k], set: async (k: string, v: unknown) => { data[k] = v }, delete: async (k: string) => { delete data[k] } }
+  const sending = send({ store, fetch: withTimeout(hang, (_ms, fn) => { void Promise.resolve().then(fn); return { cancel() {} } }, 15_000, 'no answer within 15 seconds'), random: () => 0.5 },
+    WEB, { gapMs: PACE_MIN_MS }, summaryOf('An', NOW), NOW)
+  expect(await sending).toEqual({ kind: 'failed', status: 0 })
+  expect(data[WEBHOOK_DOWN_KEY]).toBeDefined()
 })

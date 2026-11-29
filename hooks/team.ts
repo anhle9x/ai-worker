@@ -166,6 +166,37 @@ export function resetLabel(resetsAt: number, now: number): string {
   return d.toDateString() === new Date(now).toDateString() ? timeText : `${timeText} ${p(d.getDate())}/${p(d.getMonth() + 1)}`
 }
 
+/** How long each kind of window lasts; a kind not listed here (the spending limit) has no known start, so no forecast. */
+/** Mỗi loại cửa sổ dài bao lâu; loại không có ở đây (hạn mức chi tiêu) không biết lúc bắt đầu nên không dự báo. */
+const QUOTA_WINDOW_MS: Record<string, number> = { five_hour: 5 * 3_600_000, seven_day: 7 * 86_400_000, seven_day_opus: 7 * 86_400_000, seven_day_sonnet: 7 * 86_400_000 }
+
+/**
+ * Where a window is heading at its average pace since it opened: `runsOutAt` when that is before the reset, `lasts`
+ * when it is not. The window opened one window-length before its reset. Nothing is said for a window without a reset,
+ * one already full, one whose first twentieth has not passed (too little to judge a pace from), or a reading whose
+ * moment of running out is already behind `now`.
+ */
+/** Một cửa sổ đang đi về đâu theo tốc độ trung bình từ lúc nó mở: `runsOutAt` khi lúc hết đến trước lúc đặt lại, `lasts` khi không. Cửa sổ mở trước lúc đặt lại đúng một độ dài cửa sổ. Không nói gì với cửa sổ không có lúc đặt lại, cửa sổ đã đầy, cửa sổ chưa qua một phần hai mươi đầu (quá ít để xét tốc độ), hay số đọc mà lúc hết đã nằm sau `now`. */
+export function quotaForecast(window: Quota['windows'][number], readAt: number, now: number): { runsOutAt: number } | { lasts: true } | undefined {
+  const length = QUOTA_WINDOW_MS[window.kind]
+  if (!length || window.resetsAt === undefined || window.pct <= 0 || window.pct >= 100) return undefined
+  const elapsed = readAt - (window.resetsAt - length)
+  if (elapsed < length / 20 || elapsed > length) return undefined
+  const runsOutAt = Math.round(readAt + ((100 - window.pct) / window.pct) * elapsed)
+  if (runsOutAt >= window.resetsAt) return { lasts: true }
+  return runsOutAt - now >= 60_000 ? { runsOutAt } : undefined
+}
+
+/** "38 min", "2 h 10 min", "1 d 4 h": a stretch of time, rounded to what matters at that size. */
+/** "38 min", "2 h 10 min", "1 d 4 h": một khoảng thời gian, làm tròn tới mức đáng kể ở cỡ đó. */
+export function spanLabel(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000))
+  if (minutes < 60) return tx('{n} min', { n: minutes })
+  if (minutes < 24 * 60) return minutes % 60 ? tx('{h} h {n} min', { h: Math.floor(minutes / 60), n: minutes % 60 }) : tx('{h} h', { h: minutes / 60 })
+  const hours = Math.round(minutes / 60)
+  return hours % 24 ? tx('{d} d {h} h', { d: Math.floor(hours / 24), h: hours % 24 }) : tx('{d} d', { d: hours / 24 })
+}
+
 /**
  * The account's fullest window when it is at 80% or more: level 80 (suggest a lighter model) or 95 (about to stop).
  * A window past its reset counts as empty. `key` changes with the level and the window's reset, so a warning
@@ -191,7 +222,13 @@ export function quotaWarning(quota: Quota | undefined, now: number, model?: stri
   const shortText = resetText
     ? tx('Quota ({window}): {pct} · resets {time}', { window: windowLabel, pct, time: resetText })
     : tx('Quota ({window}): {pct}', { window: windowLabel, pct })
-  const text = level === 95
+  // where the window is heading: an average pace, so it is said as "at this pace", never as a promise
+  // cửa sổ đang đi về đâu: đây là tốc độ trung bình, nên nói "theo tốc độ này", không bao giờ như một lời hứa
+  const ahead = quotaForecast(worst, quota.readAt, now)
+  const forecast = !ahead ? ''
+    : 'lasts' in ahead ? tx(' At this pace it lasts until the reset.')
+    : tx(' At this pace it runs out in about {span}, {early} before the reset.', { span: spanLabel(ahead.runsOutAt - now), early: spanLabel(worst.resetsAt! - ahead.runsOutAt) })
+  const text = (level === 95
     ? tx('Your Claude account is nearly out of its {window} quota ({pct}): when it runs out you must stop{until}. Save your work{lighter}.', {
         window: windowLabel,
         pct,
@@ -203,7 +240,7 @@ export function quotaWarning(quota: Quota | undefined, now: number, model?: stri
         window: windowLabel,
         reset: resetText ? tx(' (resets {time})', { time: resetText }) : '',
         advice: isLightModel ? tx(' Use it sparingly until the reset.') : tx(' Move light work to Sonnet: type /model sonnet.'),
-      })
+      })) + forecast
   return { level, key: `${worst.kind}:${worst.resetsAt ?? 0}:${level}`, text, shortText }
 }
 

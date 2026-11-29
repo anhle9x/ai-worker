@@ -2,6 +2,14 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.54.0 - 2026-11-29
+
+### Added
+- The warning that your Claude account is at 80% or 95% of a limit now ends with where you are heading: "At this pace it runs out in about 30 min, 2 h 30 min before the reset", or that it lasts until the reset. The pace is the average since the window opened, for the 5-hour and 7-day limits; nothing is said in the first minutes of a window or for the spending limit. The idea is from the forecast in tddworks/ClaudeBar (Apache-2.0); no code copied.
+
+### Fixed
+- A company server that takes a request and never answers no longer holds the plugin. Every request to the board now gives up after 15 seconds and counts as no answer, as a server that is down does: the sends back off and pick up again, and `/update`, `/board` and Claude's board tool say they could not reach it. Before, one hung request stopped that session's sends to the board until Claude Code was reopened. The check for Gemma on this computer at the start of a session gives up after 5 seconds. Claude's own work was never held: these requests run beside it.
+
 ## 0.53.2 - 2026-11-29
 
 ### Changed

@@ -16,7 +16,7 @@ import { answerModel, buildMachineSummary, PACE_MIN_MS, quotaWarning, HARDWARE_I
 import { chatTitle, cleanTitle, newTitles, nextTitle, notePrompt, noteRename, titleDue } from './titles'
 import { lastCost, logSpend, readLedger, rememberCost, repairLedgerOnce, writeLedger, writeLongSpend, type LedgerIo } from './ledger'
 import { DEVICE_KEY, GEMMA_BOARD_KEY, send, type SendMem, type SendTarget } from './send'
-import type { Store } from './io'
+import { NET_TIMEOUT_MS, withTimeout, type Fetch, type Store } from './io'
 import type { ShareConfig } from './team'
 import { DESKTOP_BUNDLE_ID, DETACH_PERL, LINUX_DETACH, LINUX_FIND_SCRIPT, LINUX_RESTART_SCRIPT, RESTART_SCRIPT, WINDOWS_FIND_SCRIPT, WINDOWS_HELPER, WINDOWS_RESTART_SCRIPT, WINDOWS_CLAUDE_SCRIPT, UNIX_CLAUDE_SCRIPT, claudeCandidate, isClaudeCodeVersion, findHostApp, parseLinuxHost, parseWindowsHost, parseHash, hasSigningKeys, parseSignatureResult, parseManifest, releaseKeys, shouldOfferUpdate, type SignatureResult, type Manifest } from './update'
 import { AGY_BRAIN, IMAGE_DIR, IMAGE_SCHEMA, IMAGE_SETTLE_MS, OLLAMA_URL, GEMMA_MODEL, gemmaLabel, gemmaWorkers, gemmaTarget, gemmaFallsBack, gemmaFellBack, readGemmaMode, GEMMA_REST_MS, gemmaServerAnswer, gemmaServerArgv, readGemmaServer, PROMPT_LEVEL_SCHEMA, PROMPT_SCHEMA, WORKER_TIMEOUT_MS, imageArgv, imageTargets, newImages, safeImageName, sendingNeedsAsking, sendingRefusal, agyArgv, codexArgv, codexInput, isBatchLauncher, delegationRules, gemmaAnswer, gemmaRequest, mcpConfigured, ownTools, pickGemma } from './workers'
@@ -774,6 +774,13 @@ function storeOf($: EngineInterface): Store {
   }
 }
 
+/** `$.http.fetch` that gives up after `ms` (hooks/io.ts): a server that hangs must not hold a send, a command or a session start. */
+/** `$.http.fetch` bỏ cuộc sau `ms` (hooks/io.ts): máy chủ bị treo không được giữ một lần gửi, một lệnh hay lúc mở phiên. */
+function net($: EngineInterface, ms = NET_TIMEOUT_MS): Fetch {
+  return withTimeout((url, init) => $.http.fetch(url, init), (wait, fn) => $.clock.after(wait, fn), ms,
+    tx('no answer within {n} seconds', { n: Math.round(ms / 1000) }))
+}
+
 async function shareOnce($: EngineInterface) {
   const viaWeb = share.webhook !== ''
   if (!viaWeb && !share.folders.length) return
@@ -819,7 +826,7 @@ async function shareOnce($: EngineInterface) {
         : { kind: 'folder', write: async json => {
           await $.fs.write(`${folder}/${device}.json`, json)
         } }
-      const sent = await send({ store: storeOf($), fetch: (url, init) => $.http.fetch(url, init) }, target, sendMem, summary, now)
+      const sent = await send({ store: storeOf($), fetch: net($) }, target, sendMem, summary, now)
       // put off to the webhook: nothing was sent, the next beat after the wait sends it
       // hoãn sang webhook: chưa gửi gì, nhịp sau khi hết chờ sẽ gửi
       if (sent.kind === 'putOff') return
@@ -991,7 +998,9 @@ async function findProgram($: EngineInterface, names: string[], folders: string[
 /** Ollama của chính máy này nói gì lúc này: có Gemma, trả lời nhưng không có, hoặc không trả lời. */
 async function localGemma($: EngineInterface): Promise<'has' | 'lacks' | 'off'> {
   try {
-    const r = await $.http.fetch(`${OLLAMA_URL}/api/tags`)
+    // Ollama on this computer answers at once; a hung one must not hold the start of the session
+    // Ollama trên chính máy này trả lời ngay; một Ollama bị treo không được giữ lúc mở phiên
+    const r = await net($, 5_000)(`${OLLAMA_URL}/api/tags`, { method: 'GET', headers: {} })
     if (r.ok) return pickGemma(r.text) ? 'has' : 'lacks'
   } catch {
     // Ollama not installed or not running
@@ -1375,7 +1384,7 @@ async function checkNewVersion($: EngineInterface): Promise<{ m?: Manifest; sign
     // a refused own key is not dropped here: only a send may drop it, since the server says why there (hooks above, at /ingest)
     // khoá riêng bị từ chối thì không bỏ ở đây: chỉ lần gửi mới được bỏ nó, vì ở đó máy chủ nói rõ lý do (ở /ingest phía trên)
     for (const [i, key] of keys.entries()) {
-      const r = await $.http.fetch(`${share.webhook}/releases/${name}`, { headers: { Authorization: `Bearer ${key}` } })
+      const r = await net($)(`${share.webhook}/releases/${name}`, { method: 'GET', headers: { Authorization: `Bearer ${key}` } })
       if ((r.status === 401 || r.status === 403) && i < keys.length - 1) continue
       if (r.status === 403) throw new NetworkRefused('403')
       if (!r.ok) throw new Error(tx('server returned {code}', { code: r.status }))
@@ -1770,7 +1779,7 @@ async function hostSystem($: EngineInterface): Promise<VoiceSystem> {
 function boardIo($: EngineInterface): BoardIo {
   return {
     store: storeOf($),
-    fetch: (url, init) => $.http.fetch(url, init),
+    fetch: net($),
     webhook: share.webhook,
     userAgent: async () => {
       const system = await hostSystem($)

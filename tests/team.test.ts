@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { buildHelp, skillLine } from '../hooks/help'
 import { claudeCandidate, isClaudeCodeVersion, findHostApp, parseLinuxHost, parseWindowsHost, hasSigningKeys, parseHash, parseSignatureResult, parseManifest, releaseKeys, shouldOfferUpdate } from '../hooks/update'
 import { WEBHOOK_BACKOFF_FIRST_MS, WEBHOOK_BACKOFF_MAX_MS, backoff, webhookDown, ROUTE_REST_FIRST_MS, ROUTE_REST_MAX_MS, ROUTE_TTL_DEFAULT_MS, ROUTE_TTL_MAX_MS, ROUTE_TTL_MIN_MS, receiverAllowed, receiverOutcome, routeFrom, routeRested, routeTarget } from '../hooks/team'
-import { BUSY_MAX_MS, DEVICE_ID_LENGTH, OPEN_MS, PACE_MAX_MS, PACE_MIN_MS, paceFrom, REFUSED_FIRST_MS, REFUSED_MAX_MS, buildMachineSummary, deviceKeyIn, refusalAfter, newDeviceId, hardwareMark, parseHardwareId, sha256Hex, isLanIp, mergeShare, mergeTeam, parseLanIp, parseSessionFile, readShareConfig, summarySignature, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, answerModel, toQuota, quotaWarning } from '../hooks/team'
+import { BUSY_MAX_MS, DEVICE_ID_LENGTH, OPEN_MS, PACE_MAX_MS, PACE_MIN_MS, paceFrom, REFUSED_FIRST_MS, REFUSED_MAX_MS, buildMachineSummary, deviceKeyIn, refusalAfter, newDeviceId, hardwareMark, parseHardwareId, sha256Hex, isLanIp, mergeShare, mergeTeam, parseLanIp, parseSessionFile, readShareConfig, summarySignature, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, answerModel, toQuota, quotaForecast, quotaWarning, spanLabel } from '../hooks/team'
 
 const H = 3_600_000
 const NOW = 500_000 * H
@@ -206,6 +206,42 @@ test('rate-limit windows: kept clean, and the newest reading goes up with the ma
   expect(buildMachineSummary([{ ...base, quota: old }, { ...base, quota: newer }], {}, now, who).quota).toEqual(newer)
   const stale = { readAt: now - 8 * 24 * 3_600_000, windows: [{ kind: 'five_hour', pct: 99 }] }
   expect(buildMachineSummary([{ ...base, quota: stale }], {}, now, who).quota).toBe(undefined)
+})
+
+test('quota forecast: running out before the reset, lasting until it, and the cases with nothing to say', () => {
+  const now = Date.parse('2026-11-01T12:00:00Z')
+  const H = 3_600_000
+  // 5-hour window opened 2 h ago, 80% used: 20% more takes 30 min, and the reset is 3 h away
+  // cửa sổ 5 giờ mở 2 giờ trước, đã dùng 80%: 20% nữa mất 30 phút, còn lúc đặt lại thì 3 giờ nữa
+  expect(quotaForecast({ kind: 'five_hour', pct: 80, resetsAt: now + 3 * H }, now, now)).toEqual({ runsOutAt: now + H / 2 })
+  // 80% used with 30 min left: at this pace it reaches 100% only after the reset
+  // đã dùng 80% khi còn 30 phút: theo tốc độ này phải sau lúc đặt lại mới tới 100%
+  expect(quotaForecast({ kind: 'five_hour', pct: 80, resetsAt: now + H / 2 }, now, now)).toEqual({ lasts: true })
+  expect(quotaForecast({ kind: 'seven_day', pct: 90, resetsAt: now + 4 * 24 * H }, now, now)).toEqual({ runsOutAt: now + 8 * H })
+  // no reset, a kind with no known length, a full window, the first minutes of a window, a reset further than one window away
+  // không có lúc đặt lại, loại không biết độ dài, cửa sổ đã đầy, mấy phút đầu của cửa sổ, lúc đặt lại xa hơn một cửa sổ
+  expect(quotaForecast({ kind: 'five_hour', pct: 80 }, now, now)).toBeUndefined()
+  expect(quotaForecast({ kind: 'spend_limit', pct: 80, resetsAt: now + H }, now, now)).toBeUndefined()
+  expect(quotaForecast({ kind: 'five_hour', pct: 100, resetsAt: now + H }, now, now)).toBeUndefined()
+  expect(quotaForecast({ kind: 'five_hour', pct: 80, resetsAt: now + 5 * H - 60_000 }, now, now)).toBeUndefined()
+  expect(quotaForecast({ kind: 'five_hour', pct: 80, resetsAt: now + 6 * H }, now, now)).toBeUndefined()
+  // an old reading whose moment of running out has passed says nothing
+  // số đọc cũ mà lúc hết đã qua thì không nói gì
+  expect(quotaForecast({ kind: 'five_hour', pct: 80, resetsAt: now + 3 * H }, now, now + H)).toBeUndefined()
+  expect(spanLabel(38 * 60_000)).toBe('38 min')
+  expect(spanLabel(130 * 60_000)).toBe('2 h 10 min')
+  expect(spanLabel(2 * H)).toBe('2 h')
+  expect(spanLabel(28 * H)).toBe('1 d 4 h')
+  expect(spanLabel(48 * H)).toBe('2 d')
+})
+
+test('rate-limit warning ends with the forecast when there is one', () => {
+  const now = Date.parse('2026-11-01T12:00:00Z')
+  const H = 3_600_000
+  const one = (resetsAt: number) => ({ readAt: now, windows: [{ kind: 'five_hour', pct: 80, resetsAt }] })
+  expect(quotaWarning(one(now + 3 * H), now)!.text).toEndWith(' At this pace it runs out in about 30 min, 2 h 30 min before the reset.')
+  expect(quotaWarning(one(now + H / 2), now)!.text).toEndWith(' At this pace it lasts until the reset.')
+  expect(quotaWarning({ readAt: now, windows: [{ kind: 'spend_limit', pct: 80, resetsAt: now + H }] }, now)!.text).not.toContain('pace')
 })
 
 test('rate-limit warning: 80% suggests Sonnet, 95% says it stops, a reset window or Sonnet drops the advice', () => {
