@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.53.1 - 2026-11-29
+
+### Changed
+- `write-paper` can now ask two more reviewers in its review loop. When the helper assistants are installed and you say yes, ChatGPT also reviews soundness and Gemini, with a web search, reviews how the paper stands against earlier work; the manuscript then goes to OpenAI or Google, so it never does for data your employer or a partner has not released, or for a result not yet filed as a patent.
+
 ## 0.53.0 - 2026-11-29
 
 ### Added

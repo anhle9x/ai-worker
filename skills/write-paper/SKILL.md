@@ -57,12 +57,22 @@ Write section by section from the approved outline.
 
 ## 5. Review, and keep a revision only when it is not worse
 
-1. **Review.** Give the manuscript, and nothing else of this conversation, to a fresh reviewer: a subagent when the tool has them, otherwise a separate pass that reads only the manuscript and the target's review criteria. The reviewer returns strengths, weaknesses, questions for the authors, a score from 1 to 4 for each of soundness, clarity, contribution and presentation, and an overall score from 1 to 10.
-2. **Revise.** Answer each weakness and question inside the paper, where a reader would look for it. A request that needs a new experiment, new data or a claim the record does not support is not answered by rewording: add it to the open items for the author.
-3. **Review the revision** with the same instructions and a fresh reviewer.
-4. **Decide.** Keep the revision when the overall score rose, or stayed the same with the four other scores gaining at least as much as they lost. Otherwise go back to the version before and stop.
+1. **Review.** Give the manuscript, and nothing else of this conversation, to a fresh reviewer: a subagent when the tool has them, otherwise a separate pass that reads only the manuscript and the target's review criteria. The reviewer returns strengths, weaknesses, questions for the authors, a score from 1 to 4 for each of soundness, clarity, contribution and presentation, an overall score from 1 to 10, and the points it is not sure of.
+2. **Outside reviewers, when there are any and the author allows it.** A reviewer built on another model misses different things than one built on the same model as the writer. Use them only when all of these hold:
+   - The session has the helper tools `ask_chatgpt` or `ask_gemini` (from AI Worker, or an `ai-workers` MCP server). Without them, go on with the reviewer of item 1 alone and say so in the log.
+   - Before the first round, the author said yes to a question that names who receives the manuscript: ChatGPT sends it to OpenAI, Gemini to Google. Ask once; a yes covers this paper's review rounds only.
+   - The manuscript holds no data an employer, a partner or a participant has not released, and no result that could still be patented and is not yet filed (point to `write-patent`). When unsure, ask; when the author is unsure, do not send.
 
-At most three rounds. Write each round in `paper/review-log.md`: the scores before and after, what was changed, kept or reverted. These scores are one model's opinion and say nothing about acceptance; tell the author so.
+   Send each one the manuscript text pasted into the prompt, never a file path, after removing names, affiliations, acknowledgements and grant numbers. Give it the target's review criteria and the same answer format as item 1, and tell it to change nothing and run no command. Use `level: "ky"`.
+   - **ChatGPT, on soundness:** whether each claim follows from the tables and figures, the method and its equations, the statistics, missing baselines or ablations.
+   - **Gemini, on positioning, with a web search:** known related work the paper misses, and whether the claim of novelty holds. Any work it names is only a lead: it goes through section 3 before it may be cited, and one not found there is dropped.
+
+   A helper that fails or times out is left out of that round; say so in the log.
+3. **Revise.** Answer each weakness and question inside the paper, where a reader would look for it. A request that needs a new experiment, new data or a claim the record does not support is not answered by rewording: add it to the open items for the author. When reviewers disagree on a point that matters, write both views for the author and say which you followed and why; do not average the disagreement away.
+4. **Review the revision** with the same instructions: a fresh subagent, and the same outside reviewers.
+5. **Decide.** Take the mean of each score over the reviewers who scored both versions. Keep the revision when the mean overall score rose, or stayed the same with the four other means gaining at least as much as they lost. Otherwise go back to the version before and stop.
+
+At most three rounds, so each outside reviewer is asked at most four times for one paper. Write each round in `paper/review-log.md`: who reviewed, each reviewer's scores before and after, what was changed, kept or reverted. These scores are models' opinions and say nothing about acceptance; tell the author so.
 
 ## 6. Final check
 
@@ -80,9 +90,9 @@ In a few lines: the files written; the open items the author must settle (missin
 - Never invent a result, a number, a reference, an author, an affiliation or an experiment.
 - Never hide a limitation or reword a missing experiment into an existing one to please the reviewer.
 - Never state a journal's indexing, ranking or points, or a degree rule, without having opened its source in this session.
-- Never send the unpublished manuscript or its data to an outside service.
+- Never send the unpublished manuscript or its data to an outside service, except to the outside reviewers of section 5 on the author's yes, as that section says.
 - Never put anyone on or off the author list; that is the authors' decision.
 
 ## Source
 
-The staged flow (an outline, verified references, sections drawn from the results record, then a review loop that accepts a revision only when the score does not fall) follows google-research/paper-orchestra (Apache License 2.0), described in "PaperOrchestra: A Multi-Agent Framework for Automated AI Research Paper Writing", arXiv:2604.05018. This skill was written for this project and copies none of its code or prompts. It differs on purpose: it states limitations, lists a reviewer's requests for new work as open items for the author, and runs in the assistant's own session with no other model or key.
+The staged flow (an outline, verified references, sections drawn from the results record, then a review loop that accepts a revision only when the score does not fall) follows google-research/paper-orchestra (Apache License 2.0), described in "PaperOrchestra: A Multi-Agent Framework for Automated AI Research Paper Writing", arXiv:2604.05018. This skill was written for this project and copies none of its code or prompts. It differs on purpose: it states limitations, lists a reviewer's requests for new work as open items for the author, runs in the assistant's own session with no key of its own, and asks other models only as optional reviewers, on the author's yes.
