@@ -184,6 +184,8 @@ Designed against the common web risks (CSRF, XSS, injection, broken login, acces
 
 [CONTRIBUTING.md](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Changes](CHANGELOG.md) · [Contact and sponsoring](SUPPORT.md)
 
+Need someone to set it up, keep the board running or build a missing feature, with a contract and an invoice: see [Paid help](SUPPORT.md#paid-help). The free version has every feature.
+
 ## License and your responsibilities
 
 AI Worker is under the [MIT License](LICENSE). Third-party parts keep their own licenses: see [THIRD-PARTY.md](THIRD-PARTY.md). Names and trademarks: see [NOTICE](NOTICE).

@@ -5372,6 +5372,11 @@ class BusyServer(unittest.TestCase):
 
     def test_not_busy_answers_as_usual(self):
         self.assertEqual(self.call("GET", "/data")[0], 401)
+        # the handler's thread lowers the count just after the answer reaches us: wait for it rather than read it at once
+        # luồng xử lý hạ bộ đếm ngay sau khi câu trả lời tới đây: chờ nó thay vì đọc ngay
+        deadline = time.monotonic() + 2
+        while w.LOAD.active and time.monotonic() < deadline:
+            time.sleep(0.01)
         self.assertEqual(w.LOAD.active, 0)
 
     def test_the_log_says_it_once_a_minute(self):

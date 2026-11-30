@@ -184,6 +184,8 @@ Hướng đi của dự án. Không ghi ngày: mục nào kiểm xong thì phát
 
 [CONTRIBUTING.vi.md](CONTRIBUTING.vi.md) · [Quy tắc ứng xử](CODE_OF_CONDUCT.vi.md) · [Các thay đổi](CHANGELOG.md) · [Liên hệ và ủng hộ](SUPPORT.vi.md)
 
+Cần người cài, giữ cho bảng chạy hay làm một tính năng còn thiếu, có hợp đồng và hoá đơn: xem [Thuê người làm giúp](SUPPORT.vi.md#thuê-người-làm-giúp). Bản miễn phí vẫn đủ mọi tính năng.
+
 ## Giấy phép và trách nhiệm của bạn
 
 AI Worker dùng [giấy phép MIT](LICENSE). Các phần của bên thứ ba giữ giấy phép riêng: xem [THIRD-PARTY.md](THIRD-PARTY.md). Tên và nhãn hiệu: xem [NOTICE](NOTICE).

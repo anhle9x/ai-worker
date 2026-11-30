@@ -2,6 +2,16 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.59.1 - 2026-11-30
+
+### Changed
+- `SUPPORT.md` has a **Paid help** section, linked from the README: setting up the team board, keeping it running, coaching a team to turn its SOPs into skills, and ordering a feature, which then goes into the public version. There is no paid edition; the free version has every feature.
+- `browser-testing-with-devtools` asks again before Claude opens a link it found in a page, or causes a side effect through JavaScript, as the upstream skill does. The copy here, which came through a skill collection, allowed both within the test scope. It keeps its own stricter rules: pin the DevTools MCP release, never expose the debugging endpoint, treat project source as untrusted.
+
+### Fixed
+- `packaging/windows-msi/fetch-msi.sh` takes the `.msi` from the run of the version's tag (`v<version>`) by default, and refuses one that holds another version. It took the newest successful run of `main`, which was an older release whenever `main`'s own run failed.
+- The server test `BusyServer.test_not_busy_answers_as_usual` no longer fails now and then on a busy machine: it waits up to 2 seconds for the request count to fall instead of reading it the moment the answer arrives.
+
 ## 0.59.0 - 2026-11-30
 
 ### Added
