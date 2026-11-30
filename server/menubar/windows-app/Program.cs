@@ -42,6 +42,10 @@ namespace AIWorker
         public List<Waiter> Waiting = new List<Waiter>();
         public bool Notify = true;
         public int NotifyMinutes = 10;
+        // a newer app the server hands out: its version and download path, "" when there is none
+        // bản app mới hơn máy chủ đang phát: số bản và đường tải, "" khi không có
+        public string UpdateVersion = "";
+        public string UpdatePath = "";
     }
 
     // Why: "permission", "question" or "auth" when the board says, "" from an older board
@@ -52,6 +56,9 @@ namespace AIWorker
     // Phần không có giao diện: cài đặt, chữ, ghép máy, hỏi máy chủ, đã báo ai. Tách riêng để bài thử chạy được không cần khay.
     class Core
     {
+        // this app's own version: kept equal to "windows" in ../app-versions.json (a test checks it), raised when the app changes
+        // số bản của app này: giữ bằng "windows" trong ../app-versions.json (có bài kiểm), nâng khi app đổi
+        public const string AppVersion = "2.1";
         public static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
         public readonly string ConfigDir;
         public readonly string Server;
@@ -91,7 +98,7 @@ namespace AIWorker
             }
             var handler = new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false };
             client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(8) };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("AIWorkerMenuBar/2.0 (Windows)");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("AIWorkerMenuBar/" + AppVersion + " (Windows)");
         }
 
         public string T(string text) => Lang == "vi" && vi.TryGetValue(text, out var v) ? v : text;
@@ -202,6 +209,33 @@ namespace AIWorker
 
         static string Str(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) && v != null ? Convert.ToString(v) : "";
         static long Num(object v) { try { return v == null ? 0 : Convert.ToInt64(v); } catch { return 0; } }
+
+        // Whether version a is newer than version b, number by number ("2.10" is newer than "2.9"); an empty or odd version is never newer
+        // Bản a có mới hơn bản b không, so từng số ("2.10" mới hơn "2.9"); số bản rỗng hay sai dạng không bao giờ mới hơn
+        public static bool IsNewer(string a, string b)
+        {
+            const string pattern = @"^\d{1,6}(\.\d{1,6}){0,3}$";
+            if (!Regex.IsMatch(a ?? "", pattern) || !Regex.IsMatch(b ?? "", pattern)) return false;
+            var x = a.Split('.').Select(int.Parse).ToArray();
+            var y = b.Split('.').Select(int.Parse).ToArray();
+            for (var i = 0; i < Math.Max(x.Length, y.Length); i++)
+            {
+                var p = i < x.Length ? x[i] : 0;
+                var q = i < y.Length ? y[i] : 0;
+                if (p != q) return p > q;
+            }
+            return false;
+        }
+
+        // The Windows app the server hands out, when it is newer than this one; the path must be this server's own .msi download
+        // App Windows máy chủ đang phát, khi mới hơn app này; đường tải phải đúng là đường tải .msi của chính máy chủ này
+        static void ReadUpdate(Dictionary<string, object> state, Round round)
+        {
+            if (!(state.TryGetValue("apps", out var a) && a is Dictionary<string, object> apps && apps.TryGetValue("windows", out var w) && w is Dictionary<string, object> win)) return;
+            var version = Str(win, "version");
+            var path = Str(win, "path");
+            if (path == "/menubar/install-windows.msi" && IsNewer(version, AppVersion)) { round.UpdateVersion = version; round.UpdatePath = path; }
+        }
         string PairText(string code) => T("Pairing code") + ": " + code.Substring(0, 4) + "-" + code.Substring(4);
 
         public Round OneRound(bool retried = false)
@@ -250,6 +284,7 @@ namespace AIWorker
                 if (s.Status != 200) throw new Exception("status " + s.Status);
                 var h = Call("POST", "/mini/handoff", "session=" + token);
                 var round = new Round { Notify = !s.Json.TryGetValue("notify", out var n) || n is bool b && b, NotifyMinutes = (int)Num(s.Json.TryGetValue("notifyMinutes", out var nm) ? nm : 10) };
+                ReadUpdate(s.Json, round);
                 if (s.Json.TryGetValue("waiting", out var w) && w is IEnumerable list)
                     foreach (var o in list)
                         if (o is Dictionary<string, object> p) round.Waiting.Add(new Waiter { Name = Str(p, "name"), Since = Num(p.TryGetValue("since", out var since) ? since : null), Why = Str(p, "why") });
@@ -381,7 +416,7 @@ namespace AIWorker
 
         readonly Core core;
         readonly NotifyIcon tray = new NotifyIcon();
-        readonly ToolStripItem itemText, itemBoard, itemQuit;
+        readonly ToolStripItem itemUpdate, itemText, itemBoard, itemQuit;
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 60000 };
         readonly System.Windows.Forms.Timer openTimer = new System.Windows.Forms.Timer { Interval = 300 };
         readonly EventWaitHandle openSignal;
@@ -402,6 +437,10 @@ namespace AIWorker
             var _ = hiddenWindow.Handle;
             logo = LoadLogo();
             var menu = new ContextMenuStrip();
+            // shown only when the server hands out a newer app; the .msi upgrades the installed one in place
+            // chỉ hiện khi máy chủ phát bản app mới hơn; file .msi nâng cấp ngay bản đang cài
+            itemUpdate = menu.Items.Add("", null, (a, b) => { if (last.UpdatePath.Length > 0) OpenInBrowser(core.Server + last.UpdatePath); });
+            itemUpdate.Visible = false;
             itemText = menu.Items.Add("");
             itemText.Enabled = false;
             itemBoard = menu.Items.Add(core.T("Open board"), null, (a, b) => { if (core.Server.Length > 0) OpenInBrowser(core.Server + "/board"); });
@@ -493,6 +532,16 @@ namespace AIWorker
             var tip = "AI Worker: " + r.Text;
             tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
             itemText.Text = r.Text;
+            itemUpdate.Visible = r.UpdateVersion.Length > 0;
+            itemUpdate.Text = core.T("Update to version {v}").Replace("{v}", r.UpdateVersion);
+            // one notification per new version, remembered across restarts
+            // mỗi bản mới chỉ báo một lần, nhớ cả khi app mở lại
+            var seen = Path.Combine(core.ConfigDir, "menubar-update-notified");
+            if (r.UpdateVersion.Length > 0 && (File.Exists(seen) ? File.ReadAllText(seen).Trim() : "") != r.UpdateVersion)
+            {
+                try { core.SavePrivate(seen, r.UpdateVersion); } catch { }
+                Notify(core.T("A new version of {name} is ready").Replace("{name}", "AI Worker"), core.T("Open the icon's menu and choose Update to version {v}").Replace("{v}", r.UpdateVersion), "");
+            }
             if (r.Waiting.Count > 0)
                 foreach (var (who, minutes) in core.ToNotify(r))
                     Notify(core.T(who.Why == "permission" ? "Waiting for permission" : who.Why == "auth" ? "Sign in to Claude again" : "Waiting for an answer"), core.T("{name} has waited {n} minutes").Replace("{name}", who.Name).Replace("{n}", minutes.ToString()), who.Name);

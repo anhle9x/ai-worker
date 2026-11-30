@@ -244,7 +244,12 @@ On a network the board does not allow (a cafe, home), the icon is dimmed and its
 
 In **Settings** you can turn notifications on or off and choose how long a wait triggers one (5, 10, 15, 30 or 60 minutes; default 10), change the language, start at login, unpair, or remove the app. You get one notification per long wait, not one every minute.
 
-**To update:** download the new installer from the board and install it over the old one. The pairing is kept.
+**To update:** when the board has a newer version of the app, a notification says so once and the icon's menu shows **Update to version …** at the top (on Mac, right-click the icon). Click it: the browser downloads the new installer from the board. Only an admin can download it; anyone else asks an admin for the file. Then install it over the old one, and the pairing is kept:
+- **Mac:** open the window, go to **Settings** and click **Quit**, then open the .dmg, drag **AI Worker** to Applications and choose **Replace**.
+- **Windows:** open the .msi; it replaces the installed app by itself.
+- **Ubuntu:** open the .deb with App Center, or `sudo apt install ./ai-worker-menubar.deb`.
+
+**Correct result:** the **Update to version …** line is gone from the menu. An icon installed before this feature never shows that line: update it by hand once, the same way.
 
 ### 2.4 Browser extension
 

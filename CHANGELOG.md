@@ -2,6 +2,14 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.60.0 - 2026-11-30
+
+### Fixed
+- In the small window (menu bar apps, browser extension, Telegram), a person's name was cut to one or two letters once the wait reason and the plugin version were shown beside it, and "v0.59.1" next to "Permission" read as the version the permission was for. The reason now sits on a small line under the name; the plugin version shows only when it is older than the newest in the team, as "Old plugin" on the right under the minutes or the cost (a tap shows its number, such as v0.58.1), and the Waiting tab drops its bar, since the minutes already say how long. A long name now shows in full in the 360-point menu bar panel.
+
+### Added
+- The menu bar apps say when the board has a newer version of them: on macOS, Windows and Ubuntu the icon's menu shows **Update to version …** at the top, with one notification per new version, and a click opens the board's download in the browser (admins only, as before). Nothing installs by itself, so the server can never push code to a computer. Each app's version is in `server/menubar/app-versions.json` (Mac 1.1, Windows 2.1, Ubuntu 2.5); `/mini/state` now answers `apps` with the version and download path the server hands out for each system, the Mac one read from the app inside `MENUBAR_MAC_APP`. Apps installed before this need one update by hand.
+
 ## 0.59.1 - 2026-11-30
 
 ### Changed

@@ -10,6 +10,7 @@ import json
 import math
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -78,6 +79,45 @@ def pair_step(server):
     return "pair", d["code"]
 
 
+# this app's own version, written by the .deb into config.json; without it (run from the source) no update is offered
+# số bản của app này, gói .deb ghi vào config.json; không có (chạy từ mã nguồn) thì không báo bản mới
+VERSION = str(core.load_json(os.path.join(HERE, "config.json"), {}).get("version") or "")
+
+
+def is_newer(a, b):
+    """Whether version a is newer than version b, number by number ("2.10" is newer than "2.9"); an empty or odd version is never newer.
+    Bản a có mới hơn bản b không, so từng số ("2.10" mới hơn "2.9"); số bản rỗng hay sai dạng không bao giờ mới hơn."""
+    pattern = r"\d{1,6}(\.\d{1,6}){0,3}"
+    if not (isinstance(a, str) and isinstance(b, str) and re.fullmatch(pattern, a) and re.fullmatch(pattern, b)):
+        return False
+    x, y = [int(n) for n in a.split(".")], [int(n) for n in b.split(".")]
+    size = max(len(x), len(y))
+    return x + [0] * (size - len(x)) > y + [0] * (size - len(y))
+
+
+def update_of(data, server):
+    """The newer .deb the server hands out, as {version, url}, or None. The path must be this server's own .deb download.
+    Gói .deb mới hơn máy chủ đang phát, dạng {version, url}, hoặc None. Đường tải phải đúng là đường tải .deb của chính máy chủ này."""
+    linux = (data.get("apps") or {}).get("linux") if isinstance(data.get("apps"), dict) else None
+    if not isinstance(linux, dict) or linux.get("path") != "/menubar/install-ubuntu.deb" or not is_newer(linux.get("version"), VERSION):
+        return None
+    return {"version": linux["version"], "url": server.rstrip("/") + linux["path"]}
+
+
+def remind_update(update):
+    """One notification per new version, remembered across restarts.
+    Mỗi bản mới chỉ báo một lần, nhớ cả khi app mở lại."""
+    seen = os.path.join(os.path.dirname(core.SESSION), "menubar-update-notified")
+    try:
+        with open(seen, encoding="utf-8") as f:
+            if f.read().strip() == update["version"]:
+                return
+    except OSError:
+        pass
+    core.save_private(seen, update["version"])
+    core.notify(tx("A new version of {name} is ready", name=NAME), tx("Open the icon's menu and choose Update to version {v}", v=update["version"]))
+
+
 def look():
     """What the icon shows now: {state, count, people, code, server}. state is ok, long, off, pair or unset.
     Biểu tượng đang hiện gì: {state, count, people, code, server}. state là ok, long, off, pair hoặc unset."""
@@ -108,6 +148,9 @@ def look():
     except (OSError, ValueError):
         return view
     core.remind(data)
+    update = update_of(data, server)
+    if update:
+        remind_update(update)
     now_ms = time.time() * 1000
     limit = data.get("notifyMinutes", 10)
     people, long_wait = [], False
@@ -116,7 +159,7 @@ def look():
         long_wait = long_wait or (bool(p.get("since")) and minutes >= limit)
         people.append({"name": str(p.get("name", "?"))[:40], "minutes": minutes})
     view = dict(view, state="long" if long_wait else "ok", count=len(people), people=people,
-                notify=bool(data.get("notify", True)), notifyMinutes=limit, working=[], quota=[], cost=[], rate=0)
+                notify=bool(data.get("notify", True)), notifyMinutes=limit, working=[], quota=[], cost=[], rate=0, update=update)
     # the same wall view the small window reads, for the Working, Quota and Cost today sections
     # cùng phần màn hình treo tường mà khung nhỏ đọc, cho các mục Đang làm, Hạn mức, Chi phí hôm nay
     try:
@@ -470,6 +513,14 @@ def run_gui():
             menu.append(item(tx("Open the approval page"), lambda: core.open_window("%s/admin#pair=%s" % (server, code))))
             menu.append(item(tx("Ask an admin to approve this code on the Admin page")))
         else:
+            # a newer .deb on the server: the browser downloads it, and opening it upgrades the installed one
+            # gói .deb mới hơn trên máy chủ: trình duyệt tải về, mở file là nâng cấp bản đang cài
+            if view.get("update"):
+                url = view["update"]["url"]
+                download = ["xdg-open", url]
+                menu.append(item(tx("Update to version {v}", v=view["update"]["version"]),
+                                 lambda: subprocess.Popen(download, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
+                menu.append(Gtk.SeparatorMenuItem())
             # the menu stays short; the small window is where everything is, as on the Mac
             # menu giữ ngắn; mọi thứ nằm trong khung nhỏ, như trên Mac
             if view["people"]:

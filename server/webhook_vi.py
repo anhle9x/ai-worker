@@ -194,6 +194,7 @@ VI = {
     "Permission": "Xin quyền",
     "Question": "Câu hỏi",
     "Sign in again": "Cần đăng nhập lại",
+    "Old plugin": "Plugin cũ",
     "Nobody is working": "Không ai đang làm",
     "No quota reading yet": "Chưa có số hạn mức",
     "{n} min": "{n} phút",

@@ -40,5 +40,8 @@
  "7-day Opus": "7 ngày Opus",
  "7-day Sonnet": "7 ngày Sonnet",
  "spending": "chi tiêu",
- "Open {name}": "Mở {name}"
+ "Open {name}": "Mở {name}",
+ "A new version of {name} is ready": "Đã có bản mới của {name}",
+ "Open the icon's menu and choose Update to version {v}": "Mở menu của biểu tượng và chọn Cập nhật lên bản {v}",
+ "Update to version {v}": "Cập nhật lên bản {v}"
 }

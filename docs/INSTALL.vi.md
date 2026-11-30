@@ -287,6 +287,8 @@ bash server/menubar/macos-app/build.sh https://dia-chi-bang-cua-ban auto "AI Wor
 
 Chép `server/menubar/macos-app/dist/*-menu-bar-mac-app.zip` lên máy chủ và đặt `MENUBAR_MAC_APP` là đường dẫn tới nó trong file env. App dùng chữ ký tạm, nên lần mở đầu phải vào System Settings > Privacy & Security > Open Anyway một lần.
 
+- **Bản mới:** mỗi app có số bản riêng trong `server/menubar/app-versions.json` (`mac`, `windows`, `linux`); nâng số đó khi app đổi (số Windows phải bằng `AppVersion` trong `server/menubar/windows-app/Program.cs`, có bài kiểm). App đã cài so số này với bản máy chủ đang phát và hiện **Cập nhật lên bản …** trong menu, kèm một thông báo. Số bản Mac đọc từ chính file .zip, nên sau khi đổi app Mac phải dựng lại và chép file .zip mới; số Windows chỉ tính khi có `AI-Worker.msi` trên máy chủ, nên lấy lại bằng `fetch-msi.sh`; gói .deb do máy chủ dựng nên luôn khớp. App chỉ chỉ chỗ tải: không có gì tự cài.
+
 ## Tiện ích trình duyệt cho quản lý
 
 Tiện ích cho Chrome hoặc Edge hiện trên biểu tượng số người đang chờ trả lời; bấm vào là mở đúng khung nhỏ của các app thanh menu. Tiện ích chỉ đọc một phần những gì màn hình treo tường thấy, không giữ mật khẩu, OTP hay cookie đăng nhập. Chi tiết: [docs/chrome-extension-spec.vi.md](chrome-extension-spec.vi.md).

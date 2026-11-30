@@ -19,6 +19,7 @@ struct Config: Decodable {
   let lang: String?
   let name: String?
   let dialect: String?
+  let version: String?
 }
 
 /// Route, cookie and field names of the server: the public AI Worker server, or a company server that names them in Vietnamese.
@@ -28,6 +29,7 @@ struct Names {
   let session, pending: String
   let code, status, done, waitingStatus: String
   let waiting, name, since, notify, notifyMinutes: String
+  let apps = "apps"
   static let english = Names(requestCode: "/tv/request-code", poll: "/tv/poll", state: "/mini/state", handoff: "/mini/handoff", mini: "/mini",
                              pair: "/mini/pair", board: "/board", unpair: "/mini/unpair", session: "session", pending: "tv-pending", code: "code", status: "status",
                              done: "done", waitingStatus: "pending", waiting: "waiting", name: "name", since: "since", notify: "notify",
@@ -115,6 +117,19 @@ func writePrivate(_ name: String, _ text: String) {
 }
 func removeFile(_ name: String) { try? FileManager.default.removeItem(at: dataDir.appendingPathComponent(name)) }
 
+/// Whether version a is newer than version b, number by number ("1.10" is newer than "1.9"); an empty or odd version is never newer.
+/// Bản a có mới hơn bản b không, so từng số ("1.10" mới hơn "1.9"); số bản rỗng hay sai dạng không bao giờ mới hơn.
+func isNewer(_ a: String, than b: String) -> Bool {
+  let pattern = "^[0-9]{1,6}(\\.[0-9]{1,6}){0,3}$"
+  guard a.range(of: pattern, options: .regularExpression) != nil, b.range(of: pattern, options: .regularExpression) != nil else { return false }
+  let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
+  for i in 0..<max(x.count, y.count) {
+    let p = i < x.count ? x[i] : 0, q = i < y.count ? y[i] : 0
+    if p != q { return p > q }
+  }
+  return false
+}
+
 // MARK: talking to the server
 // MARK: nói chuyện với máy chủ
 
@@ -172,6 +187,9 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
   var count = 0
   var pairCode = ""
   var notified = Set<String>()
+  /// A newer app on the server: its version and the download path on the board.
+  /// Bản app mới hơn trên máy chủ: số bản và đường tải trên bảng.
+  var update: (version: String, path: String)?
   var timer: Timer?
 
   override init() {
@@ -324,6 +342,10 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
 
   func showMenu() {
     let menu = NSMenu()
+    if let u = update {
+      menu.addItem(withTitle: tx("Update to version {v}", ["v": u.version]), action: #selector(openUpdate), keyEquivalent: "").target = self
+      menu.addItem(.separator())
+    }
     if !server.isEmpty { menu.addItem(withTitle: tx("Open board"), action: #selector(openBoard), keyEquivalent: "").target = self }
     let login = menu.addItem(withTitle: tx("Start at login"), action: #selector(toggleLogin), keyEquivalent: "")
     login.target = self
@@ -413,6 +435,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       }
     }
     notified.formIntersection(current)
+    checkUpdate(r.json[N.apps] as? [String: Any] ?? [:])
     count = waiting.count
     state = long ? .long : .ok
     draw()
@@ -444,6 +467,24 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     state = .pair
     draw()
   }
+
+  /// The server says which Mac app it hands out; a newer one shows in the menu, and one notification says so once per version.
+  /// The path must be one of this server's own download paths, so a reply cannot send the person anywhere else.
+  /// Máy chủ cho biết app Mac nó đang phát; bản mới hơn hiện trong menu, và một thông báo nói điều đó một lần cho mỗi bản.
+  /// Đường tải phải là đường tải của chính máy chủ này, nên câu trả lời không đưa người dùng đi nơi khác được.
+  @MainActor func checkUpdate(_ apps: [String: Any]) {
+    guard let mac = apps["mac"] as? [String: Any], let version = mac["version"] as? String, let path = mac["path"] as? String,
+          path.range(of: "^/menubar/install-mac\\.(dmg|zip)$", options: .regularExpression) != nil,
+          isNewer(version, than: config?.version ?? "") else { update = nil; return }
+    update = (version, path)
+    if readFile("update-notified") == version { return }
+    writePrivate("update-notified", version)
+    let content = UNMutableNotificationContent()
+    content.title = tx("A new version of {name} is ready", ["name": appName])
+    content.body = tx("Open the icon's menu and choose Update to version {v}", ["v": version])
+    Task { try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "update-" + version, content: content, trigger: nil)) }
+  }
+  @objc func openUpdate() { if let u = update, let url = URL(string: server + u.path) { NSWorkspace.shared.open(url) } }
 
   // MARK: the icon
   // MARK: biểu tượng

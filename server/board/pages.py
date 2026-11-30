@@ -10,6 +10,7 @@ from datetime import datetime
 from board.assets import UI_VERSION, asset_version
 from board.devices import active_devices, group_by_person, physical_devices, read_all_devices, wait_reason_of
 from board.lang import current_lang, tx
+from board.packages import menubar_updates
 from board.security import WALL
 from board import settings
 from board.settings import (
@@ -509,7 +510,9 @@ def mini_state(token: str, now: float) -> dict:
     waiting = [{"name": p["name"], "since": p.get("waitingSince"), **({"why": p["waitReason"]} if p.get("waitReason") else {})}
                for p in view["people"] if p.get("waiting") and p.get("status") != "offline"]
     working = sum(1 for p in view["people"] if p.get("working") and p.get("status") != "offline")
-    return {"waiting": waiting, "working": working, **TV.mini_settings(token, now)}
+    # the menu bar apps compare "apps" with their own version to say a new one is ready; an app older than this field skips it
+    # app thanh menu so "apps" với số bản của mình để báo có bản mới; app cũ hơn trường này thì bỏ qua
+    return {"waiting": waiting, "working": working, "apps": menubar_updates(), **TV.mini_settings(token, now)}
 
 
 def ext_state(now: float) -> dict:
@@ -612,6 +615,7 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
         "Permission": tx("Permission"),
         "Question": tx("Question"),
         "Sign in again": tx("Sign in again"),
+        "Old plugin": tx("Old plugin"),
         "Nobody is working": tx("Nobody is working"),
         "No quota reading yet": tx("No quota reading yet"),
         "{n} min": tx("{n} min"),

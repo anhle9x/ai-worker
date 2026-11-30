@@ -17,7 +17,11 @@ nav button[aria-selected=true]{background:var(--accent-bg);color:var(--accent)}
 h2{font-size:14px;font-weight:600;margin:10px 4px 4px}
 ul{list-style:none;margin:0;padding:0;max-height:250px;overflow:auto}
 li{display:flex;align-items:center;gap:8px;padding:7px 4px;border-radius:6px}
-li .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li .who{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+li .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li .tags{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
+li .tags:empty{display:none}
+li .side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
 li .val{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 li.long .val{color:var(--warn);font-weight:600}
 li.empty{color:var(--muted);justify-content:center}
@@ -175,7 +179,10 @@ footer{border-top:0;margin-top:10px;padding-top:0}
 /* hạn mức sắp hết là thứ màu đỏ duy nhất trong khung: chấm, thanh và con số; các thanh thẳng hàng dù con số dài ngắn */
 li.hi .dot{background:var(--bad)}
 li.hi .val{color:var(--bad)}
-li .bar+.val{min-width:84px}
+li .bar+.side .val{min-width:84px}
+/* a waiting row has no bar, so the minutes stay short on the right */
+/* dòng đang chờ không có thanh, nên số phút gọn bên phải */
+li.wait .val{min-width:0}
 /* round two: the big number always in the accent colour (a shorter size for a long amount), words under the tab icons,
    a 7-day chart under the big number, and Open board as a small button on the right instead of a wide filled bar */
 /* vòng hai: con số to luôn mang màu nhấn (cỡ nhỏ hơn khi số tiền dài), chữ dưới biểu tượng thẻ,
@@ -208,6 +215,6 @@ footer{justify-content:flex-end}
 .why{flex:none;font-size:11px;line-height:16px;padding:0 6px;border-radius:5px;background:var(--seg);color:var(--muted);white-space:nowrap}
 .why.auth{background:var(--bad);color:#fff;font-weight:600}
 .ver{flex:none;font-size:11px;line-height:16px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-.ver.old{color:#9a6400;font-weight:600}
+.ver.old{color:#9a6400;font-weight:600;cursor:pointer;-webkit-user-select:none;user-select:none}
 @media (prefers-color-scheme:dark){.ver.old{color:#ffc24b}}
 li.auth .dot{background:var(--bad)} li.auth .val{color:var(--bad)} li.auth .bar i.w{background:var(--bad)}

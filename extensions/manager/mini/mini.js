@@ -43,23 +43,30 @@
     var li = document.createElement('li')
     if (cls) li.className = cls
     var dot = document.createElement('span'); dot.className = 'dot'; li.appendChild(dot)
-    var n = document.createElement('span'); n.className = 'name'; n.textContent = name; li.appendChild(n)
+    // the name has a line of its own; the reason and the version go on a small line under it, so they never cut the name
+    // tên có một dòng riêng; lý do và số bản nằm ở dòng nhỏ bên dưới, nên không bao giờ cắt tên
+    var who = document.createElement('span'); who.className = 'who'; li.appendChild(who)
+    var n = document.createElement('span'); n.className = 'name'; n.textContent = name; who.appendChild(n)
+    var tags = document.createElement('span'); tags.className = 'tags'; who.appendChild(tags)
     if (extra) li.appendChild(extra)
-    var v = document.createElement('span'); v.className = 'val'; v.textContent = val; li.appendChild(v)
+    // the right side: the value, and under it a note about the person's computer (an old plugin), kept apart from the reason on the left
+    // bên phải: giá trị, và bên dưới là ghi chú về máy của người đó (plugin cũ), tách khỏi lý do bên trái
+    var side = document.createElement('span'); side.className = 'side'; li.appendChild(side)
+    var v = document.createElement('span'); v.className = 'val'; v.textContent = val; side.appendChild(v)
     return li
   }
-  // why a person waits, as a short tag beside the name; a new sign-in stands out, since no answer clears it.
+  // why a person waits, as a short tag under the name; a new sign-in stands out, since no answer clears it.
   // A board older than this field sends none: the row is as it was
-  // vì sao một người đang chờ, một nhãn ngắn cạnh tên; đăng nhập lại thì nổi hơn, vì không câu trả lời nào gỡ được nó.
+  // vì sao một người đang chờ, một nhãn ngắn dưới tên; đăng nhập lại thì nổi hơn, vì không câu trả lời nào gỡ được nó.
   // Bảng cũ hơn trường này không gửi gì: dòng giữ như cũ
   var WHY = { permission: 'Permission', question: 'Question', auth: 'Sign in again' }
   function why(reason) {
     if (!WHY[reason]) return null
     var w = document.createElement('span'); w.className = 'why ' + reason; w.textContent = t(WHY[reason]); return w
   }
-  // the plugin version on a person's computers, as a small tag after the name: the oldest one when they have several,
+  // the plugin version on a person's computers, as a small tag under the name: the oldest one when they have several,
   // since that is the computer that needs /update; yellow when older than the newest in the team. A board older than the field sends none
-  // phiên bản plugin trên các máy của một người, một nhãn nhỏ sau tên: máy nhiều thì lấy bản cũ nhất,
+  // phiên bản plugin trên các máy của một người, một nhãn nhỏ dưới tên: máy nhiều thì lấy bản cũ nhất,
   // vì đó là máy cần /update; tô vàng khi cũ hơn bản mới nhất trong nhóm. Bảng cũ hơn trường này không gửi gì
   function verParts(v) { return String(v).split(/[.+-]/).map(function (x) { return parseInt(x, 10) || 0 }) }
   function verOlder(a, b) {
@@ -73,11 +80,25 @@
     ;((data && data.people) || []).forEach(function (p) { (p.pluginVersion || []).forEach(function (v) { if (!top || verOlder(top, v)) top = v }) })
     return top
   }
+  // only an old plugin shows, as "Old plugin" on the right under the value, far from the reason on the left so the two are never read
+  // together; the number is in its tooltip, and the full board lists every version
+  // chỉ plugin cũ mới hiện, thành "Plugin cũ" bên phải dưới giá trị, xa lý do bên trái để hai thứ không bị đọc liền nhau;
+  // con số nằm trong chú thích, và bảng đầy đủ có mọi số bản
   function withVer(li, p) {
     var v = pluginOf(p)
-    if (!v) return li
-    var tag = document.createElement('span'); tag.className = 'ver' + (verOlder(v, newestPlugin()) ? ' old' : ''); tag.textContent = 'v' + v
-    li.insertBefore(tag, li.querySelector('.name').nextSibling)
+    if (!v || !verOlder(v, newestPlugin())) return li
+    var tag = document.createElement('span'); tag.className = 'ver old'; tag.textContent = t('Old plugin'); tag.title = 'v' + v
+    // a tap (a phone has no tooltip) or a click shows the number in its place, and another brings the words back
+    // chạm (điện thoại không có chú thích) hay bấm thì hiện con số tại chỗ, chạm lần nữa thì về lại chữ
+    tag.tabIndex = 0
+    tag.setAttribute('role', 'button')
+    var flip = function (e) {
+      e.stopPropagation()
+      tag.textContent = tag.textContent === t('Old plugin') ? 'v' + v : t('Old plugin')
+    }
+    tag.addEventListener('click', flip)
+    tag.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(e) } })
+    li.querySelector('.side').appendChild(tag)
     return li
   }
   function empty(text) { var li = document.createElement('li'); li.className = 'empty'; li.textContent = text; return li }
@@ -227,16 +248,14 @@
     }
     if (tab === 'waiting') {
       waiting.sort(function (a, b) { return (a.waitingSince || 0) - (b.waitingSince || 0) })
-      // each bar is the wait against the longest one, or against the notify time when nobody has waited that long yet
-      // mỗi thanh là thời gian chờ so với người chờ lâu nhất, hoặc so với mốc báo khi chưa ai chờ tới mốc đó
-      var longest = settings.notifyMinutes
-      waiting.forEach(function (p) { longest = Math.max(longest, minutesSince(p.waitingSince)) })
+      // no bar here: the minutes already say how long, and the name keeps the width
+      // không có thanh ở đây: số phút đã nói chờ bao lâu, và tên giữ được bề ngang
       waiting.forEach(function (p) {
         var m = minutesSince(p.waitingSince)
-        var li = row((m >= settings.notifyMinutes ? 'long' : '') + (p.waitReason === 'auth' ? ' auth' : ''), p.name, m ? t('{n} min', m) : t('just now'), bar(100 * m / longest, 'w'))
+        var li = row('wait' + (m >= settings.notifyMinutes ? ' long' : '') + (p.waitReason === 'auth' ? ' auth' : ''), p.name, m ? t('{n} min', m) : t('just now'))
         var tag = why(p.waitReason)
         withVer(li, p)
-        if (tag) li.insertBefore(tag, li.querySelector('.name').nextSibling)
+        if (tag) li.querySelector('.tags').insertBefore(tag, li.querySelector('.tags').firstChild)
         list.appendChild(li)
       })
       if (!waiting.length) list.appendChild(empty(t('Nobody is waiting')))

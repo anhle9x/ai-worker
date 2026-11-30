@@ -287,6 +287,8 @@ bash server/menubar/macos-app/build.sh https://your-board-address auto "AI Worke
 
 Copy `server/menubar/macos-app/dist/*-menu-bar-mac-app.zip` to the server and set `MENUBAR_MAC_APP` to its path in the env file. The app has an ad-hoc signature, so the first launch needs System Settings > Privacy & Security > Open Anyway once.
 
+- **New versions:** each app has its own version in `server/menubar/app-versions.json` (`mac`, `windows`, `linux`); raise it when that app changes (the Windows one must equal `AppVersion` in `server/menubar/windows-app/Program.cs`, a test checks it). Installed apps compare it with what the server hands out and show **Update to version …** in their menu, with one notification. The Mac version is read from the .zip itself, so after a Mac change build the app again and copy the new .zip; the Windows one counts only while `AI-Worker.msi` is on the server, so fetch it again with `fetch-msi.sh`; the .deb is built by the server and always matches. The apps only point to the download: nothing installs by itself.
+
 ## Browser extension for managers
 
 A Chrome or Edge extension shows, on its icon, how many people are waiting for an answer; a click opens the same small window as the menu bar apps. It reads only part of what a wall screen sees, and holds no password, OTP or login cookie. Details: [docs/chrome-extension-spec.md](chrome-extension-spec.md).

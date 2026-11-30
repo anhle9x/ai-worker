@@ -244,7 +244,12 @@ Một biểu tượng trên thanh menu (Mac), cạnh đồng hồ (Windows) ho�
 
 Trong **Cài đặt** có thể bật tắt thông báo và chọn chờ bao lâu thì báo (5, 10, 15, 30 hoặc 60 phút; mặc định 10), đổi ngôn ngữ, tự chạy khi đăng nhập, bỏ ghép, hoặc gỡ app. Mỗi lần có người chờ lâu chỉ báo một lần, không báo mỗi phút.
 
-**Cập nhật:** tải file cài mới từ bảng nhóm và cài đè lên bản cũ. Máy vẫn giữ ghép.
+**Cập nhật:** khi bảng có bản app mới hơn, một thông báo báo một lần và menu của biểu tượng hiện dòng **Cập nhật lên bản …** ở trên cùng (trên Mac, bấm chuột phải vào biểu tượng). Bấm dòng đó: trình duyệt tải file cài mới từ bảng. Chỉ quản trị tải được; người khác nhờ quản trị gửi file. Rồi cài đè lên bản cũ, máy vẫn giữ ghép:
+- **Mac:** mở khung, vào **Cài đặt**, bấm **Thoát app**, rồi mở file .dmg, kéo **AI Worker** vào Applications và chọn **Replace**.
+- **Windows:** mở file .msi; nó tự thay app đang cài.
+- **Ubuntu:** mở file .deb bằng App Center, hoặc `sudo apt install ./ai-worker-menubar.deb`.
+
+**Kết quả đúng:** dòng **Cập nhật lên bản …** không còn trong menu. Biểu tượng cài trước khi có tính năng này không bao giờ hiện dòng đó: cập nhật tay một lần theo cách trên.
 
 ### 2.4 Tiện ích trình duyệt
 

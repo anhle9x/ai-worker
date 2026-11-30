@@ -50,8 +50,11 @@ for px in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 cp "$HERE/../vi.json" "$APP/Contents/Resources/vi.json"
-python3 -c 'import json, sys; json.dump({"server": sys.argv[1].rstrip("/"), "lang": sys.argv[2], "name": sys.argv[3], "dialect": sys.argv[5]}, open(sys.argv[4], "w"))' \
-  "$SERVER" "$LANG_CODE" "$NAME" "$APP/Contents/Resources/config.json" "$DIALECT"
+# the app's own version, from app-versions.json: the server reads it back from the .zip and the app compares it to say a new one is ready
+# số bản của app, lấy từ app-versions.json: máy chủ đọc lại từ file .zip và app so số này để báo có bản mới
+VERSION="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["mac"])' "$HERE/../app-versions.json")"
+python3 -c 'import json, sys; json.dump({"server": sys.argv[1].rstrip("/"), "lang": sys.argv[2], "name": sys.argv[3], "dialect": sys.argv[5], "version": sys.argv[6]}, open(sys.argv[4], "w"))' \
+  "$SERVER" "$LANG_CODE" "$NAME" "$APP/Contents/Resources/config.json" "$DIALECT" "$VERSION"
 
 BUNDLE_ID="com.ai-worker.menubar.$(printf '%s' "$SERVER" | shasum -a 256 | cut -c1-8)"
 cat > "$APP/Contents/Info.plist" <<EOF
@@ -64,7 +67,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
 <key>CFBundleExecutable</key><string>MenuBar</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleShortVersionString</key><string>$VERSION</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>

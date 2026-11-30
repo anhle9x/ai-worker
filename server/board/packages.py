@@ -252,7 +252,48 @@ def menubar_zip(board_url: str, system: str) -> bytes:
 
 
 MENUBAR_DEB_NAME = "ai-worker-menubar"
-MENUBAR_DEB_VERSION = "2.4"
+# each menu bar app's own version, raised when that app changes: the apps compare it with what the server offers to say a new one is ready
+# số bản riêng của từng app thanh menu, nâng khi app đó đổi: app so số này với bản máy chủ đang có để báo có bản mới
+with open(os.path.join(MENUBAR_DIR, "app-versions.json"), encoding="utf-8") as _f:
+    APP_VERSIONS = json.load(_f)
+MENUBAR_DEB_VERSION = APP_VERSIONS["linux"]
+_MAC_VERSION_CACHE: dict = {}
+
+
+def mac_app_version() -> str:
+    """The version inside the Mac app's .zip (written by build.sh into its config.json), or '' without one. Read from the package itself,
+    so an app built before a change never claims to be newer than it is.
+    Số bản nằm trong file .zip của app Mac (build.sh ghi vào config.json của nó), hoặc '' khi không có. Đọc từ chính gói,
+    nên app dựng trước một thay đổi không bao giờ tự nhận là mới hơn thật."""
+    path = MENUBAR_MAC_APP
+    try:
+        stamp = (path, os.path.getmtime(path))
+    except OSError:
+        return ""
+    if _MAC_VERSION_CACHE.get("stamp") != stamp:
+        version = ""
+        try:
+            with zipfile.ZipFile(path) as z:
+                name = next((n for n in z.namelist() if n.endswith(".app/Contents/Resources/config.json")), "")
+                if name:
+                    version = str(json.loads(z.read(name)).get("version") or "")
+        except (OSError, ValueError, zipfile.BadZipFile):
+            version = ""
+        _MAC_VERSION_CACHE.update(stamp=stamp, version=version if re.fullmatch(r"\d+(\.\d+){0,3}", version) else "")
+    return _MAC_VERSION_CACHE["version"]
+
+
+def menubar_updates() -> dict:
+    """For each system, the menu bar app this server can hand out: its version and where an admin downloads it. A system with no package is left out.
+    Với mỗi hệ điều hành, app thanh menu máy chủ này phát được: số bản và chỗ quản trị tải về. Hệ nào không có gói thì bỏ qua."""
+    out = {}
+    mac = mac_app_version()
+    if mac:
+        out["mac"] = {"version": mac, "path": "/menubar/install-mac.dmg" if menubar_mac_dmg() else "/menubar/install-mac.zip"}
+    if os.path.isfile(os.path.join(MENUBAR_DIR, "AI-Worker.msi")):
+        out["windows"] = {"version": APP_VERSIONS["windows"], "path": "/menubar/install-windows.msi"}
+    out["linux"] = {"version": MENUBAR_DEB_VERSION, "path": "/menubar/install-ubuntu.deb"}
+    return out
 
 
 def menubar_deb(board_url: str) -> bytes:
@@ -269,7 +310,8 @@ def menubar_deb(board_url: str) -> bytes:
     for source, mode in (("ai-worker-indicator.py", 0o755), ("ai-worker.1m.py", 0o644), ("vi.json", 0o644)):
         with open(os.path.join(MENUBAR_DIR, source), "rb") as f:
             add("%s/%s" % (lib, source), f.read(), mode)
-    add(lib + "/config.json", json.dumps({"server": board_url.rstrip("/"), "lang": lang.DEFAULT_LANG or "auto", "name": "AI Worker"}).encode())
+    add(lib + "/config.json", json.dumps({"server": board_url.rstrip("/"), "lang": lang.DEFAULT_LANG or "auto", "name": "AI Worker",
+                                        "version": MENUBAR_DEB_VERSION}).encode())
     for color in ("black", "white"):
         own = os.path.join(MENUBAR_ICON_DIR, "icon-%s.png" % color) if MENUBAR_ICON_DIR else ""
         path = own if own and os.path.isfile(own) else os.path.join(MENUBAR_DIR, "icons", "generic-%s.png" % color)

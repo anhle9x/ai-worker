@@ -44,6 +44,20 @@ echo "$blocked" | grep -q "This network may not reach the board" && check ok "a 
 [ -s "$AI_WORKER_MENUBAR_DIR/menubar-session" ] && check ok "a proxy's 403 keeps the session" || check no "a proxy's 403 keeps the session"
 rm -f "$MENUBAR_TEST_BLOCKED"
 python3 "$ROOT/server/menubar/ai-worker.1m.py" | head -1 | grep -q "^2 |" && check ok "back on an allowed network, no pairing again" || check no "back on an allowed network, no pairing again"
+# the Ubuntu icon offers a newer .deb the server hands out, only when its own version (from the .deb's config.json) is older
+# biểu tượng Ubuntu báo gói .deb mới hơn máy chủ đang phát, chỉ khi số bản của nó (từ config.json của gói .deb) cũ hơn
+APPDIR="$TMP/app"
+mkdir -p "$APPDIR"
+cp "$ROOT/server/menubar/ai-worker-indicator.py" "$ROOT/server/menubar/ai-worker.1m.py" "$ROOT/server/menubar/vi.json" "$APPDIR/"
+LINUX="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["linux"])' "$ROOT/server/menubar/app-versions.json")"
+echo '{"version": "0.1"}' > "$APPDIR/config.json"
+old="$(python3 "$APPDIR/ai-worker-indicator.py" --once)"
+echo "$old" | python3 -c 'import json, sys; u = json.load(sys.stdin).get("update") or {}; sys.exit(0 if u.get("version") == sys.argv[1] and u.get("url") == sys.argv[2] else 1)' "$LINUX" "http://127.0.0.1:$PORT/menubar/install-ubuntu.deb" \
+  && check ok "an older Ubuntu icon offers the new .deb" || check no "an older Ubuntu icon offers the new .deb: $(echo "$old" | cut -c1-200)"
+[ "$(cat "$AI_WORKER_MENUBAR_DIR/menubar-update-notified" 2>/dev/null)" = "$LINUX" ] && check ok "the new version is notified once and remembered" || check no "the new version is notified once and remembered"
+echo "{\"version\": \"$LINUX\"}" > "$APPDIR/config.json"
+python3 "$APPDIR/ai-worker-indicator.py" --once | python3 -c 'import json, sys; sys.exit(0 if json.load(sys.stdin).get("update") is None else 1)' \
+  && check ok "an up-to-date Ubuntu icon offers nothing" || check no "an up-to-date Ubuntu icon offers nothing"
 # http is only for this very computer: a name that merely starts with localhost is refused
 # http chỉ dành cho chính máy này: tên chỉ bắt đầu bằng localhost bị từ chối
 echo '{"server": "http://localhost.evil.example.com", "lang": "en"}' > "$AI_WORKER_MENUBAR_DIR/menubar.json"

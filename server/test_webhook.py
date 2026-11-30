@@ -1135,6 +1135,10 @@ class RoutePermissions(unittest.TestCase):
             self.assertIn(n, names)
         self.assertEqual(data.getmember("./usr/bin/ai-worker-menubar").mode, 0o755)
         self.assertEqual(json.loads(data.extractfile("./usr/lib/ai-worker-menubar/config.json").read())["server"], "http://aiworker.example.com")
+        # the .deb and the app inside it carry the version from app-versions.json, which the server offers as the new one
+        # gói .deb và app bên trong mang số bản trong app-versions.json, là bản máy chủ báo là mới
+        self.assertIn("Version: %s\n" % packages.APP_VERSIONS["linux"], control)
+        self.assertEqual(json.loads(data.extractfile("./usr/lib/ai-worker-menubar/config.json").read())["version"], packages.APP_VERSIONS["linux"])
         everything = b"".join(data.extractfile(m).read() for m in data.getmembers() if m.isfile())
         self.assertNotIn(self.tv_token.encode(), everything)
 
@@ -1173,6 +1177,46 @@ class RoutePermissions(unittest.TestCase):
                 self.assertEqual(self.call("GET", "/menubar/install-mac.zip", "tok-adm", Host="aiworker.example.com")[1], b"PK zip")
             finally:
                 packages.MENUBAR_MAC_APP = old
+
+    def test_mini_state_offers_each_menu_bar_app_the_server_hands_out(self):
+        import tempfile
+        old_app, old_dir = packages.MENUBAR_MAC_APP, packages.MENUBAR_DIR
+        with tempfile.TemporaryDirectory() as d:
+            try:
+                # no Mac app and no .msi: only the .deb, which the server always builds
+                # không có app Mac và không có .msi: chỉ có gói .deb, máy chủ luôn tự dựng
+                packages.MENUBAR_MAC_APP, packages.MENUBAR_DIR = os.path.join(d, "AI-Worker-menu-bar-mac-app.zip"), d
+                apps = json.loads(self.call("GET", "/mini/state", self.tv_token)[1])["apps"]
+                self.assertEqual(apps, {"linux": {"version": packages.APP_VERSIONS["linux"], "path": "/menubar/install-ubuntu.deb"}})
+                # the Mac version is read from the app inside the .zip, and the .dmg is offered when build.sh left one
+                # số bản Mac đọc từ app trong file .zip, và file .dmg được đưa ra khi build.sh có để lại
+                with zipfile.ZipFile(packages.MENUBAR_MAC_APP, "w") as z:
+                    z.writestr("AI Worker.app/Contents/Resources/config.json", json.dumps({"server": "https://x", "version": "1.4"}))
+                with open(os.path.join(d, "AI-Worker.msi"), "wb") as f:
+                    f.write(b"msi")
+                apps = packages.menubar_updates()
+                self.assertEqual(apps["mac"], {"version": "1.4", "path": "/menubar/install-mac.zip"})
+                self.assertEqual(apps["windows"], {"version": packages.APP_VERSIONS["windows"], "path": "/menubar/install-windows.msi"})
+                with open(os.path.join(d, "AI-Worker-menu-bar-mac-app.dmg"), "wb") as f:
+                    f.write(b"dmg")
+                self.assertEqual(packages.menubar_updates()["mac"]["path"], "/menubar/install-mac.dmg")
+                # an app built before versions, or with an odd one, is never offered as new
+                # app dựng trước khi có số bản, hay có số bản lạ, không bao giờ được báo là bản mới
+                with zipfile.ZipFile(packages.MENUBAR_MAC_APP, "w") as z:
+                    z.writestr("AI Worker.app/Contents/Resources/config.json", json.dumps({"server": "https://x", "version": "1.4; rm"}))
+                os.utime(packages.MENUBAR_MAC_APP, (time.time() + 5, time.time() + 5))
+                self.assertNotIn("mac", packages.menubar_updates())
+            finally:
+                packages.MENUBAR_MAC_APP, packages.MENUBAR_DIR = old_app, old_dir
+
+    def test_menu_bar_apps_carry_the_versions_in_app_versions_json(self):
+        # the Windows app has its version compiled in and the Mac build reads the file: both must follow app-versions.json
+        # app Windows có số bản biên dịch sẵn và bản dựng Mac đọc file: cả hai phải theo app-versions.json
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "menubar")
+        with open(os.path.join(here, "windows-app", "Program.cs"), encoding="utf-8-sig") as f:
+            self.assertIn('public const string AppVersion = "%s";' % packages.APP_VERSIONS["windows"], f.read())
+        with open(os.path.join(here, "macos-app", "build.sh"), encoding="utf-8") as f:
+            self.assertIn('app-versions.json', f.read())
 
     def test_mini_state_has_wall_names_only(self):
         state = json.loads(self.call("GET", "/mini/state", self.tv_token)[1])
