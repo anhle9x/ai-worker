@@ -238,5 +238,56 @@ class MorningMessage(unittest.TestCase):
         self.assertEqual([m["to"] for m in sent], [int(self.ADMIN_TG)])
 
 
+
+class NewPlaceMessage(MorningMessage):
+    """A network where two people or more send and that belongs to no location is told to each admin's chat once: how many people,
+    never who, never the IP, so nothing personal passes through Telegram.
+    Mạng có từ hai người gửi mà chưa thuộc địa điểm nào được báo một lần cho chat của từng quản trị: bao nhiêu người, không bao giờ là ai,
+    không bao giờ là IP, để không có gì riêng tư đi qua Telegram."""
+
+    GROUPS = [{"ip": "118.69.53.195", "people": ["An", "Binh", "Chi"], "suggest": "loc-x"}, {"ip": "14.1.1.9", "people": ["Dung"]}]
+
+    def setUp(self):
+        super().setUp()
+        self.saved = settings.NEW_PLACE_ALERTS
+        settings.NEW_PLACE_ALERTS = True
+        chat.PLACES_CHECK.clear()
+        self.addCleanup(lambda: setattr(settings, "NEW_PLACE_ALERTS", self.saved))
+        groups = self.GROUPS
+        p = mock.patch.object(chat, "role_view", lambda role, now, every_branch=False: {"unnamedGroups": groups, "branches": [{"id": "loc-x", "name": "TP. HCM"}]})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_only_an_admins_chat_is_told_once_with_no_name_and_no_ip(self):
+        out = chat.places_due(self.morning(10))
+        self.assertEqual([m["to"] for m in out], [int(self.ADMIN_TG)])
+        text = out[0]["text"]
+        self.assertIn("3", text)
+        self.assertIn("TP. HCM", text)
+        for word in ("118.69", "An", "Binh", "Chi", "Dung", "14.1.1.9"):
+            self.assertNotIn(word, text)
+        chat.PLACES_CHECK.clear()
+        self.assertEqual(chat.places_due(self.morning(11)), [])
+        told = [json.loads(b) for (b,) in self.db.rows("SELECT body FROM audit WHERE action = ?", ("telegram-new-place",))]
+        self.assertEqual([(t["id"], t["networks"]) for t in told], [(self.ids[self.ADMIN_TG], 1)])
+
+    def test_nothing_at_night_nothing_when_off_and_checked_at_most_every_few_minutes(self):
+        self.assertEqual(chat.places_due(self.morning(3)), [])
+        settings.NEW_PLACE_ALERTS = False
+        self.assertEqual(chat.places_due(self.morning(10)), [])
+        settings.NEW_PLACE_ALERTS = True
+        self.assertEqual(len(chat.places_due(self.morning(10))), 1)
+        stores.TV.mutate(lambda d: [r.pop("placesTold", None) for r in d.values()])
+        # a minute later the board is not read again
+        # một phút sau bảng chưa được đọc lại
+        self.assertEqual(chat.places_due(self.morning(10) + 60), [])
+        self.assertEqual(len(chat.places_due(self.morning(10) + 6 * 60)), 1)
+
+    def test_a_tick_of_the_bot_carries_the_message(self):
+        with mock.patch.object(chat, "alerts_due", lambda now: []), mock.patch.object(chat, "seals_due", lambda now: []):
+            sent = chat.on_call({"tick": True}, self.morning(10))["send"]
+        self.assertEqual([m["to"] for m in sent], [int(self.ADMIN_TG)])
+
+
 if __name__ == "__main__":
     unittest.main()

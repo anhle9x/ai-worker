@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
-:: Remove AI Worker Office from Claude Code on Windows (installed with INSTALL-Windows.bat). Double-click this file to run it.
-:: Gỡ Văn phòng AI Worker khỏi Claude Code trên Windows (đã cài bằng INSTALL-Windows.bat). Bấm đúp file này để chạy.
+:: Remove AI Worker from Claude Code on Windows (installed with INSTALL-Windows.bat). Double-click this file to run it.
+:: Gỡ AI Worker khỏi Claude Code trên Windows (đã cài bằng INSTALL-Windows.bat). Bấm đúp file này để chạy.
 :: The work is done by setup\uninstall.cmd, the same file AI-Worker-Plugin.msi runs when it is uninstalled.
 :: Việc gỡ do setup\uninstall.cmd làm, cùng file mà AI-Worker-Plugin.msi chạy khi bị gỡ.
 setlocal
@@ -17,7 +17,7 @@ if not exist "%~dp0setup\uninstall.cmd" (
   exit /b 1
 )
 
-call :say "== Removing AI Worker Office ==" "== Gỡ Văn phòng AI Worker =="
+call :say "== Removing AI Worker ==" "== Gỡ AI Worker =="
 call :say "This unregisters the plugin from Claude Code and deletes %USERPROFILE%\claude-plugins-ai-worker." "Việc này bỏ đăng ký plugin khỏi Claude Code và xoá %USERPROFILE%\claude-plugins-ai-worker."
 call :say "Your name and history in %USERPROFILE%\.local\share\ai-worker are kept." "Họ tên và lịch sử của bạn trong %USERPROFILE%\.local\share\ai-worker được giữ lại."
 set "ANSWER="

@@ -1,9 +1,9 @@
 [English](README.md) | Tiếng Việt
 
-# Webhook bảng tổng Văn phòng AI Worker (cho người quản trị)
+# Webhook bảng nhóm AI Worker (cho người quản trị)
 
 Một chương trình nhỏ chạy trên máy chủ Linux trong mạng nội bộ. Máy nhân viên gửi số liệu sử dụng Claude lên đây;
-máy quản lý đọc về để hiện bảng **Cả team**. Không cần thư viện ngoài, chỉ cần `python3` (3.8 trở lên) và systemd.
+máy quản lý đọc về để hiện bảng nhóm, màn **Cả team**. Không cần thư viện ngoài, chỉ cần `python3` (3.8 trở lên) và systemd.
 
 ## Thử trước
 
@@ -45,10 +45,10 @@ Vì ai có gói cài cũng có mã, webhook còn tự chặn:
 
 Đổi mã chung: sửa `/etc/ai-worker.env`, `sudo systemctl restart ai-worker-webhook`, rồi đóng gói lại. Nếu gói cài bị lộ, `SHARED_KEY_MODE=known-only` chặn máy mới ngay, không cần gói mới.
 
-## Bảng điều khiển cả team trên trình duyệt (đăng nhập bằng OTP)
+## Bảng nhóm trên trình duyệt (đăng nhập bằng OTP)
 
 Mở địa chỉ của bảng (`https://<tên miền của bạn>/` qua Caddy hoặc nginx) trên máy tính hoặc điện thoại trong mạng được phép vào, nhập mã 6 số
-trong **Google Authenticator** (hoặc Microsoft Authenticator): bảng điều khiển vận hành kiểu trung tâm giám sát —
+trong **Google Authenticator** (hoặc Microsoft Authenticator): bảng vận hành kiểu trung tâm giám sát —
 danh sách người đang hoạt động, sơ đồ người -> Claude -> Gemini/ChatGPT/Gemma (hạt sáng chạy khi đang làm/giao việc;
 bấm vào thẻ để xem số liệu một người), bản đồ nhiệt chi phí 24 giờ, chỉ số, việc giao theo giờ cho từng AI,
 luồng sự kiện (đổi trạng thái, giao việc), biểu đồ 24 giờ. Cập nhật mỗi giây. Bảng chữ riêng: `/board`.
@@ -64,7 +64,7 @@ Ba vai, máy chủ tự kiểm chứ không chỉ ẩn nút:
 | Email, IP nội bộ, `/board` | Có | Có | Không |
 | Giữ đăng nhập | 8 giờ | 8 giờ | 7 ngày |
 
-Màn hình TV: mở trang bảng trên TV (TV thông minh tự hiện mã, máy tính cắm TV thì bấm "Màn hình treo tường" ở trang đăng nhập), rồi quét mã QR trên TV bằng camera điện thoại đang dùng mạng công ty, hoặc nhập mã trong mục Thiết bị và khoá đã ghép ở `/admin`; kiểm tra thiết bị và IP, đặt tên, duyệt. TV có vai treo tường, không bị văng khi webhook khởi động lại, còn dùng thì tự gia hạn 30 ngày, tối đa một năm rồi ghép lại. Thu hồi ngay trên trang. Sau khi cài bản mới, màn hình đang mở tự tải lại trong khoảng 10 giây; trang Quản trị cho biết màn hình nào đang chạy, bản nào, và có nút tải lại từ xa. Tối đa 20 màn hình. Ghép lại một màn hình cũ thì chọn "Thay cho" để không tạo thêm dòng; màn hình không dùng quá 30 ngày tự mất khỏi danh sách. Phiên chỉ lưu dạng băm trong bảng `screens` của `data/board.db`; thu hồi màn hình ở trang Quản trị.
+Màn hình TV: mở trang bảng trên TV (TV thông minh tự hiện mã, máy tính cắm TV thì bấm "Màn hình treo tường" ở trang đăng nhập), rồi quét mã QR trên TV bằng camera điện thoại đang dùng mạng của tổ chức, hoặc nhập mã trong mục Thiết bị và khoá đã ghép ở `/admin`; kiểm tra thiết bị và IP, đặt tên, duyệt. TV có vai treo tường, không bị văng khi webhook khởi động lại, còn dùng thì tự gia hạn 30 ngày, tối đa một năm rồi ghép lại. Thu hồi ngay trên trang. Sau khi cài bản mới, màn hình đang mở tự tải lại trong khoảng 10 giây; trang Quản trị cho biết màn hình nào đang chạy, bản nào, và có nút tải lại từ xa. Tối đa 20 màn hình. Ghép lại một màn hình cũ thì chọn "Thay cho" để không tạo thêm dòng; màn hình không dùng quá 30 ngày tự mất khỏi danh sách. Phiên chỉ lưu dạng băm trong bảng `screens` của `data/board.db`; thu hồi màn hình ở trang Quản trị.
 
 Toàn màn hình: trình duyệt chỉ cho vào khi có người thao tác trên chính máy đó, nên màn treo tường dùng lần chạm hoặc bấm phím đầu tiên cho việc này. Máy tính cắm TV thì mở Chrome ở chế độ kiosk để khỏi phải chạm; dùng thư mục hồ sơ riêng, nếu không lệnh sẽ bị bỏ qua khi Chrome đang mở. Thay `<domain của bảng>` bằng domain bảng của bạn, ví dụ `https://aiworker.example.com/`:
 
@@ -104,7 +104,7 @@ Nhật ký thao tác: bảng `audit` trong `data/board.db`, ghi đăng nhập, t
 - Bộ nhận Go (tuỳ chọn, cho tổ chức hàng chục nghìn máy): `sudo sh install-receiver.sh` cài nó cạnh webhook bằng một lệnh và kiểm IP, cổng, DNS, chứng chỉ, tường lửa; sau đó mỗi lần `install.sh` cũng cập nhật nó. Xem [docs/RECEIVER.vi.md](../docs/RECEIVER.vi.md#bộ-cài). Một văn phòng không cần.
 - Hỏi bảng qua Telegram (tuỳ chọn): thêm `TELEGRAM_ASK=1` vào `/etc/ai-worker.env` rồi chạy `install.sh`, ghi token của một bot tạo riêng cho việc này vào `/etc/ai-worker-telegram.env`, chạy `install.sh` lần nữa. Khi đó một dịch vụ thứ hai, `ai-worker-telegram`, nói chuyện với Telegram; chính webhook không bao giờ kết nối ra ngoài. Các bước và ý nghĩa với dữ liệu của mọi người có trong [docs/INSTALL.vi.md](../docs/INSTALL.vi.md), mục "Hỏi bảng qua Telegram".
 - Khung bảng bên trong Telegram (tuỳ chọn, cần việc hỏi qua Telegram): thêm `TELEGRAM_APP=1` và `TELEGRAM_APP_URL=https://<domain của bảng>/tg/app` (domain bạn dùng để mở bảng, ví dụ `https://aiworker.example.com/tg/app`) vào `/etc/ai-worker.env` rồi chạy `install.sh`; nó ghi `TELEGRAM_APP_KEY` từ khoá của bot. Sau đó cho phép từng chat ở `/admin`. Mỗi chat còn tự bật được tin báo khi có người chờ quá lâu (`/baocho`), không cần đặt gì trên máy chủ. Các bước trong [docs/INSTALL.vi.md](../docs/INSTALL.vi.md).
-- Mặc định webhook chỉ nghe ở 127.0.0.1 và được truy cập qua Caddy hoặc nginx bằng HTTPS; nếu bạn cho nó nghe trên mạng (`BIND_ADDR`) thì kết nối HTTP thuần đó không mã hoá, nên chỉ để trong mạng công ty.
+- Mặc định webhook chỉ nghe ở 127.0.0.1 và được truy cập qua Caddy hoặc nginx bằng HTTPS; nếu bạn cho nó nghe trên mạng (`BIND_ADDR`) thì kết nối HTTP thuần đó không mã hoá, nên chỉ để trong mạng của tổ chức.
 
 ## Vận hành
 

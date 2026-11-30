@@ -104,8 +104,8 @@ if ($reply -eq 'y' -or $reply -eq 'Y') {
 
 Write-Host ''
 Say-Text 'Also install video-shotcraft to make product videos? The download takes about 70 MB.' 'Cài thêm video-shotcraft để làm video sản phẩm? Tải và chiếm khoảng 70 MB.'
-Say-Text 'Note: the Remotion video tool has its own license and your company may have to pay; some audio files' 'Lưu ý: công cụ dựng Remotion có giấy phép riêng, công ty có thể phải trả phí; một số file âm thanh'
-Say-Text 'have an unclear source. Ask your admin before using it for company videos.' 'chưa rõ nguồn. Hỏi người quản trị trước khi dùng cho video của công ty.'
+Say-Text 'Note: the Remotion video tool has its own license and your team may have to pay; some audio files' 'Lưu ý: công cụ dựng Remotion có giấy phép riêng, nhóm có thể phải trả phí; một số file âm thanh'
+Say-Text 'have an unclear source. Ask your admin before using it for team videos.' 'chưa rõ nguồn. Hỏi người quản trị trước khi dùng cho video của nhóm.'
 $reply = $env:AI_WORKER_WITH_VIDEO
 if (-not $reply) { $reply = Read-Host $ynPrompt }
 if ($reply -eq 'y' -or $reply -eq 'Y') {

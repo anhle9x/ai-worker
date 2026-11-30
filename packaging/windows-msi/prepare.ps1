@@ -62,7 +62,7 @@ try {
     if ($signers -match '(?m)^\s*ai-worker\s+ssh-') { [IO.File]::WriteAllText((Join-Path $plugin 'keys\allowed_signers'), $signers, $utf8) }
     # INSTALL-Windows.bat asks the full name when this file is there, like the company zip
     # INSTALL-Windows.bat hỏi họ tên khi có file này, giống gói zip công ty
-    [IO.File]::WriteAllText((Join-Path $setup 'ASK-NAME'), "Company package: the company dashboard is on.`r`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $setup 'ASK-NAME'), "Team package: the team board is on.`r`n", $utf8)
   }
   exit 0
 } catch {

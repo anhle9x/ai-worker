@@ -339,7 +339,7 @@
     p.append(o('div', 'qt-row', g.url
       ? tx('In use: {url} ({model}), set by {by} at {at}.', { url: g.url, model: g.model || 'gemma4:31b', by: g.setBy || '?', at: g.setAt ? dateTime(g.setAt) : '?' })
       : tx('Not set: a computer that cannot run Gemma itself has no Gemma.')))
-    p.append(o('div', 'qt-hint', tx('The text people hand to Gemma goes to this address. Use only a server your company runs, behind the Caddy block in server/gemma.caddy. Each computer hears of a change at its next send and uses it from its next Claude session.')))
+    p.append(o('div', 'qt-hint', tx('The text people hand to Gemma goes to this address. Use only a server your team runs, behind the Caddy block in server/gemma.caddy. Each computer hears of a change at its next send and uses it from its next Claude session.')))
     const row = o('div', 'qt-row')
     const url = o('input')
     url.placeholder = 'https://aiworker.example.com/gemma'
@@ -376,7 +376,7 @@
       // mỗi dòng một màu riêng: chỉ cảnh báo ở chỗ cần làm gì đó
       const lines = [
         // this dashboard's own address: the server often cannot call itself, so say so and give the check to run from another computer
-        // địa chỉ của chính bảng tổng: máy chủ thường không tự gọi được chính nó, nên nói rõ và đưa lệnh kiểm để chạy từ máy khác
+        // địa chỉ của chính bảng nhóm: máy chủ thường không tự gọi được chính nó, nên nói rõ và đưa lệnh kiểm để chạy từ máy khác
         !c.reachable && c.ownHost ? [tx('This server could not reach its own address ({error}); many servers cannot, and that is not a fault of Gemma. Check from another computer instead: {command} must print 401.', { error: c.error || '?', command: 'curl -s -o /dev/null -w "%{http_code}" ' + c.url + '/api/tags' }), false]
         : !c.reachable ? [tx('{url} did not answer: {error}', { url: c.url, error: c.error || '?' }), true]
         : c.guarded ? [tx('{url} answered in {ms} ms and refused a request with no key: the gate is on.', { url: c.url, ms: c.ms }), false]
@@ -554,7 +554,7 @@
         // a chat is not on any network of the company: nothing to say about its branch
         // chat không nằm trên mạng nào của công ty: không có gì để nói về chi nhánh của nó
       } else if (y.branch) el.append(o('span', '', tx('Branch: {branch}', { branch: y.branch })))
-      else el.append(o('div', 'qt-hint', isMcp ? tx('This IP is outside the declared branches. Approve only if you know who is asking.') : tx('This IP is outside the declared branches. Approve only if you are sure this is a company screen.')))
+      else el.append(o('div', 'qt-hint', isMcp ? tx('This IP is outside the declared branches. Approve only if you know who is asking.') : tx('This IP is outside the declared branches. Approve only if you are sure this is a TV screen of your team.')))
       el.append(o('span', '', tx('Asked at {time}', { time: dateTime(y.createdAt) })), o('small', '', isChat ? tx('The chat reads the board until you revoke it here, or the person sends /stop in the chat.') : isMcp ? tx('The key reads the board until you revoke it here.') : tx('Approve only if it is really the screen you are setting up. An approved device can see people names and costs.')))
       // What the key may read is chosen here, and only here: totals unless the admin picks more.
       // Khoá được đọc gì là chọn ở đây, và chỉ ở đây: số gộp, trừ khi quản trị chọn nhiều hơn.
@@ -698,7 +698,11 @@
     // một máy vừa chuyển từ một địa điểm sang đây: được gợi ý trước, vẫn chỉ lưu khi quản trị bấm
     const hinted = g.suggest && branches.find(b => b.id === g.suggest)
     if (hinted) groupBox.append(o('small', 'qt-hint', tx('Suggested: {name}, a device just moved here from it', { name: hinted.name })))
-    picker.value = draft.picker || (hinted ? 'ma:' + hinted.id : '')
+    // the province a Mac there said (PLACE_HINT=1), offered for a new location when no office is
+    // tỉnh một máy Mac ở đó đã báo (PLACE_HINT=1), gợi ý cho địa điểm mới khi không có văn phòng nào được gợi ý
+    const province = !hinted && Number.isInteger(g.province) && PROVINCES[g.province] ? g.province : null
+    if (province !== null) groupBox.append(o('small', 'qt-hint', tx('A Mac here says it is in {name}', { name: PROVINCES[province][0] })))
+    picker.value = draft.picker || (hinted ? 'ma:' + hinted.id : province !== null ? 'tinh:' + province : '')
     const name = o('input')
     name.placeholder = tx('Name (leave empty: province name)')
     name.maxLength = 60
@@ -980,7 +984,7 @@
     p.append(row)
     const steps = o('ol', 'qt-steps')
     for (const text of [
-      tx('The file holds this board\'s send code: send it only to your own staff, through your company\'s channels. Each download is written in the log below.'),
+      tx('The file holds this board\'s send code: send it only to your own staff, through your team\'s channels. Each download is written in the log below.'),
       tx('On the staff computer: open AI-Worker-Plugin.msi and click Install (no admin rights needed). If Windows says "Windows protected your PC", click More info, then Run anyway.'),
       tx('Leave "Finish the setup now" ticked and click Finish: a window checks that Claude is signed in, asks the full name and registers the plugin. It can be run again from the Start menu: Finish AI Worker setup.'),
       tx('Updates still come with /update. To remove it: Settings > Apps > AI Worker plugin.'),

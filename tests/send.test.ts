@@ -270,19 +270,19 @@ test('a write of the store that must not be lost throws; one whose loss only cos
   expect(await send({ store, fetch, random: () => 0.5 }, WEB, c.mem, summaryOf('An', NOW), NOW)).toMatchObject({ kind: 'sent' })
 })
 
-test('the Gemma server the dashboard announces is kept, taken away on null, and kept when an answer says nothing', async () => {
+test('the Gemma server the team board announces is kept, taken away on null, and kept when an answer says nothing', async () => {
   const c = computer({ [DEVICE_KEY]: OWN })
   const told = { url: 'https://aiworker.example.com/gemma', model: 'gemma4:26b' }
   c.answer(() => ok({ ok: true, gemmaServer: told }))
   await c.send(NOW)
   expect(c.data[GEMMA_BOARD_KEY]).toEqual(told)
-  // an older dashboard, or the Go receiver, says nothing: what is held stays
-  // bảng tổng cũ hơn, hay bộ nhận Go, không nói gì: cái đang giữ ở lại
+  // an older team board, or the Go receiver, says nothing: what is held stays
+  // bảng nhóm cũ hơn, hay bộ nhận Go, không nói gì: cái đang giữ ở lại
   c.answer(() => ok({ ok: true }))
   await c.send(NOW + 60_000)
   expect(c.data[GEMMA_BOARD_KEY]).toEqual(told)
-  // an address that is not https is never taken from the dashboard
-  // địa chỉ không phải https không bao giờ được nhận từ bảng tổng
+  // an address that is not https is never taken from the team board
+  // địa chỉ không phải https không bao giờ được nhận từ bảng nhóm
   c.answer(() => ok({ ok: true, gemmaServer: { url: 'http://aiworker.example.com/gemma' } }))
   await c.send(NOW + 120_000)
   expect(c.data[GEMMA_BOARD_KEY]).toEqual(told)

@@ -430,7 +430,7 @@ if [ ! -f "$RENV" ]; then
   if [ "$ASK" = 1 ] && [ -z "$BOARD" ]; then
     GUESS=$(guess_board)
     SHOWN=${GUESS#https://}
-    say "1/5 The dashboard's sub-domain, the one people open to see it, for example aiworker.example.com [${SHOWN:-no guess, type it}]: " "1/5 Tên miền con của bảng tổng, nơi mọi người mở để xem, ví dụ aiworker.example.com [${SHOWN:-chưa đoán được, hãy gõ}]: "
+    say "1/5 The team board's sub-domain, the one people open to see it, for example aiworker.example.com [${SHOWN:-no guess, type it}]: " "1/5 Tên miền con của bảng nhóm, nơi mọi người mở để xem, ví dụ aiworker.example.com [${SHOWN:-chưa đoán được, hãy gõ}]: "
     take BOARD "$GUESS"
     BOARD=$(with_https "$BOARD")
   fi
@@ -461,7 +461,7 @@ if [ ! -f "$RENV" ]; then
   if [ "$ASKED" = 1 ] && [ -n "$LISTEN" ] && [ -n "$CERT" ] && [ -n "$KEY" ] && [ -n "$LIVE" ] && [ -n "$BOARD" ]; then
     echo
     say "The Go receiver will be set up like this:" "Bộ nhận Go sẽ được cài như sau:"
-    say "  The dashboard people open:      $BOARD" "  Bảng tổng mọi người mở:         $BOARD"
+    say "  The team board people open:     $BOARD" "  Bảng nhóm mọi người mở:         $BOARD"
     say "  The receiver listens on:        $LISTEN" "  Bộ nhận nghe ở:                 $LISTEN"
     say "  Staff computers will send to:   $LIVE" "  Máy nhân viên sẽ gửi tới:       $LIVE"
     say "  Certificate and key:            $CERT, $KEY" "  Chứng chỉ và khoá:              $CERT, $KEY"

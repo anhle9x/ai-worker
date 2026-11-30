@@ -14,7 +14,7 @@ Cảm ơn bạn đã giúp. Báo lỗi, sửa lỗi, dịch và viết tài li�
 
 - **Hai ngôn ngữ.** Code, chú thích và thông báo viết tiếng Anh; mỗi chú thích và docstring có một dòng tiếng Anh rồi một dòng tiếng Việt. Chữ tiếng Việt chỉ nằm trong chú thích, docstring hoặc file `*.vi.*`. Mỗi tài liệu có bản tiếng Anh `.md` và bản tiếng Việt `.vi.md`.
 - **Máy chủ không dùng thư viện ngoài.** Chỉ thư viện chuẩn của Python, từ Python 3.8 trở lên. Bộ nhận tuỳ chọn trong `receiver/` chỉ dùng thư viện chuẩn của Go, và bước làm sạch của nó chép từ máy chủ: sửa cả hai ([docs/RECEIVER.vi.md](docs/RECEIVER.vi.md)).
-- **Không có dữ liệu riêng.** Không commit tên thật, email, địa chỉ, khoá hay số liệu công ty. `packaging/check-clean.sh` kiểm việc này.
+- **Không có dữ liệu riêng.** Không commit tên thật, email, địa chỉ, khoá hay số liệu của tổ chức. `packaging/check-clean.sh` kiểm việc này.
 - **Mọi đường dẫn máy chủ đều có quyền.** Đường mới thêm vào bảng đường dẫn trong `server/webhook.py` và bảng quyền trong `server/test_webhook.py`.
 - **Đổi lược đồ là thêm bước mới.** Thêm bước vào `DATA_STEPS` hoặc `KEYS_STEPS` trong `server/board/db.py`; không sửa bước đã phát hành.
 

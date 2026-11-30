@@ -106,7 +106,7 @@ if ($account) {
     if (Test-Path 'Registry::HKEY_CLASSES_ROOT\claude') { Start-Process explorer.exe 'claude://' }
     elseif (Test-Path $exe) { Start-Process explorer.exe $exe }
   } catch { }
-  Say-Text 'In the Claude app: if you see the sign-in screen, sign in with the account your company gave you,' 'Trong app Claude: nếu thấy màn hình đăng nhập thì đăng nhập bằng tài khoản công ty cấp,'
+  Say-Text 'In the Claude app: if you see the sign-in screen, sign in with the account your team gave you,' 'Trong app Claude: nếu thấy màn hình đăng nhập thì đăng nhập bằng tài khoản nhóm cấp cho bạn,'
   Say-Text 'then click the Code tab once (so the app downloads Claude Code to this computer).' 'rồi bấm sang tab Code một lần (để app tải phần Claude Code về máy).'
   [void](Ask (
     Say-Text -AsString 'When done, press Enter here to continue installing' 'Xong thì nhấn Enter ở đây để cài tiếp'))
@@ -144,7 +144,7 @@ if (-not $UserFile -or $hasName) { Save-Language; exit 0 }
 
 Write-Host ''
 Say-Text 'This package sends usage numbers (sessions, tokens, cost; NOT chat content or file names)' 'Gói này gửi số liệu sử dụng (số phiên, token, chi phí; KHÔNG có nội dung chat hay tên file)'
-Say-Text 'to the company dashboard.' 'lên bảng tổng của công ty.'
+Say-Text 'to the team board.' 'lên bảng nhóm.'
 $name = ''
 while (-not $name.Trim()) {
   $name = (Ask (

@@ -1,7 +1,7 @@
 #!/bin/bash
-# Installs the AI Worker Office dashboard webhook on a Linux server (systemd). Run: sudo bash install.sh
+# Installs the AI Worker team board webhook on a Linux server (systemd). Run: sudo bash install.sh
 # Run it again to update webhook.py: the old key and data are kept.
-# Cài webhook bảng tổng Văn phòng AI Worker lên máy chủ Linux (systemd). Chạy: sudo bash install.sh
+# Cài webhook bảng nhóm AI Worker lên máy chủ Linux (systemd). Chạy: sudo bash install.sh
 # Chạy lại để cập nhật webhook.py: giữ nguyên mã và dữ liệu cũ.
 set -e
 # Language of the messages: the same 8 lines as packaging/lang.sh, copied here because server/ is installed without packaging/.
@@ -209,7 +209,7 @@ SET_MEMORY=$(sed -n 's/^WEBHOOK_MEMORY_MB=\([0-9][0-9]*\)[[:space:]]*$/\1/p' "$E
 
 cat > /etc/systemd/system/ai-worker-webhook.service <<EOF
 [Unit]
-Description=AI Worker Office dashboard webhook
+Description=AI Worker team board webhook
 After=network.target
 
 [Service]
@@ -376,7 +376,7 @@ echo
 # the key is printed only on the first install; a re-run to update does not print it (so it does not leak through the screen history)
 # mã chỉ in lần cài đầu; chạy lại để cập nhật thì không in (khỏi lộ qua lịch sử màn hình)
 if [ "$FIRST_RUN" = 1 ]; then
-  say "Send these lines to whoever builds the AI Worker Office package:" "Gửi các dòng sau cho người đóng gói Văn phòng AI Worker:"
+  say "Send these lines to whoever builds the AI Worker package:" "Gửi các dòng sau cho người đóng gói AI Worker:"
   say "  Webhook address : https://<your-domain> (behind Caddy/nginx; the webhook listens only inside the machine by default, port $PORT)" "  Địa chỉ webhook : https://<tên-miền-của-bạn> (đặt sau Caddy/nginx; webhook mặc định chỉ nghe trong máy, cổng $PORT)"
   say "  INGEST_KEY      : $INGEST_KEY      (put it in the install package for staff)" "  INGEST_KEY      : $INGEST_KEY      (đưa vào gói cài cho nhân viên)"
   echo

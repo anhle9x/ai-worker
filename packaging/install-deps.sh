@@ -127,8 +127,8 @@ fi
 
 echo
 say "Also install video-shotcraft to make product videos? The download takes about 70 MB." "Cài thêm video-shotcraft để làm video sản phẩm? Tải và chiếm khoảng 70 MB."
-say "Note: the Remotion video tool has its own license and your company may have to pay; some audio files" "Lưu ý: công cụ dựng Remotion có giấy phép riêng, công ty có thể phải trả phí; một số file âm thanh"
-say "have an unclear source. Ask your admin before using it for company videos." "chưa rõ nguồn. Hỏi người quản trị trước khi dùng cho video của công ty."
+say "Note: the Remotion video tool has its own license and your team may have to pay; some audio files" "Lưu ý: công cụ dựng Remotion có giấy phép riêng, nhóm có thể phải trả phí; một số file âm thanh"
+say "have an unclear source. Ask your admin before using it for team videos." "chưa rõ nguồn. Hỏi người quản trị trước khi dùng cho video của nhóm."
 answer="${AI_WORKER_WITH_VIDEO:-}"
 [ -n "$answer" ] || read -r -p "$YN_PROMPT" answer || true
 if [ "$answer" = y ] || [ "$answer" = Y ]; then

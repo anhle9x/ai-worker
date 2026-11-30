@@ -180,7 +180,7 @@ class Policy:
         return {"proto": PROTO, "seq": seq, "boot": BOOT_ID, "reset": reset, "written": written, "revoked": DEVICE_KEYS.revoked(),
                 "renewBefore": DEVICE_KEYS.renewal_moment(), "sharedKeyMode": settings.SHARED_KEY_MODE,
                 "minGapMs": settings.INGEST_MIN_GAP_MS, "stateGapMs": settings.INGEST_STATE_GAP_MS, "maxGapMs": settings.INGEST_MAX_GAP_MS,
-                "routerMark": settings.ROUTER_MARK, "ingestBurst": settings.INGEST_BURST, "ingestPerSecond": settings.INGEST_PER_SECOND, "maxBodyBytes": settings.MAX_BODY_BYTES,
+                "routerMark": settings.ROUTER_MARK, "placeHint": settings.PLACE_HINT, "ingestBurst": settings.INGEST_BURST, "ingestPerSecond": settings.INGEST_PER_SECOND, "maxBodyBytes": settings.MAX_BODY_BYTES,
                 "checkPercent": settings.RECEIVER_CHECK_PERCENT, "tzHours": settings.LOCAL_TZ.utcoffset(None).total_seconds() / 3600,
                 "checked": self.checked, "mismatches": self.mismatches,
                 # the live feed: the only page allowed to open it, and the sessions given a ticket that still lives but are no longer open

@@ -1,5 +1,5 @@
-// Updating the plugin from the company server: the signed manifest is what is trusted, never the server.
-// Cập nhật plugin từ máy chủ công ty: manifest có chữ ký là thứ được tin, không bao giờ là máy chủ.
+// Updating the plugin from the team server: the signed manifest is what is trusted, never the server.
+// Cập nhật plugin từ máy chủ của nhóm: manifest có chữ ký là thứ được tin, không bao giờ là máy chủ.
 
 export type Manifest = { version: string; name: string; sha256: string; date: number }
 

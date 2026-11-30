@@ -1,8 +1,8 @@
-// A manager's computer paired with the company board, so Claude can answer questions about the team's numbers.
+// A manager's computer paired with the team board, so Claude can answer questions about the team's numbers.
 // The plugin pairs the way the manager browser extension does: it asks the server for an 8-digit code, an admin approves
 // the code on the Admin page, and the plugin gets a key that reads only the wall view: names, states, cost and quota,
 // never an email or an IP. The key stays on this computer; an admin can revoke it at any time.
-// Máy của quản lý ghép với bảng công ty, để Claude trả lời được câu hỏi về số liệu của cả đội.
+// Máy của quản lý ghép với bảng nhóm, để Claude trả lời được câu hỏi về số liệu của cả đội.
 // Plugin ghép theo đúng cách của tiện ích trình duyệt cho quản lý: xin máy chủ một mã 8 số, quản trị duyệt mã đó ở trang
 // Quản trị, rồi plugin nhận một khoá chỉ đọc được phần treo tường: tên, trạng thái, chi phí và hạn mức,
 // không bao giờ có email hay IP. Khoá nằm lại trên máy này; quản trị thu hồi được bất cứ lúc nào.
@@ -25,7 +25,7 @@ export function boardUserAgent(version: string | undefined, system: string): str
 
 export function boardToolDescription(): string {
   return [
-    tx("Read the company board's live numbers for this team's use of Claude: who is working, who is waiting for an answer and for how long, cost today and over 7 days, quota left, per person and per office."),
+    tx("Read the team board's live numbers for this team's use of Claude: who is working, who is waiting for an answer and for how long, cost today and over 7 days, quota left, per person and per office."),
     tx('Use it when the user asks about the team, an office or a person on the board. It takes no input and only reads.'),
   ].join(' ')
 }

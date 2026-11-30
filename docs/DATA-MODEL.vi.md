@@ -2,7 +2,7 @@ Tiếng Việt | [English](DATA-MODEL.md)
 
 # Thiết kế dữ liệu
 
-Máy chủ bảng tổng lưu gì, ở đâu, bao lâu và ai đọc được. Máy chủ lưu mọi thứ trong hai cơ sở dữ liệu SQLite. SQLite có sẵn trong Python nên không phải cài thêm gì.
+Máy chủ bảng nhóm lưu gì, ở đâu, bao lâu và ai đọc được. Máy chủ lưu mọi thứ trong hai cơ sở dữ liệu SQLite. SQLite có sẵn trong Python nên không phải cài thêm gì.
 
 Các thiết lập nêu ở đây (`DATA_DIR`, `KEYS_DIR`, các giới hạn) nằm trong `server/board/settings.py`. Lược đồ, các bước nâng cấp và việc chuyển từ file JSON cũ nằm trong `server/board/db.py`. Code đọc và ghi từng bảng nằm trong `server/board/stores.py`, `server/board/devices.py`, `server/board/devicestore.py` (SQL của `devices`, `device_hours` và `device_days`), `server/board/devicekeys.py` (khoá của các máy), `server/board/daily.py`, `server/board/projects.py` (dự án AI) và `server/board/views.py`.
 
@@ -65,7 +65,8 @@ Khung bên trong Telegram (`TELEGRAM_APP=1`) không gửi gì qua máy chủ c�
 | `device` | Mã ngẫu nhiên `device-[a-z0-9]{1,40}` do plugin tạo. Bản cài mới tạo 16 chữ và số từ nguồn ngẫu nhiên an toàn, như bộ nối; mã do bản cũ tạo (8 ký tự) được giữ nguyên |
 | `name`, `account`, `enteredAccount` | Tên đã khai và email tài khoản Claude |
 | `ip`, `lanIp`, `ipHistory` | IP gửi (lấy từ kết nối), IP nội bộ, 10 IP gần nhất trong 30 ngày. Lịch sử do máy chủ tự lập, máy nhân viên không gửi được |
-| `routerMark` | 6 ký tự hex của bản băm có muối từ MAC router, chỉ gửi khi máy chủ có `ROUTER_MARK=1` hay gói công ty có `"routerMark": true`; được học theo từng văn phòng trong tài liệu `locations` (`routerMarks`) để IP mới vào đúng văn phòng; không bao giờ hiện ra |
+| `placeHint` | Máy Mac đang ở tỉnh nào trong 34 tỉnh (`server/board/provinces.py`), do app định vị AI Worker đọc, chỉ gửi khi máy chủ có `PLACE_HINT=1`; giữ trong bộ nhớ một ngày, không bao giờ lưu theo người; không bao giờ là toạ độ |
+| `routerMark` | 6 ký tự hex của bản băm có muối từ MAC router, chỉ gửi khi máy chủ có `ROUTER_MARK=1` hay gói cho nhóm có `"routerMark": true`; được học theo từng văn phòng trong tài liệu `locations` (`routerMarks`) để IP mới vào đúng văn phòng; không bao giờ hiện ra |
 | `hardwareMark` | Bản băm một chiều của mã phần cứng; các máy cùng dấu tính là một; không bao giờ hiện ra |
 | `openSessions`, `working`, `waiting` | Số phiên đang mở, đang làm, đang chờ trả lời |
 | `ledger` | Token và tiền theo giờ, 8 ngày gần nhất |

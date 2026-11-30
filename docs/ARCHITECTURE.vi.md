@@ -2,7 +2,7 @@
 
 # Kiến trúc và đặc tả
 
-AI Worker Office phải làm gì, các phần ghép với nhau ra sao và vì sao làm như vậy. Cách cài và vận hành xem [INSTALL.vi.md](INSTALL.vi.md) và [OPERATIONS.vi.md](OPERATIONS.vi.md).
+AI Worker phải làm gì, các phần ghép với nhau ra sao và vì sao làm như vậy. Cách cài và vận hành xem [INSTALL.vi.md](INSTALL.vi.md) và [OPERATIONS.vi.md](OPERATIONS.vi.md).
 
 Mã nguồn là căn cứ cuối cùng: nếu tài liệu này và mã khác nhau, mã cho biết hệ thống đang chạy thế nào, và tài liệu cần được sửa lại.
 
@@ -10,7 +10,7 @@ Mã nguồn là căn cứ cuối cùng: nếu tài liệu này và mã khác nha
 
 ### Mục tiêu
 
-Giúp công ty thấy Claude và các trợ lý AI được dùng thế nào trên mọi máy nhân viên, không thu những gì mọi người thực sự viết, và dùng chung một bộ skill và quy tắc.
+Giúp nhóm thấy Claude và các trợ lý AI được dùng thế nào trên mọi máy nhân viên, không thu những gì mọi người thực sự viết, và dùng chung một bộ skill và quy tắc.
 
 ### Ngoài phạm vi
 
@@ -127,7 +127,7 @@ flowchart TD
   TG["Máy chủ của Telegram"]
   IT["Máy giữ khoá ký:<br/>khoá riêng"]
   Project["Dự án hay ứng dụng AI<br/>của nhóm: bộ đo"]
-  subgraph Server["Máy chủ Linux của công ty"]
+  subgraph Server["Máy chủ Linux của nhóm"]
     Proxy["Caddy: HTTPS,<br/>danh sách IP"] --> Hook["webhook.py"]
     Hook --> Data["data/: số liệu, nhật ký"]
     Hook --> Keys["keys/: tài khoản OTP"]
@@ -184,7 +184,7 @@ Thanh ngôn ngữ của GitHub chỉ hiện sáu ngôn ngữ lớn nhất; Swift
 
 ### Gửi số liệu
 
-Chỉ gói đóng cho công ty mới gửi. Bước nào có thể từ chối thì từ chối trước khi lưu bất cứ thứ gì.
+Chỉ gói đóng cho nhóm mới gửi. Bước nào có thể từ chối thì từ chối trước khi lưu bất cứ thứ gì.
 
 ```mermaid
 sequenceDiagram
@@ -485,7 +485,7 @@ Quay lui là phát hành lại bản cũ với chữ ký mới: phiên bản kh�
 
 ### Gửi chữ cho trợ lý
 
-Áp dụng cho các công cụ riêng của plugin, dùng khi máy không có máy chủ MCP `ai-workers`; bước kiểm bí mật áp dụng cả cho server `ai-workers` riêng, ở `tool.check`. Gemma chạy trên máy khi máy chạy nổi `gemma4:26b`, và khi đó không bao giờ bị hỏi; với máy quá yếu, Gemma có thể chạy trên một máy chủ do công ty dựng, tức là một máy khác: người dùng được hỏi trước mỗi lần gửi như với hai trợ lý kia, có bí mật thì dừng gửi, và chữ đi thẳng tới Ollama đứng sau Caddy mà không qua bảng tổng ([INSTALL.vi.md](INSTALL.vi.md), "Gemma trên máy chủ"). ChatGPT và Gemini là công ty bên ngoài.
+Áp dụng cho các công cụ riêng của plugin, dùng khi máy không có máy chủ MCP `ai-workers`; bước kiểm bí mật áp dụng cả cho server `ai-workers` riêng, ở `tool.check`. Gemma chạy trên máy khi máy chạy nổi `gemma4:26b`, và khi đó không bao giờ bị hỏi; với máy quá yếu, Gemma có thể chạy trên một máy chủ do nhóm dựng, tức là một máy khác: người dùng được hỏi trước mỗi lần gửi như với hai trợ lý kia, có bí mật thì dừng gửi, và chữ đi thẳng tới Ollama đứng sau Caddy mà không qua bảng nhóm ([INSTALL.vi.md](INSTALL.vi.md), "Gemma trên máy chủ"). ChatGPT và Gemini là công ty bên ngoài.
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%

@@ -10,9 +10,8 @@
 // File này chỉ được tạo một lần, plugin không ghi đè khi cập nhật.
 window.__aiWorkerConfig = {
   "language": "",
-  "officeName": "AI Worker Office",
+  "officeName": "AI Worker",
   "signText": "AI WORKER",
-  "subtitle": "AI OFFICE",
   "waterLabel": "H2O",
   "workers": {
     "gemini": true,

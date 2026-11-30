@@ -1,5 +1,5 @@
 ---
-description: "Check for and install a new version of the plugin from the company server. Kiểm tra và cài bản mới của plugin từ máy chủ công ty."
+description: "Check for and install a new version of the plugin from the team server. Kiểm tra và cài bản mới của plugin từ máy chủ của nhóm."
 disable-model-invocation: true
 ---
 

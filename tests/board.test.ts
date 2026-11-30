@@ -61,7 +61,7 @@ type Server = { approved: boolean; revoked: boolean; status?: number; calls: Cal
 
 const PAIRED = { 'board-pairing': { token: 'tv_secret', name: 'Claude of Hoa' } }
 
-/** A manager's computer whose company server speaks the pairing paths. `kept` is what the plugin's store holds at the start; `status` makes every board path answer with that status. */
+/** A manager's computer whose team server speaks the pairing paths. `kept` is what the plugin's store holds at the start; `status` makes every board path answer with that status. */
 function boardServer(on: On, kept: Record<string, unknown> = {}, withServer = true): Server {
   const server: Server = { approved: false, revoked: false, calls: [], tools: [] }
   mock.clock(on)
@@ -199,9 +199,9 @@ test('permission settings that deny the tool are obeyed before anything is read'
   expect(server.calls.length).toBe(before)
 })
 
-test('a computer with no company server has no board to pair with', async ($, on) => {
+test('a computer with no team server has no board to pair with', async ($, on) => {
   const server = boardServer(on, {}, false)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  expect(await run($)).toContain('no company server')
+  expect(await run($)).toContain('no team server')
   expect(server.calls.length).toBe(0)
 })

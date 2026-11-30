@@ -6,17 +6,18 @@
 
 ---
 
-**Tiêu đề: Bảng theo dõi sử dụng AI trên máy công ty**
+**Tiêu đề: Bảng nhóm theo dõi sử dụng AI trên máy làm việc**
 
-Từ ngày [ngày], [công ty] sẽ cài plugin AI Worker cho Claude Code trên [máy hoặc nhóm nào].
+Từ ngày [ngày], [tổ chức] sẽ cài plugin AI Worker cho Claude Code trên [máy hoặc nhóm nào].
 
 **Mục đích:** để [biết công cụ AI được dùng thế nào và tốn bao nhiêu, lên kế hoạch hạn mức, ...].
 
-**Thông tin được gửi về máy chủ công ty:**
+**Thông tin được gửi về máy chủ của nhóm:**
 - Tên của bạn, email tài khoản Claude, mã máy, địa chỉ IP nội bộ và IP công cộng của máy; máy chủ nhớ các IP nội bộ mỗi máy đã dùng trong 30 ngày
 - Email bạn gõ lúc cài plugin, nếu có gõ
 - Dấu máy: mã cố định của máy tính đã băm một chiều, không đọc ngược ra mã gốc được. Dấu này chỉ để bảng nhận ra cùng một máy khi cài lại plugin, không hiện trên bảng
-- [Chỉ khi công ty bật dấu router] Dấu router: 6 ký tự lấy từ bản băm một chiều của địa chỉ router mà máy bạn đang kết nối. Rất nhiều router chung một dấu, nên không biết được là router nào hay ở đâu. Dấu này chỉ để bảng nhận ra IP mới của văn phòng bạn, không hiện trên bảng
+- [Chỉ khi tổ chức bật tỉnh] Tỉnh mà máy Mac của bạn đang ở: một app tên AI Worker đọc vị trí macOS cho (macOS hỏi bạn trước, và bạn có thể từ chối) rồi chỉ gửi tên tỉnh, không bao giờ gửi toạ độ. Thông tin này để bảng đặt văn phòng mới lên bản đồ. Đây là dữ liệu cá nhân về nơi bạn đang ở; tổ chức chỉ dùng nó để xác định văn phòng
+- [Chỉ khi tổ chức bật dấu router] Dấu router: 6 ký tự lấy từ bản băm một chiều của địa chỉ router mà máy bạn đang kết nối. Rất nhiều router chung một dấu, nên không biết được là router nào hay ở đâu. Dấu này chỉ để bảng nhận ra IP mới của văn phòng bạn, không hiện trên bảng
 - Số phiên đang mở, Claude đang làm việc hay đang chờ bạn, và vì sao chờ: xin quyền, câu hỏi, hay cần đăng nhập lại (không bao giờ có nội dung nó hỏi)
 - [Chỉ khi có cài bộ nối cho Codex, Cursor và Gemini CLI] Với từng công cụ đó: số phiên đang mở, đang làm hay đang chờ bạn
 - Số token đã dùng, chi phí ước tính, số việc giao cho từng trợ lý, phần hạn mức đã dùng
@@ -26,11 +27,11 @@ Từ ngày [ngày], [công ty] sẽ cài plugin AI Worker cho Claude Code trên 
 
 **Không bao giờ được gửi:** nội dung trò chuyện, câu lệnh bạn gõ, tên file hay nội dung file.
 
-**Ai xem được:** [tên hoặc vai trò quản trị] xem được toàn bộ. [Vai trò được xem] xem được [những gì]. Màn hình treo tường không hiện email và địa chỉ IP. Tổng theo tuần và theo tháng chỉ hiện cho [quản trị và người xem]. [Chỉ khi bật hỏi bảng qua Telegram] Quản lý có chat Telegram được quản trị duyệt đọc được [số gộp của cả đội và từng văn phòng / tên từng người như màn hình treo tường hiện, trạng thái, số phút chờ, chi phí và hạn mức] trong chat đó; các câu trả lời này đi qua máy chủ của Telegram, một công ty bên ngoài [công ty]. [Chỉ khi bật khung bên trong Telegram] Những quản lý đó còn mở được khung nhỏ của bảng ngay trong Telegram, khi ở mạng công ty; số liệu đó đi từ máy chủ công ty tới điện thoại hay máy tính của họ, không qua Telegram. [Chỉ khi bật tin báo của bot] Quản lý có chat đã bật tin báo còn nhận tin nhắn khi có người chờ Claude quá vài phút, có nêu tên [nếu chat đọc từng người]; các tin này cũng đi qua Telegram.
+**Ai xem được:** [tên hoặc vai trò quản trị] xem được toàn bộ. [Vai trò được xem] xem được [những gì]. Màn hình treo tường không hiện email và địa chỉ IP. Tổng theo tuần và theo tháng chỉ hiện cho [quản trị và người xem]. [Chỉ khi bật hỏi bảng qua Telegram] Quản lý có chat Telegram được quản trị duyệt đọc được [số gộp của cả đội và từng văn phòng / tên từng người như màn hình treo tường hiện, trạng thái, số phút chờ, chi phí và hạn mức] trong chat đó; các câu trả lời này đi qua máy chủ của Telegram, một công ty bên ngoài [tổ chức]. [Chỉ khi bật khung bên trong Telegram] Những quản lý đó còn mở được khung nhỏ của bảng ngay trong Telegram, khi ở mạng của tổ chức; số liệu đó đi từ máy chủ của nhóm tới điện thoại hay máy tính của họ, không qua Telegram. [Chỉ khi bật tin báo của bot] Quản lý có chat đã bật tin báo còn nhận tin nhắn khi có người chờ Claude quá vài phút, có nêu tên [nếu chat đọc từng người]; các tin này cũng đi qua Telegram.
 
-**Lưu trong bao lâu:** máy chủ giữ số liệu mới nhất của từng máy, kèm token và chi phí theo giờ của 8 ngày gần nhất, cho tới 30 ngày sau lần gửi cuối của máy đó. Từ đó máy chủ cộng thành một con số tổng cho mỗi người mỗi ngày (chi phí, token, số việc giao cho từng trợ lý, và văn phòng của bạn hôm đó, kèm tên và email tài khoản của bạn) và giữ các tổng theo ngày này tối đa 13 tháng, để so được mức dùng theo tuần, theo tháng và với cùng tháng năm trước. Nhật ký đăng nhập và thao tác quản trị được giữ 12 tháng. Các bản sao lưu do công ty tự làm thì theo [thời gian giữ bản sao lưu]. [Những gì công ty bạn giữ lâu hơn hoặc ngắn hơn.]
+**Lưu trong bao lâu:** máy chủ giữ số liệu mới nhất của từng máy, kèm token và chi phí theo giờ của 8 ngày gần nhất, cho tới 30 ngày sau lần gửi cuối của máy đó. Từ đó máy chủ cộng thành một con số tổng cho mỗi người mỗi ngày (chi phí, token, số việc giao cho từng trợ lý, và văn phòng của bạn hôm đó, kèm tên và email tài khoản của bạn) và giữ các tổng theo ngày này tối đa 13 tháng, để so được mức dùng theo tuần, theo tháng và với cùng tháng năm trước. Nhật ký đăng nhập và thao tác quản trị được giữ 12 tháng. Các bản sao lưu do tổ chức tự làm thì theo [thời gian giữ bản sao lưu]. [Những gì tổ chức bạn giữ lâu hơn hoặc ngắn hơn.]
 
-**Lưu ở đâu:** [máy chủ, địa điểm]. Dữ liệu [không] được chia sẻ cho [bên ngoài công ty].
+**Lưu ở đâu:** [máy chủ, địa điểm]. Dữ liệu [không] được chia sẻ cho [bên ngoài tổ chức].
 
 **Dùng để làm gì:** [ví dụ: chỉ để lên kế hoạch và tính chi phí, không dùng để đánh giá nhân viên]. Nếu có thay đổi, bạn sẽ được báo trước.
 

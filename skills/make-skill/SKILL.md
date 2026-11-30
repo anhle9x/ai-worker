@@ -81,7 +81,7 @@ A skill is a short instruction file that Claude follows each time a certain kind
    - how to call it: type `/<name>`, or just ask for the job in their own words;
    - how to remove it: delete that folder.
 
-10. **Say where it lives.** The skill is on this computer only. To give it to the whole team, the user sends the folder to their admin, who can put it in the company package. Do not upload or send it anywhere yourself.
+10. **Say where it lives.** The skill is on this computer only. To give it to the whole team, the user sends the folder to their admin, who can put it in the team package. Do not upload or send it anywhere yourself.
 
 ## Limits
 

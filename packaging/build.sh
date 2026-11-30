@@ -1,8 +1,8 @@
 #!/bin/bash
-# Package AI Worker Office as a zip to send to another team. Run: bash packaging/build.sh
-# Đóng gói Văn phòng AI Worker thành zip gửi team khác. Chạy: bash packaging/build.sh
+# Package AI Worker as a zip to send to another team. Run: bash packaging/build.sh
+# Đóng gói AI Worker thành zip gửi team khác. Chạy: bash packaging/build.sh
 # Company package (turns on the dashboard, with the webhook address written in): bash packaging/build.sh packaging/company.json
-# Gói cho công ty (bật bảng tổng, ghi sẵn địa chỉ webhook): bash packaging/build.sh packaging/company.json
+# Gói cho nhóm (bật bảng nhóm, ghi sẵn địa chỉ webhook): bash packaging/build.sh packaging/company.json
 #   (template: packaging/company.example.json); the installer will ask for the user's name and email.
 #   (mẫu: packaging/company.example.json); file cài sẽ hỏi tên + email của người dùng.
 set -e
@@ -24,7 +24,7 @@ cat > "$SETUP/.claude-plugin/marketplace.json" <<'EOF'
   "name": "ai-worker",
   "owner": { "name": "AI Worker" },
   "plugins": [
-    { "name": "ai-worker", "source": "./ai-worker", "description": "3D virtual office that shows Claude, Gemini, ChatGPT and Gemma at work" }
+    { "name": "ai-worker", "source": "./ai-worker", "description": "Measures AI cost and speed for a team, turns procedures (SOPs) into skills, keeps AI from leaking passwords" }
   ]
 }
 EOF
@@ -88,7 +88,20 @@ if c.get("viewCode"): sys.exit(13)
   cp "$1" "$SETUP/ai-worker/web/company.json"
   # When the installer sees this file it asks for the name (the email comes from the account signed in to Claude)
   # File cài thấy file này thì hỏi tên (email tự lấy từ tài khoản đang đăng nhập Claude)
-  echo "Company package: the company dashboard is on." > "$SETUP/ASK-NAME"
+  echo "Team package: the team board is on." > "$SETUP/ASK-NAME"
+  # "locate": true: the Mac installers set up the location app. The app is copied as built (ditto keeps its signature): signing it again
+  # would make it a new app to macOS, and every computer would be asked for the permission again. Not built yet: skipped, not an error.
+  # "locate": true: bộ cài Mac cài app định vị. App được chép nguyên như đã dựng (ditto giữ chữ ký): ký lại thì macOS coi là app
+  # mới và mọi máy bị xin quyền lại. Chưa dựng thì bỏ qua, không báo lỗi.
+  LOCATE_APP=$(ls -d "$ROOT/packaging/locate-mac/build/"*.app 2>/dev/null | head -1)
+  if grep -q '"locate"[[:space:]]*:[[:space:]]*true' "$1"; then
+    if [ -n "$LOCATE_APP" ] && command -v ditto >/dev/null 2>&1; then
+      mkdir -p "$SETUP/locate"
+      ditto "$LOCATE_APP" "$SETUP/locate/$(basename "$LOCATE_APP")"
+    else
+      say "Note: \"locate\" is on but packaging/locate-mac/build/ has no app (bash packaging/locate-mac/build-locate.sh on a Mac); the package skips it" "Lưu ý: \"locate\" đang bật nhưng packaging/locate-mac/build/ chưa có app (bash packaging/locate-mac/build-locate.sh trên Mac); gói bỏ qua phần này" >&2
+    fi
+  fi
   NAME="$NAME"; SUFFIX="-company"
 fi
 # Windows needs CRLF for .bat files
@@ -99,6 +112,16 @@ perl -pi -e 's/\r?\n/\r\n/' "$PKG/INSTALL-Windows.bat" "$PKG/UNINSTALL-Windows.b
 for f in ask-name install-desktop helpers lang check-network install-deps; do
   printf '\357\273\277' | cat - "$SETUP/$f.ps1" > "$SETUP/$f.tmp" && mv "$SETUP/$f.tmp" "$SETUP/$f.ps1"
 done
+
+# The Mac installer with a window (packaging/macos-installer/), next to INSTALL-Mac.command and also as a .dmg in dist/.
+# It needs swiftc, so it is built only on a Mac; elsewhere (Linux CI) the package keeps only the Terminal installer. AI_WORKER_NO_MAC_APP=1 skips it.
+# Bộ cài có cửa sổ cho Mac (packaging/macos-installer/), cạnh INSTALL-Mac.command và thêm một file .dmg trong dist/.
+# Nó cần swiftc nên chỉ dựng trên máy Mac; nơi khác (CI Linux) gói chỉ có bộ cài Terminal. AI_WORKER_NO_MAC_APP=1 bỏ qua bước này.
+if [ "$(uname -s)" = Darwin ] && command -v swiftc >/dev/null 2>&1 && [ -z "${AI_WORKER_NO_MAC_APP:-}" ]; then
+  bash "$ROOT/packaging/macos-installer/build.sh" "$SETUP" "$PKG" "$OUT_DIR/$NAME-$VERSION${SUFFIX:-}-Mac.dmg" >&2 || exit 1
+else
+  say "Note: the Mac installer app is built only on a Mac with swiftc; this package has INSTALL-Mac.command only" "Lưu ý: app cài cho Mac chỉ dựng trên máy Mac có swiftc; gói này chỉ có INSTALL-Mac.command" >&2
+fi
 
 ZIP="$OUT_DIR/$NAME-$VERSION${SUFFIX:-}.zip"
 rm -f "$ZIP"

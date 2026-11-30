@@ -1,9 +1,9 @@
 [Tiếng Việt](README.vi.md) | English <!-- i18n-allow -->
 
-# AI Worker Office dashboard webhook (for admins)
+# AI Worker team board webhook (for admins)
 
 A small program that runs on a Linux server inside the internal network. Staff computers send their Claude usage numbers to it;
-the manager's computer reads them back to show the **Whole team** dashboard. No outside libraries: it needs only `python3` (3.8 or newer) and systemd.
+the manager's computer reads them back to show the team board, **Whole team** view. No outside libraries: it needs only `python3` (3.8 or newer) and systemd.
 
 ## Try it first
 
@@ -34,7 +34,7 @@ All settings, with notes: [`ai-worker.env.example`](ai-worker.env.example).
 
 ## The send key and the safeguards
 
-`INGEST_KEY` is in every staff member's install package: it is only for sending and cannot read anyone's numbers (viewing the dashboard needs an OTP login).
+`INGEST_KEY` is in every staff member's install package: it is only for sending and cannot read anyone's numbers (viewing the team board needs an OTP login).
 Because anyone with the install package has the key, the webhook also blocks by itself:
 - **each device is tied to one person**: the first send writes `device-... → account + name` to the `identities` table; the same device sending
   under another person's name is refused (409, written to the log). When a computer goes to someone else: stop the service, run
@@ -45,10 +45,10 @@ Because anyone with the install package has the key, the webhook also blocks by 
 
 To change the shared key: edit `/etc/ai-worker.env`, run `sudo systemctl restart ai-worker-webhook`, then rebuild the package. If a package leaked, `SHARED_KEY_MODE=known-only` stops new computers at once, without a new package.
 
-## The whole-team dashboard in the browser (OTP login)
+## The team board in the browser (OTP login)
 
 Open the board's address (`https://<your domain>/` through Caddy or nginx) on a computer or phone inside a network allowed in, and enter the 6-digit code
-from **Google Authenticator** (or Microsoft Authenticator). It is an operations dashboard in the style of a monitoring center:
+from **Google Authenticator** (or Microsoft Authenticator). It is an operations board in the style of a monitoring center:
 a list of people who are active, a diagram person -> Claude -> Gemini/ChatGPT/Gemma (light beads move while work is done or delegated;
 click a card to see one person's numbers), a 24-hour cost heat map, indicators, tasks delegated per hour to each AI,
 an event stream (state changes, delegation), and a 24-hour chart. It updates every second. The separate text board is at `/board`.
@@ -64,7 +64,7 @@ Three roles; the server checks them itself, it does not just hide buttons:
 | Email, internal IP, `/board` | Yes | Yes | No |
 | Stay logged in | 8 hours | 8 hours | 7 days |
 
-TV screens: open the dashboard page on the TV (a smart TV shows the code by itself; for a computer plugged into a TV, click "Wall screen" on the login page), then scan the QR code on the TV with a phone camera that is on the company network, or enter the code in the Paired devices and keys section of `/admin`; check the device and IP, give it a name, approve it. The TV gets the wall role, is not logged out when the webhook restarts, renews itself for 30 days while in use, and after one year at most must be paired again. Revoke it right on the page. After a new version is installed, an open screen reloads by itself within about 10 seconds; the Admin page shows which screens are running, which version, and has a remote reload button. At most 20 screens. To pair an old screen again, choose "Replace" so no extra row is made; a screen unused for over 30 days drops out of the list by itself. Sessions are stored only as hashes in the `screens` table of `data/board.db`; revoke a screen on the Admin page.
+TV screens: open the team board page on the TV (a smart TV shows the code by itself; for a computer plugged into a TV, click "Wall screen" on the login page), then scan the QR code on the TV with a phone camera that is on your organisation's network, or enter the code in the Paired devices and keys section of `/admin`; check the device and IP, give it a name, approve it. The TV gets the wall role, is not logged out when the webhook restarts, renews itself for 30 days while in use, and after one year at most must be paired again. Revoke it right on the page. After a new version is installed, an open screen reloads by itself within about 10 seconds; the Admin page shows which screens are running, which version, and has a remote reload button. At most 20 screens. To pair an old screen again, choose "Replace" so no extra row is made; a screen unused for over 30 days drops out of the list by itself. Sessions are stored only as hashes in the `screens` table of `data/board.db`; revoke a screen on the Admin page.
 
 Full screen: the browser only allows it when someone acts on that very computer, so a wall display uses the first touch or key press for this. A computer plugged into a TV opens Chrome in kiosk mode so nobody has to touch it; use a separate profile folder, otherwise the command is ignored when Chrome is already open. Put your board's domain in place of `<board domain>`, for example `https://aiworker.example.com/`:
 
@@ -104,7 +104,7 @@ Action log: the `audit` table in `data/board.db` records logins, changes and ref
 - The Go receiver (optional, for organisations of tens of thousands of computers): `sudo sh install-receiver.sh` sets it up beside the webhook in one command and checks the IP, the port, DNS, the certificate and the firewall; from then on every `install.sh` updates it too. See [docs/RECEIVER.md](../docs/RECEIVER.md#the-installer). An office does not need it.
 - Ask the board from Telegram (optional): add `TELEGRAM_ASK=1` to `/etc/ai-worker.env` and run `install.sh`, put the token of a bot made for this into `/etc/ai-worker-telegram.env`, run `install.sh` again. A second service, `ai-worker-telegram`, then talks to Telegram; the webhook itself never connects out. Steps and what it means for people's data in [docs/INSTALL.md](../docs/INSTALL.md), section "Ask the board from Telegram".
 - The board's window inside Telegram (optional, needs asking from Telegram): add `TELEGRAM_APP=1` and `TELEGRAM_APP_URL=https://<board domain>/tg/app` (the domain you open the board with, for example `https://aiworker.example.com/tg/app`) to `/etc/ai-worker.env` and run `install.sh`; it writes `TELEGRAM_APP_KEY` from the bot's token. Then allow each chat on `/admin`. Each chat can also turn on messages when someone waits too long (`/alerts`), with nothing to set on the server. Steps in [docs/INSTALL.md](../docs/INSTALL.md).
-- By default the webhook listens only on 127.0.0.1 and is reached through Caddy or nginx over HTTPS; if you make it listen on the network (`BIND_ADDR`), that plain HTTP is not encrypted, so keep it inside the company network.
+- By default the webhook listens only on 127.0.0.1 and is reached through Caddy or nginx over HTTPS; if you make it listen on the network (`BIND_ADDR`), that plain HTTP is not encrypted, so keep it inside your organisation's network.
 
 ## Operation
 

@@ -2,6 +2,18 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.58.0 - 2026-11-30
+
+### Added
+- A Mac installer with a window. A package built on a Mac now has `Install AI Worker.app` next to `INSTALL-Mac.command`, and the same app alone as `dist/AI-Worker-<version>[-company]-Mac.dmg`. It runs the same steps as the Terminal installer: the Claude account, the person's name in a company package, the helper assistants as tick boxes, the install with a progress bar and a details log, and, where the package has `"locate": true`, a screen that installs the location app, opens Location Services and lets macOS ask once. It is signed ad-hoc like the menu bar app, so the first open needs **Open Anyway** once; with an Apple Developer ID set `SIGN_IDENTITY`. A package built on Linux keeps only `INSTALL-Mac.command`.
+- A Telegram message when a network belongs to no location. When two people or more send from a network that no location holds (a new branch, a partner's office), each Telegram chat linked to an admin account gets one message: how many people, and the office one of them just came from if the board knows it; never who or the IP, since it passes through Telegram. Each network is told once, never at night, and each message is in the audit log. `NEW_PLACE_ALERTS=0` on the server turns it off.
+- A new office can be placed by itself from where its Macs are. With `"locate": true` in the company package, the Mac installer adds a small app named AI Worker (built once by `packaging/locate-mac/build-locate.sh`, kept as built since macOS ties the permission to its signature), opens Location Services and lets macOS ask once. With `PLACE_HINT=1` on the server, Macs then send only which of the 34 provinces they are in, never the coordinates; two people or more at one new network in one province make a location named after it, marked "found by itself", which goes away with its network. One Mac's province is offered on the Admin page and in the Telegram message. It needs Wi-Fi on: a Mac on a cable with Wi-Fi off cannot tell where it is. Off by default; it is personal data about where staff are, and the employee notice has the line to add.
+- The plugin version of each person where a manager looks. The Operations page shows it in each person's line (`v0.57.2`) and in their card, and the menu bar window and the Telegram window after the name in Waiting, Working and Cost today. A person with several computers shows the oldest version, the one that needs `/update`; a version older than the newest in the team is yellow, as in the Plugin column of the text board. It comes from the server, so the menu bar apps need no new build.
+
+### Changed
+- One icon for every AI Worker app: the G in its black ring, grown to fill the white tile. The menu bar app, the Ubuntu package, the Windows notifications and installers, the Mac installer and the location app all use `server/menubar/icons/app-icon.png`; the menu bar app and the Windows .msi files show it once built again.
+- One name for the shared page: the team board. The docs, the installers, the plugin's messages, the Admin page, the browser extension and the Telegram bot no longer say "company dashboard", in English or in Vietnamese; the installers, the office page and the server's service are named just AI Worker, not "AI Worker Office"; nothing a script or a saved setting reads has changed.
+
 ## 0.57.0 - 2026-11-30
 
 ### Changed

@@ -213,6 +213,7 @@ class IngestAnswers(unittest.TestCase):
         # the router switch rides on every answer, off by default
         # công tắc dấu router đi kèm mọi câu trả lời, mặc định tắt
         self.assertIs(answer["routerMark"], False)
+        self.assertIs(answer["placeHint"], False)
         settings.ROUTER_MARK = True
         try:
             self.assertIs(self.send(self.packet("device-v2a", v=1))[1]["routerMark"], True)

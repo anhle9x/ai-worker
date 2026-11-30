@@ -1,16 +1,16 @@
-// Pairing a manager's computer with the company board and reading it (/ai-worker:board and the office_board tool), through the store and
+// Pairing a manager's computer with the team board and reading it (/ai-worker:board and the office_board tool), through the store and
 // the network handed in (hooks/io.ts). register.tsx keeps what needs the engine itself: the permission check and registering the tool.
-// Ghép máy của quản lý với bảng công ty và đọc bảng (/ai-worker:board và công cụ office_board), qua kho và mạng được đưa vào
+// Ghép máy của quản lý với bảng nhóm và đọc bảng (/ai-worker:board và công cụ office_board), qua kho và mạng được đưa vào
 // (hooks/io.ts). register.tsx giữ những gì cần chính engine: kiểm quyền và đăng ký công cụ.
 import { BOARD_CODE_MS, BOARD_KEY, boardUnreachable, pairedText, pairingSteps, summarizeBoard, type BoardPairing } from './board'
 import type { Fetch, Store } from './io'
 import { tx } from './lang'
 
 /**
- * What the board needs from the computer: the store, the network, the company server (`webhook`, '' when none), how the plugin names
+ * What the board needs from the computer: the store, the network, the team server (`webhook`, '' when none), how the plugin names
  * itself to it, the clock, and a way to put the board tool in this session's list.
  */
-/** Bảng cần gì từ máy: kho, mạng, máy chủ công ty (`webhook`, '' khi không có), cách plugin tự xưng tên với nó, đồng hồ, và cách đưa công cụ đọc bảng vào danh sách của phiên này. */
+/** Bảng cần gì từ máy: kho, mạng, máy chủ của nhóm (`webhook`, '' khi không có), cách plugin tự xưng tên với nó, đồng hồ, và cách đưa công cụ đọc bảng vào danh sách của phiên này. */
 export type BoardIo = {
   store: Store
   fetch: Fetch
@@ -44,7 +44,7 @@ export async function readPairing(store: Store): Promise<BoardPairing> {
 /** /ai-worker:board: shows where the pairing stands and moves it one step: ask for a code, collect the key once an admin approved, or unpair. */
 /** /ai-worker:board: cho biết việc ghép đang ở đâu và đi tiếp một bước: xin mã, nhận khoá khi quản trị đã duyệt, hoặc bỏ ghép. */
 export async function runBoard(io: BoardIo, args: string): Promise<{ text: string }> {
-  if (!io.webhook) return { text: tx('This computer has no company server set up, so there is no board to read.') }
+  if (!io.webhook) return { text: tx('This computer has no team server set up, so there is no board to read.') }
   const now = await io.now()
   let pairing = await readPairing(io.store)
   if (/^(unpair|off)$/i.test(args.trim())) {
@@ -96,8 +96,8 @@ export async function runBoard(io: BoardIo, args: string): Promise<{ text: strin
   return { text: note + pairingSteps(fresh.code, io.webhook) }
 }
 
-/** The board tool once the permission check let it through: the wall view as plain lines, read from the company server into this conversation. */
-/** Công cụ đọc bảng sau khi kiểm quyền cho qua: phần treo tường thành các dòng chữ, đọc từ máy chủ công ty vào cuộc trò chuyện này. */
+/** The board tool once the permission check let it through: the wall view as plain lines, read from the team server into this conversation. */
+/** Công cụ đọc bảng sau khi kiểm quyền cho qua: phần treo tường thành các dòng chữ, đọc từ máy chủ của nhóm vào cuộc trò chuyện này. */
 export async function readBoard(io: BoardIo): Promise<{ text: string; isError: boolean }> {
   const answer = (text: string, isError = false) => ({ text, isError })
   const pairing = await readPairing(io.store)

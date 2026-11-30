@@ -19,6 +19,7 @@ from board.security import ADMIN, WALL, CallLimit
 from board.settings import KIND_TELEGRAM, TELEGRAM_CALLS_PER_CHAT, TELEGRAM_CALLS_WINDOW_SECONDS, TELEGRAM_STRANGER_SECONDS
 from board.stores import ACCOUNTS, AUDIT_LOG, TELEGRAM_BOT, TV, TV_PAIRING, TV_STATUS, chat_key
 from board.summary import SCOPE_PEOPLE
+from board.provinces import PROVINCES
 from board.views import role_view
 
 # one message with its few fields is far below this; Telegram's own limit is 4096 characters of text
@@ -75,7 +76,7 @@ def on_call(msg, now: float) -> dict:
     # mỗi vòng tiến trình bot hỏi cần đổi nút menu của chat nào: khung của bảng cho chat được quản trị cho phép, menu thường cho chat
     # bị bỏ quyền đó (board/tgapp.py)
     if isinstance(msg, dict) and msg.get("tick") is True:
-        return {"ok": True, "menus": tgapp.MENUS.changes(now), "menuText": tgapp.MENU_TEXT, "send": alerts_due(now) + seals_due(now)}
+        return {"ok": True, "menus": tgapp.MENUS.changes(now), "menuText": tgapp.MENU_TEXT, "send": alerts_due(now) + seals_due(now) + places_due(now)}
     TELEGRAM_BOT.seen(now)
     return on_message(msg, now)
 
@@ -150,6 +151,53 @@ def seals_due(now: float) -> list:
         with speaking(language):
             copy = {"label": tx("Copy the fingerprint"), "text": seal["hash"]}
         out.append({"to": int(c["telegramId"]), "text": text, "app": None, "copy": copy})
+    return out
+
+
+# when the board was last read for networks with no location: at most every PLACES_EVERY seconds, since a tick of the bot comes often
+# lần cuối đọc bảng tìm mạng chưa có địa điểm: nhiều nhất mỗi PLACES_EVERY giây, vì nhịp của bot đến thường xuyên
+PLACES_EVERY = 5 * 60
+PLACES_CHECK = {}
+
+
+def places_due(now: float) -> list:
+    """A message to each Telegram chat linked to an admin account when networks with AUTO_LOCATION_PEOPLE people or more belong to no
+    location yet: how many networks and people, and the office one of them just came from, never who or the IP, since the message passes
+    through Telegram. Each network once per chat, never at night, off with NEW_PLACE_ALERTS=0. One row in the log for each.
+    Tin tới mỗi chat Telegram đã liên kết với tài khoản quản trị khi có mạng từ AUTO_LOCATION_PEOPLE người trở lên chưa thuộc địa điểm nào:
+    bao nhiêu mạng và người, và văn phòng một người trong đó vừa đi ra, không bao giờ là ai hay IP, vì tin đi qua Telegram. Mỗi mạng một
+    lần cho mỗi chat, không bao giờ vào ban đêm, tắt bằng NEW_PLACE_ALERTS=0. Mỗi tin một dòng nhật ký."""
+    if not settings.NEW_PLACE_ALERTS or quiet(datetime.fromtimestamp(now, settings.LOCAL_TZ)) or now - PLACES_CHECK.get("at", 0) < PLACES_EVERY:
+        return []
+    PLACES_CHECK["at"] = now
+    chats = [dict(v, id=k) for k, v in TV.d.items() if v.get("kind") == KIND_TELEGRAM and v["expiresAt"] > now]
+    admins = [c for c in chats if re.fullmatch(r"[0-9]{1,20}", str(c.get("telegramId", ""))) and ACCOUNTS.role_of(ACCOUNTS.find_by_telegram(c["telegramId"]) or "") == ADMIN]
+    if not admins:
+        return []
+    view = role_view(ADMIN, now, every_branch=True)
+    names = {b["id"]: b["name"] for b in view.get("branches") or []}
+    groups = [g for g in view.get("unnamedGroups") or [] if len(g.get("people") or []) >= settings.AUTO_LOCATION_PEOPLE]
+    out = []
+    for c in admins:
+        told = set(c.get("placesTold") or [])
+        new = [g for g in groups if g["ip"] not in told]
+        if not new:
+            continue
+        people = sum(len(g["people"]) for g in new)
+        hint = names.get(new[0].get("suggest")) if len(new) == 1 else None
+        province = new[0].get("province") if len(new) == 1 and not hint and isinstance(new[0].get("province"), int) else None
+        language = c.get("notifyLang") if c.get("notifyLang") in ("en", "vi") else (lang.DEFAULT_LANG or "en")
+        with speaking(language):
+            text = "📍 AI Worker · " + (tx("A new network with {n} people belongs to no location yet.", n=people) if len(new) == 1
+                                        else tx("{k} new networks with {n} people belong to no location yet.", k=len(new), n=people))
+            if hint:
+                text += " " + tx("Someone there just came from {name}.", name=hint)
+            elif province is not None and 0 <= province < len(PROVINCES):
+                text += " " + tx("A Mac there says it is in {name}.", name=PROVINCES[province][0])
+            text += " " + tx("Open the Admin page, Locations, to name it.")
+        TV.set_places_told(c["id"], [g["ip"] for g in new])
+        AUDIT_LOG.write(action="telegram-new-place", tv=c["name"], id=c["id"], kind=KIND_TELEGRAM, networks=len(new), people=people)
+        out.append({"to": int(c["telegramId"]), "text": text, "app": None})
     return out
 
 

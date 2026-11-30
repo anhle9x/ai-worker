@@ -88,7 +88,7 @@ export function buildHelp(i: HelpInfo): string {
     `- /office — ${tx('open the office page in your browser')}`,
     `- /office-pane — ${tx('open the office next to the chat')}`,
     `- /update — ${tx('install the newest version')}`,
-    `- /ai-worker:board — ${tx('for managers: pair with the company board, then ask Claude about the team in your own words')}`,
+    `- /ai-worker:board — ${tx('for managers: pair with the team board, then ask Claude about the team in your own words')}`,
     `- /ai-worker:voice — ${tx('speak instead of typing, in Vietnamese too: opens the dictation settings of this computer and shows the steps')}`,
     `- /ai-worker:help — ${tx('show this list')}`,
     '',
@@ -119,6 +119,6 @@ export function buildHelp(i: HelpInfo): string {
       lines.push(`- Gemini: ${has(i.workers.gemini, `, ${tx('can also make images')}`)}`)
     }
   }
-  lines.push('', i.sharing ? tx('Usage numbers go to the company server. Chat content is never sent.') : tx('Nothing is sent to a company server.'))
+  lines.push('', i.sharing ? tx('Usage numbers go to the team server. Chat content is never sent.') : tx('Nothing is sent to a team server.'))
   return lines.join('\n')
 }

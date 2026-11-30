@@ -15,7 +15,7 @@ GitHub Actions runs `.github/workflows/test-install.yml` on every push to a publ
 | `ubuntu` | Ubuntu | Installer on a clean machine, case by case; server install with systemd; the Go receiver built for the server, then its installer; the WireGuard script for an admin's phone; menu bar script; the `.deb` installed and removed by apt; notification badge picture | `tests/linux/test-install.sh`, `tests/linux/test-server.sh`, `packaging/build-receiver.sh`, `tests/linux/test-receiver.sh`, `tests/linux/test-wg-phone.sh`, `tests/menubar/test-menubar.sh`, `tests/menubar/test-deb.sh` |
 | `windows` | Windows | Installer on a clean machine, case by case; the scripts that close and reopen the Claude app after `/update`, in Windows PowerShell 5; the connector's PowerShell hook and installer; icon next to the clock; notification badge picture | `tests/windows/test-install.ps1`, `tests/windows/dump-restart-scripts.mjs`, `tests/windows/test-restart.ps1`, `tests/connectors/test_connectors.py`, `tests/menubar/test-menubar.ps1` |
 | `windows-app` | Windows | Build `AI Worker.exe` and `.msi`; install for one user without admin rights; pair; count waiting people; remove | `tests/menubar/test-windows-app.ps1` |
-| `plugin-msi` | Windows | Build `AI Worker plugin.msi`; the server fills a company copy; install, the setup window, a plugin updated by `/update`, an upgrade, a refused downgrade, removal, and a personal copy left unfilled | `packaging/windows-msi/`, `tests/windows/test-msi.ps1` |
+| `plugin-msi` | Windows | Build `AI Worker plugin.msi`; the server fills a team copy; install, the setup window, a plugin updated by `/update`, an upgrade, a refused downgrade, removal, and a personal copy left unfilled | `packaging/windows-msi/`, `tests/windows/test-msi.ps1` |
 
 ### What the tests cover
 
@@ -155,11 +155,11 @@ Automatic tests use fake servers and fake browsers. Before a release that touche
 
 | Part | Machine | Check | Correct result |
 |---|---|---|---|
-| Plugin install | A real Mac and a real Windows PC | Run the installer, open Claude Code, type `/office` | The office page opens; the computer appears on the dashboard within 5 minutes |
+| Plugin install | A real Mac and a real Windows PC | Run the installer, open Claude Code, type `/office` | The office page opens; the computer appears on the team board within 5 minutes |
 | Speaking instead of typing | A real Mac and a real Windows PC with a microphone | Type `/ai-worker:voice`, follow the steps, then dictate a Vietnamese sentence in the message box | The settings page opens; the sentence appears in Vietnamese with its accents |
 | Update | A computer on the previous version | Wait for or force the update check, click **Update**, restart the app | The new version number shows in `/office` |
 | Login with OTP | A real phone with Google or Microsoft Authenticator | Scan the QR on `/admin`, log in | Logged in; a wrong code 5 times locks for 15 minutes |
-| Login with Telegram | A real Telegram account and the bot of the server | On `/telegram` enter the code and press the button, log out, press **Log in with Telegram** on the login page | Back on the dashboard without typing the name or code |
+| Login with Telegram | A real Telegram account and the bot of the server | On `/telegram` enter the code and press the button, log out, press **Log in with Telegram** on the login page | Back on the team board without typing the name or code |
 | Ask from Telegram | A real Telegram account and a bot made for this with @BotFather | Press **Start** in the bot, approve the code on `/admin` for each person, tap the buttons, type a question, try to forward an answer, send `/stop` | Answers with names in the language of the message; Telegram refuses to forward; after `/stop` the bot says the chat is not connected |
 | The window inside Telegram | Asking from Telegram working, `TELEGRAM_APP=1` and `TELEGRAM_APP_URL` set, a chat that reads each person | On `/admin` click **Allow the window**; in Telegram tap **AI Worker** on a phone and on Telegram Desktop, on the office network; switch the language; then **Stop the window** | The button shows within a minute; the window shows the menu bar window's numbers; after Stop the window it says to close and open it again. Done on 2026-11-18 on Telegram Desktop (macOS) and Android; not yet on an iPhone. With `/tg/` let in from outside and **Any network** clicked, the window opened on Android over 5G on 2026-11-28, and said it opens from the office only before the click |
 | The window for a chat that reads totals only | As above, a chat approved to read totals only | On `/admin` click **Allow the window** on that chat; tap **AI Worker** | The confirm box says the window names nobody; every tab shows one line of totals and "This chat reads totals only, so nobody is named."; no name anywhere |
@@ -172,14 +172,14 @@ Automatic tests use fake servers and fake browsers. Before a release that touche
 | macOS menu bar | A real Mac | Install the `.dmg` or `.zip`, pair | Icon shows the waiting count, notification arrives |
 | Ubuntu menu bar | Ubuntu with X11 **and** Ubuntu with Wayland | Install the `.deb`, pair | Icon shows in the top bar on both |
 | Chrome extension | Real Chrome | Load the extension, pair, open the popup | Popup and badge show the waiting count |
-| Phone width | A phone or a 375 px window | Open the dashboard | Nothing overflows; buttons can be tapped |
+| Phone width | A phone or a 375 px window | Open the team board | Nothing overflows; buttons can be tapped |
 
 ## 4. Before a release
 
 1. Every GitHub Actions job is green, and the jobs ran instead of being skipped, the three Windows ones included. A push to a private repository skips them all: start the workflow by hand there, `gh workflow run test-install.yml`.
 2. The checks in section 3 are done for every part this release changed.
 3. `version` in `.claude-plugin/plugin.json` is raised, and `CHANGELOG.md` lists the changes.
-   If the dashboard looks different, retake `assets/dashboard.png` and `assets/dashboard.vi.png` from a test server with sample people, never a real one.
+   If the team board looks different, retake `assets/dashboard.png` and `assets/dashboard.vi.png` from a test server with sample people, never a real one.
 4. `bash packaging/release.sh` succeeds, and the signature is checked on one computer before the release goes out to everyone.
 5. Write down in the site record what was released, when and by whom ([OPERATIONS.md](OPERATIONS.md), section 7).
 

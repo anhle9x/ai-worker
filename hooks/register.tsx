@@ -12,10 +12,10 @@ import type { EngineInterface, Register, ToolCallResult } from 'claude-code'
 import type { Activity, BlockKind, Job, TeamState, WorkerId } from '../types'
 import { MAX_SHOT_BYTES, applyPlan, describeTool, finishPlan, folderName, mergeActivity, savedActivity, sayEntry, shotFile, shotName, staleSessionFiles, unusedShots, youEntry } from './activity'
 import { EDIT_TOOLS, addUsage, buildFileEdit, compactKeepInstructions, compactedNotice, contextAdvice, contextFill, contextNoteForClaude, contextWarning, costDelta, formatUsd, shortCount, toUsage } from './edits'
-import { answerModel, buildMachineSummary, PACE_MIN_MS, quotaWarning, HARDWARE_ID_PROBES, hardwareMark, LAN_IP_PROBES, mergeShare, parseDefaultGateway, parseNeighborMac, ROUTER_PROBES, routerMark, mergeTeam, newDeviceId, OPEN_MS, parseHardwareId, parseLanIp, parseSessionFile, permissionPrompted, readShareConfig, SHARE_OFF, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, toQuota } from './team'
+import { answerModel, buildMachineSummary, PACE_MIN_MS, quotaWarning, HARDWARE_ID_PROBES, hardwareMark, LAN_IP_PROBES, mergeShare, parseDefaultGateway, parseLocate, parseNeighborMac, ROUTER_PROBES, routerMark, mergeTeam, newDeviceId, OPEN_MS, parseHardwareId, parseLanIp, parseSessionFile, permissionPrompted, readShareConfig, SHARE_OFF, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, toQuota } from './team'
 import { chatTitle, cleanTitle, newTitles, nextTitle, notePrompt, noteRename, titleDue } from './titles'
 import { lastCost, logSpend, readLedger, rememberCost, repairLedgerOnce, writeLedger, writeLongSpend, type LedgerIo } from './ledger'
-import { DEVICE_KEY, GEMMA_BOARD_KEY, ROUTER_ASKED_KEY, send, type SendMem, type SendTarget } from './send'
+import { DEVICE_KEY, GEMMA_BOARD_KEY, PLACE_ASKED_KEY, ROUTER_ASKED_KEY, send, type SendMem, type SendTarget } from './send'
 import { NET_TIMEOUT_MS, withTimeout, type Fetch, type Store } from './io'
 import type { ShareConfig } from './team'
 import { DESKTOP_BUNDLE_ID, DETACH_PERL, LINUX_DETACH, LINUX_FIND_SCRIPT, LINUX_RESTART_SCRIPT, RESTART_SCRIPT, WINDOWS_FIND_SCRIPT, WINDOWS_HELPER, WINDOWS_RESTART_SCRIPT, WINDOWS_CLAUDE_SCRIPT, UNIX_CLAUDE_SCRIPT, claudeCandidate, isClaudeCodeVersion, findHostApp, parseLinuxHost, parseWindowsHost, parseHash, hasSigningKeys, parseSignatureResult, parseManifest, releaseKeys, shouldOfferUpdate, type SignatureResult, type Manifest } from './update'
@@ -208,7 +208,7 @@ const UPDATE_KEY = 'update'
 const sharedRules = () => [
   tx('# How to work with the user'),
   tx('- When guiding the user through steps, every step must say: where to do it (which app, link or computer), what to click, and what the right result looks like. Explain any technical word right away in plain words.'),
-  tx('- Do not send to outside AI services (ChatGPT, Gemini...): names or personal information, internal documents, unpublished company figures, keys, passwords, internal addresses.'),
+  tx('- Do not send to outside AI services (ChatGPT, Gemini...): names or personal information, internal documents, unpublished team figures, keys, passwords, internal addresses.'),
   tx('- Split work across many assistants that check each other only when the task is large or hard to undo, and first ask the user one question with buttons saying what the task is, why, and that it uses a lot of quota; once agreed, run exactly that task. Do not make the user turn on the Ultracode switch.'),
   tx('- If the user pastes something that looks like a password, a key or someone else\'s personal data, point it out before going on.'),
   tx('- When the user wants to speak instead of typing, or asks how to dictate in Vietnamese or another language: tell them to type `/ai-worker:voice`. It opens the dictation settings of their computer and shows the steps; do not walk them through the settings yourself.'),
@@ -644,8 +644,8 @@ async function officeAddress($: EngineInterface, now: number): Promise<string | 
 
 let router: { at: number; mark?: string } | undefined
 
-/** The mark of the router this machine sits behind, read again with the office address; undefined unless the company turned it on (`ROUTER_MARK` on the server, or `routerMark` in the package), or when no MAC is found (VPN, phone sharing 4G). */
-/** Dấu của router máy đang đứng sau, đọc lại cùng nhịp với địa chỉ văn phòng; undefined trừ khi công ty đã bật (`ROUTER_MARK` trên máy chủ, hay `routerMark` trong gói), hay khi không thấy MAC (VPN, điện thoại phát 4G). */
+/** The mark of the router this machine sits behind, read again with the office address; undefined unless the team turned it on (`ROUTER_MARK` on the server, or `routerMark` in the package), or when no MAC is found (VPN, phone sharing 4G). */
+/** Dấu của router máy đang đứng sau, đọc lại cùng nhịp với địa chỉ văn phòng; undefined trừ khi nhóm đã bật (`ROUTER_MARK` trên máy chủ, hay `routerMark` trong gói), hay khi không thấy MAC (VPN, điện thoại phát 4G). */
 async function routerMarkNow($: EngineInterface, now: number): Promise<string | undefined> {
   // the server's switch wins once it has spoken: an admin turns it on or off there without a new package
   // công tắc của máy chủ thắng khi nó đã lên tiếng: quản trị bật hay tắt ở đó mà không cần gói mới
@@ -673,6 +673,46 @@ async function routerMarkNow($: EngineInterface, now: number): Promise<string | 
   }
   router = { at: now, mark: mac ? routerMark(mac) : undefined }
   return router.mark
+}
+
+// the AI Worker location app, put there by the Mac installer when the team package has "locate": true (packaging/locate-mac/)
+// the AI Worker location app, do bộ cài Mac đặt ở đây khi gói của nhóm có "locate": true (packaging/locate-mac/)
+const LOCATE_APP = '/Library/Application Support/AI Worker/AI Worker.app'
+// a reading lasts this long on one network; a refusal is not asked again for a day
+// một lần đọc giữ chừng này trên cùng một mạng; bị từ chối thì một ngày sau mới hỏi lại
+const PLACE_EVERY_MS = 6 * 60 * 60 * 1000
+const PLACE_DENIED_MS = 24 * 60 * 60 * 1000
+let place: { at: number; net: string; hint?: number; denied?: boolean } | undefined
+
+/** The province this Mac is in, only while the server asks (PLACE_HINT=1) and the AI Worker location app is installed; read again when the network changes or after a few hours. Never the coordinates: the helper writes only the province. */
+/** Tỉnh mà máy Mac này đang ở, chỉ khi máy chủ xin (PLACE_HINT=1) và đã cài the AI Worker location app; đọc lại khi mạng đổi hoặc sau vài giờ. Không bao giờ là toạ độ: app phụ chỉ ghi tỉnh. */
+async function placeHintNow($: EngineInterface, now: number, net: string): Promise<number | undefined> {
+  if ((await $.store.get(PLACE_ASKED_KEY).catch(() => undefined)) !== true) return undefined
+  if (place && place.net === net && now - place.at < (place.denied ? PLACE_DENIED_MS : PLACE_EVERY_MS)) return place.hint
+  const home = (await $.env.get('HOME')) || ''
+  const app = home + LOCATE_APP
+  const file = `${await webFolder($)}/locate.txt`
+  try {
+    await $.fs.list(`${app}/Contents`)
+  } catch {
+    // not a Mac, or the helper is not installed: nothing to read
+    // không phải máy Mac, hoặc chưa cài app phụ: không có gì để đọc
+    place = { at: now, net, denied: true }
+    return undefined
+  }
+  let got: ReturnType<typeof parseLocate>
+  try {
+    await $.fs.write(file, '')
+    await $.process.run(['open', '-W', '-n', app, '--args', file])
+    // `open -W` sometimes returns before the app ends ("Unable to block on application"): wait for its answer, as long as it waits itself
+    // `open -W` đôi khi trả về trước khi app kết thúc ("Unable to block on application"): chờ câu trả lời, lâu bằng chính app chờ
+    for (let i = 0; i < 35 && !(await $.fs.read(file).catch(() => '')).trim(); i++) await new Promise<void>(done => $.clock.after(1000, done))
+    got = parseLocate(await $.fs.read(file))
+  } catch {
+    got = undefined
+  }
+  place = got === 'denied' ? { at: now, net, denied: true } : { at: now, net, hint: got?.province ?? place?.hint }
+  return place.hint
 }
 
 /** Sending has failed since `since` (undefined while it works); the page shows it, the app toasts it once per outage. */
@@ -838,6 +878,7 @@ async function shareOnce($: EngineInterface) {
       const lanIp = await officeAddress($, now)
       const summary = buildMachineSummary(sessions, ledger, now, {
         device, name: share.name, account, lanIp, enteredAccount, pluginVersion: await pluginVersion($), hardwareMark: await machineMark($), routerMark: await routerMarkNow($, now),
+        placeHint: await placeHintNow($, now, `${lanIp ?? ''}|${router?.mark ?? ''}`),
         ...(own
           ? {
               assistants: {
@@ -1229,11 +1270,11 @@ async function serveOwn($: EngineInterface, name: string, args: Record<string, u
       }
       const onServer = async (): Promise<{ text: string; isError: boolean }> => {
         if (!gemmaServer) return { text: tx('The Gemma server is no longer set up on this computer. Claude can do this work itself.'), isError: true }
-        // the server's own key when it has one, else this computer's key, which the dashboard checks for Caddy (server/gemma.caddy)
-        // khoá riêng của máy chủ khi có, nếu không thì khoá của máy này, do bảng tổng kiểm giúp Caddy (server/gemma.caddy)
+        // the server's own key when it has one, else this computer's key, which the team board checks for Caddy (server/gemma.caddy)
+        // khoá riêng của máy chủ khi có, nếu không thì khoá của máy này, do bảng nhóm kiểm giúp Caddy (server/gemma.caddy)
         const mine = await $.store.get(DEVICE_KEY).catch(() => undefined)
         const key = gemmaServer.key ?? (typeof mine === 'string' && mine.startsWith('awd1.') ? mine : undefined)
-        if (!key) return { text: tx('This computer has no key of its own for the Gemma server {host} yet: it gets one after it first sends its numbers to the company dashboard. Try again later, or Claude can do this work itself.', { host: gemmaServer.host }), isError: true }
+        if (!key) return { text: tx('This computer has no key of its own for the Gemma server {host} yet: it gets one after it first sends its numbers to the team board. Try again later, or Claude can do this work itself.', { host: gemmaServer.host }), isError: true }
         // a few header files in turn (calls may overlap); emptied after use, the plugin cannot delete files
         // vài file header lần lượt (các lệnh gọi có thể chồng nhau); làm trống sau khi dùng, vì plugin không xoá được file
         const headerFile = `${work}/gemma-${(gemmaSlot = (gemmaSlot + 1) % 8)}.txt`
@@ -1269,7 +1310,7 @@ async function serveOwn($: EngineInterface, name: string, args: Record<string, u
       const model = name && effort ? `${name} (${effort})` : name
       if (text) return answer(model ? `${text}\n\n${tx('(model: {model})', { model })}` : text)
       const why = `${r.stderr}\n${r.stdout}`
-      if (/log ?in|auth|sign in|401/i.test(why)) return answer(tx('Codex is not logged in: open Terminal, type codex login, and sign in with the company ChatGPT account.'), true)
+      if (/log ?in|auth|sign in|401/i.test(why)) return answer(tx('Codex is not logged in: open Terminal, type codex login, and sign in with the team ChatGPT account.'), true)
       return answer(tx('ChatGPT did not answer (exit code {code}). {details}', { code: r.exitCode, details: why.trim().slice(-500) }), true)
     }
     if (name === 'generate_image') {
@@ -1334,8 +1375,8 @@ async function loadConfig($: EngineInterface, dir: string) {
   try {
     person = JSON.parse(await $.fs.read(`${dir}/user.json`))
   } catch {
-    // the installer writes it only for a company package
-    // trình cài đặt chỉ ghi nó cho gói công ty
+    // the installer writes it only for a team package
+    // trình cài đặt chỉ ghi nó cho gói của nhóm
   }
   // the language first (user.json, then config.js), so every message from here on uses it
   // ngôn ngữ trước (user.json, rồi config.js), để mọi thông báo từ đây trở đi dùng nó
@@ -1352,9 +1393,9 @@ async function loadConfig($: EngineInterface, dir: string) {
   commitTrail = (mine as Record<string, unknown> | undefined)?.commitTrail === true
   share = readShareConfig(mergeShare(shipped?.sharing, mine?.sharing, person), dir.slice(0, -WEB_DIR.length))
   // the Gemma server for a computer too weak to run Gemma: the address may come with the package or from config.js; a key, when the
-  // server is not behind the dashboard, only from gemma-server.json, which sits beside the web folder where no page reads
+  // server is not behind the team board, only from gemma-server.json, which sits beside the web folder where no page reads
   // máy chủ Gemma cho máy quá yếu không tự chạy được: địa chỉ có thể đi kèm gói hoặc từ config.js; khoá, khi máy chủ không đứng
-  // sau bảng tổng, chỉ lấy từ gemma-server.json, nằm cạnh thư mục web ở chỗ không trang nào đọc
+  // sau bảng nhóm, chỉ lấy từ gemma-server.json, nằm cạnh thư mục web ở chỗ không trang nào đọc
   let secret: unknown
   try {
     secret = JSON.parse(await $.fs.read(`${dir}-keys/gemma-server.json`))
@@ -1363,8 +1404,8 @@ async function loadConfig($: EngineInterface, dir: string) {
     // không có file này: dùng khoá riêng của máy, hoặc không có máy chủ Gemma
   }
   const field = (c: unknown) => (c as { gemmaServer?: unknown } | undefined)?.gemmaServer
-  // lowest of all, the server the company dashboard announced at an earlier send: an address set here beats it
-  // thấp nhất, máy chủ bảng tổng của công ty đã báo ở một lần gửi trước: địa chỉ đặt ở đây thắng nó
+  // lowest of all, the server the team board announced at an earlier send: an address set here beats it
+  // thấp nhất, máy chủ bảng nhóm đã báo ở một lần gửi trước: địa chỉ đặt ở đây thắng nó
   const announced = share.enabled ? await $.store.get(GEMMA_BOARD_KEY).catch(() => undefined) : undefined
   gemmaServer = readGemmaServer([field(shipped), field(mine)], secret, announced)
   gemmaMode = readGemmaMode((mine as { gemmaMode?: unknown } | undefined)?.gemmaMode)
@@ -1400,7 +1441,7 @@ class NetworkRefused extends Error {}
 /** What /update says when the network is refused: what happened, what to do, and one line for the admin. No error code up front. */
 /** Điều /update nói khi mạng bị từ chối: chuyện gì xảy ra, cần làm gì, và một dòng cho quản trị viên. Không đưa mã lỗi ra trước. */
 const networkRefusedText = () => [
-  tx('The network you are on is not allowed to reach the company server, so the new version could not be checked. Nothing is wrong with this computer.'),
+  tx('The network you are on is not allowed to reach the team server, so the new version could not be checked. Nothing is wrong with this computer.'),
   tx('The server answers only the networks your admin has added, usually the office one. Back on that network, type /update again.'),
   tx('Working somewhere else for a while? Ask your admin to let this computer send from any network on the Admin page. (For the admin: the server answered 403.)'),
 ].join('\n')
@@ -1622,8 +1663,8 @@ async function installUpdate($: EngineInterface): Promise<{ text: string; versio
   if (extracted.exitCode !== 0) return { text: tx('Could not unpack the new version. Tell your admin.') }
   const installedVersion = (JSON.parse(await $.fs.read(`${newDir}/.claude-plugin/plugin.json`)) as { version?: unknown }).version
   if (installedVersion !== m.version) return { text: tx('The downloaded package is not the right version, so it was not installed. Tell your admin.') }
-  // the company's settings and key are not in the update
-  // thiết lập và khoá của công ty không có trong bản cập nhật
+  // the team's settings and key are not in the update
+  // thiết lập và khoá của nhóm không có trong bản cập nhật
   const companyFile = `${root}/web/company.json`
   if (await $.fs.exists(companyFile)) await $.fs.write(`${newDir}/web/company.json`, await $.fs.read(companyFile))
   await removeDir(oldDir)
@@ -1844,8 +1885,8 @@ function runBoard($: EngineInterface, args: string): Promise<{ text: string }> {
   return runBoardOn(boardIo($), args)
 }
 
-/** The board tool: the wall view as plain lines. It reads from the company server into this conversation and sends nothing out. */
-/** Công cụ đọc bảng: phần treo tường thành các dòng chữ. Nó đọc từ máy chủ công ty vào cuộc trò chuyện này và không gửi gì ra ngoài. */
+/** The board tool: the wall view as plain lines. It reads from the team server into this conversation and sends nothing out. */
+/** Công cụ đọc bảng: phần treo tường thành các dòng chữ. Nó đọc từ máy chủ của nhóm vào cuộc trò chuyện này và không gửi gì ra ngoài. */
 async function serveBoard($: EngineInterface, args: Record<string, unknown>): Promise<ToolCallResult> {
   const answer = (text: string, isError = false) => ({ result: text, isError }) as unknown as ToolCallResult
   const verdict = await $.tool.check({ tool: `mcp__ai-worker__${BOARD_TOOL}`, input: toolInput(args) }).catch(() => ({ decision: 'ask' as const }))
@@ -1958,8 +1999,8 @@ async function checkRepoConfig($: EngineInterface, root: string): Promise<void> 
   }
 }
 
-/** /office: the dashboard in the browser, or the side panel when no browser opens. */
-/** /office: bảng trong trình duyệt, hoặc khung bên cạnh khi không mở được trình duyệt. */
+/** /office: the office page in the browser, or the side panel when no browser opens. */
+/** /office: trang văn phòng trong trình duyệt, hoặc khung bên cạnh khi không mở được trình duyệt. */
 async function runOffice($: EngineInterface): Promise<{ text: string }> {
   if (await openWeb($)) return { text: tx('Opened {title} in the browser.', { title: BRAND.title }) }
   await $.ui.open({ id: PANE, title: BRAND.title })
@@ -1978,8 +2019,8 @@ async function runUpdate($: EngineInterface): Promise<{ text: string }> {
   }
 }
 
-/** /office-pane: the virtual office in a panel next to the chat. */
-/** /office-pane: văn phòng ảo trong một khung cạnh cuộc trò chuyện. */
+/** /office-pane: the office page in a panel next to the chat. */
+/** /office-pane: trang văn phòng trong một khung cạnh cuộc trò chuyện. */
 async function runOfficePane($: EngineInterface): Promise<{ text: string }> {
   await $.ui.open({ id: PANE, title: BRAND.title })
   return { text: tx('Opened {title}.', { title: BRAND.title }) }
@@ -1991,9 +2032,9 @@ export const register: Register = on => {
     // installWeb đọc ngôn ngữ từ user.json và config.js, nên các lệnh bên dưới được mô tả bằng ngôn ngữ đó
     await installWeb($)
     await $.command.register({ name: 'office', description: tx('Open the dashboard of the sessions on this computer in the browser') })
-    await $.command.register({ name: 'office-pane', description: tx('Open the virtual office in a panel next to the chat') })
-    await $.command.register({ name: 'update', description: tx('Check for and install a new version of the plugin from the company server') })
-    await $.command.register({ name: 'board', description: tx('For managers: pair this computer with the company board, so Claude can answer questions about the team') })
+    await $.command.register({ name: 'office-pane', description: tx('Open the office page in a panel next to the chat') })
+    await $.command.register({ name: 'update', description: tx('Check for and install a new version of the plugin from the team server') })
+    await $.command.register({ name: 'board', description: tx('For managers: pair this computer with the team board, so Claude can answer questions about the team') })
     try {
       await writeLedger(ledgerIo($), await readLedger(storeOf($)))
     } catch {
@@ -2054,8 +2095,8 @@ export const register: Register = on => {
     const extra = [
       { id: 'ai-worker:tech-rules', text: techRules(), scope: 'session' as const },
       ...(text ? [{ id: 'ai-worker:delegation', text, scope: 'session' as const }] : []),
-      // only a company package carries these
-      // chỉ gói công ty mới có những thứ này
+      // only a team package carries these
+      // chỉ gói của nhóm mới có những thứ này
       ...(share.enabled ? [{ id: 'ai-worker:work-rules', text: sharedRules(), scope: 'session' as const }] : []),
       ...(handoffNotes ? [{ id: 'ai-worker:handoff-notes', text: handoffNotes, scope: 'session' as const }] : []),
       ...(repoConfigNote ? [{ id: 'ai-worker:repo-config', text: repoConfigNote, scope: 'session' as const }] : []),
@@ -2319,7 +2360,7 @@ export const register: Register = on => {
   })
 
   // a subagent's model is known once it starts: the office and the board name it by that
-  // mô hình của trợ lý con được biết khi nó bắt đầu: văn phòng và bảng tổng gọi nó theo đó
+  // mô hình của trợ lý con được biết khi nó bắt đầu: văn phòng và bảng nhóm gọi nó theo đó
   on('agent.spawn', async ($, e, next) => {
     const ran = await next(e)
     if (ran.deny !== undefined || !ran.agentId || !ran.model) return ran

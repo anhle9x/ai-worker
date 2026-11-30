@@ -1,6 +1,6 @@
-# AI Worker Office dashboard over HTTPS. A separate file, loaded with one line `import aiworker.caddy` at the end of the Caddyfile.
+# AI Worker team board over HTTPS. A separate file, loaded with one line `import aiworker.caddy` at the end of the Caddyfile.
 # Template: change aiworker.example.com and the list of IPs before use. To remove: delete that import line, then `sudo systemctl reload caddy`. It touches no other blocks / files.
-# Bảng điều khiển Văn phòng AI Worker qua HTTPS. File riêng, nạp bằng một dòng `import aiworker.caddy` ở cuối Caddyfile.
+# Bảng nhóm AI Worker qua HTTPS. File riêng, nạp bằng một dòng `import aiworker.caddy` ở cuối Caddyfile.
 # Mẫu: đổi aiworker.example.com và danh sách IP trước khi dùng. Gỡ: xoá dòng import đó rồi `sudo systemctl reload caddy`. Không đụng các khối khác / files.
 aiworker.example.com {
 	encode zstd gzip

@@ -4,7 +4,7 @@ Read this before changing anything in this repository. People read [CONTRIBUTING
 
 ## What this is
 
-A Claude Code plugin (`.claude-plugin/`, `hooks/`, `skills/`, `web/`) on each employee's computer, a connector for Codex, Cursor and Gemini CLI that needs no Claude Code (`connectors/`), a dashboard server (`server/`) on one Linux machine, and an optional receiver in Go for large organisations (`receiver/`, [docs/RECEIVER.md](docs/RECEIVER.md)). Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Data: [docs/DATA-MODEL.md](docs/DATA-MODEL.md). Permissions: [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
+A Claude Code plugin (`.claude-plugin/`, `hooks/`, `skills/`, `web/`) on each employee's computer, a connector for Codex, Cursor and Gemini CLI that needs no Claude Code (`connectors/`), a team board server (`server/`) on one Linux machine, and an optional receiver in Go for large organisations (`receiver/`, [docs/RECEIVER.md](docs/RECEIVER.md)). Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Data: [docs/DATA-MODEL.md](docs/DATA-MODEL.md). Permissions: [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
 
 ## Do not move
 
@@ -18,8 +18,8 @@ A Claude Code plugin (`.claude-plugin/`, `hooks/`, `skills/`, `web/`) on each em
 - A new server path goes into the route table in `server/webhook.py` and the permission table in `server/test_webhook.py`.
 - `web/ops.js`, `ops.css`, `ops3d.js`, `i18n.js`, `ops.vi.js` must equal their copies in `server/static/`.
 - `server/board/costreport.py`, `labels.json`, `prices.json` must equal `skills/ai-cost-report/report.py`, `labels.json`, `prices.json` (`server/test_projects.py` checks).
-- Never commit real names, emails, IPs, domains, keys or company numbers. Use `aiworker.example.com` and `example.com`.
-- The employee's computer never sends chat content, prompts, file names or project names. Keep it that way. Text for Gemma on a server goes straight to Ollama behind Caddy (`server/gemma.caddy`): the dashboard sees only the head of that request, at `/gemma/auth`.
+- Never commit real names, emails, IPs, domains, keys or your organisation's numbers. Use `aiworker.example.com` and `example.com`.
+- The employee's computer never sends chat content, prompts, file names or project names. Keep it that way. Text for Gemma on a server goes straight to Ollama behind Caddy (`server/gemma.caddy`): the team board sees only the head of that request, at `/gemma/auth`.
 - `connectors/ai-worker-hook.sh` and `connectors/ai-worker-hook.ps1` do the same thing, as do `install.sh` and `install.ps1`: change both. The hook runs with sh, awk, sed, grep and curl or wget only: no Python, no Node.
 
 ## Checks

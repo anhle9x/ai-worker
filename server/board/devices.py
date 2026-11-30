@@ -292,6 +292,10 @@ def clean_payload(d, now: float):
     # 6 ký tự hex của bản băm có muối từ MAC của router, chỉ gửi nơi công ty đã bật: nhận ra IP mới của một văn phòng (board/views.py)
     if isinstance(d.get("routerMark"), str) and re.fullmatch(r"[0-9a-f]{6}", d["routerMark"]):
         out["routerMark"] = d["routerMark"]
+    # which of the 34 provinces (board/provinces.py) a Mac says it is in, sent only while the server asks (PLACE_HINT=1); never coordinates
+    # máy Mac báo đang ở tỉnh nào trong 34 tỉnh (board/provinces.py), chỉ gửi khi máy chủ xin (PLACE_HINT=1); không bao giờ là toạ độ
+    if type(d.get("placeHint")) is int and 0 <= d["placeHint"] < 34:
+        out["placeHint"] = d["placeHint"]
     # IP history written by the server (ingest replaces whatever the device sent)
     # lịch sử IP do máy chủ ghi (ingest ghi đè phần máy gửi lên)
     history = []
@@ -365,7 +369,7 @@ def _clean_again(d: dict, now: float):
             out[field] = text
     for field in SESSION_COUNTS:
         out[field] = d[field]
-    for field in ("tools", "hardwareMark", "routerMark"):
+    for field in ("tools", "hardwareMark", "routerMark", "placeHint"):
         if field in d:
             out[field] = d[field]
     history = []
@@ -566,7 +570,7 @@ def _steady(m: dict) -> tuple:
 # (see DeviceCache._write_state, late)
 # các trường cho biết máy là của ai và ở đâu: khi chúng đổi thì ghi ngay vào dòng devices, kể cả khi có bộ nhận
 # (xem DeviceCache._write_state, late)
-IDENTITY_FIELDS = ("device", "name", "account", "enteredAccount", "lanIp", "ip", "pluginVersion", "hardwareMark", "routerMark", "assistants")
+IDENTITY_FIELDS = ("device", "name", "account", "enteredAccount", "lanIp", "ip", "pluginVersion", "hardwareMark", "routerMark", "placeHint", "assistants")
 # how often state_loop writes the devices rows held back (see late)
 # state_loop ghi các dòng devices đang để sau bao lâu một lần (xem late)
 LATE_WRITE_SECONDS = 30

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Webhook of the AI Worker Office dashboard: takes numbers from the computers and gives them back to the manager's computer.
+"""Webhook of the AI Worker team board: takes numbers from the computers and gives them back to the manager's computer.
 
 Standard library only, Python 3.8+. Settings come from environment variables:
   PORT             port to listen on (default 8788)
@@ -39,7 +39,7 @@ first start on an older database the server copies it to board.db.schema-<old ve
 
 Only numbers are stored (sessions, tokens, money, tasks delegated); a computer never sends chat content or file names.
 
-  Webhook của bảng tổng Văn phòng AI Worker: nhận số liệu từ các máy, trả lại cho máy quản lý.
+  Webhook của bảng nhóm AI Worker: nhận số liệu từ các máy, trả lại cho máy quản lý.
 
   Chỉ dùng thư viện chuẩn của Python 3.8+. Cấu hình qua biến môi trường:
   PORT             cổng nghe (mặc định 8788)
@@ -50,7 +50,7 @@ Only numbers are stored (sessions, tokens, money, tasks delegated); a computer n
   OTP              chỉ để nhập một lần vào tài khoản: "name:SECRET,name2:SECRET2" (SECRET base32); sau đó quản lý ở /admin
   OTP_ADMINS       tên trong OTP nhập với vai quản trị: "name,name2"; ai không có tên ở đây và OTP_WALL thì chỉ xem
   OTP_WALL         tên trong OTP nhập với vai màn hình treo tường: phiên dài, không thấy email, IP và /board
-  USD_RATE         đô la ra đồng trên trang bảng tổng, chỉ cho trang tiếng Việt (mặc định 26000)
+  USD_RATE         đô la ra đồng trên trang bảng nhóm, chỉ cho trang tiếng Việt (mặc định 26000)
   TZ_OFFSET        giờ lệch UTC để chia "hôm nay" (mặc định 7)
   DEFAULT_LANG     ngôn ngữ của trang khi người xem chưa chọn: en hoặc vi; để trống (mặc định) thì theo trình duyệt
 
@@ -1120,7 +1120,8 @@ class Handler(BaseHTTPRequestHandler):
         # máy chủ này đọc được định dạng nào, muốn nhịp gửi ra sao, có cần cả sổ giờ không, và đây là lần khởi động nào của máy chủ
         # (docs/DATA-MODEL.vi.md, "Định dạng v: 2"). Plugin cũ chỉ đọc ok và deviceKey
         answer = {"ok": True, "accepts": [1, 2], "minGapMs": SEND_PACE.note(d["device"], time.time()), "stateGapMs": settings.INGEST_STATE_GAP_MS,
-                  "maxGapMs": settings.INGEST_MAX_GAP_MS, "needFull": outcome == NEED_FULL, "boot": BOOT_ID, "routerMark": settings.ROUTER_MARK}
+                  "maxGapMs": settings.INGEST_MAX_GAP_MS, "needFull": outcome == NEED_FULL, "boot": BOOT_ID, "routerMark": settings.ROUTER_MARK,
+                  "placeHint": settings.PLACE_HINT}
         # a computer that sent with the shared key gets its own key; one whose key is getting old gets a new one
         # máy gửi bằng khoá chung nhận khoá riêng; máy có khoá sắp cũ nhận khoá mới
         claims = self.device_claims
@@ -1545,7 +1546,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not cleaned:
                     raise ValueError(tx("the address must start with https:// and hold no password or ?"))
                 # the address this admin reached the page by, to tell when the checked address is the dashboard's own
-                # địa chỉ quản trị này dùng để vào trang, để biết khi địa chỉ được kiểm là của chính bảng tổng
+                # địa chỉ quản trị này dùng để vào trang, để biết khi địa chỉ được kiểm là của chính bảng nhóm
                 own_host = (self.headers.get("Host") or "").strip().lower().rsplit(":", 1)[0] if not (self.headers.get("Host") or "").strip().startswith("[") else ""
                 result = gemma.probe(cleaned["url"], cleaned.get("model", ""), own_host=own_host)
                 details, extra = {"action": "gemma-check", "toUrl": cleaned["url"], "status": result["status"]}, {"check": result}
@@ -1626,7 +1627,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply_page(429, page_login(tx("Too many wrong tries. Try again in 15 minutes.")))
         if not account_name:
             AUDIT_LOG.write(action="login-failed", method="telegram", reason="not-linked", clientIp=ip, device=user_agent)
-            return self.reply_page(401, page_login(tx("This Telegram account is not linked yet. Log in with your name and code, then link Telegram from the detail board.")))
+            return self.reply_page(401, page_login(tx("This Telegram account is not linked yet. Log in with your name and code, then link Telegram from the team board.")))
         role = ACCOUNTS.role_of(account_name)
         ACCOUNTS.mark_logged_in(account_name)
         sys.stderr.write("login: %s (%s) with Telegram from %s · %s\n" % (account_name, role, ip, user_agent))

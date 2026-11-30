@@ -7,7 +7,7 @@ const PANE = {
   component: 'Pane',
   requestId: 'ai-worker',
   props: {
-    title: 'AI Office',
+    title: 'AI Worker',
     isFocused: false,
     bodyColumns: 60,
     placement: 'dock',

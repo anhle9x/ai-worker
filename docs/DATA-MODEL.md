@@ -2,7 +2,7 @@
 
 # Data design
 
-What the dashboard server stores, where, for how long and who can read it. The server stores everything in two SQLite databases. SQLite comes with Python, so nothing is added to install.
+What the team board server stores, where, for how long and who can read it. The server stores everything in two SQLite databases. SQLite comes with Python, so nothing is added to install.
 
 Settings named here (`DATA_DIR`, `KEYS_DIR`, limits) are in `server/board/settings.py`. The schema, its upgrades and the move from the old JSON files are in `server/board/db.py`. The code that reads and writes each table is in `server/board/stores.py`, `server/board/devices.py`, `server/board/devicestore.py` (the SQL of `devices`, `device_hours` and `device_days`), `server/board/devicekeys.py` (the computers' keys), `server/board/daily.py`, `server/board/projects.py` (AI projects) and `server/board/views.py`.
 
@@ -66,7 +66,8 @@ The window inside Telegram (`TELEGRAM_APP=1`) sends nothing through Telegram's s
 | `name`, `account`, `enteredAccount` | Declared name and Claude account email |
 | `ip`, `lanIp`, `ipHistory` | Sending IP (taken from the connection), internal IP, the last 10 IPs of 30 days. The history is built by the server, never sent by the computer |
 | `hardwareMark` | One-way hash of the computer's own id; computers with the same mark count as one; never shown |
-| `routerMark` | 6 hex of a salted hash of the router's MAC, sent only when the server has `ROUTER_MARK=1` or the company package `"routerMark": true`; learned per office in the `locations` document (`routerMarks`) to let a new IP join that office; never shown |
+| `placeHint` | Which of the 34 provinces (`server/board/provinces.py`) a Mac is in, read by the AI Worker location app, sent only while the server has `PLACE_HINT=1`; kept in memory for a day, never stored by person; never coordinates |
+| `routerMark` | 6 hex of a salted hash of the router's MAC, sent only when the server has `ROUTER_MARK=1` or the team package `"routerMark": true`; learned per office in the `locations` document (`routerMarks`) to let a new IP join that office; never shown |
 | `openSessions`, `working`, `waiting` | Session counts |
 | `ledger` | Tokens and money per hour, last 8 days |
 | `tasks`, `delegating` | Tasks delegated to Gemini, ChatGPT and Gemma, per hour and now |

@@ -33,7 +33,7 @@ export const WORKERS: Worker[] = [
 
 /** The words the office shows that a team may change (see web/config.js). */
 /** Các chữ mà văn phòng hiện và nhóm có thể đổi (xem web/config.js). */
-const brandDefaults = () => ({ title: tx('AI Worker Office'), sign: 'AI WORKER', subtitle: tx('AI OFFICE'), water: 'H2O' })
+const brandDefaults = () => ({ title: 'AI Worker', sign: 'AI WORKER', water: 'H2O' })
 export const BRAND = brandDefaults()
 /** Members a team has switched off (no account for them): no desk, no status row. */
 /** Các thành viên mà nhóm đã tắt (không có tài khoản): không có bàn, không có dòng trạng thái. */
@@ -42,7 +42,6 @@ export const ABSENT = new Set<WorkerId>()
 export type OfficeConfig = {
   officeName?: string
   signText?: string
-  subtitle?: string
   waterLabel?: string
   workers?: Partial<Record<WorkerId, boolean>>
   workerNames?: Partial<Record<WorkerId, string>>
@@ -56,7 +55,6 @@ export function applyConfig(cfg: OfficeConfig | undefined) {
   const d = brandDefaults()
   BRAND.title = pick(cfg.officeName, d.title)
   BRAND.sign = pick(cfg.signText, d.sign)
-  BRAND.subtitle = pick(cfg.subtitle, d.subtitle)
   BRAND.water = pick(cfg.waterLabel, d.water)
   for (const w of WORKERS) w.name = pick(cfg.workerNames?.[w.id], w.name)
   shown = cfg.workers ?? {}
@@ -141,7 +139,7 @@ const PLAIN_AGENTS = new Set(['general-purpose', 'fork', 'claude', 'teammate'])
  * The name a subagent goes by on the office and the board: its model (`claude-sonnet-5-5` or `sonnet` reads as
  * `Sonnet 5.5` or `Sonnet`), after its type when the type says something (`Explore (Haiku 4.5)`).
  */
-/** Tên một trợ lý con hiện trên văn phòng và bảng tổng: mô hình của nó (`claude-sonnet-5-5` hay `sonnet` đọc thành `Sonnet 5.5` hay `Sonnet`), đứng sau loại của nó khi loại đó có nghĩa (`Explore (Haiku 4.5)`). */
+/** Tên một trợ lý con hiện trên văn phòng và bảng nhóm: mô hình của nó (`claude-sonnet-5-5` hay `sonnet` đọc thành `Sonnet 5.5` hay `Sonnet`), đứng sau loại của nó khi loại đó có nghĩa (`Explore (Haiku 4.5)`). */
 export function assistantName(type: string, model?: string): string {
   const id = (model ?? '').trim().toLowerCase()
   const cap = (w: string) => w[0]!.toUpperCase() + w.slice(1)

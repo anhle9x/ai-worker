@@ -747,6 +747,15 @@ class TvStore(Store):
                 d[tv_id]["sealTold"] = day
         self.mutate(change)
 
+    def set_places_told(self, tv_id: str, ips: list) -> None:
+        """The networks with no location a Telegram chat was told of (board/chat.py places_due), the newest 200, so each is told once.
+        Các mạng chưa có địa điểm đã báo cho một chat Telegram (places_due trong board/chat.py), 200 mạng mới nhất, để mỗi mạng chỉ báo một lần."""
+        def change(d):
+            if tv_id in d:
+                old = [x for x in d[tv_id].get("placesTold") or [] if x not in ips]
+                d[tv_id]["placesTold"] = (old + list(ips))[-200:]
+        self.mutate(change)
+
     def revoke(self, tv_id: str) -> str:
         def change(d):
             if tv_id not in d:

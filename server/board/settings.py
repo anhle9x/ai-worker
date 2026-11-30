@@ -1,5 +1,5 @@
 """Settings of the board server: environment variables, limits and time windows.
-Cấu hình máy chủ bảng tổng: biến môi trường, giới hạn và khoảng thời gian."""
+Cấu hình máy chủ bảng nhóm: biến môi trường, giới hạn và khoảng thời gian."""
 
 import http.client
 import ipaddress
@@ -328,6 +328,16 @@ AUTO_LOCATION_PEOPLE = max(1, int(os.environ.get("AUTO_LOCATION_PEOPLE", "2").st
 # 1 là xin mọi máy, trong câu trả lời cho mỗi lần gửi, một dấu 6 ký tự hex của router, để router đã học của một văn phòng mang IP mới vào
 # (board/views.py); 0 (mặc định) là không xin máy nào. Plugin từ 0.57.0 làm theo ngay lần gửi sau; plugin cũ hơn chỉ đọc gói của nó.
 ROUTER_MARK = os.environ.get("ROUTER_MARK", "0").strip() == "1"
+# 1 asks every Mac with the AI Worker location app (installed when the company package has "locate": true) for the province it is in, never the
+# coordinates; AUTO_LOCATION_PEOPLE people at one new network in one province make a location there. 0 (the default) asks none.
+# 1 là xin mọi máy Mac có the AI Worker location app (được cài khi gói công ty có "locate": true) tỉnh mà nó đang ở, không bao giờ là toạ độ;
+# AUTO_LOCATION_PEOPLE người ở cùng một mạng mới trong cùng một tỉnh thì tạo một địa điểm ở đó. 0 (mặc định) là không xin máy nào.
+PLACE_HINT = os.environ.get("PLACE_HINT", "0").strip() == "1"
+# 1 (the default) tells each Telegram chat linked to an admin account, once, when a network with AUTO_LOCATION_PEOPLE people or more
+# belongs to no location: how many people, never who or the IP. 0 turns it off.
+# 1 (mặc định) báo một lần cho mỗi chat Telegram đã liên kết với tài khoản quản trị khi một mạng có từ AUTO_LOCATION_PEOPLE người trở lên
+# chưa thuộc địa điểm nào: bao nhiêu người, không bao giờ là ai hay IP. 0 là tắt.
+NEW_PLACE_ALERTS = os.environ.get("NEW_PLACE_ALERTS", "1").strip() != "0"
 # The live feed of the board from the receiver (docs/RECEIVER.md, section 3): RECEIVER_LIVE_URL is the receiver's address as the boards
 # reach it (https://ingest.example.com), RECEIVER_BOARD_ORIGIN the board's own (https://aiworker.example.com), the only page the receiver lets
 # open the feed. Both, with RECEIVER=1, open POST /sse/ticket and add the receiver to the pages' connect-src; either missing, neither happens.

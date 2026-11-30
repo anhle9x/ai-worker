@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
-:: Install AI Worker Office for Claude Code on Windows. Double-click this file to run it.
-:: Cài Văn phòng AI Worker cho Claude Code trên Windows. Bấm đúp file này để chạy.
+:: Install AI Worker for Claude Code on Windows. Double-click this file to run it.
+:: Cài AI Worker cho Claude Code trên Windows. Bấm đúp file này để chạy.
 cd /d "%~dp0"
 :: The helper files and the plugin sit in setup\, so only the installers show at the top of the zip
 :: File phụ và plugin nằm trong setup\, để ngoài cùng của zip chỉ còn các file cài
@@ -24,7 +24,7 @@ if not exist "%CD%\lang.ps1" (
 
 set "INSTALL_DIR=%USERPROFILE%\claude-plugins-ai-worker"
 
-call :say "== Installing AI Worker Office ==" "== Cài Văn phòng AI Worker =="
+call :say "== Installing AI Worker ==" "== Cài AI Worker =="
 :: The claude command: installed on its own, or maybe bundled with the Claude Desktop app; if missing, install with commands typed in the app
 :: Lệnh claude: cài riêng, hoặc bản app Claude Desktop có thể kèm sẵn; không có thì cài bằng lệnh gõ trong app
 set "CLAUDE="
@@ -63,7 +63,7 @@ if exist "%USER_FILE%" findstr /c:name "%USER_FILE%" >nul 2>nul && goto :after_a
 :: PowerShell bị chặn: hỏi bằng cmd (tên có dấu có thể bị lỗi, sửa lại trong file sau)
 echo.
 call :say "This package sends usage numbers (sessions, tokens, cost; NOT chat content or file names)" "Gói này gửi số liệu sử dụng (số phiên, token, chi phí; KHÔNG có nội dung chat hay tên file)"
-call :say "to the company dashboard." "lên bảng tổng của công ty."
+call :say "to the team board." "lên bảng nhóm."
 set "TRY=0"
 :ask_name
 :: Do not ask forever when nobody answers (automatic install)

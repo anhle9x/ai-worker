@@ -14,7 +14,7 @@ Thank you for helping. Bug reports, fixes, translations and documents are all we
 
 - **Two languages.** Code, comments and messages are in English, and every comment and docstring has an English line followed by a Vietnamese line. Vietnamese text lives only in comments, docstrings or `*.vi.*` files. Every document has an English `.md` and a Vietnamese `.vi.md`.
 - **No outside library on the server.** The server uses Python's standard library only, Python 3.8 or newer. The optional receiver in `receiver/` uses Go's standard library only, and its cleaning copies the server's: change both ([docs/RECEIVER.md](docs/RECEIVER.md)).
-- **No private data.** Never commit real names, emails, addresses, keys or company numbers. `packaging/check-clean.sh` checks this.
+- **No private data.** Never commit real names, emails, addresses, keys or your organisation's numbers. `packaging/check-clean.sh` checks this.
 - **Every server path has a permission.** A new path goes into the route table in `server/webhook.py` and into the permission table in `server/test_webhook.py`.
 - **A schema change is a new step.** Add a step to `DATA_STEPS` or `KEYS_STEPS` in `server/board/db.py`; never edit a step that has shipped.
 

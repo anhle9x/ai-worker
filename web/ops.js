@@ -44,6 +44,18 @@
     const list = Object.entries(p.models || {}).sort((a, b) => b[1] - a[1])
     return list.length ? modelName(list[0][0]) : ''
   }
+  // the plugin version on a person's computers: the oldest one when they have several, since that is the computer that needs /update;
+  // a version older than the newest in the team is shown in yellow, as in the Plugin column of the text board
+  // phiên bản plugin trên các máy của một người: máy nhiều thì lấy bản cũ nhất, vì đó là máy cần /update;
+  // bản cũ hơn bản mới nhất trong nhóm thì tô vàng, như cột Plugin của bảng chữ
+  const verParts = v => String(v).split(/[.+-]/).map(x => parseInt(x, 10) || 0)
+  const verOlder = (a, b) => {
+    const x = verParts(a), y = verParts(b)
+    for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0)
+    return false
+  }
+  const pluginOf = p => (p.pluginVersion || []).reduce((old, v) => (!old || verOlder(v, old) ? v : old), '')
+  const newestPlugin = list => list.flatMap(p => p.pluginVersion || []).reduce((top, v) => (!top || verOlder(top, v) ? v : top), '')
   // Coding tools a person may have open: Claude Code through the plugin, the others through the connector.
   // A person who uses one of the others gets one tag per open tool, as [name, status]; everyone else gets none.
   // Các công cụ lập trình một người có thể đang mở: Claude Code qua plugin, các công cụ khác qua bộ nối.
@@ -73,7 +85,7 @@
       tx('2 AWAITING INPUT: Claude has stopped and is waiting for 2 people to reply.')],
     models: [tx('AI models the whole team is using.'),
       tx('Claude: how many people have a session open with each model. Fable (yellow) is the strongest but costs about 2.5 times more than Opus.'),
-      tx('Gemma: the model each person\'s computer uses and how many people have it; "(server)" means that computer asks the Gemma of the company server and does not run it itself.'),
+      tx('Gemma: the model each person\'s computer uses and how many people have it; "(server)" means that computer asks the Gemma of the team server and does not run it itself.'),
       tx('ChatGPT, Gemini: the model that last replied on each person\'s computer (for example gpt-6.1-sol, Gemini 3.8 Flash); "not used" means it is installed but has never been given a task.'),
       tx('"Unknown": the computer runs an old plugin version and has not sent this information.')],
     ops: [tx('List of the whole team: who is doing what.'),
@@ -290,7 +302,7 @@
     const nodes = o('span')
     const statusEl = o('span', 'o-pill')
     const clock = o('span', 'o-clock')
-    const boardLink = o('a', 'o-btn', tx('Detail board'))
+    const boardLink = o('a', 'o-btn', tx('Team board'))
     boardLink.href = '/board'
     const form = o('form')
     form.method = 'post'
@@ -1260,6 +1272,7 @@
       // danh sách
       const maxUsd = Math.max(...people.map(p => p.usdToday), 1e-9)
       const totalUsd = people.reduce((a, p) => a + p.usdToday, 0)
+      const latestPlugin = newestPlugin(people)
       list.replaceChildren(
         ...people.map((p, i) => {
           const r = o('div', 'o-row' + (i === selected ? ' selected' : ''))
@@ -1289,6 +1302,13 @@
           // a person seen only through the connector has no cost reading: show none, not a zero
           // người chỉ được thấy qua bộ nối thì không có số chi phí: không hiện gì, thay vì hiện số không
           if (p.deviceCount !== 0) s.append(' · ', money(p.usdToday, rate))
+          const ver = pluginOf(p)
+          if (ver) {
+            const v = o('b', 'o-ver', 'v' + ver)
+            v.style.color = verOlder(ver, latestPlugin) ? COLORS.yellow : COLORS.muted
+            if (verOlder(ver, latestPlugin)) v.title = tx('Older than the newest plugin in the team ({version})', { version: latestPlugin })
+            s.append(' · ', v)
+          }
           const toolList = openTools(p)
           const toolTag = toolList.length ? o('span', 's o-tools') : null
           for (const [name, status] of toolList) {
@@ -1541,6 +1561,7 @@
           `MODEL    ${Object.keys(p.models || {}).map(modelName).join(', ') || '—'}`,
           `TODAY    ${money(p.usdToday, rate)} · 7D ${money(p.usd7d, rate)}`,
           `TOKENS   ${compact(p.tokensIn)} in / ${compact(p.tokensOut)} out`,
+          ...(pluginOf(p) ? [`PLUGIN   ${pluginOf(p)}${verOlder(pluginOf(p), newestPlugin(snapshot.people || [])) ? ' · NEWEST ' + newestPlugin(snapshot.people || []) : ''}`] : []),
           // a no-break space keeps each assistant with its number, so a narrow card wraps only between assistants
           // dấu cách không ngắt giữ mỗi trợ lý liền với số của nó, để thẻ hẹp chỉ xuống dòng giữa các trợ lý
           `AI TASKS Gemini\u00a0${p.tasks[0]} · ChatGPT\u00a0${p.tasks[1]} · Gemma\u00a0${p.tasks[2]}`,

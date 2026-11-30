@@ -43,10 +43,11 @@ Khi chạm giới hạn, máy mới bị từ chối (`507 device limit reached`
    ```bash
    bash packaging/build.sh packaging/company.json
    ```
-   Được `dist/AI-Worker-<phiên bản>-company.zip`.
+   Được `dist/AI-Worker-<phiên bản>-company.zip`. Đóng gói trên máy Mac có Command Line Tools của Apple (`xcode-select --install`) thì có thêm bộ cài có cửa sổ cho Mac: `Install AI Worker.app` ở ngoài cùng file zip, và riêng app đó dạng `dist/AI-Worker-<phiên bản>-company-Mac.dmg`. Đóng gói ở máy khác thì zip chỉ có `INSTALL-Mac.command`. Cách app chạy, chữ ký và những gì nhân viên thấy lần đầu: [packaging/macos-installer/README.vi.md](../packaging/macos-installer/README.vi.md).
 
    Muốn bảng nhận ra IP mới của một văn phòng kể cả khi không ai cùng chuyển (đường mạng đổi IP lúc nửa đêm), đặt `ROUTER_MARK=1` trong `ai-worker.env` của máy chủ rồi chạy lại `install.sh`, sau khi đã báo nhân viên (dòng trong ngoặc vuông ở `docs/employee-notice.vi.md`); máy có plugin từ 0.57.0 làm theo ngay từ lần gửi sau, không cần gói mới. `"routerMark": true` trong `"sharing"` làm điều tương tự từ gói, cho máy chủ cũ hơn. Khi đó mỗi máy gửi 6 ký tự lấy từ bản băm một chiều của MAC router; bảng học một router khi từ hai người trở lên đã gửi nó từ mạng đã gắn của một văn phòng trong hai ngày. Mặc định tắt.
-5. **Nhân viên cài.** Giải nén, bấm đúp `INSTALL-Mac.command` hoặc `INSTALL-Windows.bat` (trên Linux chạy `bash INSTALL-Linux.sh`), nhập họ tên. Gói có mã gửi nên chỉ phát trong công ty.
+   Muốn bảng tự đặt văn phòng mới, thêm `"locate": true` trong `"sharing"` trước khi đóng gói (khi đó bộ cài Mac cài một app nhỏ tên AI Worker, mở Location Services và để macOS hỏi một lần), và đặt `PLACE_HINT=1` trên máy chủ. Máy Mac khi đó chỉ gửi tên tỉnh đang ở, không bao giờ gửi toạ độ; từ hai người trở lên ở cùng một mạng mới trong cùng một tỉnh thì tạo một địa điểm mang tên tỉnh, đánh dấu "tự đặt". Cần bật Wi-Fi (không cần kết nối): máy Mac cắm dây mà tắt Wi-Fi thì không biết mình ở đâu. Dựng app một lần bằng `bash packaging/locate-mac/build-locate.sh` và giữ `packaging/locate-mac/build/`: app dựng lại là app mới với macOS và mọi máy Mac bị hỏi lại. Đây là dữ liệu cá nhân về nơi nhân viên đang ở: hãy báo họ trước.
+5. **Nhân viên cài.** Giải nén, bấm đúp `Install AI Worker` (Mac; hoặc gửi file `.dmg`), `INSTALL-Windows.bat`, hoặc `INSTALL-Mac.command` trên Mac khi gói không có app (trên Linux chạy `bash INSTALL-Linux.sh`), nhập họ tên. Gói có mã gửi nên chỉ phát trong nhóm.
    Trên Windows còn có một file cài duy nhất, `AI-Worker-Plugin.msi`, do máy chủ điền sẵn địa chỉ và mã gửi của nó: xem [Gói cài plugin cho Windows (.msi)](#gói-cài-plugin-cho-windows-msi).
 6. **Xem bảng.** Mở bảng trên trình duyệt: `https://<domain của bảng>` sau proxy HTTPS (ví dụ `https://aiworker.example.com`). Webhook chỉ nghe trong máy chủ, nên chưa dựng proxy thì chưa có địa chỉ nào để mở. Đăng nhập bằng mã OTP. Trang `/board` có cột Plugin cho biết máy nào chưa lên bản mới nhất.
 7. **Cài thêm bộ nhận Go** (tuỳ chọn; chỉ khi có hàng chục nghìn máy, xem [Chọn cách cài theo quy mô](#chọn-cách-cài-theo-quy-mô)). Một văn phòng bỏ qua bước này.
@@ -72,7 +73,7 @@ Khi chạm giới hạn, máy mới bị từ chối (`507 device limit reached`
 
 Người làm việc trong Codex, Cursor hoặc Gemini CLI cũng hiện được trên cùng bảng, dù máy có Claude Code hay không. Việc này do một bộ nối nhỏ (`connectors/`) đảm nhận: một hook mà từng công cụ tự chạy khi mở phiên, khi gửi câu hỏi, khi công cụ xin duyệt, khi kết thúc lượt và khi đóng phiên.
 
-**Cài trên một máy.** Trong gói công ty đã giải nén:
+**Cài trên một máy.** Trong gói cho nhóm đã giải nén:
 
 - macOS: bấm đúp `INSTALL-Other-Tools-Mac.command`.
 - Ubuntu: mở Terminal trong thư mục đã giải nén rồi gõ `bash INSTALL-Other-Tools-Linux.sh`.
@@ -106,7 +107,7 @@ Máy chủ có một cổng MCP ở `/mcp`. MCP (Model Context Protocol) là cá
 
 **Cách lấy khoá.**
 
-1. Người cần khoá mở `https://aiworker.example.com/mcp/connect` bằng trình duyệt trong mạng công ty rồi bấm **Lấy mã**. Trang hiện một mã 8 số. Quản trị và tài khoản chỉ xem vào trang này bằng nút **Nối một công cụ AI** trên `/board`; trang Quản trị cũng hiện link kèm nút **Chép link** ở mục **Thiết bị và khoá đã ghép**.
+1. Người cần khoá mở `https://aiworker.example.com/mcp/connect` bằng trình duyệt trong mạng của tổ chức rồi bấm **Lấy mã**. Trang hiện một mã 8 số. Quản trị và tài khoản chỉ xem vào trang này bằng nút **Nối một công cụ AI** trên `/board`; trang Quản trị cũng hiện link kèm nút **Chép link** ở mục **Thiết bị và khoá đã ghép**.
 2. Quản trị mở `/admin`, vào mục **Thiết bị và khoá đã ghép**, gõ mã rồi bấm **Xem yêu cầu**. Thẻ hiện ra ghi rõ đây là khoá cho công cụ AI. Quản trị chọn khoá được đọc gì (chỉ số gộp của cả đội và từng văn phòng, hoặc cả từng người), đặt tên cho khoá rồi bấm **Duyệt**.
 3. Trang của người xin sẽ hiện khoá một lần, kèm dòng để dán vào từng công cụ. Chỉ duyệt mã do chính người xin đọc cho bạn: bản thân mã không nói lên ai đang xin.
 
@@ -226,19 +227,19 @@ Với người dùng thì khác ở chỗ: Gemma trên máy của họ giữ d�
 
 **Máy tự chạy được Gemma mà được cho thêm máy chủ** thì có cả hai, và Claude chọn theo từng việc. Mọi thứ có dữ liệu nhạy cảm, việc ngắn, và mọi thứ Claude không chắc đều ở lại trên máy. Chữ dài, việc cần làm kỹ hoặc cả loạt không có dữ liệu nhạy cảm thì có thể đi máy chủ, và người dùng vẫn được hỏi trước mỗi lần gửi. Nếu không tới được máy chủ, máy chủ trả lỗi hoặc đứt giữa chừng, Gemma trên máy trả lời thay và câu trả lời mở đầu bằng một dòng nói rõ điều đó; sau đó máy chủ được để yên năm phút. Muốn bỏ quyền tự chọn thì đặt `"gemmaMode"` trong `config.js` của máy đó: `"here"` không bao giờ dùng máy chủ, `"server"` hỏi máy chủ trước (và vẫn trả lời tại máy khi máy chủ hỏng); không ghi gì thì Claude tự chọn. Chờ trong hàng của máy chủ thì chưa bị tính là hỏng: ngưỡng đó phải đo trên máy chủ thật trước.
 
-Chữ đi từ máy thẳng tới Ollama qua Caddy. Nó không đi qua chương trình của bảng tổng, và khối Caddy đó không ghi nhật ký truy cập.
+Chữ đi từ máy thẳng tới Ollama qua Caddy. Nó không đi qua chương trình của bảng nhóm, và khối Caddy đó không ghi nhật ký truy cập.
 
-**Trên máy chủ.** Các bước dưới đặt Gemma trên chính máy chủ bảng tổng, ở đường dẫn `/gemma` của địa chỉ bảng tổng: không phải thêm tên miền, chứng chỉ hay cổng.
+**Trên máy chủ.** Các bước dưới đặt Gemma trên chính máy chủ bảng nhóm, ở đường dẫn `/gemma` của địa chỉ bảng nhóm: không phải thêm tên miền, chứng chỉ hay cổng.
 
 1. Cài Ollama bằng bộ cài chính thức cho Linux (ollama.com/download) và tải mô hình: `ollama pull gemma4:31b`, hoặc `gemma4:26b`, nhẹ hơn nhiều trên máy chủ không có card đồ hoạ. Để Ollama nghe ở `127.0.0.1` (mặc định của nó); đừng đặt `OLLAMA_HOST=0.0.0.0`.
-2. Giữ phần máy của bảng tổng. Giới hạn CPU cho Ollama (`CPUQuota=` trong một file ở `/etc/systemd/system/ollama.service.d/`) phải đi kèm số luồng bằng chừng đó: Ollama mở mỗi nhân một luồng, và trong một lần đo, 16 luồng chạy trên phần 8 nhân chậm hơn khoảng bốn lần so với 8 luồng. Tạo một bản sao của mô hình giữ đúng số luồng đó, rồi dùng tên của nó trên trang Quản trị: một file `Modelfile` có hai dòng `FROM gemma4:26b` và `PARAMETER num_thread 8`, rồi chạy `ollama create gemma4-26b-server -f Modelfile`.
-3. Chép `server/gemma.caddy` vào cạnh Caddyfile, thay `8788` bằng cổng của bảng tổng và thay hai dải mẫu bằng các dải văn phòng của bạn (giống trong `aiworker.caddy`), thêm dòng `import gemma.caddy` **bên trong** khối của bảng tổng, rồi `sudo systemctl reload caddy`. Caddy hỏi bảng tổng ở `GET /gemma/auth`, chỉ kèm phần đầu của mỗi yêu cầu: máy qua được bằng khoá riêng (`awd1.…`), máy bị thu hồi ở `/admin` mất Gemma ngay, và từ ngoài văn phòng chỉ máy được cho gửi từ "Mọi mạng" mới qua. Không phải phát thêm khoá nào. Dòng `log_skip` cần Caddy 2.8 trở lên (`caddy version`); Caddy cũ hơn thì ghi `skip_log` vào chỗ đó, là tên của nó trước bản 2.8.
+2. Giữ phần máy của bảng nhóm. Giới hạn CPU cho Ollama (`CPUQuota=` trong một file ở `/etc/systemd/system/ollama.service.d/`) phải đi kèm số luồng bằng chừng đó: Ollama mở mỗi nhân một luồng, và trong một lần đo, 16 luồng chạy trên phần 8 nhân chậm hơn khoảng bốn lần so với 8 luồng. Tạo một bản sao của mô hình giữ đúng số luồng đó, rồi dùng tên của nó trên trang Quản trị: một file `Modelfile` có hai dòng `FROM gemma4:26b` và `PARAMETER num_thread 8`, rồi chạy `ollama create gemma4-26b-server -f Modelfile`.
+3. Chép `server/gemma.caddy` vào cạnh Caddyfile, thay `8788` bằng cổng của bảng nhóm và thay hai dải mẫu bằng các dải văn phòng của bạn (giống trong `aiworker.caddy`), thêm dòng `import gemma.caddy` **bên trong** khối của bảng nhóm, rồi `sudo systemctl reload caddy`. Caddy hỏi bảng nhóm ở `GET /gemma/auth`, chỉ kèm phần đầu của mỗi yêu cầu: máy qua được bằng khoá riêng (`awd1.…`), máy bị thu hồi ở `/admin` mất Gemma ngay, và từ ngoài văn phòng chỉ máy được cho gửi từ "Mọi mạng" mới qua. Không phải phát thêm khoá nào. Dòng `log_skip` cần Caddy 2.8 trở lên (`caddy version`); Caddy cũ hơn thì ghi `skip_log` vào chỗ đó, là tên của nó trước bản 2.8.
 
 4. Giữ model trong bộ nhớ giữa các câu hỏi. Ollama tháo nó ra sau khoảng năm phút không có câu hỏi nào, và nạp lại mất khoảng 50 giây trên máy chủ không có card đồ hoạ. Thêm dòng `Environment="OLLAMA_KEEP_ALIVE=1h"` dưới `[Service]` trong cùng file ở `/etc/systemd/system/ollama.service.d/`, rồi `sudo systemctl daemon-reload && sudo systemctl restart ollama`. Khi đó model giữ phần bộ nhớ của nó (khoảng 17 GB với `gemma4:26b`) trong một giờ sau mỗi câu hỏi.
 
-**Trên trang Quản trị.** Ở mục **Máy chủ Gemma**, gõ `https://<địa chỉ bảng tổng>/gemma` và tên mô hình (để trống là `gemma4:31b`; với bản sao ở trên là `gemma4-26b-server`), rồi bấm **Kiểm tra**. Kết quả tốt báo địa chỉ đã từ chối yêu cầu không có khoá (cổng kiểm đang bật) và Ollama trên máy chủ này có mô hình đó; địa chỉ trả lời dù không có khoá thì không an toàn để lưu. Máy chủ thường không tự gọi được địa chỉ công khai của chính nó từ bên trong; khi đó nút kiểm báo rõ điều này và đưa một lệnh `curl` để chạy từ máy khác, kết quả đúng là 401. Bấm **Lưu** và nhập lại mã OTP: thay đổi được ghi vào nhật ký Quản trị. Mỗi máy có khoá riêng nghe được địa chỉ trong câu trả lời cho lần gửi kế tiếp và dùng nó từ phiên Claude kế tiếp; `/ai-worker:help` khi đó ghi "Gemma, chạy trên máy chủ …". Để trống địa chỉ rồi bấm **Lưu** là tắt cho mọi máy.
+**Trên trang Quản trị.** Ở mục **Máy chủ Gemma**, gõ `https://<địa chỉ bảng nhóm>/gemma` và tên mô hình (để trống là `gemma4:31b`; với bản sao ở trên là `gemma4-26b-server`), rồi bấm **Kiểm tra**. Kết quả tốt báo địa chỉ đã từ chối yêu cầu không có khoá (cổng kiểm đang bật) và Ollama trên máy chủ này có mô hình đó; địa chỉ trả lời dù không có khoá thì không an toàn để lưu. Máy chủ thường không tự gọi được địa chỉ công khai của chính nó từ bên trong; khi đó nút kiểm báo rõ điều này và đưa một lệnh `curl` để chạy từ máy khác, kết quả đúng là 401. Bấm **Lưu** và nhập lại mã OTP: thay đổi được ghi vào nhật ký Quản trị. Mỗi máy có khoá riêng nghe được địa chỉ trong câu trả lời cho lần gửi kế tiếp và dùng nó từ phiên Claude kế tiếp; `/ai-worker:help` khi đó ghi "Gemma, chạy trên máy chủ …". Để trống địa chỉ rồi bấm **Lưu** là tắt cho mọi máy.
 
-Địa chỉ ghi ngay trên một máy (`"gemmaServer": {"url": "…", "model": "…"}` trong `config.js` của máy đó, hoặc trong `company.json` của gói công ty, cạnh `"sharing"`) luôn thắng địa chỉ do trang Quản trị báo. Địa chỉ phải là `https://`; `http://` thường chỉ được nhận khi trỏ về chính máy đó, và không bao giờ được nhận từ bảng tổng. Máy riêng cho Gemma thì file mẫu này chưa hỗ trợ.
+Địa chỉ ghi ngay trên một máy (`"gemmaServer": {"url": "…", "model": "…"}` trong `config.js` của máy đó, hoặc trong `company.json` của gói cho nhóm, cạnh `"sharing"`) luôn thắng địa chỉ do trang Quản trị báo. Địa chỉ phải là `https://`; `http://` thường chỉ được nhận khi trỏ về chính máy đó, và không bao giờ được nhận từ bảng nhóm. Máy riêng cho Gemma thì file mẫu này chưa hỗ trợ.
 
 **Thử từ một máy.** Nút Kiểm tra hỏi từ chính máy chủ, mà nhiều máy chủ không tự gọi được địa chỉ công khai của chính nó, nên cách chắc nhất là gửi một câu hỏi từ một máy có khoá riêng, ở mạng mà máy chủ tính là văn phòng (hoặc máy được cho gửi từ "Mọi mạng"). Trên macOS hay Linux, trong cửa sổ dòng lệnh; khoá đi qua một file, không bao giờ nằm trên dòng lệnh, và chữ gửi đi chỉ có hai từ:
 
@@ -246,17 +247,17 @@ Chữ đi từ máy thẳng tới Ollama qua Caddy. Nó không đi qua chương 
 H=$(mktemp) && python3 -c "import glob,json,os;print('Authorization: Bearer '+json.load(open(glob.glob(os.path.expanduser('~/.claude/plugins/store/ai-worker_ai-worker-*.json'))[0]))['deviceKey'])" > "$H" && curl -s -m 600 -H @"$H" -w '\nHTTP %{http_code}, %{time_total} s\n' https://aiworker.example.com/gemma/api/chat -d '{"model":"gemma4-26b-server","stream":false,"think":false,"messages":[{"role":"user","content":"Trả lời đúng hai chữ: xin chào"}]}'; rm -f "$H"
 ```
 
-Kết quả tốt kết thúc bằng `HTTP 200`, bên trên là câu trả lời của Gemma. `401`: bảng tổng không nhận khoá. `403`: máy bị tính là ở ngoài văn phòng và chưa được cho gửi từ mọi mạng. `502`: Caddy không gọi được Ollama. Câu trả lời đầu tiên có thể mất một phút vì model đang được nạp vào bộ nhớ.
+Kết quả tốt kết thúc bằng `HTTP 200`, bên trên là câu trả lời của Gemma. `401`: bảng nhóm không nhận khoá. `403`: máy bị tính là ở ngoài văn phòng và chưa được cho gửi từ mọi mạng. `502`: Caddy không gọi được Ollama. Câu trả lời đầu tiên có thể mất một phút vì model đang được nạp vào bộ nhớ.
 
 **Một máy chủ phục vụ được bao nhiêu người** thì chưa đo: tuỳ card đồ hoạ của máy chủ. Không có card đồ hoạ thì cùng lắm vài token mỗi giây: bấm giờ một câu trả lời bằng `ollama run <mô hình> --verbose --think=false "…"` trước khi bảo mọi người dựa vào nó. Đo trên một máy ảo 16 nhân ảo không có card đồ hoạ: `gemma4:26b` viết khoảng 3,5 token mỗi giây với 8 luồng và đọc khoảng 16, nên một đoạn 150 chữ mất khoảng hai phút; `gemma4:31b` viết 0,4 token mỗi giây và mất mười phút. Trên máy như vậy Gemma chỉ phục vụ việc ngắn, mỗi lúc một người; muốn hơn thì dùng máy có card đồ hoạ. Ollama trả lời mỗi mô hình một yêu cầu một lúc trừ khi đặt `OLLAMA_NUM_PARALLEL` cao hơn (mỗi yêu cầu song song cần thêm bộ nhớ), và xếp các yêu cầu còn lại vào hàng theo thứ tự, tối đa `OLLAMA_MAX_QUEUE` (mặc định 512). Plugin chờ câu trả lời chín phút, rồi báo máy chủ đang bận. Hãy đo trên máy chủ của bạn trước khi bảo mọi người dựa vào nó: bấm giờ một yêu cầu bằng `curl` tới `/api/chat`, rồi vài yêu cầu cùng lúc.
 
 **Khi không tới được máy chủ** từ một máy không có Gemma của riêng mình, người dùng được báo rõ tên máy chủ, và Claude tự làm việc đó. Không có gì bị gửi sang trợ lý khác thay thế.
 
-**Tắt và gỡ.** Xoá trắng địa chỉ trên trang Quản trị rồi bấm **Lưu**: mọi máy bỏ nó ở lần gửi kế tiếp. Rồi xoá dòng `import gemma.caddy` khỏi khối của bảng tổng (chỉ dòng đó: bản sao lưu cũ của file có thể thiếu những thay đổi về sau), chạy `caddy validate`, rồi `sudo systemctl reload caddy`. Muốn gỡ Ollama và các model, làm theo mục "Uninstall" trong tài liệu Linux của Ollama, và xoá thư mục `/etc/systemd/system/ollama.service.d/` nếu bạn đã tạo. Xoá model thì không lấy lại được.
+**Tắt và gỡ.** Xoá trắng địa chỉ trên trang Quản trị rồi bấm **Lưu**: mọi máy bỏ nó ở lần gửi kế tiếp. Rồi xoá dòng `import gemma.caddy` khỏi khối của bảng nhóm (chỉ dòng đó: bản sao lưu cũ của file có thể thiếu những thay đổi về sau), chạy `caddy validate`, rồi `sudo systemctl reload caddy`. Muốn gỡ Ollama và các model, làm theo mục "Uninstall" trong tài liệu Linux của Ollama, và xoá thư mục `/etc/systemd/system/ollama.service.d/` nếu bạn đã tạo. Xoá model thì không lấy lại được.
 
 ## Gói cài plugin cho Windows (.msi)
 
-Thay cho gói zip, máy nhân viên Windows có thể cài từ một file duy nhất, `AI-Worker-Plugin.msi`. File cài cho riêng người dùng, không cần quyền quản trị, và có mục gỡ trong Settings > Apps. Bản thân file giống nhau cho mọi công ty: GitHub dựng nó với một chuỗi giữ chỗ, còn máy chủ của bạn điền địa chỉ của nó, mã gửi (`INGEST_KEY`) và khoá ký bản cập nhật đúng lúc quản trị tải về. Vì vậy mã gửi không bao giờ lên GitHub, và bạn không phải dựng gì trên máy mình.
+Thay cho gói zip, máy nhân viên Windows có thể cài từ một file duy nhất, `AI-Worker-Plugin.msi`. File cài cho riêng người dùng, không cần quyền quản trị, và có mục gỡ trong Settings > Apps. Bản thân file giống nhau cho mọi nhóm: GitHub dựng nó với một chuỗi giữ chỗ, còn máy chủ của bạn điền địa chỉ của nó, mã gửi (`INGEST_KEY`) và khoá ký bản cập nhật đúng lúc quản trị tải về. Vì vậy mã gửi không bao giờ lên GitHub, và bạn không phải dựng gì trên máy mình.
 
 1. **Lấy file về**, trên máy có repo và lệnh `gh` đã đăng nhập. Lệnh lấy lượt chạy đạt mới nhất của repo phát hành (việc `plugin-msi`), nơi Actions chạy miễn phí; bản fork truyền repo của mình: `bash packaging/windows-msi/fetch-msi.sh chủ/repo nhánh`.
    ```bash
@@ -264,7 +265,7 @@ Thay cho gói zip, máy nhân viên Windows có thể cài từ một file duy n
    ```
    Kết quả đúng: `Fetched AI-Worker-Plugin.msi ...`, và file nằm trong `server/menubar/` (không đưa vào git). Chép `server/` lên máy chủ và chạy `install.sh` như thường lệ. File mang plugin của phiên bản lúc dựng: lấy lại sau mỗi lần phát hành.
 2. **Phát hành một lần** bằng `packaging/release.sh` trước khi phát file: máy chủ lấy khoá ký bản cập nhật từ bản phát hành mới nhất. Chưa phát hành thì plugin vẫn cài được nhưng không tự cập nhật bằng `/update`.
-3. **Tải:** trang Quản trị, mục **Plugin cho máy nhân viên (Windows)**, nút **Tải AI-Worker-Plugin.msi**. Mục này chỉ hiện khi máy chủ có file. Lần tải nào cũng được ghi vào nhật ký Quản trị ("Tải gói cài plugin cho nhân viên"). File có mã gửi, như gói zip công ty: chỉ phát trong công ty.
+3. **Tải:** trang Quản trị, mục **Plugin cho máy nhân viên (Windows)**, nút **Tải AI-Worker-Plugin.msi**. Mục này chỉ hiện khi máy chủ có file. Lần tải nào cũng được ghi vào nhật ký Quản trị ("Tải gói cài plugin cho nhân viên"). File có mã gửi, như gói zip cho nhóm: chỉ phát trong nhóm.
 4. **Trên máy nhân viên:** mở file và bấm **Install**. Nếu Windows báo "Windows protected your PC" (file chưa được ký), bấm **More info**, rồi **Run anyway**. Để nguyên ô **Finish the setup now** và bấm **Finish**: một cửa sổ làm đúng các bước của `INSTALL-Windows.bat` (Claude đã đăng nhập, họ tên, đăng ký plugin với Claude Code). Kết quả đúng: cửa sổ kết thúc bằng "Xong. Mở (hoặc mở lại) Claude Code, rồi gõ /office". Chạy lại cửa sổ này được từ menu Start, **Finish AI Worker setup**, ví dụ sau khi cài im lặng (`msiexec /i AI-Worker-Plugin.msi /qn`, không có màn hình cuối).
 5. **Cập nhật** vẫn bằng `/update`. Cài `.msi` mới hơn đè lên bản cũ thì plugin vẫn giữ nguyên; chạy lại bước cài không bao giờ đưa về plugin cũ hơn bản `/update` đã cài.
 6. **Gỡ cài:** Settings > Apps > **AI Worker plugin** > Uninstall. Việc gỡ bỏ đăng ký plugin khỏi Claude Code và xoá thư mục plugin cùng `company.json`; dữ liệu riêng của người dùng trong `%USERPROFILE%\.local\share\ai-worker` được giữ.
@@ -278,7 +279,7 @@ Quản lý thấy ngay trên thanh menu có bao nhiêu người đang chờ tr�
 - **Tải về:** trang Quản trị, mục "Biểu tượng thanh menu": "Tải cho macOS ▾" (.dmg khi máy chủ có app đã dựng, và .zip), "Tải cho Windows ▾" (.msi, và file cài PowerShell cũ "AI-Worker-windows.zip"), "Tải cho Ubuntu (.deb)". Chưa đặt `MENUBAR_MAC_APP` thì "Tải cho macOS" phát gói cài dựa trên SwiftBar, không phải app.
 - **Ubuntu:** mở file .deb bằng App Center, hoặc `sudo apt install ./ai-worker-menubar.deb`; apt tự cài thư viện AppIndicator, biểu tượng tự chạy mỗi lần đăng nhập, `sudo apt remove ai-worker-menubar` là gỡ.
 - **Ghép máy:** quản lý bấm biểu tượng rồi nhập tài khoản và mã 6 số của chính mình; mỗi tài khoản ghép tối đa 2 máy. Quản lý chưa có tài khoản thì đọc mã trên biểu tượng cho quản trị nhập ở mục Thiết bị và khoá đã ghép.
-- **App macOS được dựng một lần cho mỗi công ty** trên một máy Mac có Command Line Tools của Apple, rồi máy chủ phát app đó:
+- **App macOS được dựng một lần cho mỗi nhóm** trên một máy Mac có Command Line Tools của Apple, rồi máy chủ phát app đó:
 
 ```bash
 bash server/menubar/macos-app/build.sh https://dia-chi-bang-cua-ban auto "AI Worker"
@@ -301,15 +302,15 @@ Thử: `node tests/extension/check-extension.js` (chạy webhook trên máy vớ
 
 ## Đăng nhập bằng Telegram (tuỳ chọn)
 
-Ai dùng Telegram hằng ngày có thể đăng nhập bảng tổng bằng nút của Telegram thay vì gõ tên và mã. Tắt cho tới khi bạn cài; tên và mã 6 số luôn dùng được, và thao tác quản trị vẫn hỏi mã.
+Ai dùng Telegram hằng ngày có thể đăng nhập bảng nhóm bằng nút của Telegram thay vì gõ tên và mã. Tắt cho tới khi bạn cài; tên và mã 6 số luôn dùng được, và thao tác quản trị vẫn hỏi mã.
 
 1. **Tạo bot** (trong app Telegram, điện thoại hay máy tính đều được):
    1. Tìm **@BotFather** và mở đúng tài khoản có dấu tích xanh.
    2. Gửi `/newbot`. BotFather hỏi tên: gõ tên người dùng sẽ thấy khi xác nhận đăng nhập, ví dụ `AI Worker`.
    3. BotFather hỏi username: gõ một tên kết thúc bằng `bot` và chưa ai dùng, ví dụ `congtyban_aiworker_bot`. Nếu báo đã có người dùng thì thử tên khác.
    4. BotFather trả lời "Done! Congratulations on your new bot", trong đó có dòng **"Use this token to access the HTTP API:"** và ngay sau là **token** (khoá của bot), dạng `1234567890:AAH...`. Giữ tin nhắn này để dùng ở bước 3. Token ký được lần đăng nhập của bất kỳ ai: không dán vào chat, không chụp màn hình.
-   5. Tuỳ chọn: gửi `/setuserpic`, chọn bot rồi gửi logo công ty, để người dùng nhận ra bot khi xác nhận.
-2. **Gắn bot với địa chỉ bảng tổng** (vẫn trong @BotFather): gửi `/setdomain`, chọn bot, rồi gửi tên miền bảng tổng, không có `https://`, ví dụ `aiworker.company.com`. Đúng là: "Success! Domain updated."
+   5. Tuỳ chọn: gửi `/setuserpic`, chọn bot rồi gửi logo của tổ chức, để người dùng nhận ra bot khi xác nhận.
+2. **Gắn bot với địa chỉ bảng nhóm** (vẫn trong @BotFather): gửi `/setdomain`, chọn bot, rồi gửi tên miền bảng nhóm, không có `https://`, ví dụ `aiworker.example.com`. Đúng là: "Success! Domain updated."
 3. **Khai token và username cho máy chủ.** Trên máy tính của bạn, chạy lệnh sau; lệnh hỏi token mà không hiện token lên màn hình:
    ```bash
    ssh -t <tài-khoản-ssh>@<IP-hoặc-tên-máy-chủ> 'read -rsp "Bot token: " T; echo; read -rp "Bot username (no @): " N; printf "TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_BOT_NAME=%s\n" "$T" "$N" | sudo tee -a /etc/ai-worker.env >/dev/null && sudo systemctl restart ai-worker-webhook && echo DONE'
@@ -460,7 +461,7 @@ Máy nhân viên hỏi máy chủ tối đa 4 giờ một lần, thất bại th
 
 ## Dữ liệu gửi lên máy chủ
 
-Chỉ gói công ty mới gửi; gói thường không gửi gì. Số liệu lên máy chủ của công ty, không gửi cho bên ngoài.
+Chỉ gói cho nhóm mới gửi; gói thường không gửi gì. Số liệu lên máy chủ của nhóm, không gửi cho bên ngoài.
 
 **Có gửi:** họ tên, email tài khoản Claude và email nhập lúc cài, mã máy ngẫu nhiên, dấu máy (mã phần cứng đã băm một chiều, để nhận ra cùng máy khi cài lại plugin, không hiện trên bảng), IP nội bộ, số phiên mở, đang làm, chờ trả lời, mô hình đang dùng, hạn mức tài khoản Claude, token và chi phí theo giờ, số việc giao cho từng trợ lý, tên loại trợ lý phụ đang chạy, trợ lý có trên máy, phiên bản plugin, và mỗi giờ plugin đã chặn hay hỏi lại bao nhiêu lần (chỉ số đếm, không có nội dung). Máy chủ tự ghi thêm IP công cộng của máy gửi, và nhớ các IP nội bộ mỗi máy đã dùng trong 30 ngày. Máy chủ cộng chi phí, token và số việc thành một con số tổng cho mỗi người mỗi ngày và giữ các tổng đó tối đa 13 tháng.
 
@@ -478,7 +479,7 @@ Tắt gửi trên một máy: thêm `"sharing": { "enabled": false }` vào `~/.l
 
 Sản phẩm có tiếng Anh và tiếng Việt.
 
-- **Các trang** (trang văn phòng trên máy, bảng tổng, trang quản trị): mỗi trang có nút chuyển EN / VI ở trên cùng, lựa chọn được nhớ trong trình duyệt. Lần đầu, trang theo ngôn ngữ của trình duyệt.
+- **Các trang** (trang văn phòng trên máy, bảng nhóm, trang quản trị): mỗi trang có nút chuyển EN / VI ở trên cùng, lựa chọn được nhớ trong trình duyệt. Lần đầu, trang theo ngôn ngữ của trình duyệt.
 - **Plugin:** file cài ghi trường `language` (`"en"` hoặc `"vi"`) vào `~/.local/share/ai-worker/user.json`, plugin đọc trường này. Có thể sửa tay trường đó. Biến môi trường `AI_WORKER_LANG` (`en` hoặc `vi`) thắng giá trị trong file.
 - **File cài:** `AI_WORKER_LANG=en` hoặc `vi` để ép ngôn ngữ; không đặt thì file cài theo ngôn ngữ của máy (trên Mac hỏi macOS, trên Windows lấy ngôn ngữ Windows), không có nữa thì tiếng Anh.
 - **Máy chủ:** ngôn ngữ của mỗi trang là lựa chọn của người xem trước; `DEFAULT_LANG` (`en` hoặc `vi`) trong `/etc/ai-worker.env` đặt ngôn ngữ cho người chưa chọn, không đặt thì theo ngôn ngữ trình duyệt, rồi tiếng Anh.
@@ -496,7 +497,7 @@ Không có máy chủ nhưng có ổ dùng chung: bỏ `webhook`, ghi `folders` 
 ## Chống tấn công làm nghẽn (DDoS)
 
 Máy chủ giới hạn phần một máy được dùng: tổng số kết nối và số kết nối mỗi IP, cỡ header, thời gian sống của kết nối, bộ nhớ và số luồng (`MemoryMax`, `TasksMax`, `LimitNOFILE` trong file dịch vụ; bộ nhớ 1 GB, hoặc 45% bộ nhớ của máy khi có bộ nhận Go, `WEBHOOK_MEMORY_MB` để tự đặt). Vì vậy khi bị tấn công, dịch vụ này chậm hoặc dừng, không kéo sập cả máy chủ. Phần mềm trên máy chủ không chặn được đợt tấn công lớn, vì lưu lượng đã làm nghẽn đường mạng trước khi tới nơi.
-- **Tốt nhất:** chỉ cho mạng công ty truy cập, như file mẫu `server/aiworker.caddy`.
+- **Tốt nhất:** chỉ cho mạng của tổ chức truy cập, như file mẫu `server/aiworker.caddy`.
 - **Nếu buộc phải mở ra Internet:** đặt sau dịch vụ bảo vệ như Cloudflare.
 - **Dùng nginx thay Caddy:** đặt `proxy_set_header X-Forwarded-For $remote_addr;` và `proxy_set_header X-Forwarded-Proto $scheme;`, nếu không người ngoài có thể giả IP và vượt giới hạn đăng nhập. Webhook tin các header này khi đến từ proxy trên máy; `TRUST_PROXY=0` để tắt.
 - **Một giới hạn vẫn còn:** mọi người trong gói cài dùng chung `INGEST_KEY`. Máy đã có khoá riêng thì không ai gửi thay bằng mã này được nữa, nhưng khi `SHARED_KEY_MODE` còn là `allow`, người cầm gói cài vẫn ghi nhận được một máy mới dưới tên giả. Nếu gói bị lộ, đặt `SHARED_KEY_MODE=known-only` (không máy mới nào vào được) và thu hồi ở trang Quản trị những máy không nên có.

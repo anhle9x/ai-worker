@@ -2,7 +2,7 @@ Tiếng Việt | [English](OPERATIONS.md)
 
 # Sổ tay vận hành
 
-Dành cho người quản trị vận hành máy chủ bảng tổng: kiểm tra hằng ngày, xử lý sự cố, sao lưu, nâng cấp và quay về bản cũ, nhật ký. Cài đặt lần đầu xem [server/README.vi.md](../server/README.vi.md).
+Dành cho người quản trị vận hành máy chủ bảng nhóm: kiểm tra hằng ngày, xử lý sự cố, sao lưu, nâng cấp và quay về bản cũ, nhật ký. Cài đặt lần đầu xem [server/README.vi.md](../server/README.vi.md).
 
 Mọi lệnh chạy trên máy chủ, trừ khi ghi khác.
 
@@ -41,7 +41,7 @@ journalctl -u ai-worker-webhook -n 50
 
 Kết quả đúng: có các dòng đăng nhập, thỉnh thoảng một dòng từ chối, không có `Traceback`.
 
-Trên bảng tổng, máy im 12 phút hiện ngoại tuyến, im một ngày thì bị làm mờ. Nhiều máy ngoại tuyến cùng lúc thường do mạng hoặc Caddy, không phải webhook.
+Trên bảng nhóm, máy im 12 phút hiện ngoại tuyến, im một ngày thì bị làm mờ. Nhiều máy ngoại tuyến cùng lúc thường do mạng hoặc Caddy, không phải webhook.
 
 ## 3. Xử lý sự cố
 
@@ -69,7 +69,7 @@ Trên bảng tổng, máy im 12 phút hiện ngoại tuyến, im một ngày th�
 | Mất hết quản trị | | `sudo bash manage-otp.sh --rescue <tên>` trong thư mục `server/` |
 | Dịch vụ không lên sau khi nâng cấp, nhật ký báo `Cannot back up ... before upgrading its schema` | Đĩa đầy, hoặc dịch vụ không được ghi vào thư mục dữ liệu | Chưa có gì bị đổi. Dọn bớt đĩa (`df -h /opt/ai-worker/data`), kiểm thư mục thuộc về `ai-worker`, rồi bật lại dịch vụ |
 | Dịch vụ không lên, nhật ký báo `has schema version <n>, newer than this program (<m>)` | Cài bản cũ đè lên cơ sở dữ liệu mà bản mới đã nâng | Cài lại bản mới, hoặc quay lui bằng bản sao làm trước khi nâng: mục 5 |
-| Trang Telegram báo tên miền của bot không hợp lệ | Bot chưa gắn với địa chỉ bảng tổng | Gửi `/setdomain` cho @BotFather kèm tên miền bảng tổng |
+| Trang Telegram báo tên miền của bot không hợp lệ | Bot chưa gắn với địa chỉ bảng nhóm | Gửi `/setdomain` cho @BotFather kèm tên miền bảng nhóm |
 | "Tài khoản Telegram này chưa liên kết" | Người đó chưa liên kết Telegram | Đăng nhập bằng tên và mã, rồi liên kết ở `/telegram` |
 | Lộ khoá bot Telegram | Ai có khoá cũng ký được lần đăng nhập | Thu hồi bằng `/revoke` trong @BotFather, ghi khoá mới vào `/etc/ai-worker.env`, khởi động lại dịch vụ |
 | Trang Quản trị báo Telegram từ chối token của bot | Token dùng cho việc hỏi qua Telegram sai hoặc đã bị thu hồi | Ghi đúng token vào `/etc/ai-worker-telegram.env` (`TELEGRAM_ASK_TOKEN=`), chạy `sudo bash install.sh` |
@@ -239,7 +239,7 @@ Kết quả đúng: `deleted <số> daily rows of <email hoặc tên>`. Không c
 
 ## 7. Hồ sơ triển khai
 
-Mỗi lần cài giữ một hồ sơ trong tài liệu nội bộ của công ty, **không để trong repo này**:
+Mỗi lần cài giữ một hồ sơ trong tài liệu nội bộ của nhóm, **không để trong repo này**:
 
 | Mục | Giá trị |
 |---|---|

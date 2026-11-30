@@ -34,3 +34,7 @@ server/menubar/AI-Worker-extension.zip
 # the plugin installer for staff computers, fetched by packaging/windows-msi/fetch-msi.sh: a new one every version, kept out of git
 # gói cài plugin cho máy nhân viên, lấy về bằng packaging/windows-msi/fetch-msi.sh: mỗi phiên bản một gói mới, không đưa vào git
 server/menubar/AI-Worker-Plugin.msi
+
+# the location helper built by packaging/locate-mac/build-locate.sh: kept, not rebuilt, since its signature carries the permission
+# app định vị do packaging/locate-mac/build-locate.sh dựng: giữ lại, không dựng lại, vì chữ ký của nó mang quyền vị trí
+packaging/locate-mac/build/

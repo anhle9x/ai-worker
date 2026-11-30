@@ -9,7 +9,7 @@
     "message": "Board address"
   },
   "boardAddressHint": {
-    "message": "The address your admin gave you, for example https://aiworker.company.com. The browser will ask to allow this one site only."
+    "message": "The address your admin gave you, for example https://aiworker.example.com. The browser will ask to allow this one site only."
   },
   "pairButton": {
     "message": "Get a pairing code"
@@ -86,13 +86,13 @@
     "message": "The browser no longer allows this extension to reach the board."
   },
   "unreachable": {
-    "message": "Cannot reach the board. You may be outside the company network, or the server is down. No numbers are shown until it answers again."
+    "message": "Cannot reach the board. You may be outside your organisation's network, or the server is down. No numbers are shown until it answers again."
   },
   "invalidAddress": {
-    "message": "This is not a web address. Example: https://aiworker.company.com"
+    "message": "This is not a web address. Example: https://aiworker.example.com"
   },
   "httpNotAllowed": {
-    "message": "Plain http works only for this computer (localhost or 127.0.0.1). Use the board's https address, for example https://aiworker.company.com"
+    "message": "Plain http works only for this computer (localhost or 127.0.0.1). Use the board's https address, for example https://aiworker.example.com"
   },
   "permissionDenied": {
     "message": "The browser did not allow access to this address, so the extension cannot pair."
@@ -101,7 +101,7 @@
     "message": "Too many devices are waiting for approval. Try again later."
   },
   "cannotReach": {
-    "message": "Cannot reach the board at this address. Check the address and that you are on the company network."
+    "message": "Cannot reach the board at this address. Check the address and that you are on your organisation's network."
   },
   "badgeNotPaired": {
     "message": "AI Worker: not paired"

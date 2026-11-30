@@ -15,7 +15,7 @@ GitHub Actions chạy `.github/workflows/test-install.yml` ở mỗi lần đẩ
 | `ubuntu` | Ubuntu | File cài trên máy sạch, từng tình huống; cài máy chủ với systemd; dựng bộ nhận Go cho máy chủ, rồi bộ cài của nó; script WireGuard cho điện thoại của quản trị; script thanh menu; gói `.deb` được apt cài và gỡ; ảnh huy hiệu thông báo | `tests/linux/test-install.sh`, `tests/linux/test-server.sh`, `packaging/build-receiver.sh`, `tests/linux/test-receiver.sh`, `tests/linux/test-wg-phone.sh`, `tests/menubar/test-menubar.sh`, `tests/menubar/test-deb.sh` |
 | `windows` | Windows | File cài trên máy sạch, từng tình huống; các script đóng rồi mở lại app Claude sau `/update`, trong Windows PowerShell 5; hook và bộ cài PowerShell của bộ nối; biểu tượng cạnh đồng hồ; ảnh huy hiệu thông báo | `tests/windows/test-install.ps1`, `tests/windows/dump-restart-scripts.mjs`, `tests/windows/test-restart.ps1`, `tests/connectors/test_connectors.py`, `tests/menubar/test-menubar.ps1` |
 | `windows-app` | Windows | Dựng `AI Worker.exe` và `.msi`; cài cho một người dùng, không cần quyền quản trị máy; ghép; đếm người đang chờ; gỡ | `tests/menubar/test-windows-app.ps1` |
-| `plugin-msi` | Windows | Dựng `AI Worker plugin.msi`; máy chủ điền một bản công ty; cài, cửa sổ cài, plugin đã cập nhật bằng `/update`, nâng cấp, hạ cấp bị từ chối, gỡ, và một bản cá nhân để nguyên không điền | `packaging/windows-msi/`, `tests/windows/test-msi.ps1` |
+| `plugin-msi` | Windows | Dựng `AI Worker plugin.msi`; máy chủ điền một bản cho nhóm; cài, cửa sổ cài, plugin đã cập nhật bằng `/update`, nâng cấp, hạ cấp bị từ chối, gỡ, và một bản cá nhân để nguyên không điền | `packaging/windows-msi/`, `tests/windows/test-msi.ps1` |
 
 ### Phạm vi các test
 
@@ -155,11 +155,11 @@ Test tự động dùng máy chủ giả và trình duyệt giả. Trước khi 
 
 | Phần | Máy | Kiểm | Kết quả đúng |
 |---|---|---|---|
-| Cài plugin | Một máy Mac thật và một máy Windows thật | Chạy file cài, mở Claude Code, gõ `/office` | Trang văn phòng mở; máy hiện trên bảng tổng trong vòng 5 phút |
+| Cài plugin | Một máy Mac thật và một máy Windows thật | Chạy file cài, mở Claude Code, gõ `/office` | Trang văn phòng mở; máy hiện trên bảng nhóm trong vòng 5 phút |
 | Nói thay vì gõ | Một máy Mac thật và một máy Windows thật có micro | Gõ `/ai-worker:voice`, làm theo các bước, rồi đọc một câu tiếng Việt trong ô soạn tin | Trang cài đặt mở ra; câu đó hiện bằng tiếng Việt có dấu |
 | Cập nhật | Máy đang ở bản trước | Chờ hoặc ép kiểm bản mới, bấm **Cập nhật**, mở lại app | Số phiên bản mới hiện trong `/office` |
 | Đăng nhập OTP | Điện thoại thật có Google hoặc Microsoft Authenticator | Quét mã QR trên `/admin`, đăng nhập | Vào được; nhập sai 5 lần thì bị khoá 15 phút |
-| Đăng nhập Telegram | Tài khoản Telegram thật và bot của máy chủ | Ở `/telegram` nhập mã rồi bấm nút, đăng xuất, bấm **Log in with Telegram** ở trang đăng nhập | Vào thẳng bảng điều khiển, không gõ tên hay mã |
+| Đăng nhập Telegram | Tài khoản Telegram thật và bot của máy chủ | Ở `/telegram` nhập mã rồi bấm nút, đăng xuất, bấm **Log in with Telegram** ở trang đăng nhập | Vào thẳng bảng nhóm, không gõ tên hay mã |
 | Hỏi bảng qua Telegram | Tài khoản Telegram thật và một bot tạo riêng cho việc này bằng @BotFather | Bấm **Start** trong bot, duyệt mã ở `/admin` cho đọc từng người, bấm các nút, gõ một câu hỏi, thử chuyển tiếp một câu trả lời, gửi `/stop` | Câu trả lời có tên người, theo ngôn ngữ của tin nhắn; Telegram không cho chuyển tiếp; sau `/stop` bot báo chat chưa nối với bảng |
 | Khung bên trong Telegram | Việc hỏi qua Telegram đang chạy, đã đặt `TELEGRAM_APP=1` và `TELEGRAM_APP_URL`, một chat được đọc từng người | Ở `/admin` bấm **Cho mở khung**; trong Telegram bấm **AI Worker** trên điện thoại và trên Telegram Desktop, ở mạng văn phòng; đổi ngôn ngữ; rồi bấm **Thôi mở khung** | Nút hiện trong vòng một phút; khung hiện đúng các con số của khung thanh menu; sau Thôi mở khung, khung báo đóng rồi mở lại. Đã làm ngày 2026-11-18 trên Telegram Desktop (macOS) và Android; chưa làm trên iPhone. Khi đã cho `/tg/` vào từ ngoài và bấm **Mọi mạng**, khung mở được trên Android qua 5G ngày 2026-11-28, và trước khi bấm thì khung báo chỉ mở được từ văn phòng |
 | Khung cho chat chỉ đọc số gộp | Như trên, một chat được duyệt chỉ đọc số gộp | Ở `/admin` bấm **Cho mở khung** ở chat đó; bấm **AI Worker** | Hộp xác nhận nói khung không nêu tên ai; mỗi thẻ chỉ một dòng số tổng và câu "Chat này chỉ đọc số gộp, nên không nêu tên ai."; không có tên ai ở đâu cả |
@@ -172,14 +172,14 @@ Test tự động dùng máy chủ giả và trình duyệt giả. Trước khi 
 | Thanh menu macOS | Máy Mac thật | Cài `.dmg` hoặc `.zip`, ghép | Biểu tượng hiện số người chờ, có thông báo |
 | Thanh menu Ubuntu | Ubuntu chạy X11 **và** Ubuntu chạy Wayland | Cài `.deb`, ghép | Biểu tượng hiện trên thanh trên cùng ở cả hai |
 | Tiện ích Chrome | Chrome thật | Nạp tiện ích, ghép, mở khung bật lên | Khung và huy hiệu hiện số người chờ |
-| Khổ điện thoại | Điện thoại hoặc cửa sổ 375 px | Mở bảng tổng | Không tràn ngang; bấm được các nút |
+| Khổ điện thoại | Điện thoại hoặc cửa sổ 375 px | Mở bảng nhóm | Không tràn ngang; bấm được các nút |
 
 ## 4. Trước khi phát hành
 
 1. Mọi việc trên GitHub Actions đều xanh, và các việc đã thật sự chạy chứ không bị bỏ qua, kể cả ba việc trên Windows. Một lần đẩy lên repo riêng tư bỏ qua tất cả: ở đó hãy bấm chạy tay workflow, `gh workflow run test-install.yml`.
 2. Đã kiểm tay mục 3 cho mọi phần mà bản này thay đổi.
 3. Đã tăng `version` trong `.claude-plugin/plugin.json`, và `CHANGELOG.md` đã ghi các thay đổi.
-   Nếu giao diện bảng tổng đổi, chụp lại `assets/dashboard.png` và `assets/dashboard.vi.png` từ máy chủ thử với người giả, không bao giờ từ máy chủ thật.
+   Nếu giao diện bảng nhóm đổi, chụp lại `assets/dashboard.png` và `assets/dashboard.vi.png` từ máy chủ thử với người giả, không bao giờ từ máy chủ thật.
 4. `bash packaging/release.sh` chạy thành công, và đã thử kiểm chữ ký trên một máy trước khi phát cho mọi người.
 5. Ghi vào hồ sơ triển khai: bản nào, khi nào, ai phát hành ([OPERATIONS.vi.md](OPERATIONS.vi.md), mục 7).
 

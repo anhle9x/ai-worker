@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { buildHelp, skillLine } from '../hooks/help'
 import { claudeCandidate, isClaudeCodeVersion, findHostApp, parseLinuxHost, parseWindowsHost, hasSigningKeys, parseHash, parseSignatureResult, parseManifest, releaseKeys, shouldOfferUpdate } from '../hooks/update'
 import { WEBHOOK_BACKOFF_FIRST_MS, WEBHOOK_BACKOFF_MAX_MS, backoff, webhookDown, ROUTE_REST_FIRST_MS, ROUTE_REST_MAX_MS, ROUTE_TTL_DEFAULT_MS, ROUTE_TTL_MAX_MS, ROUTE_TTL_MIN_MS, receiverAllowed, receiverOutcome, routeFrom, routeRested, routeTarget } from '../hooks/team'
-import { BUSY_MAX_MS, DEVICE_ID_LENGTH, OPEN_MS, PACE_MAX_MS, PACE_MIN_MS, paceFrom, permissionPrompted, REFUSED_FIRST_MS, REFUSED_MAX_MS, buildMachineSummary, deviceKeyIn, refusalAfter, newDeviceId, hardwareMark, parseHardwareId, parseDefaultGateway, parseNeighborMac, routerMark, routerMarkAsked, sha256Hex, isLanIp, mergeShare, mergeTeam, parseLanIp, parseSessionFile, readShareConfig, summarySignature, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, answerModel, toQuota, quotaForecast, quotaWarning, spanLabel } from '../hooks/team'
+import { BUSY_MAX_MS, DEVICE_ID_LENGTH, OPEN_MS, PACE_MAX_MS, PACE_MIN_MS, paceFrom, permissionPrompted, REFUSED_FIRST_MS, REFUSED_MAX_MS, buildMachineSummary, deviceKeyIn, refusalAfter, newDeviceId, hardwareMark, parseHardwareId, parseDefaultGateway, parseNeighborMac, parseLocate, placeHintAsked, routerMark, routerMarkAsked, sha256Hex, isLanIp, mergeShare, mergeTeam, parseLanIp, parseSessionFile, readShareConfig, summarySignature, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, answerModel, toQuota, quotaForecast, quotaWarning, spanLabel } from '../hooks/team'
 
 const H = 3_600_000
 const NOW = 500_000 * H
@@ -88,7 +88,7 @@ test('one account shared by several people keeps a row per person', () => {
   expect(rows.map(r => [r.name, r.account, r.deviceCount])).toEqual([['An', 'chung@example.com', 2], ['Binh', 'chung@example.com', 1]])
 })
 
-test('company settings ship in the package; the machine and the person fill in the rest', () => {
+test('team settings ship in the package; the machine and the person fill in the rest', () => {
   const shipped = { enabled: true, name: '', account: '', folders: ['/Volumes/AI/office', 'Z:\\office'], viewBoard: false }
   const mine = { enabled: true, name: '', account: '', folders: '', viewBoard: false }
   const c = readShareConfig(mergeShare(shipped, mine, { name: 'Binh', account: 'Binh@Example.com' }), '/Users/b')
@@ -369,6 +369,20 @@ test('the server turns the router mark on or off in its answer; an older server 
   expect(routerMarkAsked({ status: 401, text: '{"routerMark": true}' })).toBeUndefined()
 })
 
+test('the location helper gives a province index only, or why not', () => {
+  expect(parseLocate('province=1\naccuracy=35\n')).toEqual({ province: 1 })
+  expect(parseLocate('province=33\naccuracy=9000')).toEqual({ province: 33 })
+  expect(parseLocate('denied\n')).toBe('denied')
+  for (const text of ['none\n', 'province=34', 'province=-1', 'province=1.5', 'lat=10.7', '']) expect(parseLocate(text)).toBeUndefined()
+  // the server asks for it in its answer; an older one says nothing
+  // máy chủ xin nó trong câu trả lời; máy chủ cũ không nói gì
+  expect(placeHintAsked({ status: 200, text: '{"placeHint": true}' })).toBe(true)
+  expect(placeHintAsked({ status: 200, text: '{"placeHint": false}' })).toBe(false)
+  expect(placeHintAsked({ status: 200, text: '{"ok": true}' })).toBeUndefined()
+  expect(buildMachineSummary([], undefined, 1, { device: 'device-a', name: 'A', account: 'a@b', placeHint: 1 }).placeHint).toBe(1)
+  expect(buildMachineSummary([], undefined, 1, { device: 'device-a', name: 'A', account: 'a@b' }).placeHint).toBeUndefined()
+})
+
 test('parseDefaultGateway takes the Windows gateway with the lowest metric', () => {
   const out = 'Network Destination        Netmask          Gateway       Interface  Metric\r\n          0.0.0.0          0.0.0.0      10.0.0.1      10.0.0.7     50\r\n          0.0.0.0          0.0.0.0    192.168.1.1    192.168.1.5     25\r\n'
   expect(parseDefaultGateway(out)).toBe('192.168.1.1')
@@ -381,8 +395,8 @@ test('the router mark is 6 hex, the same for one router, and never the MAC itsel
   expect(routerMark('00:1a:2b:3c:4d:5e')).toBe(m)
   expect(routerMark('00:1a:2b:3c:4d:5f')).not.toBe(m)
   expect('001a2b3c4d5e').not.toContain(m)
-  // off unless the company turns it on in the shipped settings
-  // tắt trừ khi công ty bật trong cấu hình phát kèm
+  // off unless the team turns it on in the shipped settings
+  // tắt trừ khi nhóm bật trong cấu hình phát kèm
   expect(readShareConfig({}, '/h').routerMark).toBe(false)
   expect(readShareConfig({ routerMark: true }, '/h').routerMark).toBe(true)
   expect(buildMachineSummary([], undefined, 1, { device: 'device-a', name: 'A', account: 'a@b' }).routerMark).toBeUndefined()
@@ -473,10 +487,10 @@ test('a skill is listed by its name and the first sentence of its description', 
 
 test('the help is a short list: commands, skills in plain words in two groups, and only the helpers this computer has', () => {
   const skills = [{ name: 'handoff', about: 'A long sentence from the file' }, { name: 'make-skill', about: 'x' }, { name: 'tdd', about: 'x' }, { name: 'review', about: 'Look over a change' }, { name: 'improve-codebase-architecture', about: 'x', byNameOnly: true }]
-  const base = { title: 'AI Worker Office', version: '9.9.9', skills, viaMcp: false, sharing: true }
+  const base = { title: 'AI Worker', version: '9.9.9', skills, viaMcp: false, sharing: true }
   const all = buildHelp({ ...base, workers: { gemma: 'gemma4:26b', chatgpt: '/bin/codex', gemini: '/bin/agy' } })
   const lines = all.split('\n')
-  expect(lines[0]).toBe('AI Worker Office 9.9.9')
+  expect(lines[0]).toBe('AI Worker 9.9.9')
   // every line is a heading, a list item or the closing sentence, and none is cut short
   expect(lines.filter(l => l && !l.startsWith('- ') && !l.endsWith(':') && l !== lines[0] && l !== lines[lines.length - 1])).toEqual([
     'Skills. You do not need to remember the names: say what you need in your own words and Claude picks the right one.',
@@ -516,7 +530,7 @@ test('the help is a short list: commands, skills in plain words in two groups, a
   expect(bare).not.toContain('can also make images')
   expect(bare).toContain('- none')
   expect(bare).not.toContain('For people who write code')
-  expect(bare).toContain('Nothing is sent to a company server.')
+  expect(bare).toContain('Nothing is sent to a team server.')
   // an ai-workers server hands out ChatGPT and Gemini: the plugin does not claim them
   const mcp = buildHelp({ ...base, workers: { gemma: 'gemma4:26b' }, viaMcp: true })
   expect(mcp).toContain('- ChatGPT, Gemini: set up separately on this computer (ai-workers)')

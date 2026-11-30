@@ -91,7 +91,10 @@ type Policy struct {
 	MaxGapMs      int64    `json:"maxGapMs"`
 	// RouterMark: ROUTER_MARK on the Python server, told to the computers in every answer so they send their router's mark
 	// RouterMark: ROUTER_MARK trên máy chủ Python, báo cho các máy trong mỗi câu trả lời để chúng gửi dấu router của mình
-	RouterMark      bool    `json:"routerMark"`
+	RouterMark bool `json:"routerMark"`
+	// PlaceHint: PLACE_HINT on the Python server, told to the computers so Macs with the AI Worker location app send their province
+	// PlaceHint: PLACE_HINT trên máy chủ Python, báo cho các máy để máy Mac có the AI Worker location app gửi tỉnh của mình
+	PlaceHint       bool    `json:"placeHint"`
 	IngestBurst     float64 `json:"ingestBurst"`
 	IngestPerSecond float64 `json:"ingestPerSecond"`
 	MaxBodyBytes    int64   `json:"maxBodyBytes"`
@@ -1003,7 +1006,7 @@ func (r *Receiver) ingest(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	reply(w, http.StatusOK, answer{OK: true, Accepts: []int{1, 2}, MinGapMs: minGap, StateGapMs: stateGap, MaxGapMs: policy.MaxGapMs,
-		NeedFull: outcome == clean.NeedFull, Boot: r.Boot, RouterMark: policy.RouterMark})
+		NeedFull: outcome == clean.NeedFull, Boot: r.Boot, RouterMark: policy.RouterMark, PlaceHint: policy.PlaceHint})
 }
 
 // answer has the fields of Python's answer to /ingest, in the same order.
@@ -1017,6 +1020,7 @@ type answer struct {
 	NeedFull   bool   `json:"needFull"`
 	Boot       string `json:"boot"`
 	RouterMark bool   `json:"routerMark"`
+	PlaceHint  bool   `json:"placeHint"`
 }
 
 func field(v pyjson.Value, k string) pyjson.Value {

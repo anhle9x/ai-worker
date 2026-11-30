@@ -46,7 +46,7 @@ import test_mcp  # noqa: E402
 import test_telegram_bot  # noqa: E402
 import webhook as w  # noqa: E402
 import webhook_vi  # noqa: E402
-from board import ask, assets, chat, daily, db, devicekeys, devices, lang, login, mcp, packages, pages, security, settings, stores, views  # noqa: E402
+from board import ask, assets, chat, daily, db, devicekeys, devices, lang, login, mcp, packages, pages, provinces, security, settings, stores, views  # noqa: E402
 
 NOW = time.time()
 EMAIL = "an@example.com"
@@ -4255,9 +4255,9 @@ class PageMatchesServer(unittest.TestCase):
         for name in ("function groupForm", "function locationsSection"):
             block = js_block(self.admin_js, name)
             self.assert_subset(props(block, "b"), self.data["branches"][0], name)
-            # suggest is there only while a computer just moved to that network from a place (views.unnamed_groups)
-            # suggest chỉ có khi một máy vừa chuyển từ một địa điểm sang mạng đó (views.unnamed_groups)
-            self.assert_subset(props(block, "g") or {"ip"}, set(self.data["unnamedGroups"][0]) | {"suggest"}, name)
+            # suggest and province are there only while a computer just moved there or a Mac there said its province (views.unnamed_groups)
+            # suggest và province chỉ có khi một máy vừa chuyển sang hoặc một máy Mac ở đó báo tỉnh (views.unnamed_groups)
+            self.assert_subset(props(block, "g") or {"ip"}, set(self.data["unnamedGroups"][0]) | {"suggest", "province"}, name)
         # b is also a button
         # b còn là nút bấm
         self.assert_subset(props(js_block(self.ops_js, "function drawMap"), "b"), set(self.data["branches"][0]) | {"addEventListener", "setAttribute", "title", "type"}, "map")
@@ -5957,7 +5957,7 @@ class DeviceKeys(unittest.TestCase):
         gone = gemma.probe("http://127.0.0.1:9", "", local="http://127.0.0.1:9", seconds=2)
         self.assertEqual((gone["reachable"], gone["localOllama"], gone["hasModel"], gone["ownHost"]), (False, False, None, False))
         # the dashboard's own address is told apart: the server often cannot call itself
-        # địa chỉ của chính bảng tổng được nhận ra riêng: máy chủ thường không tự gọi được chính nó
+        # địa chỉ của chính bảng nhóm được nhận ra riêng: máy chủ thường không tự gọi được chính nó
         self.assertTrue(gemma.probe("https://127.0.0.1:9/gemma", "", local="http://127.0.0.1:9", seconds=2, own_host="127.0.0.1")["ownHost"])
         self.assertFalse(gemma.probe("https://127.0.0.1:9/gemma", "", local="http://127.0.0.1:9", seconds=2, own_host="aiworker.example.com")["ownHost"])
         self.assertTrue(gone["error"])
@@ -5983,6 +5983,20 @@ class DeviceKeys(unittest.TestCase):
                 conn.close()
 
 
+class ProvinceLists(unittest.TestCase):
+    def test_the_three_lists_of_provinces_match(self):
+        """The location helper, the server and the Admin page name the same 34 provinces in the same order, or a Mac's index names the
+        wrong one. Ứng dụng định vị, máy chủ và trang Quản trị gọi cùng 34 tỉnh theo cùng thứ tự, không thì chỉ số của máy Mac gọi sai tỉnh."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "packaging", "locate-mac", "locate.swift"), encoding="utf-8") as f:
+            swift = [(float(a), float(b)) for a, b in re.findall(r"\((-?[0-9.]+), (-?[0-9.]+)\)", f.read().split("let provinces: [(Double, Double)] = [")[1].split("]")[0])]
+        with open(os.path.join(root, "server", "static", "admin.js"), encoding="utf-8") as f:
+            js = [(n, float(a), float(b)) for n, a, b in re.findall(r"\['([^']+)', (-?[0-9.]+), (-?[0-9.]+)\]", f.read().split("const PROVINCES = ")[1].split("\n")[0])]
+        self.assertEqual(len(provinces.PROVINCES), 34)
+        self.assertEqual(swift, [(lat, lon) for _, lat, lon in provinces.PROVINCES])
+        self.assertEqual(js, list(provinces.PROVINCES))
+
+
 class AutoLocations(unittest.TestCase):
     """A new public IP joins a place by itself when people of that place move to it together (an office whose lines take turns or change).
     Một IP công cộng mới tự vào một địa điểm khi người của nơi đó cùng chuyển sang nó (văn phòng có các đường mạng thay phiên hay đổi IP)."""
@@ -5995,6 +6009,7 @@ class AutoLocations(unittest.TestCase):
         settings.AUTO_LOCATIONS = True
         views.AUTO_MOVES.clear()
         views.ROUTER_SEEN.clear()
+        views.PLACE_SEEN.clear()
         stores.LOCATIONS.mutate(lambda d: views.edit_location(d, {"ip": self.OFFICE, "name": "Auto office", "lat": 10.8, "lon": 106.7}))
         self.office = next(b["id"] for b in views.all_branches() if b["name"] == "Auto office")
         self.t0 = time.time() - 3600
@@ -6003,20 +6018,23 @@ class AutoLocations(unittest.TestCase):
         settings.AUTO_LOCATIONS = self.saved_switch
         views.AUTO_MOVES.clear()
         views.ROUTER_SEEN.clear()
+        views.PLACE_SEEN.clear()
         def clean(d):
             for key in ("autoIps", "autoRefused", "routerMarks"):
                 d.pop(key, None)
             for ip in [ip for ip, place in d.get("ipToLocation", {}).items() if place == self.office]:
                 d["ipToLocation"].pop(ip)
-            d["branches"] = [b for b in d.get("branches", []) if b["id"] != self.office]
+            d["branches"] = [b for b in d.get("branches", []) if b["id"] != self.office and not b.get("auto")]
         stores.LOCATIONS.mutate(clean)
         for name in self.PEOPLE:
             drop_device("device-" + name)
 
-    def send(self, name, ip, at, router=None):
+    def send(self, name, ip, at, router=None, province=None):
         base = {"v": 2, "device": "device-" + name, "name": name, "account": name + "@example.com", "updatedAt": int(at * 1000)}
         if router:
             base["routerMark"] = router
+        if province is not None:
+            base["placeHint"] = province
         d = devices.clean_payload(dict(base, full=True, hours={}), at)
         d["ip"] = ip
         self.assertEqual(devices.save_ingest(d, at, "full"), devices.SAVED)
@@ -6159,6 +6177,48 @@ class AutoLocations(unittest.TestCase):
         finally:
             for ip in (other, self.CAFE):
                 stores.LOCATIONS.mutate(lambda d, ip=ip: views.edit_location(d, {"ip": ip, "remove": True, "confirm": True}))
+
+    def test_the_province_hint_is_kept_only_in_its_shape(self):
+        base = {"v": 2, "device": "device-autoan", "name": "a", "account": "a@example.com", "updatedAt": int(time.time() * 1000), "full": True, "hours": {}}
+        for good in (0, 1, 33):
+            self.assertEqual(devices.clean_payload(dict(base, placeHint=good), time.time()).get("placeHint"), good)
+        for bad in (34, -1, True, "1", 1.5, None, [1]):
+            with self.subTest(hint=bad):
+                self.assertNotIn("placeHint", devices.clean_payload(dict(base, placeHint=bad), time.time()))
+
+    def test_two_people_in_one_province_make_a_new_location(self):
+        # a new office nobody named: two people send from one new IP and their Macs say the same province
+        # văn phòng mới chưa ai gắn: hai người gửi từ cùng một IP mới và máy Mac của họ báo cùng một tỉnh
+        settings_place = settings.PLACE_HINT
+        settings.PLACE_HINT = True
+        try:
+            self.send(self.PEOPLE[0], self.CAFE, self.t0, province=3)
+            self.assertEqual(self.place_of(self.CAFE), "")
+            groups = views.unnamed_groups(devices.group_by_person(devices.read_all_devices(), self.t0 + 1), views.all_branches(), self.t0 + 1)
+            self.assertEqual(next(g for g in groups if g["ip"] == self.CAFE).get("province"), 3)
+            self.send(self.PEOPLE[1], self.CAFE, self.t0 + 60, province=3)
+            place = self.place_of(self.CAFE)
+            branch = next(b for b in views.all_branches() if b["id"] == place)
+            self.assertTrue(branch["name"].startswith(provinces.PROVINCES[3][0]))
+            self.assertEqual((branch["lat"], branch["lon"]), provinces.PROVINCES[3][1:])
+            self.assertEqual(stores.LOCATIONS.read()["autoIps"][self.CAFE]["how"], "place")
+            # never trusted for pairing, and removing its IP removes the location it made
+            # không bao giờ được tin khi ghép máy, và gỡ IP của nó thì gỡ luôn địa điểm nó tạo
+            self.assertFalse(views.same_place(self.CAFE, self.CAFE + "0"))
+            stores.LOCATIONS.mutate(lambda d: views.edit_location(d, {"ip": self.CAFE, "removeAuto": True}))
+            self.assertFalse(any(b["id"] == place for b in views.all_branches()))
+        finally:
+            settings.PLACE_HINT = settings_place
+
+    def test_a_province_from_a_named_network_is_not_kept(self):
+        settings_place = settings.PLACE_HINT
+        settings.PLACE_HINT = True
+        try:
+            for i, name in enumerate(self.PEOPLE[:2]):
+                self.send(name, self.OFFICE, self.t0 + i, province=1)
+            self.assertEqual(views.PLACE_SEEN.moves, {})
+        finally:
+            settings.PLACE_HINT = settings_place
 
     def test_the_admin_page_shows_the_hint_and_the_ip_that_joined(self):
         self.send(self.PEOPLE[0], self.OFFICE, self.t0)

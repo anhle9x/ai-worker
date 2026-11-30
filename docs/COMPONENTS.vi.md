@@ -8,8 +8,8 @@ Mọi phần của AI Worker: chạy ở đâu, cần gì, phiên bản nào đ�
 
 | Phần | Chạy trên | Ngôn ngữ | Phiên bản |
 |---|---|---|---|
-| Plugin (hook, `/office`, skill) | Máy nhân viên, bên trong Claude Code | TypeScript | `version` trong `.claude-plugin/plugin.json` (hiện 0.57.0) |
-| Máy chủ bảng tổng (webhook) | Máy chủ Linux | Python, chỉ thư viện chuẩn; dữ liệu trong SQLite | Theo bản phát hành của plugin |
+| Plugin (hook, `/office`, skill) | Máy nhân viên, bên trong Claude Code | TypeScript | `version` trong `.claude-plugin/plugin.json` (hiện 0.58.0) |
+| Máy chủ bảng nhóm (webhook) | Máy chủ Linux | Python, chỉ thư viện chuẩn; dữ liệu trong SQLite | Theo bản phát hành của plugin |
 | Trang bảng (sơ đồ xem kiểu Mặc định, 2.5D hay 3D, và bản đồ văn phòng kiểu 2D, 2.5D hay quả địa cầu 3D) | Trình duyệt | JavaScript, three.js cho sơ đồ 3D và bản đồ 2.5D, 3D | Theo bản phát hành của plugin |
 | Biểu tượng thanh menu | macOS, Windows, Ubuntu | Python (SwiftBar trên Mac, Ubuntu), app Swift (`macos-app/`), PowerShell và C# (Windows) | Máy chủ dựng cho mỗi lần tải |
 | Tiện ích trình duyệt cho quản lý | Chrome, Edge | JavaScript | `version` trong `extensions/manager/manifest.json` (hiện 0.1.0) |

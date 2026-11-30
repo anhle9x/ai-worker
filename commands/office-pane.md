@@ -1,5 +1,5 @@
 ---
-description: "Open the virtual office in a panel next to the chat. Mở văn phòng ảo trong một khung cạnh cuộc trò chuyện."
+description: "Open the office page in a panel next to the chat. Mở trang văn phòng trong một khung cạnh khung chat."
 disable-model-invocation: true
 ---
 

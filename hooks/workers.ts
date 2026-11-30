@@ -107,20 +107,20 @@ export function pickGemma(tagsJson: string): string | undefined {
   }
 }
 
-/** A server that runs Gemma for computers too weak to: its address, its name for the messages, and a key when it is not the dashboard that checks the computer. */
-/** Máy chủ chạy Gemma cho máy quá yếu: địa chỉ, tên để đưa vào thông báo, và một khoá khi bên kiểm máy không phải là bảng tổng. */
+/** A server that runs Gemma for computers too weak to: its address, its name for the messages, and a key when it is not the team board that checks the computer. */
+/** Máy chủ chạy Gemma cho máy quá yếu: địa chỉ, tên để đưa vào thông báo, và một khoá khi bên kiểm máy không phải là bảng nhóm. */
 export type GemmaServer = { url: string; host: string; model: string; key?: string }
 
 const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '[::1]']
 
 /**
- * The Gemma server in force. Lowest first: the one the company dashboard announced (`board`, https only, see gemmaServerIn), then
+ * The Gemma server in force. Lowest first: the one the team board announced (`board`, https only, see gemmaServerIn), then
  * the package's company.json and this computer's config.js (`open`), then its gemma-server.json (`secret`); the last one set wins, so
- * an address written on this computer always beats the dashboard's. Only https, since the text crosses a network; plain http only to
+ * an address written on this computer always beats the team board's. Only https, since the text crosses a network; plain http only to
  * this computer itself. No user:password@ part and no query. The key is read from `secret` alone (gemma-server.json, beside the web
- * folder and not in it), and is never sent to an address the dashboard announced: a key in a file the office page can read is ignored.
+ * folder and not in it), and is never sent to an address the team board announced: a key in a file the office page can read is ignored.
  */
-/** Máy chủ Gemma đang có hiệu lực. Thấp nhất trước: máy chủ do bảng tổng của công ty báo (`board`, chỉ https, xem gemmaServerIn), rồi company.json của gói và config.js của máy này (`open`), rồi gemma-server.json của nó (`secret`); cái đặt sau cùng thắng, nên địa chỉ ghi trên máy này luôn thắng địa chỉ của bảng tổng. Chỉ https, vì chữ đi qua mạng; http thường chỉ tới chính máy này. Không có phần user:password@ và không có query. Khoá chỉ đọc từ `secret` (gemma-server.json, nằm cạnh thư mục web chứ không ở trong), và không bao giờ gửi tới địa chỉ do bảng tổng báo: khoá nằm trong file mà trang văn phòng đọc được thì bị bỏ qua. */
+/** Máy chủ Gemma đang có hiệu lực. Thấp nhất trước: máy chủ do bảng nhóm báo (`board`, chỉ https, xem gemmaServerIn), rồi company.json của gói và config.js của máy này (`open`), rồi gemma-server.json của nó (`secret`); cái đặt sau cùng thắng, nên địa chỉ ghi trên máy này luôn thắng địa chỉ của bảng nhóm. Chỉ https, vì chữ đi qua mạng; http thường chỉ tới chính máy này. Không có phần user:password@ và không có query. Khoá chỉ đọc từ `secret` (gemma-server.json, nằm cạnh thư mục web chứ không ở trong), và không bao giờ gửi tới địa chỉ do bảng nhóm báo: khoá nằm trong file mà trang văn phòng đọc được thì bị bỏ qua. */
 export function readGemmaServer(open: unknown[], secret?: unknown, board?: unknown): GemmaServer | undefined {
   const obj = (v: unknown) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {})
   let found: GemmaServer | undefined
@@ -146,10 +146,10 @@ export function readGemmaServer(open: unknown[], secret?: unknown, board?: unkno
 }
 
 /**
- * The Gemma server in the answer to a send: an object to keep, null when the dashboard took it away, undefined when the answer
- * says nothing (an older dashboard, or the Go receiver), which keeps what is held.
+ * The Gemma server in the answer to a send: an object to keep, null when the team board took it away, undefined when the answer
+ * says nothing (an older team board, or the Go receiver), which keeps what is held.
  */
-/** Máy chủ Gemma trong câu trả lời cho một lần gửi: một đối tượng để giữ, null khi bảng tổng đã bỏ nó, undefined khi câu trả lời không nói gì (bảng tổng cũ hơn, hoặc bộ nhận Go), khi đó giữ cái đang có. */
+/** Máy chủ Gemma trong câu trả lời cho một lần gửi: một đối tượng để giữ, null khi bảng nhóm đã bỏ nó, undefined khi câu trả lời không nói gì (bảng nhóm cũ hơn, hoặc bộ nhận Go), khi đó giữ cái đang có. */
 export function gemmaServerIn(answer: string): { url: string; model?: string } | null | undefined {
   let g: unknown
   try {
@@ -217,8 +217,8 @@ export function gemmaFellBack(why: string, local: { text: string; isError: boole
   return { text: `${tx('[Answered by Gemma on this computer ({model}), not by the server.]', { model: GEMMA_MODEL })} ${why}\n\n${local.text}`, isError: false }
 }
 
-/** What a computer says of its Gemma to the dashboard: the model, marked when it runs on a server. No address. */
-/** Điều một máy nói với bảng tổng về Gemma của nó: mô hình, có đánh dấu khi chạy trên máy chủ. Không có địa chỉ. */
+/** What a computer says of its Gemma to the team board: the model, marked when it runs on a server. No address. */
+/** Điều một máy nói với bảng nhóm về Gemma của nó: mô hình, có đánh dấu khi chạy trên máy chủ. Không có địa chỉ. */
 export const gemmaLabel = (own: OwnWorkers) => (own.gemma ? (own.gemmaServer ? `${own.gemma} (server)` : own.gemma) : undefined)
 
 /** curl's arguments for asking Gemma on a server: the key from a file (a command line can be read by any process), the HTTP code on a last line of its own. */
@@ -368,7 +368,7 @@ export function ownTools(own: OwnWorkers): OwnTool[] {
       description:
         [
           tx('Ask ChatGPT through the Codex CLI (read-only mode, no web lookup): code review, finding bugs, suggesting tests, critiquing a technical design.'),
-          tx('What you send goes to OpenAI: do NOT send names or personal information, internal documents, company figures, passwords/API keys/.env, internal domains/IPs.'),
+          tx('What you send goes to OpenAI: do NOT send names or personal information, internal documents, team figures, passwords/API keys/.env, internal domains/IPs.'),
           tx('Paste the exact code to review into the prompt. It can take a few minutes.'),
         ].join(' '),
     })
@@ -380,7 +380,7 @@ export function ownTools(own: OwnWorkers): OwnTool[] {
       description:
         [
           tx('Ask Gemini through the Antigravity CLI (the free Google account of the user): web research from many sources, recent information.'),
-          tx('Send ONLY general knowledge questions: do NOT send code, documents, figures or people names of the company. It can take a few minutes.'),
+          tx('Send ONLY general knowledge questions: do NOT send code, documents, figures or people names of your team. It can take a few minutes.'),
         ].join(' '),
     })
   if (own.gemini)
@@ -421,7 +421,7 @@ export const PROMPT_WHERE_SCHEMA = {
       enum: ['here', 'server'],
       get description() {
         return [
-          tx('Where Gemma runs for this task (default here). here: anything with sensitive data (people names, internal documents, company figures), short tasks, and whenever you are not sure the text is free of sensitive data.'),
+          tx('Where Gemma runs for this task (default here). here: anything with sensitive data (people names, internal documents, team figures), short tasks, and whenever you are not sure the text is free of sensitive data.'),
           tx('server: only text with NO sensitive data that is long, needs more care, or comes as a batch.'),
         ].join(' ')
       },
@@ -472,7 +472,7 @@ export function delegationRules(own: OwnWorkers): string | undefined {
   const lines: string[] = []
   if (own.gemma && own.gemmaAlso)
     lines.push(
-      tx('- Gemma on this computer (tool ask_local, {model}): work with sensitive data (people names, internal documents, company figures) that needs summarizing, sorting or extracting information, and short tasks. The data does not leave the computer.', { model: own.gemma }),
+      tx('- Gemma on this computer (tool ask_local, {model}): work with sensitive data (people names, internal documents, team figures) that needs summarizing, sorting or extracting information, and short tasks. The data does not leave the computer.', { model: own.gemma }),
       tx('- Gemma on the server {host} (tool ask_local with where "server", {model}): only text with NO sensitive data that is long, needs more care, or comes as a batch. The text leaves this computer and the user is asked before each send. When you are not sure the text is free of sensitive data, treat it as sensitive and keep it on this computer.', { host: own.gemmaAlso.host, model: own.gemmaAlso.model }) +
         ' ' +
         tx('If the server fails, Gemma on this computer answers instead and the answer opens with a line saying so: pass that on to the user.') +
@@ -482,10 +482,10 @@ export function delegationRules(own: OwnWorkers): string | undefined {
   else if (own.gemma)
     lines.push(
       (own.gemmaServer
-        ? tx('- Gemma (tool ask_local, {model}, runs on the server {host}, not on this computer): work with sensitive data (people names, internal documents, company figures) that needs summarizing, sorting or extracting information.', { model: own.gemma, host: own.gemmaServer }) +
+        ? tx('- Gemma (tool ask_local, {model}, runs on the server {host}, not on this computer): work with sensitive data (people names, internal documents, team figures) that needs summarizing, sorting or extracting information.', { model: own.gemma, host: own.gemmaServer }) +
           ' ' +
           tx('The text leaves this computer for that server and the user is asked before each send: say so when you propose it, and never send passwords, keys or tokens.')
-        : tx('- Gemma (tool ask_local, {model}, runs on this computer): work with sensitive data (people names, internal documents, company figures) that needs summarizing, sorting or extracting information.', { model: own.gemma })) +
+        : tx('- Gemma (tool ask_local, {model}, runs on this computer): work with sensitive data (people names, internal documents, team figures) that needs summarizing, sorting or extracting information.', { model: own.gemma })) +
         ' ' +
         tx('Gemma is weaker than Claude and may invent details: check its result against the original text before using it.'),
     )
@@ -496,7 +496,7 @@ export function delegationRules(own: OwnWorkers): string | undefined {
         tx('When ChatGPT reports a bug, read the code again to check it; do not trust it right away.'),
     )
   if (own.gemini) {
-    lines.push(tx('- Gemini (ask_gemini): web research that needs many sources, or very recent information. Send only general questions, nothing from the company.'))
+    lines.push(tx('- Gemini (ask_gemini): web research that needs many sources, or very recent information. Send only general questions, nothing from your team.'))
     lines.push(tx('- Gemini drawing images (generate_image, Nano Banana): when the user needs an illustration, icon or slide image. Describe it with no real people, data or internal logos; once you have the image, open it and check it before handing it over.'))
   }
   if (own.chatgpt || own.gemini)
@@ -507,8 +507,8 @@ export function delegationRules(own: OwnWorkers): string | undefined {
     tx('Claude does the main part itself; delegate side work only when it fits, and always tell the user which part was done by whom.'),
     ...lines,
     own.gemma
-      ? tx('Never send to ChatGPT or Gemini: names or personal information, internal documents, unpublished company figures, passwords/API keys/tokens/.env files, internal domains/IPs. Work that needs that data goes to Gemma, or Claude does it itself.')
-      : tx('Never send to ChatGPT or Gemini: names or personal information, internal documents, unpublished company figures, passwords/API keys/tokens/.env files, internal domains/IPs. This computer has no Gemma, so Claude does work that needs that data itself.'),
+      ? tx('Never send to ChatGPT or Gemini: names or personal information, internal documents, unpublished team figures, passwords/API keys/tokens/.env files, internal domains/IPs. Work that needs that data goes to Gemma, or Claude does it itself.')
+      : tx('Never send to ChatGPT or Gemini: names or personal information, internal documents, unpublished team figures, passwords/API keys/tokens/.env files, internal domains/IPs. This computer has no Gemma, so Claude does work that needs that data itself.'),
     tx('Write prompts for the assistants with enough background (they cannot see the conversation) and paste the exact text to look at; do not tell them to read files on this computer.'),
   ].join('\n')
 }

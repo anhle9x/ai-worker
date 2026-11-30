@@ -9,12 +9,12 @@ For the admin who deploys AI Worker: what you need, the first deployment, releas
 To look at the board before deploying anything, run `python3 server/demo.py` (on Windows: `py server\demo.py`) on your own computer: it shows the board with sample people and needs no server (see the [README](../README.md#quick-start)).
 
 - **A Linux server** with `python3` 3.8 or newer and systemd. The webhook needs no outside libraries.
-- **A dedicated subdomain**, for example `aiworker.company.com`, with a DNS `A` record pointing to the server IP.
+- **A dedicated subdomain**, for example `aiworker.example.com`, with a DNS `A` record pointing to the server IP.
 - **Caddy** (or nginx) on the server for HTTPS. The webhook listens only inside the server; Caddy takes the outside connections.
-- **An allow-list of IPs:** the network IPs of the offices. A computer outside the list cannot see the dashboard, send numbers or download updates, unless an admin lets that computer send from any network ([Sending from outside the office](#sending-from-outside-the-office-chosen-computers)).
+- **An allow-list of IPs:** the network IPs of the offices. A computer outside the list cannot see the team board, send numbers or download updates, unless an admin lets that computer send from any network ([Sending from outside the office](#sending-from-outside-the-office-chosen-computers)).
 - **One signing computer** with `ssh-keygen` to keep the update signing key.
 
-Real addresses, the `INGEST_KEY` and the keys do not go into git. The repo only uses sample addresses such as `https://aiworker.company.com`.
+Real addresses, the `INGEST_KEY` and the keys do not go into git. The repo only uses sample addresses such as `https://aiworker.example.com`.
 
 ## Which setup for your size
 
@@ -43,12 +43,13 @@ When the limit is reached, a new computer is refused (`507 device limit reached`
    ```bash
    bash packaging/build.sh packaging/company.json
    ```
-   This makes `dist/AI-Worker-<version>-company.zip`.
+   This makes `dist/AI-Worker-<version>-company.zip`. Built on a Mac with Apple's Command Line Tools (`xcode-select --install`), it also makes the Mac installer with a window: `Install AI Worker.app` at the top of the zip, and the same app alone as `dist/AI-Worker-<version>-company-Mac.dmg`. Elsewhere the zip has only `INSTALL-Mac.command`. How the app works, its signature and what staff see the first time: [packaging/macos-installer/README.md](../packaging/macos-installer/README.md).
 
    To let the board know an office's new IP even when nobody moves with it (a line that changed its IP at night), set `ROUTER_MARK=1` in the server's `ai-worker.env` and run `install.sh` again, after telling staff (the line in brackets in `docs/employee-notice.md`); computers with plugin 0.57.0 or later follow it from their next send, with no new package. `"routerMark": true` inside `"sharing"` does the same from the package, for an older server. Each computer then sends 6 characters from a one-way hash of its router's MAC; the board learns a router once two people or more sent it from an office's named network on two days. Off by default.
-5. **Employees install.** Unzip, double-click `INSTALL-Mac.command` or `INSTALL-Windows.bat` (on Linux run `bash INSTALL-Linux.sh`), type the full name. The package contains the send code, so give it out inside the company only.
+   To let the board place a new office by itself, add `"locate": true` inside `"sharing"` before building (the Mac installers then install a small app named AI Worker, open Location Services and let macOS ask once), and set `PLACE_HINT=1` on the server. Macs then send only the province they are in, never the coordinates; two people or more at one new network in one province make a location named after it, marked "found by itself". It needs Wi-Fi on (not connected): a Mac on a cable with Wi-Fi off cannot tell where it is. Build the app once with `bash packaging/locate-mac/build-locate.sh` and keep `packaging/locate-mac/build/`: a rebuilt app is a new app to macOS and every Mac is asked again. This is personal data about where staff are: tell them first.
+5. **Employees install.** Unzip, double-click `Install AI Worker` (Mac; or send the `.dmg`), `INSTALL-Windows.bat`, or `INSTALL-Mac.command` on a Mac without the app (on Linux run `bash INSTALL-Linux.sh`), type the full name. The package contains the send code, so give it out inside your team only.
    On Windows there is also one installer file, `AI-Worker-Plugin.msi`, which the server fills with its own address and send code: see [Plugin installer for Windows (.msi)](#plugin-installer-for-windows-msi).
-6. **View the dashboard.** Open the board in a browser: `https://<board domain>` behind your HTTPS proxy (for example `https://aiworker.example.com`). The webhook listens only inside the server, so there is no address to open before the proxy is set up. Sign in with the OTP code. The `/board` page has a Plugin column showing which computers are not on the latest version yet.
+6. **View the team board.** Open the board in a browser: `https://<board domain>` behind your HTTPS proxy (for example `https://aiworker.example.com`). The webhook listens only inside the server, so there is no address to open before the proxy is set up. Sign in with the OTP code. The `/board` page has a Plugin column showing which computers are not on the latest version yet.
 7. **Add the Go receiver** (optional; only with tens of thousands of computers, see [Which setup for your size](#which-setup-for-your-size)). An office skips this step.
    - **Before:** a second IP for the server, or another port of the same IP such as 8443; a DNS record for the receiver's sub-domain (for example `ingest.example.com`) when it has a name of its own; a TLS certificate for that name under `/etc`, readable by the account `ai-worker`; the port open in the firewall. On the computer with the repository run `sh packaging/build-receiver.sh`, then copy `server/` to the server again (without Go, take the three files from the project's Releases page on GitHub and put them in `server/receiver-bin/`).
    - **Where:** on the server, in the `server/` folder. **Do:**
@@ -72,7 +73,7 @@ When the limit is reached, a new computer is refused (`507 device limit reached`
 
 Someone who works in Codex, Cursor or Gemini CLI can show on the same board, with or without Claude Code on their computer. A small connector (`connectors/`) does it: a hook that each tool runs when a session starts, a prompt is sent, the tool asks for an approval, a turn ends and the session closes.
 
-**Install on one computer.** In the unzipped company package:
+**Install on one computer.** In the unzipped team package:
 
 - macOS: double-click `INSTALL-Other-Tools-Mac.command`.
 - Ubuntu: open Terminal in the unzipped folder and type `bash INSTALL-Other-Tools-Linux.sh`.
@@ -106,7 +107,7 @@ The server has an MCP endpoint at `/mcp`. MCP (Model Context Protocol) is the co
 
 **Getting a key.**
 
-1. The person opens `https://aiworker.example.com/mcp/connect` in a browser on the company network and clicks **Get a code**. The page shows an 8-digit code. Admins and view-only accounts reach this page from the **Connect an AI tool** button on `/board`, and the Admin page shows the link with a **Copy link** button under **Paired devices and keys**.
+1. The person opens `https://aiworker.example.com/mcp/connect` in a browser on your organisation's network and clicks **Get a code**. The page shows an 8-digit code. Admins and view-only accounts reach this page from the **Connect an AI tool** button on `/board`, and the Admin page shows the link with a **Copy link** button under **Paired devices and keys**.
 2. An admin opens `/admin`, goes to **Paired devices and keys**, types the code and clicks **View request**. The card says it is a key for an AI tool. The admin chooses what the key may read (team and office totals only, or each person too), names the key and clicks **Approve**.
 3. The person's page then shows the key once, with the line to paste into each tool. Approve only a code the person read to you themselves: the code says nothing about who is asking.
 
@@ -226,19 +227,19 @@ What changes for the person: Gemma on their own computer keeps the data on that 
 
 **A computer that runs Gemma itself and is given the server too** has both, and Claude chooses per task. Anything with sensitive data, short tasks, and anything Claude is not sure about stay on the computer. Long text, careful work or a batch with no sensitive data may go to the server, and the person is still asked before each send. If the server cannot be reached, answers with an error or is cut off, Gemma on the computer answers instead and the answer opens with a line saying so; the server is then left alone for five minutes. To take the choice away, set `"gemmaMode"` in that computer's `config.js`: `"here"` never uses the server, `"server"` asks the server first (and still answers here when it fails); leaving it out means Claude chooses. Waiting in the server's queue does not yet count as a failure: that limit has to be measured on a real server first.
 
-The text goes from the computer straight to Ollama through Caddy. It does not pass the dashboard's program, and that block of Caddy keeps no access log.
+The text goes from the computer straight to Ollama through Caddy. It does not pass the team board's program, and that block of Caddy keeps no access log.
 
-**On the server.** These steps put Gemma on the dashboard's own server, at the path `/gemma` of the dashboard's address: no DNS name, certificate or port to add.
+**On the server.** These steps put Gemma on the team board's own server, at the path `/gemma` of the team board's address: no DNS name, certificate or port to add.
 
 1. Install Ollama with its official Linux installer (ollama.com/download) and pull the model: `ollama pull gemma4:31b`, or `gemma4:26b`, which is much lighter on a server with no graphics card. Leave Ollama listening on `127.0.0.1` (its default); do not set `OLLAMA_HOST=0.0.0.0`.
-2. Keep the dashboard's share of the machine. A limit on Ollama's CPU (`CPUQuota=` in a file under `/etc/systemd/system/ollama.service.d/`) must come with as many threads: Ollama starts one per core, and in one measurement 16 threads on 8 cores' worth ran about four times slower than 8 threads. Make a copy of the model that keeps to that count, and use its name on the Admin page: a file `Modelfile` holding the two lines `FROM gemma4:26b` and `PARAMETER num_thread 8`, then `ollama create gemma4-26b-server -f Modelfile`.
-3. Copy `server/gemma.caddy` next to your Caddyfile, put the dashboard's port in place of `8788` and your office ranges in place of the two sample ones (the same as in `aiworker.caddy`), add the line `import gemma.caddy` **inside** the dashboard's block, then `sudo systemctl reload caddy`. Caddy asks the dashboard at `GET /gemma/auth` with the head of each request only: a computer passes with its own key (`awd1.…`), one revoked on `/admin` loses Gemma at once, and from outside the office only a computer let send from "Any network" passes. No new key to hand out. The line `log_skip` needs Caddy 2.8 or later (`caddy version`); on an older Caddy write `skip_log` in its place, its name before 2.8.
+2. Keep the team board's share of the machine. A limit on Ollama's CPU (`CPUQuota=` in a file under `/etc/systemd/system/ollama.service.d/`) must come with as many threads: Ollama starts one per core, and in one measurement 16 threads on 8 cores' worth ran about four times slower than 8 threads. Make a copy of the model that keeps to that count, and use its name on the Admin page: a file `Modelfile` holding the two lines `FROM gemma4:26b` and `PARAMETER num_thread 8`, then `ollama create gemma4-26b-server -f Modelfile`.
+3. Copy `server/gemma.caddy` next to your Caddyfile, put the team board's port in place of `8788` and your office ranges in place of the two sample ones (the same as in `aiworker.caddy`), add the line `import gemma.caddy` **inside** the team board's block, then `sudo systemctl reload caddy`. Caddy asks the team board at `GET /gemma/auth` with the head of each request only: a computer passes with its own key (`awd1.…`), one revoked on `/admin` loses Gemma at once, and from outside the office only a computer let send from "Any network" passes. No new key to hand out. The line `log_skip` needs Caddy 2.8 or later (`caddy version`); on an older Caddy write `skip_log` in its place, its name before 2.8.
 
 4. Keep the model in memory between questions. Ollama unloads it after about five minutes with no question, and loading it again took about 50 seconds on a server with no graphics card. Add the line `Environment="OLLAMA_KEEP_ALIVE=1h"` under `[Service]` in the same file under `/etc/systemd/system/ollama.service.d/`, then `sudo systemctl daemon-reload && sudo systemctl restart ollama`. The model then holds its memory (about 17 GB for `gemma4:26b`) for an hour after each question.
 
-**On the Admin page.** In the section **Gemma server**, type `https://<the dashboard's address>/gemma` and the model (empty means `gemma4:31b`; for the copy above, `gemma4-26b-server`), then press **Check**. A good result says the address refused a request with no key (the gate is on) and that Ollama on this server has the model; an address that answers with no key is not safe to save. A server often cannot reach its own public address from inside; the check then says so and gives a `curl` to run from another computer, which must print 401. Press **Save** and type the OTP code again: the change is written in the Admin log. Each computer with a key of its own hears of it in the answer to its next send and uses it from its next Claude session; `/ai-worker:help` then says "Gemma, runs on the server …". An empty address and **Save** turns it off for every computer.
+**On the Admin page.** In the section **Gemma server**, type `https://<the team board's address>/gemma` and the model (empty means `gemma4:31b`; for the copy above, `gemma4-26b-server`), then press **Check**. A good result says the address refused a request with no key (the gate is on) and that Ollama on this server has the model; an address that answers with no key is not safe to save. A server often cannot reach its own public address from inside; the check then says so and gives a `curl` to run from another computer, which must print 401. Press **Save** and type the OTP code again: the change is written in the Admin log. Each computer with a key of its own hears of it in the answer to its next send and uses it from its next Claude session; `/ai-worker:help` then says "Gemma, runs on the server …". An empty address and **Save** turns it off for every computer.
 
-An address written on a computer itself (`"gemmaServer": {"url": "…", "model": "…"}` in its `config.js`, or in the company package's `company.json` next to `"sharing"`) always wins over the one the Admin page announces. The address must be `https://`; plain `http://` is accepted only for the computer itself, and never from the dashboard. A separate machine for Gemma is not covered by this template yet.
+An address written on a computer itself (`"gemmaServer": {"url": "…", "model": "…"}` in its `config.js`, or in the team package's `company.json` next to `"sharing"`) always wins over the one the Admin page announces. The address must be `https://`; plain `http://` is accepted only for the computer itself, and never from the team board. A separate machine for Gemma is not covered by this template yet.
 
 **Try it from a computer.** The Check button asks from the server itself, and many servers cannot reach their own public address, so the sure test is one question from a computer with a key of its own, on a network the server counts as the office (or a computer let send from "Any network"). On macOS or Linux, in a terminal; the key goes through a file, never on the command line, and the text sent is two words:
 
@@ -246,17 +247,17 @@ An address written on a computer itself (`"gemmaServer": {"url": "…", "model":
 H=$(mktemp) && python3 -c "import glob,json,os;print('Authorization: Bearer '+json.load(open(glob.glob(os.path.expanduser('~/.claude/plugins/store/ai-worker_ai-worker-*.json'))[0]))['deviceKey'])" > "$H" && curl -s -m 600 -H @"$H" -w '\nHTTP %{http_code}, %{time_total} s\n' https://aiworker.example.com/gemma/api/chat -d '{"model":"gemma4-26b-server","stream":false,"think":false,"messages":[{"role":"user","content":"Reply with two words: hello there"}]}'; rm -f "$H"
 ```
 
-A good result ends with `HTTP 200` under an answer from Gemma. `401`: the dashboard did not take the key. `403`: the computer counts as outside the office and is not let send from any network. `502`: Caddy could not reach Ollama. The first answer can take a minute while the model is loaded into memory.
+A good result ends with `HTTP 200` under an answer from Gemma. `401`: the team board did not take the key. `403`: the computer counts as outside the office and is not let send from any network. `502`: Caddy could not reach Ollama. The first answer can take a minute while the model is loaded into memory.
 
 **How many people one server carries** has not been measured: it depends on the server's graphics card. With no graphics card, expect a few tokens a second at best: time one answer with `ollama run <model> --verbose --think=false "…"` before telling people to rely on it. Measured on a virtual machine with 16 virtual cores and no graphics card: `gemma4:26b` wrote about 3.5 tokens a second with 8 threads and read about 16, so a paragraph of 150 words took about two minutes; `gemma4:31b` wrote 0.4 tokens a second and took ten. On such a machine Gemma serves short tasks for one person at a time; for more, use a machine with a graphics card. Ollama answers one request per model at a time unless `OLLAMA_NUM_PARALLEL` is set higher (each parallel request needs more memory), and queues the rest in order, up to `OLLAMA_MAX_QUEUE` (512 by default). The plugin waits nine minutes for an answer, then says the server is busy. Measure on your own server before telling people to rely on it: time one request with `curl` against `/api/chat`, then several at once.
 
 **When the server cannot be reached** from a computer with no Gemma of its own, the person is told so by name, and Claude does the work itself. Nothing is sent to another assistant instead.
 
-**Turning it off and removing it.** Empty the address on the Admin page and press **Save**: every computer drops it at its next send. Then delete the line `import gemma.caddy` from the dashboard's block (only that line: a backup copy of the file may miss later changes), run `caddy validate`, then `sudo systemctl reload caddy`. To remove Ollama and its models, follow "Uninstall" in Ollama's Linux documentation, and delete the folder `/etc/systemd/system/ollama.service.d/` if you made one. Removing the models cannot be undone.
+**Turning it off and removing it.** Empty the address on the Admin page and press **Save**: every computer drops it at its next send. Then delete the line `import gemma.caddy` from the team board's block (only that line: a backup copy of the file may miss later changes), run `caddy validate`, then `sudo systemctl reload caddy`. To remove Ollama and its models, follow "Uninstall" in Ollama's Linux documentation, and delete the folder `/etc/systemd/system/ollama.service.d/` if you made one. Removing the models cannot be undone.
 
 ## Plugin installer for Windows (.msi)
 
-Instead of the zip, staff computers on Windows can install from one file, `AI-Worker-Plugin.msi`. It installs for the person only, with no admin rights, and has an entry in Settings > Apps. The file itself is the same for every company: GitHub builds it with a placeholder, and your server fills in its own address, the send code (`INGEST_KEY`) and the update signing keys at the moment an admin downloads it. So the send code never goes to GitHub, and you do not build anything on your own computer.
+Instead of the zip, staff computers on Windows can install from one file, `AI-Worker-Plugin.msi`. It installs for the person only, with no admin rights, and has an entry in Settings > Apps. The file itself is the same for every team: GitHub builds it with a placeholder, and your server fills in its own address, the send code (`INGEST_KEY`) and the update signing keys at the moment an admin downloads it. So the send code never goes to GitHub, and you do not build anything on your own computer.
 
 1. **Fetch the file**, on the computer with the repository and the `gh` command signed in. It takes the newest successful run of the published repository (the job `plugin-msi`), where Actions run for free; a fork passes its own: `bash packaging/windows-msi/fetch-msi.sh owner/repository branch`.
    ```bash
@@ -264,7 +265,7 @@ Instead of the zip, staff computers on Windows can install from one file, `AI-Wo
    ```
    Right result: `Fetched AI-Worker-Plugin.msi ...`, and the file is in `server/menubar/` (it is not kept in git). Copy `server/` to the server and run `install.sh` as usual. The file carries the plugin of the version it was built from: fetch it again after each release.
 2. **Release once** with `packaging/release.sh` before handing the file out: the server takes the update signing keys from the newest release. Without a release the plugin installs but does not update itself with `/update`.
-3. **Download:** the Admin page, section **Plugin for staff computers (Windows)**, button **Download AI-Worker-Plugin.msi**. The section shows only when the server has the file. Every download is written in the Admin log ("Downloaded the staff plugin installer"). The file holds the send code, like the company zip: give it out inside the company only.
+3. **Download:** the Admin page, section **Plugin for staff computers (Windows)**, button **Download AI-Worker-Plugin.msi**. The section shows only when the server has the file. Every download is written in the Admin log ("Downloaded the staff plugin installer"). The file holds the send code, like the team zip: give it out inside your team only.
 4. **On the staff computer:** open the file and click **Install**. If Windows says "Windows protected your PC" (the file is not signed), click **More info**, then **Run anyway**. Leave **Finish the setup now** ticked and click **Finish**: a window does the same steps as `INSTALL-Windows.bat` (Claude signed in, full name, registering the plugin with Claude Code). Right result: the window ends with "Done. Open (or reopen) Claude Code, then type /office". The window can be run again from the Start menu, **Finish AI Worker setup**, for example after a silent install (`msiexec /i AI-Worker-Plugin.msi /qn`, which shows no finish screen).
 5. **Updates** still come with `/update`. Installing a newer `.msi` over the old one keeps the plugin; running the setup again never puts back a plugin older than the one `/update` installed.
 6. **To remove it:** Settings > Apps > **AI Worker plugin** > Uninstall. This unregisters the plugin from Claude Code and deletes the plugin folder with its `company.json`; the person's own data in `%USERPROFILE%\.local\share\ai-worker` stays.
@@ -278,7 +279,7 @@ Managers see in the menu bar how many people are waiting for an answer, without 
 - **Download:** the Admin page, section "Menu bar icon": "Download for macOS ▾" (.dmg when the server has the built app, and .zip), "Download for Windows ▾" (.msi, and the old PowerShell installer "AI-Worker-windows.zip"), "Download for Ubuntu (.deb)". Without `MENUBAR_MAC_APP`, "Download for macOS" gives the SwiftBar-based installer instead of the app.
 - **Ubuntu:** open the .deb with App Center, or `sudo apt install ./ai-worker-menubar.deb`; apt adds the AppIndicator libraries, the icon starts at every login, and `sudo apt remove ai-worker-menubar` takes it away.
 - **Pairing:** the manager clicks the icon and enters their own account and 6-digit code; an account may pair 2 computers. A manager without an account reads the icon's code to an admin, who enters it under Paired devices and keys.
-- **The macOS app is built once per company** on a Mac with Apple's Command Line Tools, then served by the server:
+- **The macOS app is built once per team** on a Mac with Apple's Command Line Tools, then served by the server:
 
 ```bash
 bash server/menubar/macos-app/build.sh https://your-board-address auto "AI Worker"
@@ -306,15 +307,15 @@ People who use Telegram every day can log in to the board with Telegram's button
 1. **Make a bot** (in the Telegram app, phone or computer):
    1. Search for **@BotFather** and open the account with the blue check mark.
    2. Send `/newbot`. BotFather asks for a name: type the name people will see when they confirm a login, for example `AI Worker`.
-   3. BotFather asks for a username: type one that ends in `bot` and is not taken, for example `yourcompany_aiworker_bot`. If it says the name is taken, try another.
+   3. BotFather asks for a username: type one that ends in `bot` and is not taken, for example `yourteam_aiworker_bot`. If it says the name is taken, try another.
    4. BotFather replies "Done! Congratulations on your new bot" with the line **"Use this token to access the HTTP API:"** followed by the **token**, which looks like `1234567890:AAH...`. Keep this message open for step 3. The token can sign a login for anyone: do not post it in a chat or a screenshot.
    5. Optional: send `/setuserpic`, pick the bot and send your logo, so people recognise it when they confirm.
-2. **Tie the bot to the board's address** (still in @BotFather): send `/setdomain`, pick the bot, and send the board's domain without `https://`, for example `aiworker.company.com`. Correct result: "Success! Domain updated."
+2. **Tie the bot to the board's address** (still in @BotFather): send `/setdomain`, pick the bot, and send the board's domain without `https://`, for example `aiworker.example.com`. Correct result: "Success! Domain updated."
 3. **Give the server the token and the username.** From your computer, run this; it asks for the token without showing it on screen:
    ```bash
    ssh -t <ssh-user>@<server-IP-or-name> 'read -rsp "Bot token: " T; echo; read -rp "Bot username (no @): " N; printf "TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_BOT_NAME=%s\n" "$T" "$N" | sudo tee -a /etc/ai-worker.env >/dev/null && sudo systemctl restart ai-worker-webhook && echo DONE'
    ```
-   At `Bot token:` paste the token from step 1.4 and press Enter (nothing shows, that is expected). At `Bot username (no @):` type the username from step 1.3, for example `yourcompany_aiworker_bot`. Correct result: `DONE`, and the login page shows a **Log in with Telegram** button under "or".
+   At `Bot token:` paste the token from step 1.4 and press Enter (nothing shows, that is expected). At `Bot username (no @):` type the username from step 1.3, for example `yourteam_aiworker_bot`. Correct result: `DONE`, and the login page shows a **Log in with Telegram** button under "or".
    Or edit the file by hand with `sudo nano /etc/ai-worker.env`, add the two lines below, save, and run `sudo systemctl restart ai-worker-webhook`:
    ```
    TELEGRAM_BOT_TOKEN=<the token>
@@ -460,7 +461,7 @@ Employee computers ask the server at most once every 4 hours, and 30 minutes lat
 
 ## Data sent to the server
 
-Only the company package sends; the normal package sends nothing. The numbers go to the company's own server, not to outsiders.
+Only the team package sends; the normal package sends nothing. The numbers go to the team's own server, not to outsiders.
 
 **Sent:** full name, the email of the Claude account and the email typed at install, a random computer ID, a hardware mark (the computer's own id after a one-way hash, so a reinstalled plugin is still the same computer; never shown on the board), internal IP, number of open sessions, working, waiting for an answer, the model in use, the Claude account quota, tokens and cost per hour, number of tasks given to each assistant, the kinds of helper assistants running, the assistants present on the computer, the plugin version, and how many times per hour the plugin stopped or asked about something (counts only, never what it was). The server also records the public IP of the sending computer by itself, and keeps the internal IPs each computer used in the last 30 days. It adds cost, tokens and tasks up into one total per person per day and keeps those totals for up to 13 months.
 
@@ -478,7 +479,7 @@ To turn sending off on one computer: add `"sharing": { "enabled": false }` to `~
 
 The product comes in English and Vietnamese.
 
-- **Pages** (the on-computer office page, the dashboard, the admin page): each page has an EN / VI switch, and the choice is remembered in the browser. The first time, the page follows the browser language.
+- **Pages** (the on-computer office page, the team board, the admin page): each page has an EN / VI switch, and the choice is remembered in the browser. The first time, the page follows the browser language.
 - **Plugin:** the installer saves the `language` field (`"en"` or `"vi"`) in `~/.local/share/ai-worker/user.json`, and the plugin reads it. You can edit that field by hand. The environment variable `AI_WORKER_LANG` (`en` or `vi`) wins over the file.
 - **Installers:** `AI_WORKER_LANG=en` or `vi` forces the language; without it the installer uses the computer's language (on a Mac it asks macOS, on Windows it uses the Windows language) and falls back to English.
 - **Server:** the language of each page is the visitor's choice first; `DEFAULT_LANG` (`en` or `vi`) in `/etc/ai-worker.env` sets the language for visitors who have not chosen, otherwise the browser language is used, then English.
@@ -496,7 +497,7 @@ No server but a shared drive: leave out `webhook` and set `folders` to the path 
 ## Protecting against floods (DDoS)
 
 The server limits what one client can use: connections in all and per IP, header size, the life of a connection, memory and threads (`MemoryMax`, `TasksMax`, `LimitNOFILE` in the service file; memory 1 GB, or 45% of the machine with the Go receiver, `WEBHOOK_MEMORY_MB` to set it). So a flood makes this service slow or stops it, without taking the whole server down. No software on the server can stop a large flood, because the traffic fills the network before it arrives.
-- **Best:** keep it reachable only from your company network, as the template `server/aiworker.caddy` does.
+- **Best:** keep it reachable only from your organisation's network, as the template `server/aiworker.caddy` does.
 - **If it must be open to the Internet:** put it behind a protection service such as Cloudflare.
 - **nginx instead of Caddy:** set `proxy_set_header X-Forwarded-For $remote_addr;` and `proxy_set_header X-Forwarded-Proto $scheme;`, otherwise visitors can fake their IP and get past the login limits. The webhook trusts these headers from a local proxy; `TRUST_PROXY=0` turns that off.
 - **One limit that remains:** everyone in the install package shares `INGEST_KEY`. A computer that already has its own key can no longer be sent for with it, but while `SHARED_KEY_MODE` is `allow` someone holding the package can still enrol a new computer under a false name. If a package leaks, set `SHARED_KEY_MODE=known-only` (no new computer gets in) and revoke on the Admin page any computer that should not be there.

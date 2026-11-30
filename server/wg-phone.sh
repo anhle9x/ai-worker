@@ -1,8 +1,8 @@
 #!/bin/bash
 # One admin's phone reaches the dashboard and /admin from any network (home, 4G) through WireGuard, without opening the login to the Internet.
-# Một điện thoại của quản trị tới được bảng tổng và /admin từ mọi mạng (ở nhà, 4G) qua WireGuard, không mở trang đăng nhập ra Internet.
+# Một điện thoại của quản trị tới được bảng nhóm và /admin từ mọi mạng (ở nhà, 4G) qua WireGuard, không mở trang đăng nhập ra Internet.
 # Run on the dashboard server: sudo bash wg-phone.sh <the server's public IP>. See docs/INSTALL.md, "The Admin page from a phone away from the office".
-# Chạy trên máy chủ bảng tổng: sudo bash wg-phone.sh <IP công khai của máy chủ>. Xem docs/INSTALL.vi.md, "Trang Quản trị từ điện thoại ở ngoài văn phòng".
+# Chạy trên máy chủ bảng nhóm: sudo bash wg-phone.sh <IP công khai của máy chủ>. Xem docs/INSTALL.vi.md, "Trang Quản trị từ điện thoại ở ngoài văn phòng".
 # One more device later, on the running tunnel: sudo bash wg-phone.sh --add <name> <IP> (a phone, QR code), or with --key at the end
 # (a computer whose WireGuard app made its own key: paste its public key, get the lines to add as text).
 # Thêm một thiết bị sau đó, trên đường hầm đang chạy: sudo bash wg-phone.sh --add <tên> <IP> (điện thoại, mã QR), hoặc thêm --key ở cuối

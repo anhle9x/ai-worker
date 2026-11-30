@@ -5,7 +5,7 @@ import { trailNote, trailProblems } from '../hooks/committrail'
 test('a good message has nothing to fix, and a light change needs only its subject', () => {
   expect(trailProblems('fix(board): the arrow stands inside the box\n\nRoot cause: the default arrow of the select, ops.css:324\nMeasured: `node tests/check-map-layout.js` → 21 checks passed')).toEqual([])
   expect(trailProblems('docs(readme): say how to turn the check on')).toEqual([])
-  expect(trailProblems('feat(server): count the hours left out\n\nMeasured: not run — needs the company server')).toEqual([])
+  expect(trailProblems('feat(server): count the hours left out\n\nMeasured: not run — needs the team server')).toEqual([])
 })
 
 test('a fix without its cause or what was measured is named, one line each', () => {

@@ -1,6 +1,6 @@
 Tiếng Việt | [English](USER-GUIDE.md)
 
-# Văn phòng AI Worker: hướng dẫn sử dụng
+# AI Worker: hướng dẫn sử dụng
 
 Hướng dẫn này dành cho người dùng AI Worker hằng ngày, chia theo vai. Tìm vai của bạn trong bảng dưới và chỉ cần đọc phần đó.
 
@@ -11,14 +11,14 @@ Việc cài máy chủ và đóng gói file cài là việc của người quả
 | Bạn là | Bạn dùng | Đọc phần |
 |---|---|---|
 | **Nhân viên** làm việc với Claude | Plugin trên máy mình: trang văn phòng, khung bên cạnh, thanh cập nhật | [1. Nhân viên](#1-nhân-viên) |
-| **Quản lý** theo dõi đội | Bảng tổng trên trình duyệt, biểu tượng thanh menu hoặc tiện ích trình duyệt | [2. Quản lý](#2-quản-lý) |
-| **Quản trị** bảng tổng | Trang Quản trị: tài khoản, màn hình TV, địa điểm, gói Team | [3. Quản trị](#3-quản-trị) |
+| **Quản lý** theo dõi đội | Bảng nhóm trên trình duyệt, biểu tượng thanh menu hoặc tiện ích trình duyệt | [2. Quản lý](#2-quản-lý) |
+| **Quản trị** bảng nhóm | Trang Quản trị: tài khoản, màn hình TV, địa điểm, gói Team | [3. Quản trị](#3-quản-trị) |
 
 Một số từ dùng trong hướng dẫn:
 
 - **Phiên:** một cuộc trò chuyện với Claude trong thẻ Code của app Claude (hoặc lệnh `claude`).
 - **Trợ lý phụ:** Gemini, ChatGPT và Gemma. Claude giao việc phụ cho các trợ lý này; có hay không đều được.
-- **Bảng tổng:** trang của cả công ty, chạy trên máy chủ của công ty.
+- **Bảng nhóm:** trang cộng số liệu của cả nhóm, chạy trên máy chủ của nhóm.
 - **Mã OTP:** mã 6 số trong app Google Authenticator hoặc Microsoft Authenticator, 30 giây đổi một lần.
 
 ---
@@ -32,8 +32,8 @@ Người quản trị gửi bạn một file zip. Bên trong có `GUIDE.vi.txt`;
 1. Giải nén vào thư mục bất kỳ.
 2. Bấm đúp `INSTALL-Mac.command` (Mac) hoặc `INSTALL-Windows.bat` (Windows). Trên Ubuntu, mở Terminal ở thư mục đó và gõ `bash INSTALL-Linux.sh`.
    - Lần đầu, máy Mac có thể chặn file. Mở **System Settings > Privacy & Security**, kéo xuống dòng báo file bị chặn, bấm **Open Anyway**, rồi bấm đúp file lần nữa. (Từ macOS 15, chuột phải > Open không còn cho qua.)
-3. Gói của công ty sẽ hỏi họ tên. Gõ đúng tên đồng nghiệp vẫn gọi bạn.
-4. Bộ cài hỏi có cài các trợ lý phụ không. Đồng ý với trợ lý công ty đang dùng; bỏ qua hết cũng được.
+3. Gói cho nhóm sẽ hỏi họ tên. Gõ đúng tên đồng nghiệp vẫn gọi bạn.
+4. Bộ cài hỏi có cài các trợ lý phụ không. Đồng ý với trợ lý nhóm đang dùng; bỏ qua hết cũng được.
 5. Khi cửa sổ báo **Xong**, bấm Enter, rồi thoát hẳn app Claude và mở lại. Trên Windows, đóng cửa sổ chỉ làm app ẩn đi: bấm chuột phải vào biểu tượng Claude cạnh đồng hồ rồi chọn **Exit**.
 
 **Đúng là:** trong phiên mới, gõ `/office` thì trình duyệt mở một trang có phiên của bạn.
@@ -48,9 +48,9 @@ Gõ trong ô chat của thẻ Code:
 |---|---|
 | `/office` | Mở trang văn phòng của máy này trên trình duyệt |
 | `/office-pane` | Mở văn phòng trong khung bên cạnh ô chat |
-| `/update` | Kiểm tra bản mới trên máy chủ công ty và cài |
+| `/update` | Kiểm tra bản mới trên máy chủ của nhóm và cài |
 | `/ai-worker:help` | Liệt kê những gì plugin có trên máy này: lệnh, skill, trợ lý phụ |
-| `/ai-worker:board` | Cho quản lý: ghép máy này với bảng công ty, để Claude trả lời được câu hỏi về cả đội (xem 2.5) |
+| `/ai-worker:board` | Cho quản lý: ghép máy này với bảng nhóm, để Claude trả lời được câu hỏi về cả đội (xem 2.5) |
 | `/ai-worker:voice` | Nói thay vì gõ, có cả tiếng Việt: mở trang cài đặt đọc chính tả của máy này và hiện các bước |
 
 **Nói thay vì gõ.** Bạn không cần tự tìm trang cài đặt: gõ `/ai-worker:voice`, hoặc cứ nói với Claude là bạn muốn nói thay vì gõ. Trên Mac, lệnh mở trang Keyboard của System Settings, ở đó bạn bật Dictation và tick ngôn ngữ của mình một lần; sau đó chỉ cần bấm phím micro một lần trong ô soạn tin (đừng giữ: giữ phím là gọi Siri) rồi nói. Trên Windows, lệnh mở trang Language & region, ở đó bạn thêm ngôn ngữ của mình một lần; sau đó bấm phím Windows + H. Plugin không đổi cài đặt nào và không nghe gì cả: tính năng đọc chính tả là của chính máy bạn. Mac ghi ngay dưới mục Dictation là giọng nói ở lại trên máy hay gửi về Apple; Windows gửi về Microsoft. Khi giọng nói rời khỏi máy thì đừng đọc tên người hay số liệu nội bộ.
@@ -63,7 +63,7 @@ Gõ trong ô chat của thẻ Code:
 - **Trợ lý phụ** (xem 1.4): Claude tự giao việc phụ cho Gemma, ChatGPT hoặc Gemini, nhưng chỉ cho những trợ lý đã cài trên máy bạn. Danh sách cho biết máy bạn có cái nào.
 - **Skill cho người viết code hoặc vận hành hệ thống,** như `/ai-worker:tdd`, `/ai-worker:qa-test`, `/ai-worker:security-audit`, `/ai-worker:write-spec`, và trợ lý `planner` cho quyết định lớn. Chúng cũng đi kèm plugin; bạn không làm loại việc đó thì cứ bỏ qua. Một vài skill cần thêm công cụ: xem [SKILLS.vi.md](SKILLS.vi.md).
 
-Plugin tự thêm các công cụ của nó (các trợ lý phụ, và bảng khi đã ghép): Claude Code liệt kê chúng dưới tên `ai-worker`, và không có máy chủ MCP riêng nào để cài thêm.
+Plugin tự thêm các công cụ của nó (các trợ lý phụ, và bảng nhóm khi đã ghép): Claude Code liệt kê chúng dưới tên `ai-worker`, và không có máy chủ MCP riêng nào để cài thêm.
 
 ### 1.3 Trang văn phòng (`/office`)
 
@@ -85,11 +85,11 @@ Trang mở từ một file trên máy bạn. Nội dung chat không đi đâu c�
 
 ### 1.4 Trợ lý phụ
 
-Claude giao việc phụ cho các trợ lý theo quy định của công ty:
+Claude giao việc phụ cho các trợ lý theo quy định của nhóm:
 
 | Trợ lý | Giỏi việc gì | Quy tắc dữ liệu |
 |---|---|---|
-| **Gemma** | Tóm tắt, phân loại | Trợ lý duy nhất được nhận dữ liệu nhạy cảm. Chạy ngay trên máy bạn (`gemma4:26b`, với máy đủ mạnh) thì dữ liệu không rời máy. Với máy quá yếu, Gemma có thể chạy trên máy chủ của công ty: khi đó chữ gửi đi rời máy bạn tới máy chủ đó, Claude nêu tên máy chủ và hỏi bạn trước mỗi lần gửi. Máy mạnh mà được cho thêm máy chủ thì giữ dữ liệu nhạy cảm trên máy và có thể gửi chữ dài không có dữ liệu nhạy cảm lên máy chủ, vẫn hỏi bạn trước; máy chủ hỏng thì Gemma trên máy bạn trả lời và nói rõ điều đó |
+| **Gemma** | Tóm tắt, phân loại | Trợ lý duy nhất được nhận dữ liệu nhạy cảm. Chạy ngay trên máy bạn (`gemma4:26b`, với máy đủ mạnh) thì dữ liệu không rời máy. Với máy quá yếu, Gemma có thể chạy trên máy chủ của nhóm: khi đó chữ gửi đi rời máy bạn tới máy chủ đó, Claude nêu tên máy chủ và hỏi bạn trước mỗi lần gửi. Máy mạnh mà được cho thêm máy chủ thì giữ dữ liệu nhạy cảm trên máy và có thể gửi chữ dài không có dữ liệu nhạy cảm lên máy chủ, vẫn hỏi bạn trước; máy chủ hỏng thì Gemma trên máy bạn trả lời và nói rõ điều đó |
 | **ChatGPT** | Xem lại code, tìm lỗi | Không bao giờ nhận tên người, tài liệu nội bộ, số liệu hay mật khẩu |
 | **Gemini** | Tra cứu web, tạo ảnh | Như ChatGPT |
 
@@ -108,13 +108,13 @@ Khi người quản trị phát hành bản mới, thanh trên ô chat báo có 
 1. Bấm **Cập nhật** và chờ báo đã cài xong.
 2. Trong app Claude desktop (Mac, Windows, Linux), một câu hỏi hiện ra đề nghị đóng app rồi mở lại: chọn **Mở lại ngay** (các phiên đang làm dở sẽ dừng), hoặc **Để sau** rồi tự làm. Ở nơi khác thì thoát hẳn app Claude rồi mở lại.
 
-Bản mới chỉ được cài khi có chữ ký đúng của người quản trị. Máy phải ở trong mạng công ty mới tải được, trừ khi quản trị đã cho máy đó gửi từ mọi mạng. Bản trước được giữ trong thư mục `ai-worker.old` cạnh thư mục plugin.
+Bản mới chỉ được cài khi có chữ ký đúng của người quản trị. Máy phải ở trong mạng của tổ chức mới tải được, trừ khi quản trị đã cho máy đó gửi từ mọi mạng. Bản trước được giữ trong thư mục `ai-worker.old` cạnh thư mục plugin.
 
 ### 1.6 Máy bạn gửi những gì
 
-Chỉ gói của công ty mới gửi; gói thường không gửi gì.
+Chỉ gói cho nhóm mới gửi; gói thường không gửi gì.
 
-- **Gửi lên máy chủ công ty:** họ tên, email tài khoản Claude, mã máy, địa chỉ IP, số phiên đang mở, đang làm, đang chờ và vì sao chờ (xin quyền, câu hỏi hay cần đăng nhập lại, mỗi loại một con số), token, chi phí, hạn mức, số việc giao cho từng trợ lý, phiên bản plugin; cùng với bản băm một chiều của mã phần cứng máy, các model Claude và loại trợ lý đang dùng, trợ lý nào đã cài, số lần plugin đã chặn, và một bản ghi cho mỗi việc giao cho trợ lý (độ dài, kết quả và dấu vân tay, không bao giờ có chữ).
+- **Gửi lên máy chủ của nhóm:** họ tên, email tài khoản Claude, mã máy, địa chỉ IP, số phiên đang mở, đang làm, đang chờ và vì sao chờ (xin quyền, câu hỏi hay cần đăng nhập lại, mỗi loại một con số), token, chi phí, hạn mức, số việc giao cho từng trợ lý, phiên bản plugin; cùng với bản băm một chiều của mã phần cứng máy, các model Claude và loại trợ lý đang dùng, trợ lý nào đã cài, số lần plugin đã chặn, và một bản ghi cho mỗi việc giao cho trợ lý (độ dài, kết quả và dấu vân tay, không bao giờ có chữ).
 - **Bộ nối cho Codex, Cursor và Gemini CLI gửi,** nếu bạn đã cài (xem 1.10): họ tên và email, mã máy, và với mỗi công cụ là số phiên đang mở, đang làm, đang chờ.
 - **Không bao giờ gửi:** nội dung chat, câu hỏi, câu trả lời, tên file, nội dung file, tên dự án.
 
@@ -150,14 +150,14 @@ Rồi xoá thư mục `claude-plugins-ai-worker` trong thư mục người dùng
 |---|---|
 | Ở phiên mới, danh sách không có `/office` hay `/update`, hoặc có dòng `/office isn't a command here` | Trước tin nhắn đầu tiên, app chỉ biết các tên `ai-worker:office`, `ai-worker:office-pane` và `ai-worker:update`: chọn một tên trong danh sách. Gõ `/office` rồi bấm Enter cũng chạy. |
 | Gõ `/office` không có gì | Thoát hẳn app Claude rồi mở lại, hoặc gõ `/reload-plugins` |
-| Bộ cài báo không tới được máy chủ | Số liệu của bạn chưa lên bảng tổng. Kiểm tra máy đang ở mạng công ty và gửi ảnh chụp cho người quản trị |
+| Bộ cài báo không tới được máy chủ | Số liệu của bạn chưa lên bảng nhóm. Kiểm tra máy đang ở mạng của tổ chức và gửi ảnh chụp cho người quản trị |
 | Thiếu bàn của một trợ lý phụ | Trợ lý đó chưa cài hoặc chưa đăng nhập; xem 1.4 |
-| Cập nhật không được | Kiểm tra máy đang ở mạng công ty; nếu vẫn lỗi, xin người quản trị gói cài mới |
-| `/update` báo mạng bạn đang dùng chưa được phép vào máy chủ công ty | Máy bạn không bị lỗi gì: máy chủ chỉ trả lời những mạng mà quản trị viên đã thêm. Gõ lại `/update` khi ở văn phòng, hoặc nhờ quản trị viên thêm mạng bạn đang dùng |
+| Cập nhật không được | Kiểm tra máy đang ở mạng của tổ chức; nếu vẫn lỗi, xin người quản trị gói cài mới |
+| `/update` báo mạng bạn đang dùng chưa được phép vào máy chủ của nhóm | Máy bạn không bị lỗi gì: máy chủ chỉ trả lời những mạng mà quản trị viên đã thêm. Gõ lại `/update` khi ở văn phòng, hoặc nhờ quản trị viên thêm mạng bạn đang dùng |
 
 ### 1.10 Codex, Cursor và Gemini CLI
 
-Nếu bạn còn làm việc trong Codex, Cursor hoặc Gemini CLI, các phiên đó cũng hiện được trên bảng của công ty. Việc này không cần Claude Code.
+Nếu bạn còn làm việc trong Codex, Cursor hoặc Gemini CLI, các phiên đó cũng hiện được trên bảng nhóm. Việc này không cần Claude Code.
 
 1. **Ở đâu:** thư mục đã giải nén mà người quản trị gửi bạn. **Làm gì:** bấm đúp `INSTALL-Other-Tools-Mac.command` (Windows: `INSTALL-Other-Tools-Windows.bat`; Ubuntu: gõ `bash INSTALL-Other-Tools-Linux.sh` trong Terminal). **Kết quả đúng:** một cửa sổ hỏi, với từng công cụ nó tìm thấy, có cho hiện lên bảng không.
 2. **Làm gì:** nhấn Enter để đồng ý hoặc gõ `n` để từ chối, với từng công cụ. **Kết quả đúng:** cửa sổ báo `Bảng trả lời: đã nhận.`
@@ -169,32 +169,32 @@ Nếu bạn còn làm việc trong Codex, Cursor hoặc Gemini CLI, các phiên 
 
 ### 1.11 Chi phí và tốc độ của dự án hay ứng dụng AI do nhóm tự làm
 
-Nếu nhóm bạn làm một dự án hay ứng dụng AI có gọi LLM và cần báo cáo chi phí và hiệu năng, skill `ai-cost-report` đo giúp. Hãng nào cũng được: Claude, GPT, Gemini, Grok, DeepSeek, Mistral, model qua OpenRouter, hay model chạy ngay trên máy của nhóm (Ollama, vLLM). Số liệu do chính dự án đo: mỗi câu trả lời của LLM kèm số token (`usage`, số mẩu chữ mà hãng tính tiền), và một bộ đo nhỏ cộng chúng lại cho từng yêu cầu của người dùng, kèm thời gian. Bộ đo không bao giờ ghi người dùng hỏi gì, model trả lời gì, người dùng là ai, hay thông báo lỗi. Không gửi gì lên bảng tổng, trừ khi máy chủ của dự án được cấp khoá cho việc đó (xem 2.6 và 3.8). Đủ các bước, cả cách làm tay và ngôn ngữ khác: [AI-PROJECTS.vi.md](AI-PROJECTS.vi.md).
+Nếu nhóm bạn làm một dự án hay ứng dụng AI có gọi LLM và cần báo cáo chi phí và hiệu năng, skill `ai-cost-report` đo giúp. Hãng nào cũng được: Claude, GPT, Gemini, Grok, DeepSeek, Mistral, model qua OpenRouter, hay model chạy ngay trên máy của nhóm (Ollama, vLLM). Số liệu do chính dự án đo: mỗi câu trả lời của LLM kèm số token (`usage`, số mẩu chữ mà hãng tính tiền), và một bộ đo nhỏ cộng chúng lại cho từng yêu cầu của người dùng, kèm thời gian. Bộ đo không bao giờ ghi người dùng hỏi gì, model trả lời gì, người dùng là ai, hay thông báo lỗi. Không gửi gì lên bảng nhóm, trừ khi máy chủ của dự án được cấp khoá cho việc đó (xem 2.6 và 3.8). Đủ các bước, cả cách làm tay và ngôn ngữ khác: [AI-PROJECTS.vi.md](AI-PROJECTS.vi.md).
 
 1. **Ở đâu:** Claude Code, mở trong thư mục code của dự án. **Làm gì:** gõ `/ai-worker:ai-cost-report` và nói dự án nào cần đo. **Kết quả đúng:** Claude tìm chỗ dự án gọi LLM và đưa ra vài dòng sẽ thêm: chép một file (`ai_meter.py` cho Python, `ai-meter.cjs` cho Node, và mỗi ngôn ngữ C#, Go, Java hay Kotlin, Rust, C hay C++ một file; ngôn ngữ khác nữa thì tự ghi đúng dòng đó theo `FORMAT.md`). Chưa có gì thay đổi cho tới khi bạn đồng ý.
 2. **Ở đâu:** máy chạy dự án. **Làm gì:** chạy như thường, với người dùng thật, trong khoảng thời gian cần báo cáo. Chạy thử thì khởi động với `AI_METER_ENV=test` để tách riêng. **Kết quả đúng:** file `ai-meter.jsonl` cạnh dự án thêm một dòng cho mỗi yêu cầu.
 3. **Ở đâu:** Claude Code. **Làm gì:** đưa file cho Claude và nhờ làm báo cáo, tiếng Việt hay tiếng Anh, cho những ngày cần. **Kết quả đúng:** `ai-cost-report.html` (mở bằng trình duyệt; **In** để lưu PDF) và `ai-cost-report.csv` (mở bằng Excel hay Google Sheets): số yêu cầu, số lần gọi LLM và token mỗi yêu cầu, tiền mỗi yêu cầu và mỗi 1.000 yêu cầu, thời gian trung bình, p95 (mức thời gian mà 95 trên 100 yêu cầu không vượt quá) và chậm nhất, theo từng model.
 
-**Điều báo cáo không biết:** yêu cầu nào câu trả lời không kèm số token thì ghi "không đo được", model nào chưa có trong file giá thì ghi "chưa có giá"; cả hai đều không tính là 0. Model chạy trên máy của nhóm ghi "chạy trên máy, không tính tiền API": vẫn có token và thời gian, còn chi phí của chính các máy thì không có. File giá là giá niêm yết đọc từ trang giá của Anthropic, OpenAI, Google và xAI vào ngày ghi trong đó; hãng khác, hay giá công ty đã thương lượng, thì nhờ Claude ghi vào một file giá riêng của bạn. Mục "nếu cùng số token đó gửi cho model khác" chỉ là ước tính; muốn so thật thì chạy dự án trên model kia với `AI_METER_ENV=test` rồi làm báo cáo cho các yêu cầu đó.
+**Điều báo cáo không biết:** yêu cầu nào câu trả lời không kèm số token thì ghi "không đo được", model nào chưa có trong file giá thì ghi "chưa có giá"; cả hai đều không tính là 0. Model chạy trên máy của nhóm ghi "chạy trên máy, không tính tiền API": vẫn có token và thời gian, còn chi phí của chính các máy thì không có. File giá là giá niêm yết đọc từ trang giá của Anthropic, OpenAI, Google và xAI vào ngày ghi trong đó; hãng khác, hay giá nhóm đã thương lượng, thì nhờ Claude ghi vào một file giá riêng của bạn. Mục "nếu cùng số token đó gửi cho model khác" chỉ là ước tính; muốn so thật thì chạy dự án trên model kia với `AI_METER_ENV=test` rồi làm báo cáo cho các yêu cầu đó.
 
 ---
 
 ## 2. Quản lý
 
-### 2.1 Đăng nhập bảng tổng
+### 2.1 Đăng nhập bảng nhóm
 
 1. Xin người quản trị một tài khoản. Họ gửi bạn một mã QR.
 2. Trên điện thoại, mở **Google Authenticator** (hoặc Microsoft Authenticator), bấm **+**, chọn **Quét mã QR** và quét mã đó.
-3. Trên máy tính, mở địa chỉ bảng tổng người quản trị đưa (ví dụ `https://aiworker.company.com`).
+3. Trên máy tính, mở địa chỉ bảng nhóm người quản trị đưa (ví dụ `https://aiworker.example.com`).
 4. Gõ tên tài khoản và mã 6 số đang hiện trong app, bấm **Đăng nhập**.
 
-**Đúng là:** bảng tổng mở ra. Một lần đăng nhập dùng được 8 giờ. Mỗi mã chỉ dùng được một lần; bị từ chối thì chờ mã kế tiếp.
+**Đúng là:** bảng nhóm mở ra. Một lần đăng nhập dùng được 8 giờ. Mỗi mã chỉ dùng được một lần; bị từ chối thì chờ mã kế tiếp.
 
 **Bằng Telegram** (khi người quản trị đã bật): đăng nhập một lần bằng tên và mã, mở bảng chi tiết, bấm **Telegram**, nhập mã 6 số rồi bấm nút Telegram. Từ đó về sau, bấm **Log in with Telegram** ở trang đăng nhập và xác nhận trong Telegram. Thao tác quản trị vẫn hỏi mã 6 số.
 
-Bảng tổng chỉ mở được từ mạng công ty.
+Bảng nhóm chỉ mở được từ mạng của tổ chức.
 
-### 2.2 Bảng tổng
+### 2.2 Bảng nhóm
 
 Trang tự cập nhật mỗi giây:
 
@@ -233,7 +233,7 @@ Một biểu tượng trên thanh menu (Mac), cạnh đồng hồ (Windows) ho�
    - **Mac:** **Tải cho macOS ▾**, chọn **AI-Worker.dmg** (hoặc **AI-Worker-mac.zip**; máy chủ chưa có .dmg thì chỉ có một nút). Mở ra và kéo **AI Worker** vào Applications. Lần mở đầu tiên, vào **System Settings > Privacy & Security** và bấm **Open Anyway**.
    - **Windows:** **Tải cho Windows ▾ > AI-Worker.msi**. Windows sẽ cảnh báo 2–3 lần vì file chưa có chữ ký của hãng lớn; chọn **Keep**, rồi **More info > Run anyway**. Tích ô đồng ý điều khoản và bấm **Install**. Không cần mật khẩu quản trị máy.
    - **Ubuntu:** **Tải cho Ubuntu (.deb)**, mở bằng App Center, hoặc gõ `sudo apt install ./ai-worker-menubar.deb`.
-3. Chỉ cài file bạn tự tải từ bảng tổng. Không mở file cài nhận qua email hay chat.
+3. Chỉ cài file bạn tự tải từ bảng nhóm. Không mở file cài nhận qua email hay chat.
 
 **Ghép (chỉ lần đầu):** bấm biểu tượng, chọn **Ghép bằng tài khoản của tôi**, gõ tên tài khoản và mã 6 số. Mỗi tài khoản ghép được 2 máy. Nếu báo mạng đổi đường, văn phòng bạn có hai đường Internet: bấm lại, hoặc nhờ quản trị gắn cả hai địa chỉ vào cùng một địa điểm ở trang Quản trị.
 
@@ -243,7 +243,7 @@ Một biểu tượng trên thanh menu (Mac), cạnh đồng hồ (Windows) ho�
 
 Trong **Cài đặt** có thể bật tắt thông báo và chọn chờ bao lâu thì báo (5, 10, 15, 30 hoặc 60 phút; mặc định 10), đổi ngôn ngữ, tự chạy khi đăng nhập, bỏ ghép, hoặc gỡ app. Mỗi lần có người chờ lâu chỉ báo một lần, không báo mỗi phút.
 
-**Cập nhật:** tải file cài mới từ bảng tổng và cài đè lên bản cũ. Máy vẫn giữ ghép.
+**Cập nhật:** tải file cài mới từ bảng nhóm và cài đè lên bản cũ. Máy vẫn giữ ghép.
 
 ### 2.4 Tiện ích trình duyệt
 
@@ -251,7 +251,7 @@ Cho quản lý thích dùng trình duyệt: tiện ích Chrome hoặc Edge hiệ
 
 1. Xin người quản trị file `AI-Worker-extension.zip` (nút **Tiện ích Chrome, Edge** ở trang Quản trị). Giải nén vào chỗ cố định, ví dụ Documents: xoá thư mục đi thì tiện ích hỏng.
 2. Mở `chrome://extensions` (Edge: `edge://extensions`), bật **Developer mode**, bấm **Load unpacked**, chọn thư mục `AI-Worker-extension`.
-3. Bấm biểu tượng tiện ích, gõ địa chỉ dùng để mở bảng tổng (ví dụ `https://aiworker.company.com`), cho phép truy cập đúng trang đó, rồi đọc mã 8 số cho người quản trị.
+3. Bấm biểu tượng tiện ích, gõ địa chỉ dùng để mở bảng nhóm (ví dụ `https://aiworker.example.com`), cho phép truy cập đúng trang đó, rồi đọc mã 8 số cho người quản trị.
 
 **Đúng là:** trong vòng 1 phút sau khi người quản trị duyệt, biểu tượng hiện số người đang chờ.
 
@@ -290,7 +290,7 @@ Mỗi lượt chỉ giữ 30 ngày; với những ngày cũ hơn, bảng ở cu�
 
 ## 3. Quản trị
 
-Mọi việc trong phần này làm ở trang **Quản trị** (liên kết **Quản trị** trên cùng bảng tổng). Chỉ tài khoản có vai quản trị mới mở được.
+Mọi việc trong phần này làm ở trang **Quản trị** (liên kết **Quản trị** trên cùng bảng nhóm). Chỉ tài khoản có vai quản trị mới mở được.
 
 ### 3.1 Các vai
 
@@ -315,8 +315,8 @@ Tạo, cấp lại, đổi vai và xoá đều hỏi lại mã OTP của bạn, 
 
 ### 3.3 Màn hình TV
 
-1. Trên TV, mở địa chỉ bảng tổng (người quản trị đưa, ví dụ `https://aiworker.company.com`). TV thông minh tự hiện mã 8 số; với máy tính cắm vào TV, bấm **Màn hình treo tường: ghép bằng mã** ở trang đăng nhập.
-2. Quét mã QR trên TV bằng điện thoại đang ở mạng công ty, hoặc gõ mã ở mục **Thiết bị và khoá đã ghép** trên trang Quản trị.
+1. Trên TV, mở địa chỉ bảng nhóm (người quản trị đưa, ví dụ `https://aiworker.example.com`). TV thông minh tự hiện mã 8 số; với máy tính cắm vào TV, bấm **Màn hình treo tường: ghép bằng mã** ở trang đăng nhập.
+2. Quét mã QR trên TV bằng điện thoại đang ở mạng của tổ chức, hoặc gõ mã ở mục **Thiết bị và khoá đã ghép** trên trang Quản trị.
 3. Kiểm thiết bị và IP, chọn **Thêm màn hình mới** (hoặc thay màn hình cũ để không sinh thêm dòng), đặt tên như "TV phòng họp", bấm **Duyệt**.
 
 **Đúng là:** vài giây sau TV hiện bảng treo tường. Bảng này chỉ hiện tên rút gọn, không có email hay IP.
@@ -327,14 +327,16 @@ Biểu tượng thanh menu và tiện ích trình duyệt ghép bằng mã cũng
 
 ### 3.4 Địa điểm và chi nhánh
 
-Bảng tổng gom máy theo mạng mà máy gửi số liệu từ đó.
+Bảng nhóm gom máy theo mạng mà máy gửi số liệu từ đó.
 
 - **Nhóm máy chưa đặt tên:** chọn một nhóm, chọn tỉnh hoặc thành phố, đặt tên (để trống thì lấy tên tỉnh).
 - Máy mới ở cùng mạng tự vào đúng chi nhánh.
 - **Mạng mới của một văn phòng đã biết tự vào văn phòng đó.** Khi từ hai người trở lên của một văn phòng cùng chuyển sang một IP công cộng mới trong vòng 15 phút (văn phòng có hai đường Internet, hay một đường vừa đổi IP), IP đó vào văn phòng ấy và được đánh dấu **tự vào**. Bấm **Xác nhận** để giữ như gắn tay, hoặc **Gỡ mạng**: IP đã gỡ không bao giờ tự vào lại. IP tự vào mà 30 ngày không ai dùng thì bị quên. Ghép máy thanh menu chỉ tin IP gắn tay. Khi chỉ có một người chuyển, nhóm hiện **Gợi ý: …** và đã chọn sẵn văn phòng đó; bấm **Lưu** để gắn. Cài đặt máy chủ `AUTO_LOCATIONS=0` tắt việc này, còn `AUTO_LOCATION_PEOPLE` đặt cần bao nhiêu người (mặc định 2). Nơi máy chủ xin dấu router (`ROUTER_MARK=1`, `docs/INSTALL.vi.md`, bước 4), router đã học của một văn phòng còn mang IP mới vào kể cả khi không ai cùng chuyển, trong vòng một ngày; IP đó hiện "Các máy sau router của địa điểm này đã gửi từ mạng này" khi trỏ chuột vào.
+- **Văn phòng mới tự đặt** (nơi máy chủ có `PLACE_HINT=1` và máy Mac có app định vị AI Worker): khi từ hai người trở lên ở một mạng mới báo cùng một tỉnh, bảng tạo một địa điểm mang tên tỉnh, đánh dấu "tự đặt", và mạng đó vào địa điểm này. Tỉnh của một máy Mac được gợi ý cạnh nhóm chưa đặt tên. Gỡ mạng của nó là gỡ luôn địa điểm.
+- **Tin Telegram khi có mạng mới.** Khi một mạng có từ hai người trở lên chưa thuộc địa điểm nào, mỗi chat Telegram đã liên kết với tài khoản quản trị nhận một tin: bao nhiêu người, và văn phòng một người trong đó vừa chuyển sang nếu có; không bao giờ có tên hay IP. Mở trang Quản trị, mục Địa điểm, để gắn tên. Không báo ban đêm; `NEW_PLACE_ALERTS=0` trên máy chủ là tắt.
 - Một chi nhánh hiện trên bản đồ của bảng khi đã có máy ở đó gửi số liệu, và còn hiện chừng nào có máy đã gửi trong 30 ngày gần đây. Chi nhánh mới chỉ khai báo, chưa có máy nào, thì có trong trang Quản trị nhưng chưa có trên bản đồ.
 - Người chuyển sang văn phòng khác được tính ở đó từ lần kế tiếp máy họ gửi số liệu từ mạng của văn phòng ấy; không ai phải sửa gì.
-- Nhân viên ở nhà, dùng 4G hay đi công tác nằm trong nhóm "Di động / chưa gắn".
+- Nhân viên ở nhà, dùng 4G hay đi công tác nằm trong mục "Di động / chưa gắn".
 
 ### 3.5 Gói Team
 
@@ -369,9 +371,9 @@ Khi máy chủ có `AI_PROJECTS=1` (xem INSTALL), mục **Dự án và ứng d�
 
 ## Câu hỏi thường gặp
 
-- **Quản lý có đọc được nhân viên đã gõ gì cho Claude không?** Không. Nội dung chat không bao giờ được gửi; bảng tổng chỉ có số liệu.
+- **Quản lý có đọc được nhân viên đã gõ gì cho Claude không?** Không. Nội dung chat không bao giờ được gửi; bảng nhóm chỉ có số liệu.
 - **Có người dùng Claude cả ngày mà bảng báo đang rảnh. Vì sao?** Nhiều khả năng họ dùng claude.ai trên trình duyệt hoặc thẻ Chat của app. Chỉ Claude Code (thẻ Code, terminal, trình soạn mã) trên máy đã cài plugin mới được đếm.
-- **Ra ngoài văn phòng có dùng được không?** Plugin dùng được ở mọi nơi. Xem bảng tổng thì cần mạng công ty. Gửi số liệu và cập nhật cũng vậy, trừ khi quản trị đã đặt máy bạn là **Mọi mạng**.
+- **Ra ngoài văn phòng có dùng được không?** Plugin dùng được ở mọi nơi. Xem bảng nhóm thì cần mạng của tổ chức. Gửi số liệu và cập nhật cũng vậy, trừ khi quản trị đã đặt máy bạn là **Mọi mạng**.
 - **Có bắt buộc cài Gemini, ChatGPT hay Gemma không?** Không. Mọi thứ chạy được chỉ với Claude.
 - **Chi phí có phải tiền thật không?** Đó là giá theo bảng giá API. Với gói thuê bao, chỉ để so sánh.
 - **Báo lỗi ở đâu?** Chụp màn hình gửi người quản trị. Với dự án mã nguồn mở, mở issue trên GitHub; lỗi bảo mật thì theo [SECURITY.vi.md](../SECURITY.vi.md).

@@ -1,0 +1,87 @@
+#!/bin/bash
+# Builds "Install AI Worker.app", the Mac installer with a window: bash build.sh <setup-folder> <out-folder> [file.dmg]
+# Đóng gói "Install AI Worker.app", bộ cài có cửa sổ cho Mac: bash build.sh <thư-mục-setup> <thư-mục-ra> [file.dmg]
+# packaging/build.sh calls it with the setup/ folder of the package, so the app carries the same plugin and company settings as the zip.
+# packaging/build.sh gọi file này với thư mục setup/ của gói, nên app mang đúng plugin và thiết lập công ty như gói zip.
+# Runs on a Mac with Apple's Command Line Tools (xcode-select --install); the people who install need nothing.
+# Chạy trên máy Mac có Command Line Tools của Apple (xcode-select --install); người cài không cần gì cả.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SETUP="${1:-}"
+OUT="${2:-}"
+DMG="${3:-}"
+[ -d "$SETUP/ai-worker" ] && [ -d "$SETUP/.claude-plugin" ] && [ -n "$OUT" ] || { echo "Usage: bash build.sh <setup-folder> <out-folder> [file.dmg]"; exit 1; }
+command -v swiftc >/dev/null || { echo "Needs Apple's Command Line Tools: run xcode-select --install, then run this again."; exit 1; }
+VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$SETUP/ai-worker/.claude-plugin/plugin.json" | head -1)
+NAME="Install AI Worker"
+APP="$OUT/$NAME.app"
+rm -rf "$APP" && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/setup"
+BUILD="$(mktemp -d)"
+trap 'rm -rf "$BUILD"' EXIT
+
+# one program for both Apple silicon and Intel Macs, macOS 13 or newer
+# một chương trình chạy cả Mac chip Apple lẫn Intel, macOS 13 trở lên
+for arch in arm64 x86_64; do
+  swiftc -O -target "$arch-apple-macos13.0" -o "$BUILD/app-$arch" "$HERE/main.swift"
+done
+lipo -create "$BUILD/app-arm64" "$BUILD/app-x86_64" -output "$APP/Contents/MacOS/Installer"
+
+# The plugin and only the Mac helper files go in the app, before signing: macOS runs a downloaded app from a random read-only folder, so it cannot use the setup/ next to it
+# Plugin và chỉ các file phụ cho Mac vào app, trước khi ký: macOS chạy app tải về từ một thư mục ngẫu nhiên chỉ đọc, nên app không dùng được setup/ bên cạnh
+cp -R "$SETUP/.claude-plugin" "$SETUP/ai-worker" "$APP/Contents/Resources/setup/"
+for f in lang.sh helpers.sh check-network.sh install-desktop.sh ASK-NAME; do
+  [ -f "$SETUP/$f" ] && cp "$SETUP/$f" "$APP/Contents/Resources/setup/"
+done
+[ -d "$SETUP/locate" ] && ditto "$SETUP/locate" "$APP/Contents/Resources/setup/locate"
+cp "$HERE/install-steps.sh" "$APP/Contents/Resources/setup/"
+cp "$HERE/vi.json" "$APP/Contents/Resources/vi.json"
+
+# the app's icon: the same outline G as the menu bar app
+# biểu tượng của app: cùng chữ G viền như app thanh menu
+ICONSET="$BUILD/AppIcon.iconset"
+mkdir -p "$ICONSET"
+for px in 16 32 128 256 512; do
+  sips -z $px $px "$HERE/../../server/menubar/icons/app-icon.png" --out "$ICONSET/icon_${px}x${px}.png" >/dev/null
+  sips -z $((px * 2)) $((px * 2)) "$HERE/../../server/menubar/icons/app-icon.png" --out "$ICONSET/icon_${px}x${px}@2x.png" >/dev/null
+done
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+
+cat > "$APP/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.ai-worker.installer</string>
+<key>CFBundleName</key><string>$NAME</string>
+<key>CFBundleDisplayName</key><string>$NAME</string>
+<key>CFBundleExecutable</key><string>Installer</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>$VERSION</string>
+<key>CFBundleVersion</key><string>$VERSION</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+EOF
+
+# ad-hoc signature: the first launch asks "Open Anyway" once; with an Apple Developer ID, set SIGN_IDENTITY to sign with it instead
+# chữ ký tạm: lần mở đầu phải bấm "Open Anyway" một lần; có Apple Developer ID thì đặt SIGN_IDENTITY để ký bằng nó
+codesign --force --sign "${SIGN_IDENTITY:--}" --options runtime --timestamp=none "$APP"
+codesign --verify --strict "$APP"
+echo "Built: $APP"
+
+[ -n "$DMG" ] || exit 0
+# the same app as a disk image: opening it shows only the installer, with the app's logo on the disk
+# cùng app đó dạng ổ đĩa ảo: mở ra chỉ thấy bộ cài, ổ đĩa mang logo của app
+STAGE="$BUILD/dmg"
+mkdir -p "$STAGE"
+ditto "$APP" "$STAGE/$NAME.app"
+cp "$APP/Contents/Resources/AppIcon.icns" "$STAGE/.VolumeIcon.icns"
+rm -f "$DMG"
+hdiutil create -quiet -volname "AI Worker $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDRW -ov "$BUILD/rw.dmg"
+MNT="$BUILD/mnt"
+mkdir -p "$MNT"
+hdiutil attach -quiet -nobrowse -noverify -noautoopen -mountpoint "$MNT" "$BUILD/rw.dmg"
+xattr -wx com.apple.FinderInfo "0000000000000000040000000000000000000000000000000000000000000000" "$MNT" || true
+hdiutil detach -quiet "$MNT"
+hdiutil convert -quiet "$BUILD/rw.dmg" -format UDZO -o "$DMG" -ov
+echo "Built: $DMG"

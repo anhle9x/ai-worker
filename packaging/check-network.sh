@@ -11,16 +11,16 @@ URL=$(sed -n 's/.*"webhook": *"\([^"]*\)".*/\1/p' "$F" | head -1)
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -m 10 -X POST "${URL%/}/ingest" 2>/dev/null)
 case "$CODE" in
   401)
-    say "Connection test done: this computer can reach the company server." "Đã thử kết nối: máy này tới được máy chủ công ty."
+    say "Connection test done: this computer can reach the team server." "Đã thử kết nối: máy này tới được máy chủ của nhóm."
     ;;
   403)
     echo
-    say "NOTE: the server is blocking this network, so this computer's numbers are NOT reaching the company dashboard yet." "LƯU Ý: máy chủ đang chặn mạng này, số liệu máy này CHƯA lên được bảng tổng."
+    say "NOTE: the server is blocking this network, so this computer's numbers are NOT reaching the team board yet." "LƯU Ý: máy chủ đang chặn mạng này, số liệu máy này CHƯA lên được bảng nhóm."
     say "Take a screenshot of this line and send it to your admin. The plugin still works normally on this computer." "Chụp dòng này gửi người quản trị. Plugin vẫn dùng bình thường trên máy."
     ;;
   *)
     echo
-    say "NOTE: could not reach the company server (code ${CODE:-000}), so this computer's numbers are not on the dashboard yet." "LƯU Ý: chưa tới được máy chủ công ty (mã ${CODE:-000}), số liệu máy này chưa lên bảng tổng."
+    say "NOTE: could not reach the team server (code ${CODE:-000}), so this computer's numbers are not on the team board yet." "LƯU Ý: chưa tới được máy chủ của nhóm (mã ${CODE:-000}), số liệu máy này chưa lên bảng nhóm."
     say "This may be the network right now. If it keeps happening, take a screenshot of this line and send it to your admin." "Có thể do mạng lúc này. Nếu kéo dài, chụp dòng này gửi người quản trị."
     ;;
 esac

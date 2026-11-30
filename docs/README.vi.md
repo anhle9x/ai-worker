@@ -13,7 +13,7 @@ Toàn bộ tài liệu AI Worker, xếp theo mục đích. Mỗi tài liệu có
 | | [DATA-MODEL.vi.md](DATA-MODEL.vi.md): thiết kế dữ liệu, lưu gì, ở đâu, bao lâu | Lập trình viên, quản trị |
 | | [PERMISSIONS.vi.md](PERMISSIONS.vi.md): mô hình phân quyền, ai xem và làm được gì | Lập trình viên, quản trị |
 | **III. Cài đặt** | [INSTALL.vi.md](INSTALL.vi.md): cần chuẩn bị gì, triển khai lần đầu, đóng gói, cập nhật, tuỳ chỉnh | Quản trị |
-| | [server/README.vi.md](../server/README.vi.md): cài máy chủ bảng tổng | Quản trị |
+| | [server/README.vi.md](../server/README.vi.md): cài máy chủ bảng nhóm | Quản trị |
 | | [COMPONENTS.vi.md](COMPONENTS.vi.md): thành phần, yêu cầu, phiên bản | Quản trị, lập trình viên |
 | | [THIRD-PARTY.md](../THIRD-PARTY.md): code bên ngoài và giấy phép (tiếng Anh) | Quản trị, pháp chế |
 | **IV. Hướng dẫn sử dụng** | [USER-GUIDE.vi.md](USER-GUIDE.vi.md): nhân viên, quản lý, quản trị | Mọi người |

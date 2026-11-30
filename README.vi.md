@@ -11,7 +11,7 @@ Tiếng Việt | [English](README.md)
   <img alt="Máy chủ: thư viện chuẩn Python và SQLite" src="https://img.shields.io/badge/server-Python%20%2B%20SQLite-0a0a0a.svg?style=for-the-badge&amp;labelColor=000000" height="28">
 </p>
 
-Báo cáo sử dụng cho biết công ty đã tiêu bao nhiêu cho AI. AI Worker cho biết **ai đang cần giúp ngay lúc này**, và **mỗi dự án AI của nhóm tốn bao nhiêu cho mỗi lượt dùng**.
+Báo cáo sử dụng cho biết nhóm đã tiêu bao nhiêu cho AI. AI Worker cho biết **ai đang cần giúp ngay lúc này**, và **mỗi dự án AI của nhóm tốn bao nhiêu cho mỗi lượt dùng**.
 
 - **Thấy người, không chỉ thấy số.** Bảng trực tiếp cho biết ai đang làm, ai đang chờ trả lời và đã chờ bao lâu, với Claude, Codex, Cursor, Gemini CLI và các trợ lý phụ: trên trình duyệt, TV treo tường, thanh menu hay ngay trong Telegram.
 - **Báo cáo chi phí và tốc độ cho dự án AI của bạn.** Chép một file vào dự án (Python, JavaScript, TypeScript, C#, Go, Java, Rust, C/C++; cả app dựng bằng LangChain hay LangGraph), dùng hãng LLM nào cũng được, là có báo cáo đo thật: tiền mỗi lượt và mỗi 1.000 lượt, thời gian trung bình, p95 và lượt chậm nhất, theo model. Xuất PDF là gửi đi được ngay. Xem [đo một dự án hay ứng dụng AI](docs/AI-PROJECTS.vi.md).
@@ -44,7 +44,7 @@ Báo cáo sử dụng cho biết công ty đã tiêu bao nhiêu cho AI. AI Worke
 ## Điểm khác biệt
 
 - **Nhìn là biết ai đang kẹt.** Ai đang làm, ai đang chờ trả lời và chờ bao lâu, theo từng văn phòng trên bản đồ. Theo dõi được trên TV treo tường, trên biểu tượng thanh menu (macOS, Windows, Ubuntu) hay tiện ích Chrome, Edge. Tua lại 24 giờ qua để xem cả ngày diễn ra thế nào.
-- **Ai cũng dùng được, không riêng dân code.** Một gói cài cho cả công ty, chạy trên macOS, Windows và Linux. Skill và quy tắc chung tự tới mọi máy, bản cập nhật có chữ ký số. Hướng dẫn viết dễ hiểu, có tiếng Việt.
+- **Ai cũng dùng được, không riêng dân code.** Một gói cài cho cả nhóm, chạy trên macOS, Windows và Linux. Skill và quy tắc chung tự tới mọi máy, bản cập nhật có chữ ký số. Hướng dẫn viết dễ hiểu, có tiếng Việt.
 - **Số liệu nằm trên máy chủ của bạn.** Máy chủ tự cài trên máy Linux của bạn, chỉ cần thư viện chuẩn Python và SQLite. Từng trường dữ liệu máy nhân viên gửi lên đều ghi rõ trong [docs/DATA-MODEL.vi.md](docs/DATA-MODEL.vi.md).
 - **Báo cáo chi phí và tốc độ cho dự án AI của nhóm.** Chép một file vào dự án (Python, JavaScript, TypeScript, C#, Go, Java và Kotlin, Rust, C/C++, và app dựng bằng LangChain hay LangGraph; ngôn ngữ khác thì ghi một dòng JSON), dùng hãng LLM nào cũng được. Mỗi yêu cầu được đếm thời gian, số lần gọi LLM và token, không bao giờ ghi câu hỏi hay câu trả lời. Skill `ai-cost-report` hoặc trang **Dự án AI** trên bảng ra báo cáo: tiền mỗi yêu cầu và mỗi 1.000 yêu cầu, thời gian trung bình, p95 và chậm nhất, theo model và theo ngày; in ra PDF khổ A4 hoặc xuất CSV. Xem [đo một dự án hay ứng dụng AI](docs/AI-PROJECTS.vi.md).
 - **Chặn rủi ro ngay trên máy, có bằng chứng trên máy chủ.** Khoá, token, mật khẩu không bao giờ bị gửi sang ChatGPT hay Gemini. Những việc khó rút lại đều chờ bạn đồng ý: commit có bí mật, xoá cả thư mục, viết lại lịch sử git, chạy script vừa tải từ mạng, tắt Gatekeeper của macOS, ghi thẳng ra ổ đĩa, mở file cho mọi người. Trang web hay câu trả lời của trợ lý tìm cách ra lệnh cho Claude thì bị đánh dấu. Trên máy chủ, nhật ký có dấu vân tay chống sửa, việc giao cho ChatGPT, Gemini, Gemma được ghi lại mà không kèm nội dung, và trang Quản trị đếm số lần đã chặn. Xem [những gì plugin chặn](SECURITY.vi.md#những-gì-plugin-chặn-trên-máy).
@@ -69,12 +69,12 @@ Báo cáo sử dụng cho biết công ty đã tiêu bao nhiêu cho AI. AI Worke
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.vi.svg">
-  <img alt="Máy nhân viên gửi số liệu lên máy chủ bảng tổng (tên người dùng, tài khoản Claude, vài thông tin về máy, và số phiên, token, chi phí, việc giao; không bao giờ gửi chat, câu hỏi hay tên file) và nhận lại bản cập nhật có chữ ký. Máy chủ đứng sau Caddy có HTTPS và danh sách IP văn phòng, lưu dữ liệu trong SQLite, phục vụ bảng trên trình duyệt, màn hình TV, biểu tượng thanh menu, tiện ích trình duyệt, công cụ AI qua một cổng MCP chỉ đọc, và một bot Telegram tuỳ chọn trả lời trong chat và tự nhắn khi có người chờ quá lâu; điện thoại mở khung thanh menu ngay trong Telegram qua HTTPS. Trên máy, plugin hỏi trước lệnh rủi ro và commit có bí mật, báo trang tìm cách lái Claude, và không bao giờ gửi sang ChatGPT hay Gemini chữ có khoá, token hay mật khẩu. Máy chủ giữ nhật ký có các dòng nối với nhau, và trang Quản trị đếm số lần chặn, chỉ ra khoá MCP bỏ quên. Dự án hay ứng dụng AI do nhóm tự làm, bằng ngôn ngữ nào và với hãng LLM nào, chỉ gửi số đo của chính nó bằng khoá riêng, không bao giờ có câu hỏi hay câu trả lời; quản trị và người xem đọc báo cáo trên trang Dự án AI và in ra PDF." src="assets/architecture-light.vi.svg" width="860">
+  <img alt="Máy nhân viên gửi số liệu lên máy chủ bảng nhóm (tên người dùng, tài khoản Claude, vài thông tin về máy, và số phiên, token, chi phí, việc giao; không bao giờ gửi chat, câu hỏi hay tên file) và nhận lại bản cập nhật có chữ ký. Máy chủ đứng sau Caddy có HTTPS và danh sách IP văn phòng, lưu dữ liệu trong SQLite, phục vụ bảng nhóm trên trình duyệt, màn hình TV, biểu tượng thanh menu, tiện ích trình duyệt, công cụ AI qua một cổng MCP chỉ đọc, và một bot Telegram tuỳ chọn trả lời trong chat và tự nhắn khi có người chờ quá lâu; điện thoại mở khung thanh menu ngay trong Telegram qua HTTPS. Trên máy, plugin hỏi trước lệnh rủi ro và commit có bí mật, báo trang tìm cách lái Claude, và không bao giờ gửi sang ChatGPT hay Gemini chữ có khoá, token hay mật khẩu. Máy chủ giữ nhật ký có các dòng nối với nhau, và trang Quản trị đếm số lần chặn, chỉ ra khoá MCP bỏ quên. Dự án hay ứng dụng AI do nhóm tự làm, bằng ngôn ngữ nào và với hãng LLM nào, chỉ gửi số đo của chính nó bằng khoá riêng, không bao giờ có câu hỏi hay câu trả lời; quản trị và người xem đọc báo cáo trên trang Dự án AI và in ra PDF." src="assets/architecture-light.vi.svg" width="860">
 </picture>
 
 Khung bên trong Telegram tới máy chủ bằng đường riêng `/tg/`; xem [docs/ARCHITECTURE.vi.md](docs/ARCHITECTURE.vi.md#khung-bảng-bên-trong-telegram-tuỳ-chọn). Những gì plugin chặn trên máy có trong [SECURITY.vi.md](SECURITY.vi.md#những-gì-plugin-chặn-trên-máy). Dự án hay ứng dụng AI do nhóm tự làm chỉ gửi số đo của chính nó, tới `/projects/ingest`, bằng khoá riêng; xem [docs/ARCHITECTURE.vi.md](docs/ARCHITECTURE.vi.md#đo-một-dự-án-hay-ứng-dụng-ai).
 
-Không có máy chủ thì plugin vẫn chạy trên từng máy với trang văn phòng riêng, nhưng không có bảng cả công ty và không tự cập nhật. Thiết kế xem [docs/ARCHITECTURE.vi.md](docs/ARCHITECTURE.vi.md).
+Không có máy chủ thì plugin vẫn chạy trên từng máy với trang văn phòng riêng, nhưng không có bảng nhóm và không tự cập nhật. Thiết kế xem [docs/ARCHITECTURE.vi.md](docs/ARCHITECTURE.vi.md).
 
 ## Cài nhanh
 
@@ -121,7 +121,7 @@ Cách dùng từng màn hình: [docs/USER-GUIDE.vi.md](docs/USER-GUIDE.vi.md).
 | Phần | Chạy trên | Cần |
 |---|---|---|
 | Plugin | macOS, Windows, Linux | Claude Code: thẻ Code của app máy tính, CLI, hoặc phần mở rộng VS Code |
-| Máy chủ bảng tổng | Linux có systemd | Python 3.8 trở lên, Caddy hoặc nginx; không thư viện nào khác |
+| Máy chủ bảng nhóm | Linux có systemd | Python 3.8 trở lên, Caddy hoặc nginx; không thư viện nào khác |
 | Bộ nhận Go (tuỳ chọn, cho hàng chục nghìn máy) | Cùng máy chủ Linux đó, là một dịch vụ riêng | Một IP hoặc cổng thứ hai và chứng chỉ cho nó; máy chủ không cần Go. Các bước ở [hướng dẫn cài đặt](docs/INSTALL.vi.md#triển-khai-lần-đầu), bước 7 |
 | Bộ nối cho Codex, Cursor, Gemini CLI | macOS, Linux, Windows | Chính công cụ đó, và curl hoặc wget; không cần Claude Code |
 | Biểu tượng thanh menu | macOS, Windows 10/11, Ubuntu (X11 và Wayland) | Tải ở trang Quản trị của máy chủ |

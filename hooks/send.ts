@@ -8,7 +8,7 @@ import type { Fetch, Store } from './io'
 import { gemmaServerIn } from './workers'
 import { afterAnswer, packetFor, type SendState } from './sendv2'
 import {
-  backoff, deviceKeyIn, FALLBACK_SPREAD_MS, paceFrom, receiverOutcome, refusalAfter, routeFrom, routerMarkAsked, routeRested, routeTarget, summarySignature,
+  backoff, deviceKeyIn, FALLBACK_SPREAD_MS, paceFrom, receiverOutcome, refusalAfter, routeFrom, placeHintAsked, routerMarkAsked, routeRested, routeTarget, summarySignature,
   WEBHOOK_BACKOFF_FIRST_MS, WEBHOOK_BACKOFF_MAX_MS, webhookDown, type IngestRoute, type MachineSummary,
 } from './team'
 
@@ -18,12 +18,15 @@ export const SHARED_KEY = 'sharedLast'
 /** The key of its own the server gave this computer (awd1.…), kept in the plugin's store, never in config.js where the office page reads. */
 /** Khoá riêng máy chủ cấp cho máy này (awd1.…), giữ trong kho của plugin, không bao giờ trong config.js nơi trang văn phòng đọc được. */
 export const DEVICE_KEY = 'deviceKey'
-/** The Gemma server the company dashboard announced (workers.ts, gemmaServerIn); an address set on this computer beats it. */
-/** Máy chủ Gemma do bảng tổng của công ty báo (workers.ts, gemmaServerIn); địa chỉ đặt trên máy này thắng nó. */
+/** The Gemma server the team board announced (workers.ts, gemmaServerIn); an address set on this computer beats it. */
+/** Máy chủ Gemma do bảng nhóm báo (workers.ts, gemmaServerIn); địa chỉ đặt trên máy này thắng nó. */
 export const GEMMA_BOARD_KEY = 'gemmaFromBoard'
 /** The router mark as the server last turned it (true or false); absent until a server says. */
 /** Dấu router như máy chủ bật hay tắt lần cuối (true hay false); không có cho tới khi một máy chủ nói. */
 export const ROUTER_ASKED_KEY = 'routerMarkFromBoard'
+/** Whether the server asks for the province (PLACE_HINT), as it last said. */
+/** Máy chủ có xin tỉnh không (PLACE_HINT), như nó nói lần cuối. */
+export const PLACE_ASKED_KEY = 'placeHintFromBoard'
 /** After the server refuses a send (401 or 403), no send before `until` (refusalAfter). */
 /** Sau khi máy chủ từ chối một lần gửi (401 hay 403), không gửi trước `until` (refusalAfter). */
 export const REFUSED_KEY = 'shareRefused'
@@ -188,6 +191,8 @@ export async function send(io: SendIo, target: SendTarget, mem: SendMem, summary
   await keepGemmaServer(store, r.text)
   const routerAsked = routerMarkAsked(r)
   if (routerAsked !== undefined) await store.set(ROUTER_ASKED_KEY, routerAsked).catch(() => undefined)
+  const placeAsked = placeHintAsked(r)
+  if (placeAsked !== undefined) await store.set(PLACE_ASKED_KEY, placeAsked).catch(() => undefined)
   // the webhook says where to send from now on: the Go receiver, or here again (an empty list); nothing said keeps what is held
   // webhook dặn từ giờ gửi tới đâu: bộ nhận Go, hoặc lại về đây (danh sách rỗng); không dặn gì thì giữ cái đang có
   const next = ownKey || given ? routeFrom(r.text, webhook, ingestHosts, now, random) : undefined

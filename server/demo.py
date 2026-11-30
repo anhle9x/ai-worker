@@ -9,7 +9,7 @@ board, it listens only inside this computer, and it sends nothing out.
 
   Thử bảng ngay trên máy mình, với dữ liệu giả lập: python3 server/demo.py [--port 8799]  (Windows: py server\\demo.py)
 
-  Bật đúng máy chủ bảng tổng trên 127.0.0.1 với 12 nhân viên giả lập ở 4 văn phòng, in ra địa chỉ, tên tài khoản và mã 6 số để
+  Bật đúng máy chủ bảng nhóm trên 127.0.0.1 với 12 nhân viên giả lập ở 4 văn phòng, in ra địa chỉ, tên tài khoản và mã 6 số để
   đăng nhập. Chỉ cần Python 3.8+: không cần máy chủ, không cài gì, không cần tài khoản ở đâu.
 
   Mọi thứ nằm trong một thư mục tạm, xoá khi bản thử dừng. Bản thử không bao giờ đọc hay ghi dữ liệu của bảng thật,

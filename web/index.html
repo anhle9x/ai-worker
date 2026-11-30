@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI Worker Office</title>
+<title>AI Worker</title>
 <link rel="stylesheet" href="ops.css">
 <style>
   /* Same look as the server dashboard (server/static/ops.css): dark blue-black background, frosted glass cards with a bright border */
@@ -446,7 +446,7 @@
   }
   for (const [selector, name, text] of STATIC_ATTR) document.querySelectorAll(selector).forEach(n => n.setAttribute(name, text))
   $('lang-slot').replaceChildren(I18n.switcher())
-  document.title = tx('AI Worker Office')
+  document.title = 'AI Worker'
   const p2 = n => String(n).padStart(2, '0')
   const hourText = ms => { const d = new Date(ms); return `${p2(d.getHours())}:${p2(d.getMinutes())}` }
   const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString()
@@ -1305,7 +1305,7 @@
     const box = $('context-warning')
     box.hidden = !hot.length
     if (hot.length) box.textContent = `${day ? tx('⚠ Context almost full, start a new session') : tx('Context getting full')}: ${hot.map(id => `${store[id].name || tx('Session')} ${store[id].context.percent}%`).join(', ')}`
-    document.title = day ? tx('⚠ Context almost full · AI Worker Office') : tx('AI Worker Office')
+    document.title = day ? tx('⚠ Context almost full · AI Worker') : 'AI Worker'
   }
   function drawShareError() {
     const f = window.__aiWorkerShare, nowMs = Date.now(), box = $('share-error')
@@ -1313,7 +1313,7 @@
     box.hidden = !co
     if (!co) return
     const minutes = Math.round((nowMs - f.since) / 60000)
-    box.textContent = tx('{error} Data from this computer has not reached the team board since {since} ({elapsed}). If you are at the company, tell your admin; away from the company this is normal, and the computer sends it again when you are back.', { error: f.error, since: timeOrDate(f.since), elapsed: minutes < 120 ? tx('{n} min', { n: minutes }) : tx('{n} hours', { n: Math.round(minutes / 60) }) })
+    box.textContent = tx('{error} Data from this computer has not reached the team board since {since} ({elapsed}). If you are on your organisation\'s network, tell your admin; away from it this is normal, and the computer sends it again when you are back.', { error: f.error, since: timeOrDate(f.since), elapsed: minutes < 120 ? tx('{n} min', { n: minutes }) : tx('{n} hours', { n: Math.round(minutes / 60) }) })
   }
   function drawAll() {
     const ids = openSessions()

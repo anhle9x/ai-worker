@@ -1,6 +1,6 @@
 #!/bin/bash
-# Install AI Worker Office for Claude Code on macOS. Double-click this file to run it.
-# Cài Văn phòng AI Worker cho Claude Code trên macOS. Bấm đúp file này để chạy.
+# Install AI Worker for Claude Code on macOS. Double-click this file to run it.
+# Cài AI Worker cho Claude Code trên macOS. Bấm đúp file này để chạy.
 set -e
 cd "$(dirname "$0")"
 # The helper files and the plugin sit in setup/, so only the installers show at the top of the zip
@@ -28,7 +28,7 @@ pause_close() { read -r -p "$PAUSE_MSG" _; }
 INSTALL_DIR="$HOME/claude-plugins-ai-worker"
 export PATH="$HOME/.local/bin:$HOME/.claude/local:$HOME/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
-say "== Installing AI Worker Office ==" "== Cài Văn phòng AI Worker =="
+say "== Installing AI Worker ==" "== Cài AI Worker =="
 # The claude command: installed on its own, or bundled with the Claude Desktop app (it appears after the Code tab is opened once; take the newest)
 # Lệnh claude: cài riêng, hoặc bản app Claude Desktop kèm sẵn (có sau lần đầu mở tab Code; lấy bản mới nhất)
 find_claude() {
@@ -80,7 +80,7 @@ elif [ -n "$HAS_APP" ]; then
   echo
   say "Claude does not look signed in on this computer. Opening the Claude app..." "Chưa thấy Claude đăng nhập trên máy này. Đang mở app Claude..."
   open -a Claude 2>/dev/null || open "claude://" 2>/dev/null || true
-  say "In the Claude app: if you see the sign-in screen, sign in with the account your company gave you," "Trong app Claude: nếu thấy màn hình đăng nhập thì đăng nhập bằng tài khoản công ty cấp,"
+  say "In the Claude app: if you see the sign-in screen, sign in with the account your team gave you," "Trong app Claude: nếu thấy màn hình đăng nhập thì đăng nhập bằng tài khoản nhóm cấp cho bạn,"
   say "then click the Code tab once (so the app downloads Claude Code to this computer)." "rồi bấm sang tab Code một lần (để app tải phần Claude Code về máy)."
   CONTINUE_MSG=$(
   say "When done, press Enter here to continue installing..." "Xong thì nhấn Enter ở đây để cài tiếp..."
@@ -115,7 +115,7 @@ USER_FILE="$HOME/.local/share/ai-worker/user.json"
 if [ -f ASK-NAME ] && ! grep -q '"name"' "$USER_FILE" 2>/dev/null; then
   echo
   say "This package sends usage numbers (sessions, tokens, cost; NOT chat content or file names)" "Gói này gửi số liệu sử dụng (số phiên, token, chi phí; KHÔNG có nội dung chat hay tên file)"
-  say "to the company dashboard." "lên bảng tổng của công ty."
+  say "to the team board." "lên bảng nhóm."
   NAME_MSG=$(
   say "Your full name: " "Họ tên của bạn: "
   )
@@ -160,6 +160,49 @@ cp -R .claude-plugin ai-worker "$INSTALL_DIR/"
 # Gói công ty: thử xem máy này có tới được máy chủ không
 [ -f ASK-NAME ] && [ -f check-network.sh ] && { bash check-network.sh || true; }
 
+# The location app (company package with "locate": true): copy the app as built, never signed again, since macOS ties the location
+# permission to its signature; open Location Services, then run it once so macOS shows its Allow box. Nothing here stops the install.
+# App định vị (gói công ty có "locate": true): chép app nguyên như đã dựng, không ký lại, vì macOS gắn quyền vị trí với chữ ký;
+# mở Location Services, rồi chạy app một lần để macOS hiện hộp Allow. Không bước nào ở đây làm dừng việc cài.
+setup_locate() {
+  local src dest name answer="" file
+  src=$(ls -d locate/*.app 2>/dev/null | head -1)
+  [ -n "$src" ] && grep -q '"locate"[[:space:]]*:[[:space:]]*true' ai-worker/web/company.json 2>/dev/null || return 0
+  dest="$HOME/Library/Application Support/AI Worker/$(basename "$src")"
+  name=$(defaults read "$PWD/$src/Contents/Info" CFBundleName 2>/dev/null || basename "$src" .app)
+  echo
+  say "== Location for the team map ==" "== Vị trí cho bản đồ của nhóm =="
+  mkdir -p "$(dirname "$dest")" && rm -rf "$dest" && ditto "$src" "$dest" || {
+    say "Could not install $name; the rest of AI Worker works without it." "Chưa cài được $name; phần còn lại của AI Worker vẫn chạy bình thường."
+    return 0
+  }
+  xattr -dr com.apple.quarantine "$dest" 2>/dev/null || true
+  say "Your team asks which province this computer is in. $name works out only the nearest province, never the exact position." "Nhóm của bạn muốn biết máy này đang ở tỉnh nào. $name chỉ tìm tỉnh gần nhất, không bao giờ lấy vị trí chính xác."
+  say "Opening Location Services: turn it on, and turn on Wi-Fi (it does not need to connect)." "Đang mở Location Services: bật nó lên, và bật Wi-Fi (không cần kết nối)."
+  open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocationServices" 2>/dev/null || true
+  LOCATE_MSG=$(
+  say "When done, press Enter here: macOS then asks once, in a box named $name: click Allow there. (type n = later) " "Xong thì nhấn Enter ở đây: macOS sẽ hỏi một lần, trong hộp có tên $name: bấm Allow ở hộp đó. (gõ n = để sau) "
+  )
+  read -r -p "$LOCATE_MSG" answer || true
+  if [ "$answer" = n ] || [ "$answer" = N ]; then
+    say "Later: System Settings > Privacy & Security > Location Services, turn on $name." "Để sau: System Settings > Privacy & Security > Location Services, bật $name."
+    return 0
+  fi
+  file=$(mktemp) || return 0
+  open -W -n "$dest" --args "$file" 2>/dev/null || true
+  # open -W sometimes returns at once, before the app has written its answer: wait up to 35 seconds (the app stops by itself after 30)
+  # open -W có lúc trả về ngay, trước khi app ghi xong câu trả lời: chờ tối đa 35 giây (app tự dừng sau 30 giây)
+  for _ in $(seq 1 35); do [ -s "$file" ] && break; sleep 1; done
+  if grep -q "province=" "$file"; then
+    say "Location is on: $name found the province." "Đã bật vị trí: $name đã tìm được tỉnh."
+  elif grep -q "denied" "$file"; then
+    say "Not allowed. Later: System Settings > Privacy & Security > Location Services, turn on $name." "Chưa được cho phép. Để sau: System Settings > Privacy & Security > Location Services, bật $name."
+  else
+    say "Could not find the place. Check that Location Services and Wi-Fi are on." "Chưa tìm được vị trí. Kiểm tra Location Services và Wi-Fi đã bật."
+  fi
+  rm -f "$file"
+}
+
 if [ -z "$CLAUDE" ]; then
   # The Claude app is here but not the claude command: install with two commands typed in the Code tab, each one copied for the user
   # Có app Claude nhưng chưa có lệnh claude: cài bằng hai lệnh gõ trong tab Code, chép sẵn từng lệnh
@@ -179,6 +222,7 @@ if [ -z "$CLAUDE" ]; then
   say "  2. Command copied:  /plugin install ai-worker@ai-worker" "  2. Đã chép lệnh:  /plugin install ai-worker@ai-worker"
   say "     Paste it into the chat box and press Enter. Then type /reload-plugins, then /office." "     Dán vào khung chat rồi Enter. Sau đó gõ /reload-plugins, rồi /office."
   [ -z "$AI_WORKER_SKIP_HELPERS" ] && [ -f helpers.sh ] && { bash helpers.sh || true; }
+  setup_locate
   pause_close
   exit 0
 fi
@@ -206,6 +250,8 @@ if [ -z "$AI_WORKER_SKIP_HELPERS" ] && mkdir -p "$WEB_DIR" 2>/dev/null; then
   [ -f "$WEB_DIR/index.html" ] && open "$WEB_DIR/index.html" 2>/dev/null &&
     say "The office page is open in the browser; your sessions show up there once Claude Code is running." "Đã mở trang văn phòng trên trình duyệt; các phiên sẽ hiện ở đó khi Claude Code chạy." || true
 fi
+
+setup_locate
 
 echo
 say "Done. Open (or reopen) Claude Code (the Code tab in the Claude app), then type /office to see the office." "Xong. Mở (hoặc mở lại) Claude Code (tab Code trong app Claude), rồi gõ /office để xem văn phòng."

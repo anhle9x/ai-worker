@@ -2,7 +2,7 @@
 
 # Permission model
 
-Who can see and do what on the dashboard server. The rules live in one place: the route table at the end of `server/webhook.py` (`GET_ROUTES`, `POST_ROUTES`) and the gate `Handler.gate`. A path that is not in the table answers 404. The test `test_webhook.py` holds a copy of the table and fails if the two differ.
+Who can see and do what on the team board server. The rules live in one place: the route table at the end of `server/webhook.py` (`GET_ROUTES`, `POST_ROUTES`) and the gate `Handler.gate`. A path that is not in the table answers 404. The test `test_webhook.py` holds a copy of the table and fails if the two differ.
 
 ## 1. Who is calling
 
@@ -39,6 +39,7 @@ The server does not trust the IP of a request unless the request comes through t
 | Work handed to ChatGPT, Gemini or Gemma: one record each, who, which helper, lengths, what stopped it, what the check of the answer found, a fingerprint of the prompt; never the text | Yes | No | No |
 | Computer groups with no name | Yes | No | No |
 | Networks that joined an office by themselves, and the office suggested beside a group with no name | Yes | No | No |
+| The province one Mac said beside a group with no name (`PLACE_HINT=1`); never by person, never coordinates | Yes | No | No |
 | Text board `/board` | Yes | Yes | No |
 | `/admin` page and installers | Yes | No | No |
 
@@ -50,7 +51,7 @@ The fields each role receives are fixed in `server/board/views.py` (`COMMON_FIEL
 |---|---|---|---|
 | Send numbers | `POST /ingest` | Computer with its own key, or `INGEST_KEY` while it has none and `SHARED_KEY_MODE` allows it | A key sends only for its own computer; the computer stays tied to the person of its first send; a revoked computer is refused. From outside `OFFICE_NETS` (or marked so by Caddy): only the own key of a computer an admin let send from any network, else 403 |
 | Ask where to send now | `GET /ingest/route` | Computer with its own key (the shared key: 403) | Writes nothing; an empty list unless the Go receiver takes this computer's sends. From outside the office: as for `/ingest` |
-| Say whether a computer may use Gemma on the server | `GET /gemma/auth` | Computer with its own key (the shared key: 403) | Asked by Caddy in front of Ollama with the head of the request only: the text for Gemma never reaches the dashboard. Writes nothing. A revoked computer is refused. From outside the office: as for `/ingest` ([INSTALL.md](INSTALL.md), "Gemma on a server") |
+| Say whether a computer may use Gemma on the server | `GET /gemma/auth` | Computer with its own key (the shared key: 403) | Asked by Caddy in front of Ollama with the head of the request only: the text for Gemma never reaches the team board. Writes nothing. A revoked computer is refused. From outside the office: as for `/ingest` ([INSTALL.md](INSTALL.md), "Gemma on a server") |
 | Download an update | `GET /releases/...` | Computer with its own key or `INGEST_KEY` | The computer checks the signature before installing. From outside the office: as for `/ingest` |
 | Cut a computer off (Revoke), or let it enrol again (Let back) | `POST /admin/device-revoke`, `POST /admin/device-forget` | `admin` | Re-enter OTP, valid 5 minutes; written in the Admin log |
 | Let a computer send from any network, or take it back | `POST /admin/device-roam` | `admin` | Re-enter OTP, valid 5 minutes; only a computer sending with its own key; written in the Admin log |

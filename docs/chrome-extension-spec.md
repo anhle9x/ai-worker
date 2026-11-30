@@ -13,7 +13,7 @@ A manager sees at a glance, from any tab, how many staff are waiting for Claude'
 - **Tracking staff in their own browser** (claude.ai on the web, other sites). It would mean reading other sites' pages and watching staff browsers: a separate decision about data policy, not this extension.
 - **Changing anything on the server's data:** no admin actions, no approving screens, no editing names. The extension only reads.
 - **Email addresses, internal IPs, account names.** It gets the wall screen's view, which leaves these out (`role_view`, role `wall`). The popup shows what a wall screen and the menu bar window show, including quota and cost today.
-- **Working outside the company network.** The server only answers that network; outside it the extension says so and waits.
+- **Working outside your organisation's network.** The server only answers that network; outside it the extension says so and waits.
 - **Firefox, Safari, mobile browsers.** Chrome and Edge only, because both run the same extension format (Manifest V3).
 - **Publishing on the Chrome Web Store.** It is installed by hand from a folder an admin hands out.
 

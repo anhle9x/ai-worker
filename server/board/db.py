@@ -1,5 +1,5 @@
 """SQLite storage of the board server: two files, the schema and its upgrades, moving the old JSON files in, exporting back to JSON.
-Lưu trữ SQLite của máy chủ bảng tổng: hai file, lược đồ và các bước nâng cấp, chuyển file JSON cũ vào, xuất ngược ra JSON."""
+Lưu trữ SQLite của máy chủ bảng nhóm: hai file, lược đồ và các bước nâng cấp, chuyển file JSON cũ vào, xuất ngược ra JSON."""
 
 import contextlib
 import glob

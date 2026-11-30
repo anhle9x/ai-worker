@@ -2,7 +2,7 @@ Tiếng Việt | [English](PERMISSIONS.md)
 
 # Mô hình phân quyền
 
-Ai được xem gì và làm gì trên máy chủ bảng tổng. Quy tắc nằm ở một chỗ: bảng đường dẫn cuối `server/webhook.py` (`GET_ROUTES`, `POST_ROUTES`) và cổng kiểm `Handler.gate`. Đường dẫn không có trong bảng thì trả 404. Test `test_webhook.py` giữ một bản sao của bảng và báo lỗi nếu hai bên khác nhau.
+Ai được xem gì và làm gì trên máy chủ bảng nhóm. Quy tắc nằm ở một chỗ: bảng đường dẫn cuối `server/webhook.py` (`GET_ROUTES`, `POST_ROUTES`) và cổng kiểm `Handler.gate`. Đường dẫn không có trong bảng thì trả 404. Test `test_webhook.py` giữ một bản sao của bảng và báo lỗi nếu hai bên khác nhau.
 
 ## 1. Ai đang gọi
 
@@ -39,6 +39,7 @@ Máy chủ chỉ tin IP ghi trong yêu cầu khi yêu cầu đi qua proxy trên 
 | Việc giao cho ChatGPT, Gemini hay Gemma: mỗi việc một biên bản, ai, trợ lý nào, độ dài, đã chặn gì, bước kiểm câu trả lời thấy gì, dấu vân tay của đề bài; không bao giờ có chữ | Có | Không | Không |
 | Nhóm máy chưa đặt tên | Có | Không | Không |
 | Mạng tự vào một văn phòng, và văn phòng được gợi ý cạnh nhóm máy chưa đặt tên | Có | Không | Không |
+| Tỉnh một máy Mac đã báo, hiện cạnh nhóm máy chưa đặt tên (`PLACE_HINT=1`); không bao giờ theo người, không bao giờ là toạ độ | Có | Không | Không |
 | Bảng chữ `/board` | Có | Có | Không |
 | Trang `/admin` và gói cài | Có | Không | Không |
 
@@ -50,7 +51,7 @@ Các trường mỗi vai nhận được cố định trong `server/board/views.
 |---|---|---|---|
 | Gửi số liệu | `POST /ingest` | Máy có khoá riêng, hoặc `INGEST_KEY` khi chưa có và `SHARED_KEY_MODE` cho phép | Khoá chỉ gửi cho đúng máy của nó; máy bị gắn với người của lần gửi đầu; máy bị thu hồi bị từ chối. Từ ngoài `OFFICE_NETS` (hoặc bị Caddy đánh dấu như vậy): chỉ khoá riêng của máy quản trị đã cho gửi từ mọi mạng, nếu không thì 403 |
 | Hỏi giờ gửi tới đâu | `GET /ingest/route` | Máy có khoá riêng (khoá chung: 403) | Không ghi gì; danh sách rỗng trừ khi bộ nhận Go nhận các lần gửi của máy này. Từ ngoài văn phòng: như với `/ingest` |
-| Trả lời một máy có được dùng Gemma trên máy chủ không | `GET /gemma/auth` | Máy có khoá riêng (khoá chung: 403) | Do Caddy đứng trước Ollama hỏi, chỉ kèm phần đầu của yêu cầu: chữ gửi cho Gemma không bao giờ tới bảng tổng. Không ghi gì. Máy bị thu hồi bị từ chối. Từ ngoài văn phòng: như với `/ingest` ([INSTALL.vi.md](INSTALL.vi.md), "Gemma trên máy chủ") |
+| Trả lời một máy có được dùng Gemma trên máy chủ không | `GET /gemma/auth` | Máy có khoá riêng (khoá chung: 403) | Do Caddy đứng trước Ollama hỏi, chỉ kèm phần đầu của yêu cầu: chữ gửi cho Gemma không bao giờ tới bảng nhóm. Không ghi gì. Máy bị thu hồi bị từ chối. Từ ngoài văn phòng: như với `/ingest` ([INSTALL.vi.md](INSTALL.vi.md), "Gemma trên máy chủ") |
 | Tải bản cập nhật | `GET /releases/...` | Máy có khoá riêng hoặc `INGEST_KEY` | Máy kiểm chữ ký trước khi cài. Từ ngoài văn phòng: như với `/ingest` |
 | Cắt một máy (Thu hồi), hoặc cho nó ghi danh lại (Cho gửi lại) | `POST /admin/device-revoke`, `POST /admin/device-forget` | `admin` | Nhập lại OTP, hiệu lực 5 phút; ghi vào nhật ký Quản trị |
 | Cho một máy gửi từ mọi mạng, hoặc thôi cho | `POST /admin/device-roam` | `admin` | Nhập lại OTP, hiệu lực 5 phút; chỉ máy đang gửi bằng khoá riêng; ghi vào nhật ký Quản trị |

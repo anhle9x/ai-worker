@@ -14,7 +14,7 @@ Cùng khung đó, từ cùng `page_mini` và `mini.js`, còn mở trong tiện �
 
 - **Email, IP nội bộ, tên đầy đủ.** Biểu tượng và khung nhận đúng phần của màn hình treo tường (`role_view`, vai `wall`).
 - **Đổi dữ liệu trên máy chủ**, trừ cài đặt thông báo của chính máy này và việc bỏ ghép nó.
-- **Chạy ngoài mạng công ty.** Máy chủ chỉ trả lời mạng công ty.
+- **Chạy ngoài mạng của tổ chức.** Máy chủ chỉ trả lời mạng của tổ chức.
 - **Máy nhân viên.** Biểu tượng chỉ dành cho quản lý; máy nhân viên không cài gì thêm.
 - **App macOS có chữ ký Apple.** App dùng chữ ký tạm, nên lần mở đầu phải bấm "Open Anyway" một lần. Có Apple Developer ID thì hết bước này; `build.sh` đã nhận sẵn.
 
@@ -30,7 +30,7 @@ Cùng khung đó, từ cùng `page_mini` và `mini.js`, còn mở trong tiện �
 
 | Mã | Yêu cầu | Ở đâu |
 |---|---|---|
-| F1 | `/mini` vừa khung rộng khoảng 360: tên và giờ cập nhật, năm thẻ (Đang chờ, Đang làm, Hạn mức, Chi phí hôm nay, Cài đặt), danh sách, "Mở bảng"; theo giao diện sáng hay tối | `page_mini` trong `server/board/pages.py`, `server/static/mini.js`, `mini.css` |
+| F1 | `/mini` vừa khung rộng khoảng 360: tên và giờ cập nhật, năm thẻ (Đang chờ, Đang làm, Hạn mức, Chi phí hôm nay, Cài đặt), danh sách, "Mở bảng"; ở Đang chờ, Đang làm và Chi phí hôm nay mỗi người có phiên bản plugin sau tên, lấy bản cũ nhất trong các máy của họ, tô vàng khi cũ hơn bản mới nhất trong nhóm; theo giao diện sáng hay tối | `page_mini` trong `server/board/pages.py`, `server/static/mini.js`, `mini.css` |
 | F2 | Đang chờ hiện mỗi người đã chờ bao lâu; Hạn mức hiện mọi khung tài khoản báo về, gói không giới hạn 5 giờ thì không có khung đó | `WaitTracker`, `mini.js` |
 | F3 | Quản lý tự ghép máy của mình: biểu tượng mở `/mini/pair` với mã sau dấu `#`, quản lý nhập tài khoản và mã 6 số, không cần ai khác duyệt | `mini_self_pair`, `TvPairing.self_approve` |
 | F4 | Tự ghép kiểm OTP với cùng giới hạn như đăng nhập, chỉ nhận tài khoản vai xem hoặc quản trị, chỉ yêu cầu cùng IP hoặc từ một IP khác của cùng địa điểm đã đặt ở trang Quản trị (văn phòng có hai đường Internet), có câu báo riêng khi mạng đổi đường, mỗi tài khoản tối đa `MENUBAR_PER_ACCOUNT` máy | `mini_self_pair`, `LoginGate.check_otp` |
@@ -63,7 +63,7 @@ Cùng khung đó, từ cùng `page_mini` và `mini.js`, còn mở trong tiện �
 
 ## Dựng app macOS
 
-Trên một máy Mac có Command Line Tools của Apple (`xcode-select --install`), mỗi công ty một lần:
+Trên một máy Mac có Command Line Tools của Apple (`xcode-select --install`), mỗi nhóm một lần:
 
 ```bash
 bash server/menubar/macos-app/build.sh https://dia-chi-bang-cua-ban auto "AI Worker"

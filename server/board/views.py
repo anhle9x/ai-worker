@@ -33,6 +33,7 @@ from board.devices import (
     wait_reason_of,
 )
 from board.lang import tx
+from board.provinces import PROVINCES
 from board.login import SESSIONS
 from board.packages import menubar_extension, menubar_mac_dmg
 from board.tgapp import SESSIONS as TG_APP_SESSIONS
@@ -164,6 +165,29 @@ AUTO_MOVES = AutoMoves()
 # people behind a learned router sending from a new IP, over a day: the line may have changed while nobody was online
 # những người sau một router đã học gửi từ một IP mới, trong một ngày: đường mạng có thể đã đổi lúc không ai trực tuyến
 ROUTER_SEEN = AutoMoves(ROUTER_WINDOW_SECONDS)
+# the province each Mac said at a new IP, over a day, kept only in memory and never stored by person
+# tỉnh mà mỗi máy Mac báo ở một IP mới, trong một ngày, chỉ giữ trong bộ nhớ và không bao giờ lưu theo người
+PLACE_SEEN = AutoMoves(ROUTER_WINDOW_SECONDS)
+
+
+def new_place(hint: int, ip: str, now: float) -> str:
+    """A location made for a new network from the province its Macs said: named after the province, marked as made by itself, pinned at
+    the province's centre. Returns its id, or '' when the locations are full.
+    Địa điểm tạo cho một mạng mới từ tỉnh mà các máy Mac của nó báo: đặt tên theo tỉnh, đánh dấu tự tạo, cắm ghim ở giữa tỉnh. Trả về
+    mã của nó, hoặc '' khi đã đủ số địa điểm."""
+    name, lat, lon = PROVINCES[hint]
+
+    def make(d):
+        locations = d.setdefault("branches", [])
+        if len(locations) >= 100:
+            return ""
+        place = "loc" + secrets.token_hex(4)
+        locations.append({"id": place, "name": tx("{name} (found by itself)", name=name), "lat": lat, "lon": lon, "isHq": False, "auto": True})
+        return place
+    place = LOCATIONS.mutate(make)
+    if place:
+        AUDIT_LOG.write(action="location-auto-new", ip=ip, id=place, province=name)
+    return place
 
 
 def router_place(loc_data: dict, mark: str) -> str:
@@ -253,19 +277,31 @@ def note_ip_move(old, new: dict, now: float) -> None:
     branches = all_branches()
     if branch_of({"latestIp": ip}, branches):
         return
+    people = settings.AUTO_LOCATION_PEOPLE
     how = "moved"
     place = router_place(LOCATIONS.read(), mark) if mark else ""
     if place:
         how = "router"
-        if ROUTER_SEEN.note(ip, place, person_key(new), now) < settings.AUTO_LOCATION_PEOPLE:
+        if ROUTER_SEEN.note(ip, place, person_key(new), now) < people:
             return
     else:
         old_ip = str((old or {}).get("ip") or "")
-        if not old_ip or old_ip == ip or now - ((old or {}).get("updatedAt") or 0) / 1000 > AUTO_MOVE_SECONDS:
-            return
-        place = branch_of({"latestIp": old_ip}, branches)
-        if not place or AUTO_MOVES.note(ip, place, person_key(new), now) < settings.AUTO_LOCATION_PEOPLE:
-            return
+        moved = bool(old_ip) and old_ip != ip and now - ((old or {}).get("updatedAt") or 0) / 1000 <= AUTO_MOVE_SECONDS
+        place = branch_of({"latestIp": old_ip}, branches) if moved else ""
+        if place:
+            if AUTO_MOVES.note(ip, place, person_key(new), now) < people:
+                return
+        else:
+            # nobody came from a known place: the provinces Macs say (PLACE_HINT=1) make a new location once enough agree
+            # không ai đến từ một nơi đã biết: tỉnh mà các máy Mac báo (PLACE_HINT=1) tạo địa điểm mới khi đủ người trùng nhau
+            hint = new.get("placeHint")
+            if not settings.PLACE_HINT or type(hint) is not int or not 0 <= hint < len(PROVINCES):
+                return
+            if PLACE_SEEN.note(ip, str(hint), person_key(new), now) < people:
+                return
+            how, place = "place", new_place(hint, ip, now)
+            if not place:
+                return
 
     def join(d):
         if ip in d.get("ipToLocation", {}) or ip in d.get("autoRefused", []):
@@ -280,6 +316,7 @@ def note_ip_move(old, new: dict, now: float) -> None:
         AUDIT_LOG.write(action="location-auto-join", ip=ip, id=place, how=how)
     AUTO_MOVES.forget(ip)
     ROUTER_SEEN.forget(ip)
+    PLACE_SEEN.forget(ip)
 
 
 SAVE_LISTENERS.append(note_ip_move)
@@ -302,6 +339,11 @@ def unnamed_groups(rows: list, branches: list, now: float) -> list:
         place = AUTO_MOVES.hint(ip, now) or ROUTER_SEEN.hint(ip, now)
         if place and any(b["id"] == place for b in branches):
             g["suggest"] = place
+        # the province a Mac there said (PLACE_HINT=1): the Admin page picks it first for a new location
+        # tỉnh một máy Mac ở đó đã báo (PLACE_HINT=1): trang Quản trị chọn sẵn nó cho địa điểm mới
+        province = PLACE_SEEN.hint(ip, now)
+        if province is not None:
+            g["province"] = int(province)
         out.append(g)
     return out
 
@@ -320,7 +362,12 @@ def edit_location(d: dict, body: dict) -> None:
         entry = auto.pop(ip, None)
         refused = [x for x in d.get("autoRefused", []) if x != ip][-(AUTO_MAX_IPS - 1):]
         d["autoRefused"] = refused + [ip]
-        return {"action": "auto-remove", "ip": ip, "id": (entry or {}).get("id")}
+        place = (entry or {}).get("id")
+        # a location the board made by itself goes with its last network
+        # địa điểm do bảng tự tạo đi theo mạng cuối cùng của nó
+        if place and place not in ip_map.values() and not any(v.get("id") == place for v in auto.values()):
+            d["branches"] = [b for b in locations if not (b["id"] == place and b.get("auto"))]
+        return {"action": "auto-remove", "ip": ip, "id": place}
     if body.get("confirmAuto") is True:
         entry = auto.pop(ip, None)
         if not entry or entry.get("id") not in {b["id"] for b in all_branches()}:

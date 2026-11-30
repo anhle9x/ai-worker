@@ -2,7 +2,7 @@
 
 # Operations handbook
 
-For the admin who runs the dashboard server: daily checks, problems, backup, upgrade and rollback, logs. Installing the first time is in [server/README.md](../server/README.md).
+For the admin who runs the team board server: daily checks, problems, backup, upgrade and rollback, logs. Installing the first time is in [server/README.md](../server/README.md).
 
 All commands run on the server unless stated otherwise.
 
@@ -41,7 +41,7 @@ journalctl -u ai-worker-webhook -n 50
 
 Correct result: logins and the odd refusal, no `Traceback`.
 
-On the dashboard, a computer silent for 12 minutes shows as offline and one silent for a day is dimmed. Many offline at once usually means the network or Caddy, not the webhook.
+On the team board, a computer silent for 12 minutes shows as offline and one silent for a day is dimmed. Many offline at once usually means the network or Caddy, not the webhook.
 
 ## 3. Problems
 
@@ -239,7 +239,7 @@ Correct result: `deleted <number> daily rows of <email or name>`. The service ca
 
 ## 7. Site record
 
-Keep one record per installation in the company's internal documents, **not in this repository**:
+Keep one record per installation in your team's internal documents, **not in this repository**:
 
 | Item | Value |
 |---|---|

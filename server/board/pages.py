@@ -182,7 +182,7 @@ def page_login(error: str = "") -> bytes:
            '<span class="pill"><b></b>AUTH REQUIRED</span></div>'
            '<h1>AI WORKER</h1><p class="sub">AGENT OPERATIONS MATRIX · SECURE ACCESS</p>')
     footer = ('<p class="hint"><a href="/tv" style="color:inherit">' + html.escape(tx("Wall screen: pair with a code")) + '</a></p>'
-            '<div class="foot"><span>2FA · TOTP 30S</span><span>' + html.escape(tx("COMPANY NETWORK ONLY")) + ' · <b>●</b></span></div>')
+            '<div class="foot"><span>2FA · TOTP 30S</span><span>' + html.escape(tx("TEAM NETWORK ONLY")) + ' · <b>●</b></span></div>')
     if not ACCOUNTS.d.get("accounts"):
         body = ('<div class="login-box">' + head + '<p class="off">' + tx("No account yet. An admin runs {command} on the server.",
                 command='<code>sudo bash manage-otp.sh --rescue admin-name</code>') + '</p>' + footer + '</div>')
@@ -286,7 +286,7 @@ def page_tv(ua: str = "") -> bytes:
             '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + html.escape(tx("AI Worker · Pair a screen")) + '</title>'
             '<style>%s #tv{position:relative;text-align:center;padding:16px}#tv-code{font-size:min(9vw,12vh);font-weight:700;letter-spacing:.04em;color:#e8fbff;white-space:nowrap}'
             '#tv p{margin:8px 0;font-size:min(3vw,20px)}#tv-left{color:#7f9aa5}#tv-qr{display:block;width:min(46vh,70vw);height:min(46vh,70vw);margin:0 auto 8px;background:#fff;border-radius:8px;image-rendering:pixelated}#tv-qr[hidden]{display:none}</style></head><body>'
-            '<div id="tv"><p>' % CSS_LOGIN + html.escape(tx("Scan with a phone camera on the company network, or enter the code on the Admin page")) +
+            '<div id="tv"><p>' % CSS_LOGIN + html.escape(tx("Scan with a phone camera on your organisation's network, or enter the code on the Admin page")) +
             '</p><img id="tv-qr" alt="' + html.escape(tx("QR code to pair the screen")) + '" hidden>'
             '<div id="tv-code">····-····</div><p id="tv-status">' + html.escape(tx("Requesting a code…")) + '</p>'
             '<p id="tv-left"></p><p>' + html.escape(tx("Only an admin can approve. Do not share the code with anyone.")) + '</p>' + install_html + '</div>'
@@ -309,7 +309,7 @@ def page_mcp_connect() -> bytes:
             '<style>' + CSS_LOGIN + CSS_MCP_CONNECT + '</style></head><body><div class="login-box connect">'
             '<h1>' + html.escape(tx("Connect an AI tool")) + '</h1><p class="sub">' + _keep_names(html.escape(tx("Ask the board from Claude Code, Cursor, Codex or Gemini CLI"))) + '</p>'
             '<p>' + html.escape(tx("With a key from this page, an AI tool that speaks MCP can read the board when you ask about the team: names, who is working or waiting, cost and quota. It never gets an email or an IP address, and it cannot change anything.")) + '</p>'
-            '<p class="warn">' + html.escape(tx("What the tool reads is sent to the company that makes it, as part of your question. Use a tool your company allows.")) + '</p>'
+            '<p class="warn">' + html.escape(tx("What the tool reads is sent to the company that makes it, as part of your question. Use a tool your team allows.")) + '</p>'
             '<p class="warn" id="insecure" hidden>' + html.escape(tx("This page is not on HTTPS, so the key travels unencrypted on the network.")) + '</p>'
             '<div id="ask"><button id="get" type="button">' + html.escape(tx("Get a code")) + '</button><p id="note" class="hint" role="status"></p></div>'
             '<div id="wait" hidden><label>' + html.escape(tx("Your code")) + '</label><div id="code">····-····</div><p id="status" role="status"></p><p id="left" class="hint"></p>'
@@ -1252,7 +1252,7 @@ def page_board(viewer_name: str, now: float, role: str = WALL) -> bytes:
     else:
         cost_note = tx("costs follow API prices, shown in US dollars")
     body = ((
-        '<div class="head"><div><h1>' + lit(tx("AI Worker // detail board")) + '</h1><p class="muted">%s</p></div>'
+        '<div class="head"><div><h1>' + lit(tx("AI Worker // team board")) + '</h1><p class="muted">%s</p></div>'
         '<div class="actions"><a href="/">' + lit(tx("▸ Dashboard")) + '</a>' + ('<a href="/telegram">Telegram</a>' if bot_name() else '') +
         # the page where a person asks for a key for their AI tool; only when the MCP gate is on (MCP=0 removes the page)
         # trang để một người xin khoá cho công cụ AI của mình; chỉ khi cổng MCP đang bật (MCP=0 bỏ trang đó)
@@ -1274,7 +1274,7 @@ def page_board(viewer_name: str, now: float, role: str = WALL) -> bytes:
             html.escape(tx("Log out ({name})", name=viewer_name)), "".join(row_html),
             html.escape(tx("Whole team ({n} people)", n=len(rows))), html.escape(tx("{n} open sessions", n=total["openSessions"])), format_money(total["usdToday"]),
             html.escape(tx("7 days {amount}", amount=format_money(total["usd7d"]))), compact(total["tokensIn"]), compact(total["tokensOut"]), *total["tasks"]))
-    return render_page(tx("AI Worker dashboard"), body, auto_refresh=True)
+    return render_page(tx("AI Worker team board"), body, auto_refresh=True)
 
 
 def page_projects(known: dict, project: str, first: str, last: str, env: str, now: float) -> bytes:
@@ -1306,7 +1306,7 @@ def page_projects(known: dict, project: str, first: str, last: str, env: str, no
              '@media (max-width:560px){.pick button{width:100%}}@media print{.pick,.links,.top{display:none}}</style>')
     # people come here from the home page's button or from /board: offer the way back to both
     # người xem tới đây từ nút trên trang chủ hoặc từ /board: có đường về cả hai
-    top = '<div class="top"><a href="/">%s</a><a href="/board">%s</a></div>' % (e(tx("◂ Dashboard")), e(tx("Detail board")))
+    top = '<div class="top"><a href="/">%s</a><a href="/board">%s</a></div>' % (e(tx("◂ Dashboard")), e(tx("Team board")))
     if not project:
         body = ('<!doctype html><html lang="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title>'
                 '<style>%s</style>%s</head><body><main>%s<h1>%s</h1><p class="note">%s</p></main></body></html>') % (

@@ -88,7 +88,7 @@ if ($codex) {
   if ($LASTEXITCODE -eq 0) {
     Say-Text 'ChatGPT (Codex): installed and signed in.' 'ChatGPT (Codex): đã cài, đã đăng nhập.'
   } else {
-    Say-Text 'ChatGPT (Codex): needs sign-in with the company ChatGPT account (ask your admin if you do not have one).' 'ChatGPT (Codex): cần đăng nhập bằng tài khoản ChatGPT của công ty (hỏi người quản trị nếu chưa có).'
+    Say-Text 'ChatGPT (Codex): needs sign-in with your team's ChatGPT account (ask your admin if you do not have one).' 'ChatGPT (Codex): cần đăng nhập bằng tài khoản ChatGPT của nhóm (hỏi người quản trị nếu chưa có).'
     $qLogin = (
       Say-Text -AsString 'Open the browser to sign in now?' 'Mở trình duyệt để đăng nhập ngay?')
     if (Ask-Yes $qLogin) {
@@ -152,7 +152,7 @@ if ($haveGemma) {
   Say-Text "Gemma: $($gemma[0]) is already there." "Gemma: đã có sẵn $($gemma[0])."
 } elseif ($weak) {
   Say-Text "Gemma: not installed on this computer ($desc; $($gemma[0]): $weak)." "Gemma: không cài trên máy này ($desc; $($gemma[0]): $weak)."
-  Say-Text '  If your company runs Gemma on a server, Claude uses that one and asks you before each send. Otherwise Claude handles sensitive data itself.' '  Nếu công ty có chạy Gemma trên máy chủ, Claude dùng bản đó và hỏi bạn trước mỗi lần gửi. Nếu không, Claude tự xử lý dữ liệu nhạy cảm.'
+  Say-Text '  If your team runs Gemma on a server, Claude uses that one and asks you before each send. Otherwise Claude handles sensitive data itself.' '  Nếu nhóm bạn có chạy Gemma trên máy chủ, Claude dùng bản đó và hỏi bạn trước mỗi lần gửi. Nếu không, Claude tự xử lý dữ liệu nhạy cảm.'
 } elseif (Ask-Yes $qGemma) {
   $ollama = Find 'ollama' @((Join-Path $env:LOCALAPPDATA 'Programs\Ollama'))
   if (-not $ollama) {

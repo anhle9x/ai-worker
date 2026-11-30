@@ -15,4 +15,4 @@
 ## Before sending
 
 - [ ] Comments have an English and a Vietnamese line; documents changed in both languages
-- [ ] No real names, emails, IPs, keys or company numbers
+- [ ] No real names, emails, IPs, keys or an organisation's numbers

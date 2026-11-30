@@ -30,10 +30,10 @@ export type ShareConfig = {
   /** Máy này đọc cả thư mục (hoặc bảng của webhook) và hiện bảng cả team. */
   viewBoard: boolean
   /**
-   * A webhook on the company's server (server/webhook.py), e.g. http://192.168.1.10:8788: when set,
+   * A webhook on the team's server (server/webhook.py), e.g. http://192.168.1.10:8788: when set,
    * summaries go there instead of to a folder, and nobody has to mount anything.
    */
-  /** Một webhook trên máy chủ của công ty (server/webhook.py), ví dụ http://192.168.1.10:8788: khi đặt, các bản tóm tắt gửi tới đó thay vì tới thư mục, và không ai phải gắn gì cả. */
+  /** Một webhook trên máy chủ của nhóm (server/webhook.py), ví dụ http://192.168.1.10:8788: khi đặt, các bản tóm tắt gửi tới đó thay vì tới thư mục, và không ai phải gắn gì cả. */
   webhook: string
   /** The webhook's key to send with: in every machine's package. */
   /** Khoá của webhook để gửi: có trong gói của mọi máy. */
@@ -44,8 +44,8 @@ export type ShareConfig = {
   /** Hosts of the Go receiver this machine may send to besides those under the webhook's own domain (docs/RECEIVER.md, section 4). */
   /** Các máy chủ của bộ nhận Go mà máy này được gửi tới, ngoài các máy chủ dưới chính tên miền của webhook (docs/RECEIVER.vi.md, mục 4). */
   ingestHosts: string[]
-  /** Send a 6-hex mark of the router this machine sits behind, so the board knows an office's new IP (off unless the company turns it on). */
-  /** Gửi một dấu 6 ký tự hex của router máy đang đứng sau, để bảng nhận ra IP mới của một văn phòng (tắt trừ khi công ty bật). */
+  /** Send a 6-hex mark of the router this machine sits behind, so the board knows an office's new IP (off unless the team turns it on). */
+  /** Gửi một dấu 6 ký tự hex của router máy đang đứng sau, để bảng nhận ra IP mới của một văn phòng (tắt trừ khi nhóm bật). */
   routerMark: boolean
 }
 
@@ -81,10 +81,10 @@ export function readShareConfig(raw: unknown, home: string): ShareConfig {
 }
 
 /**
- * The sharing settings in force: the package's (the company's NAS), then this machine's config.js,
+ * The sharing settings in force: the package's (the team's NAS), then this machine's config.js,
  * each key only where set; the name and account the installer asked for fill in what neither gives.
  */
-/** Thiết lập chia sẻ đang có hiệu lực: của gói (NAS của công ty), rồi config.js của máy này, mỗi khoá chỉ ở chỗ có đặt; tên và tài khoản mà trình cài đặt hỏi điền vào chỗ cả hai không cho. */
+/** Thiết lập chia sẻ đang có hiệu lực: của gói (NAS của nhóm), rồi config.js của máy này, mỗi khoá chỉ ở chỗ có đặt; tên và tài khoản mà trình cài đặt hỏi điền vào chỗ cả hai không cho. */
 export function mergeShare(shipped: unknown, mine: unknown, person: unknown): Record<string, unknown> {
   const obj = (v: unknown) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {})
   const set = (o: Record<string, unknown>) =>
@@ -146,9 +146,12 @@ export type MachineSummary = {
   /** One-way hash of the computer's own hardware id: a reinstalled plugin gets a new `device` but the same mark. */
   /** Dấu phần cứng của máy đã băm một chiều: cài lại plugin có `device` mới nhưng vẫn cùng dấu. */
   hardwareMark?: string
-  /** A 6-hex mark of the router this machine sits behind, only when the company turned it on (`routerMark` in the shipped settings). */
-  /** Dấu 6 ký tự hex của router máy đang đứng sau, chỉ khi công ty đã bật (`routerMark` trong cấu hình phát kèm). */
+  /** A 6-hex mark of the router this machine sits behind, only when the team turned it on (`routerMark` in the shipped settings). */
+  /** Dấu 6 ký tự hex của router máy đang đứng sau, chỉ khi nhóm đã bật (`routerMark` trong cấu hình phát kèm). */
   routerMark?: string
+  /** Which of the 34 provinces (server/board/provinces.py) the computer is in, from macOS location through the AI Worker location app, only while the server asks (`PLACE_HINT=1`); never the coordinates. */
+  /** Máy đang ở tỉnh nào trong 34 tỉnh (server/board/provinces.py), từ định vị của macOS qua the AI Worker location app, chỉ khi máy chủ xin (`PLACE_HINT=1`); không bao giờ là toạ độ. */
+  placeHint?: number
 }
 
 /** The rate-limit windows worth keeping from a reading: the known kinds, the percent clamped, the reset as ms. */
@@ -333,6 +336,27 @@ export function parseNeighborMac(out: string): string | undefined {
   return mac
 }
 
+/** What the AI Worker location app wrote: the province index, 'denied' when macOS refused, undefined for no reading. */
+/** Những gì the AI Worker location app ghi: chỉ số tỉnh, 'denied' khi macOS từ chối, undefined khi không đọc được. */
+export function parseLocate(text: string): { province: number } | 'denied' | undefined {
+  if (/^denied\s*$/m.test(text)) return 'denied'
+  const m = /^province=(\d{1,2})\s*$/m.exec(text)
+  const n = m ? Number(m[1]) : NaN
+  return Number.isInteger(n) && n >= 0 && n < 34 ? { province: n } : undefined
+}
+
+/** Whether the server's answer to a send asks for the province (`PLACE_HINT` on the server); undefined when it says nothing. */
+/** Câu trả lời của máy chủ cho một lần gửi có xin tỉnh không (`PLACE_HINT` trên máy chủ); undefined khi không nói gì. */
+export function placeHintAsked(r: { status: number; text: string }): boolean | undefined {
+  if (r.status < 200 || r.status > 299) return undefined
+  try {
+    const v = (JSON.parse(r.text) as { placeHint?: unknown }).placeHint
+    return typeof v === 'boolean' ? v : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** Whether the server's answer to a send turns the router mark on or off (`ROUTER_MARK` on the server); undefined when it says nothing, as an older server. */
 /** Câu trả lời của máy chủ cho một lần gửi có bật hay tắt dấu router không (`ROUTER_MARK` trên máy chủ); undefined khi không nói gì, như máy chủ cũ. */
 export function routerMarkAsked(r: { status: number; text: string }): boolean | undefined {
@@ -471,7 +495,7 @@ export function buildMachineSummary(
   sessions: readonly (TeamState & { seenAt?: number })[],
   ledger: Ledger | undefined,
   now: number,
-  who: { device: string; name: string; account: string; lanIp?: string; enteredAccount?: string; assistants?: Assistants; pluginVersion?: string; hardwareMark?: string; routerMark?: string },
+  who: { device: string; name: string; account: string; lanIp?: string; enteredAccount?: string; assistants?: Assistants; pluginVersion?: string; hardwareMark?: string; routerMark?: string; placeHint?: number },
   delegations: readonly Delegation[] = [],
 ): MachineSummary {
   const fromHour = Math.floor(now / 3_600_000) - LEDGER_HOURS
@@ -513,12 +537,13 @@ export function buildMachineSummary(
       c[j.worker]++
     }
   }
-  const { lanIp, enteredAccount, assistants, pluginVersion, hardwareMark, routerMark, ...id } = who
+  const { lanIp, enteredAccount, assistants, pluginVersion, hardwareMark, routerMark, placeHint, ...id } = who
   return {
     v: 1, ...id, ...(lanIp ? { lanIp } : {}), ...(enteredAccount ? { enteredAccount } : {}), ...(assistants ? { assistants } : {}), ...(quota ? { quota } : {}),
     ...(pluginVersion ? { pluginVersion } : {}),
     ...(hardwareMark ? { hardwareMark } : {}),
     ...(routerMark ? { routerMark } : {}),
+    ...(placeHint !== undefined ? { placeHint } : {}),
     ...(Object.keys(subagents).length ? { subagents } : {}),
     ...(Object.keys(waitingFor).length ? { waitingFor } : {}),
     ...(Object.keys(blocks).length ? { blocks } : {}),
@@ -627,8 +652,8 @@ export function receiverAllowed(url: string, webhook: string, ingestHosts: strin
   const labels = hookHost.split('.')
   if (labels.length < 3 || labels.every(l => /^\d+$/.test(l))) return false
   const parent = labels.slice(1)
-  // a parent like com.vn or co.uk is a public suffix, not the company's domain: congty.com.vn opens nothing more
-  // tên miền cha như com.vn hay co.uk là hậu tố công cộng, không phải tên miền của công ty: congty.com.vn không mở thêm gì
+  // a parent like com.vn or co.uk is a public suffix, not the team's domain: congty.com.vn opens nothing more
+  // tên miền cha như com.vn hay co.uk là hậu tố công cộng, không phải tên miền của nhóm: congty.com.vn không mở thêm gì
   if (parent.length === 2 && parent[1]?.length === 2 && SECOND_LEVEL.includes(parent[0] ?? '')) return false
   return host.endsWith('.' + parent.join('.'))
 }
@@ -804,7 +829,7 @@ export function shareWarning(fail: { since: number; error: string } | undefined,
   if (!fail || now - fail.since < SHARE_WARN_MS) return undefined
   const mins = Math.round((now - fail.since) / 60_000)
   const span = mins < 120 ? tx('{n} min', { n: mins }) : tx('{n} hours', { n: Math.round(mins / 60) })
-  return tx('{error} Data from this computer has not reached the team board for {span}. If you are at the company, tell your admin; away from the company this is normal, and the computer sends it again when you are back.', { error: fail.error, span })
+  return tx('{error} Data from this computer has not reached the team board for {span}. If you are on your organisation\'s network, tell your admin; away from it this is normal, and the computer sends it again when you are back.', { error: fail.error, span })
 }
 
 /**

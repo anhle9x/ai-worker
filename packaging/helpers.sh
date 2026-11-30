@@ -14,10 +14,14 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 
 DATA_DIR="$HOME/.local/share/ai-worker"
 mkdir -p "$DATA_DIR"
-# $1 is the question; Enter = yes
-# $1 là câu hỏi; Enter = có
+# $1 is the question; Enter = yes. $2, when set (y or n), is the answer given beforehand: the Mac installer app passes its tick boxes this way
+# $1 là câu hỏi; Enter = có. $2, khi có (y hoặc n), là câu trả lời đưa sẵn: app cài cho Mac truyền các ô đánh dấu theo cách này
 ask_yes() {
   local reply="" hint
+  if [ -n "${2:-}" ]; then
+    [ "$2" = y ] || [ "$2" = Y ]
+    return
+  fi
   hint=$(
   say "(Enter = yes, type n = no)" "(Enter = có, gõ n = không)"
   )
@@ -30,30 +34,34 @@ say "== Helper AI assistants for Claude ==" "== Nhân viên AI phụ cho Claude 
 
 # ---- ChatGPT (Codex CLI): installed by default ----
 # ---- ChatGPT (Codex CLI): mặc định cài ----
-CODEX=$(command -v codex 2>/dev/null || true)
-[ -z "$CODEX" ] && [ -x "$HOME/.local/bin/codex" ] && CODEX="$HOME/.local/bin/codex"
-if [ -z "$CODEX" ]; then
-  say "Installing Codex CLI (ChatGPT, the official OpenAI installer)..." "Cài Codex CLI (ChatGPT, bộ cài chính thức của OpenAI)..."
-  if curl -fsSL https://chatgpt.com/codex/install.sh | sh; then CODEX="$HOME/.local/bin/codex"; fi
-fi
-if [ -n "$CODEX" ] && "$CODEX" --version >/dev/null 2>&1; then
-  if "$CODEX" login status >/dev/null 2>&1; then
-    say "ChatGPT (Codex): installed and signed in." "ChatGPT (Codex): đã cài, đã đăng nhập."
-  else
-    say "ChatGPT (Codex): needs sign-in with the company ChatGPT account (ask your admin if you do not have one)." "ChatGPT (Codex): cần đăng nhập bằng tài khoản ChatGPT của công ty (hỏi người quản trị nếu chưa có)."
-    Q=$(
-    say "Open the browser to sign in now?" "Mở trình duyệt để đăng nhập ngay?"
-    )
-    if ask_yes "$Q"; then
-      if ! "$CODEX" login; then
-        say "Codex sign-in not finished. Later, open Terminal and type: codex login" "Đăng nhập Codex chưa xong. Sau này mở Terminal gõ: codex login"
-      fi
-    else
-      say "Later: open Terminal and type  codex login" "Để sau: mở Terminal gõ  codex login"
-    fi
-  fi
+if [ "${AI_WORKER_CODEX:-}" = n ]; then
+  say "ChatGPT (Codex): skipped." "ChatGPT (Codex): bỏ qua."
 else
-  say "ChatGPT (Codex): could not install, skipped. Take a screenshot and send it to your admin." "ChatGPT (Codex): cài chưa được, bỏ qua. Chụp màn hình gửi người quản trị."
+  CODEX=$(command -v codex 2>/dev/null || true)
+  [ -z "$CODEX" ] && [ -x "$HOME/.local/bin/codex" ] && CODEX="$HOME/.local/bin/codex"
+  if [ -z "$CODEX" ]; then
+    say "Installing Codex CLI (ChatGPT, the official OpenAI installer)..." "Cài Codex CLI (ChatGPT, bộ cài chính thức của OpenAI)..."
+    if curl -fsSL https://chatgpt.com/codex/install.sh | sh; then CODEX="$HOME/.local/bin/codex"; fi
+  fi
+  if [ -n "$CODEX" ] && "$CODEX" --version >/dev/null 2>&1; then
+    if "$CODEX" login status >/dev/null 2>&1; then
+      say "ChatGPT (Codex): installed and signed in." "ChatGPT (Codex): đã cài, đã đăng nhập."
+    else
+      say "ChatGPT (Codex): needs sign-in with your team's ChatGPT account (ask your admin if you do not have one)." "ChatGPT (Codex): cần đăng nhập bằng tài khoản ChatGPT của nhóm (hỏi người quản trị nếu chưa có)."
+      Q=$(
+      say "Open the browser to sign in now?" "Mở trình duyệt để đăng nhập ngay?"
+      )
+      if ask_yes "$Q" "${AI_WORKER_CODEX_LOGIN:-}"; then
+        if ! "$CODEX" login; then
+          say "Codex sign-in not finished. Later, open Terminal and type: codex login" "Đăng nhập Codex chưa xong. Sau này mở Terminal gõ: codex login"
+        fi
+      else
+        say "Later: open Terminal and type  codex login" "Để sau: mở Terminal gõ  codex login"
+      fi
+    fi
+  else
+    say "ChatGPT (Codex): could not install, skipped. Take a screenshot and send it to your admin." "ChatGPT (Codex): cài chưa được, bỏ qua. Chụp màn hình gửi người quản trị."
+  fi
 fi
 
 # ---- Gemma (Ollama): gemma4:26b on a computer strong enough, else none here (the plugin asks a Gemma server when one is set) ----
@@ -112,8 +120,8 @@ if printf '%s' "$TAGS" | grep -q "\"name\":\"$GEMMA\""; then
   say "Gemma: $GEMMA is already there." "Gemma: đã có sẵn $GEMMA."
 elif [ -n "$WEAK" ]; then
   say "Gemma: not installed on this computer ($DESC; $GEMMA: $WEAK)." "Gemma: không cài trên máy này ($DESC; $GEMMA: $WEAK)."
-  say "  If your company runs Gemma on a server, Claude uses that one and asks you before each send. Otherwise Claude handles sensitive data itself." "  Nếu công ty có chạy Gemma trên máy chủ, Claude dùng bản đó và hỏi bạn trước mỗi lần gửi. Nếu không, Claude tự xử lý dữ liệu nhạy cảm."
-elif ask_yes "$GEMMA_Q"; then
+  say "  If your team runs Gemma on a server, Claude uses that one and asks you before each send. Otherwise Claude handles sensitive data itself." "  Nếu nhóm bạn có chạy Gemma trên máy chủ, Claude dùng bản đó và hỏi bạn trước mỗi lần gửi. Nếu không, Claude tự xử lý dữ liệu nhạy cảm."
+elif ask_yes "$GEMMA_Q" "${AI_WORKER_GEMMA:-}"; then
   if ! command -v ollama >/dev/null 2>&1 && [ ! -d /Applications/Ollama.app ]; then
     say "Installing Ollama (the official installer; it may ask for the computer password)..." "Cài Ollama (bộ cài chính thức; có thể hỏi mật khẩu máy)..."
     if ! curl -fsSL https://ollama.com/install.sh | sh; then
@@ -159,7 +167,8 @@ else
   GEMINI_Q=$(
   say "Also install Gemini? Free, sign in with your own Google account, used only for web research. (type y = yes, Enter = no): " "Cài thêm Gemini? Miễn phí, đăng nhập bằng tài khoản Google của bạn, chỉ dùng tra cứu web. (gõ y = có, Enter = không): "
   )
-  reply=""; read -r -p "$GEMINI_Q" reply || true
+  reply="${AI_WORKER_GEMINI:-}"
+  [ -n "$reply" ] || read -r -p "$GEMINI_Q" reply || true
   if [ "$reply" = y ] || [ "$reply" = Y ]; then
     if curl -fsSL https://antigravity.google/cli/install.sh | bash; then
       say "Gemini: installed. First time: open Terminal, type  agy  and sign in with your Google account, then press Ctrl+C to leave." "Gemini: đã cài. Lần đầu: mở Terminal, gõ  agy  rồi đăng nhập tài khoản Google, xong nhấn Ctrl+C để thoát."

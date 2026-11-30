@@ -57,6 +57,29 @@
     if (!WHY[reason]) return null
     var w = document.createElement('span'); w.className = 'why ' + reason; w.textContent = t(WHY[reason]); return w
   }
+  // the plugin version on a person's computers, as a small tag after the name: the oldest one when they have several,
+  // since that is the computer that needs /update; yellow when older than the newest in the team. A board older than the field sends none
+  // phiên bản plugin trên các máy của một người, một nhãn nhỏ sau tên: máy nhiều thì lấy bản cũ nhất,
+  // vì đó là máy cần /update; tô vàng khi cũ hơn bản mới nhất trong nhóm. Bảng cũ hơn trường này không gửi gì
+  function verParts(v) { return String(v).split(/[.+-]/).map(function (x) { return parseInt(x, 10) || 0 }) }
+  function verOlder(a, b) {
+    var x = verParts(a), y = verParts(b)
+    for (var i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0)
+    return false
+  }
+  function pluginOf(p) { return (p.pluginVersion || []).reduce(function (old, v) { return !old || verOlder(v, old) ? v : old }, '') }
+  function newestPlugin() {
+    var top = ''
+    ;((data && data.people) || []).forEach(function (p) { (p.pluginVersion || []).forEach(function (v) { if (!top || verOlder(top, v)) top = v }) })
+    return top
+  }
+  function withVer(li, p) {
+    var v = pluginOf(p)
+    if (!v) return li
+    var tag = document.createElement('span'); tag.className = 'ver' + (verOlder(v, newestPlugin()) ? ' old' : ''); tag.textContent = 'v' + v
+    li.insertBefore(tag, li.querySelector('.name').nextSibling)
+    return li
+  }
   function empty(text) { var li = document.createElement('li'); li.className = 'empty'; li.textContent = text; return li }
   // a short bar inside a row: a quota turns red from 80%; a wait or a cost passes its own class and never turns red
   // thanh ngắn trong một dòng: hạn mức chuyển đỏ từ 80%; thời gian chờ hay chi phí truyền lớp riêng và không bao giờ đỏ
@@ -212,6 +235,7 @@
         var m = minutesSince(p.waitingSince)
         var li = row((m >= settings.notifyMinutes ? 'long' : '') + (p.waitReason === 'auth' ? ' auth' : ''), p.name, m ? t('{n} min', m) : t('just now'), bar(100 * m / longest, 'w'))
         var tag = why(p.waitReason)
+        withVer(li, p)
         if (tag) li.insertBefore(tag, li.querySelector('.name').nextSibling)
         list.appendChild(li)
       })
@@ -228,7 +252,7 @@
         var helpers = ['Gemini', 'ChatGPT', 'Gemma'].filter(function (_, k) { return ((p.delegating || [])[k] || 0) > 0 })
           .concat((p.subagents || []).map(function (a) { return a.name + (a.count > 1 ? ' \u00d7' + a.count : '') }))
         var label = m ? m[1].charAt(0).toUpperCase() + m[1].slice(1) + ' ' + m[2] + (m[3] ? '.' + m[3] : '') : model
-        list.appendChild(row('work', p.name, label + (helpers.length ? ' \u2192 ' + helpers.join(', ') : '')))
+        list.appendChild(withVer(row('work', p.name, label + (helpers.length ? ' \u2192 ' + helpers.join(', ') : '')), p))
       })
       if (!working.length) list.appendChild(empty(t('Nobody is working')))
     } else if (tab === 'quota') {
@@ -249,7 +273,7 @@
       var top = sorted.length ? sorted[0].usdToday || 0 : 0
       sorted.forEach(function (p) {
         total += p.usdToday || 0
-        if (p.usdToday) list.appendChild(row('', p.name, money(p.usdToday), bar(top ? 100 * p.usdToday / top : 0, 'c')))
+        if (p.usdToday) list.appendChild(withVer(row('', p.name, money(p.usdToday), bar(top ? 100 * p.usdToday / top : 0, 'c')), p))
       })
       list.insertBefore(row('work total', t('Whole team'), money(total)), list.firstChild)
     }

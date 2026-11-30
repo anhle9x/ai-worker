@@ -24,8 +24,8 @@ type Setup = {
   /** Ollama on this computer does not answer a call. */
   /** Ollama trên máy này không trả lời lệnh gọi. */
   hereFails?: boolean
-  /** This computer shares its numbers with the company dashboard. */
-  /** Máy này gửi số liệu lên bảng tổng của công ty. */
+  /** This computer shares its numbers with the team board. */
+  /** Máy này gửi số liệu lên bảng nhóm. */
   sharing?: boolean
   /** What the plugin's store already holds. */
   /** Kho của plugin đã có sẵn những gì. */
@@ -157,7 +157,7 @@ test('a weak computer with no Gemma server has no Gemma tool', async ($, on) => 
   expect(none.tools.some(t => t.name === 'ask_local')).toBe(false)
 })
 
-test('a computer the dashboard has given no key yet sends nothing to the Gemma server', async ($, on) => {
+test('a computer the team board has given no key yet sends nothing to the Gemma server', async ($, on) => {
   const seen = computer(on, { server: 'https://gemma.example.com', answer: 'Send' })
   await start($)
   const r = await ask($)
@@ -263,7 +263,7 @@ test('the other way never happens by itself: Gemma on this computer fails and no
   expect(seen.asked).toEqual([])
 })
 
-test('a weak computer uses the Gemma server the company dashboard announced, and an address set on it wins', async ($, on) => {
+test('a weak computer uses the Gemma server the team board announced, and an address set on it wins', async ($, on) => {
   const board = { url: 'https://aiworker.example.com/gemma', model: 'gemma4:26b' }
   const seen = computer(on, { sharing: true, answer: 'Send', kept: { deviceKey: KEY, gemmaFromBoard: board } })
   await start($)
@@ -273,7 +273,7 @@ test('a weak computer uses the Gemma server the company dashboard announced, and
   expect(seen.models).toEqual(['gemma4:26b'])
 })
 
-test('an address the dashboard announced is ignored when this computer does not share with it', async ($, on) => {
+test('an address the team board announced is ignored when this computer does not share with it', async ($, on) => {
   const seen = computer(on, { kept: { deviceKey: KEY, gemmaFromBoard: { url: 'https://aiworker.example.com/gemma' } } })
   await start($)
   expect(seen.tools.some(t => t.name === 'ask_local')).toBe(false)

@@ -1,5 +1,5 @@
 ---
-description: "For managers: pair this computer with the company board, so Claude can answer questions about the team's numbers. Cho quản lý: ghép máy này với bảng công ty, để Claude trả lời được câu hỏi về số liệu của cả đội."
+description: "For managers: pair this computer with the team board, so Claude can answer questions about the team's numbers. Cho quản lý: ghép máy này với bảng nhóm, để Claude trả lời được câu hỏi về số liệu của cả đội."
 disable-model-invocation: true
 ---
 

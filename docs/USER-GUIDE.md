@@ -1,6 +1,6 @@
 [Tiếng Việt](USER-GUIDE.vi.md) | English <!-- i18n-allow -->
 
-# AI Worker Office: user guide
+# AI Worker: user guide
 
 This guide is for the people who use AI Worker every day. It is split by role: find yours in the table below and read only that part.
 
@@ -11,14 +11,14 @@ Setting up the server and building the install package is the admin's work, cove
 | You are | You use | Read |
 |---|---|---|
 | **Staff member** working with Claude | The plugin on your own computer: the office page, the side pane, the update bar | [1. Staff](#1-staff) |
-| **Manager** following the team | The dashboard in the browser, the menu bar icon or the browser extension | [2. Managers](#2-managers) |
+| **Manager** following the team | The team board in the browser, the menu bar icon or the browser extension | [2. Managers](#2-managers) |
 | **Admin** of the board | The Admin page: accounts, TV screens, locations, Team plan | [3. Admins](#3-admins) |
 
 Words used in this guide:
 
 - **Session:** one conversation with Claude in the Code tab of the Claude app (or the `claude` command).
 - **Helper assistants:** Gemini, ChatGPT and Gemma. Claude hands them side jobs; they are optional.
-- **Board** or **dashboard:** the company-wide page on your company's server.
+- **Board** or **team board:** the page on your team's server that adds up everyone's numbers.
 - **OTP code:** the 6-digit code shown by Google Authenticator or Microsoft Authenticator, which changes every 30 seconds.
 
 ---
@@ -32,8 +32,8 @@ Your admin gives you a zip file. Read `GUIDE.txt` inside it; in short:
 1. Unzip it into any folder.
 2. Double-click `INSTALL-Mac.command` (Mac) or `INSTALL-Windows.bat` (Windows). On Ubuntu, open Terminal in that folder and type `bash INSTALL-Linux.sh`.
    - The first time, a Mac may block the file. Open **System Settings > Privacy & Security**, scroll down to the line about the blocked file, click **Open Anyway**, then double-click the file again. (Since macOS 15, right-click > Open no longer lets it through.)
-3. A company package asks for your full name. Type it the way colleagues know you.
-4. The installer offers the helper assistants. Say yes to the ones your company uses; you can skip them all.
+3. A team package asks for your full name. Type it the way colleagues know you.
+4. The installer offers the helper assistants. Say yes to the ones your team uses; you can skip them all.
 5. When the window says **Done**, press Enter, then quit the Claude app completely and open it again. On Windows, closing the window only hides the app: right-click the Claude icon next to the clock and choose **Exit**.
 
 **Correct result:** in a new session, typing `/office` opens a page in your browser with your session on it.
@@ -48,9 +48,9 @@ Type these in the chat box of the Code tab:
 |---|---|
 | `/office` | Opens the office page for this computer in your browser |
 | `/office-pane` | Opens the office next to the chat |
-| `/update` | Checks the company server for a new version and installs it |
+| `/update` | Checks the team server for a new version and installs it |
 | `/ai-worker:help` | Lists what the plugin gives on this computer: commands, skills, helper assistants |
-| `/ai-worker:board` | For managers: pairs this computer with the company board, so Claude can answer questions about the team (see 2.5) |
+| `/ai-worker:board` | For managers: pairs this computer with the team board, so Claude can answer questions about the team (see 2.5) |
 | `/ai-worker:voice` | Speak instead of typing, in Vietnamese too: opens the dictation settings of this computer and shows the steps |
 
 **Speak instead of typing.** You do not need to find the settings yourself: type `/ai-worker:voice`, or just tell Claude you want to speak instead of typing. On a Mac it opens the Keyboard page of System Settings, where you turn Dictation on and tick your language once; after that, press the microphone key once in the message box (do not hold it: holding calls Siri) and speak. On Windows it opens the Language & region page, where you add your language once; after that, press the Windows key + H. The plugin changes no setting and listens to nothing: the dictation is your computer's own. A Mac says under Dictation whether your voice stays on the Mac or goes to Apple; Windows sends it to Microsoft. Do not say names of people or internal figures aloud when it leaves the computer.
@@ -85,11 +85,11 @@ The page opens from a file on your computer. Chat content goes nowhere.
 
 ### 1.4 Helper assistants
 
-Claude hands side jobs to the helper assistants following the company rules:
+Claude hands side jobs to the helper assistants following your team's rules:
 
 | Assistant | Good at | Data rule |
 |---|---|---|
-| **Gemma** | Summaries and sorting | The only one allowed sensitive data. On your own computer (`gemma4:26b`, for a computer strong enough) nothing leaves the computer. On a computer too weak for it, Gemma may run on a company server instead: the text then leaves your computer for that server, and Claude names the server and asks you before each send. A strong computer that is also given the server keeps sensitive data on the computer and may send long text with no sensitive data to the server, still asking you first; if the server fails, Gemma on your computer answers and says so |
+| **Gemma** | Summaries and sorting | The only one allowed sensitive data. On your own computer (`gemma4:26b`, for a computer strong enough) nothing leaves the computer. On a computer too weak for it, Gemma may run on a team server instead: the text then leaves your computer for that server, and Claude names the server and asks you before each send. A strong computer that is also given the server keeps sensitive data on the computer and may send long text with no sensitive data to the server, still asking you first; if the server fails, Gemma on your computer answers and says so |
 | **ChatGPT** | Code review, finding bugs | Never receives names, internal documents, figures or passwords |
 | **Gemini** | Web research, images | Same as ChatGPT |
 
@@ -108,13 +108,13 @@ When your admin releases a new version, a bar above the chat box says a new vers
 1. Click **Update** and wait for the message that it is installed.
 2. In the Claude desktop app (Mac, Windows, Linux), a question offers to close the app and open it again: choose **Reopen now** (sessions that are still working stop), or **Later** and do it yourself. Anywhere else, quit the Claude app completely and open it again.
 
-A version is installed only when it carries the admin's signature. Your computer must be on the company network to download it, unless an admin let it send from any network. The previous version is kept in the `ai-worker.old` folder next to the plugin.
+A version is installed only when it carries the admin's signature. Your computer must be on your organisation's network to download it, unless an admin let it send from any network. The previous version is kept in the `ai-worker.old` folder next to the plugin.
 
 ### 1.6 What your computer sends
 
-Only a company package sends anything; a normal package sends nothing.
+Only a team package sends anything; a normal package sends nothing.
 
-- **Sent to the company server:** your name, your Claude account email, a computer ID, IP addresses, how many sessions are open, working or waiting and why they wait (a permission, a question or a new sign-in, as a count each), tokens, cost, quota, how many tasks went to each assistant, the plugin version; also a one-way hash of the computer's hardware ID, the Claude models and kinds of helper in use, which assistants are installed, counts of what the plugin stopped, and one record per task given to a helper (its lengths, outcome and a fingerprint, never the text).
+- **Sent to the team server:** your name, your Claude account email, a computer ID, IP addresses, how many sessions are open, working or waiting and why they wait (a permission, a question or a new sign-in, as a count each), tokens, cost, quota, how many tasks went to each assistant, the plugin version; also a one-way hash of the computer's hardware ID, the Claude models and kinds of helper in use, which assistants are installed, counts of what the plugin stopped, and one record per task given to a helper (its lengths, outcome and a fingerprint, never the text).
 - **Sent by the connector for Codex, Cursor and Gemini CLI,** if you installed it (see 1.10): your name and email, a computer ID, and for each tool how many sessions are open, working or waiting.
 - **Never sent:** chat content, questions, answers, file names, file contents, project names.
 
@@ -150,14 +150,14 @@ Then delete the `claude-plugins-ai-worker` folder in your user folder.
 |---|---|
 | In a new session the list shows no `/office` or `/update`, or a line says `/office isn't a command here` | Before your first message the app only knows the names `ai-worker:office`, `ai-worker:office-pane` and `ai-worker:update`: pick one from the list. Typing `/office` and pressing Enter also works. |
 | `/office` does nothing | Quit the Claude app completely and open it again, or type `/reload-plugins` |
-| The installer says the server cannot be reached | Your numbers are not on the board yet. Check you are on the company network and send a screenshot to your admin |
+| The installer says the server cannot be reached | Your numbers are not on the board yet. Check you are on your organisation's network and send a screenshot to your admin |
 | A helper assistant's desk is missing | It is not installed or not signed in; see 1.4 |
-| The update fails | Make sure you are on the company network; otherwise ask your admin for the new install package |
-| `/update` says the network you are on is not allowed to reach the company server | Nothing is wrong with your computer: the server answers only the networks your admin has added. Type `/update` again at the office, or ask your admin to add the network you are on |
+| The update fails | Make sure you are on your organisation's network; otherwise ask your admin for the new install package |
+| `/update` says the network you are on is not allowed to reach the team server | Nothing is wrong with your computer: the server answers only the networks your admin has added. Type `/update` again at the office, or ask your admin to add the network you are on |
 
 ### 1.10 Codex, Cursor and Gemini CLI
 
-If you also work in Codex, Cursor or Gemini CLI, those sessions can show on the company board too. You do not need Claude Code for this.
+If you also work in Codex, Cursor or Gemini CLI, those sessions can show on the team board too. You do not need Claude Code for this.
 
 1. **Where:** the unzipped folder your admin gave you. **Do:** double-click `INSTALL-Other-Tools-Mac.command` (Windows: `INSTALL-Other-Tools-Windows.bat`; Ubuntu: type `bash INSTALL-Other-Tools-Linux.sh` in Terminal). **Right result:** a window asks, for each tool it finds, whether to show it on the board.
 2. **Do:** press Enter for yes or type `n` for no, for each tool. **Right result:** the window says `The board answered: received.`
@@ -175,7 +175,7 @@ If your team built an AI project or application that calls an LLM and needs a co
 2. **Where:** the machine that runs the project. **Do:** run it as usual, with real users, for the period you report on. Trial runs: start it with `AI_METER_ENV=test` so they stay apart. **Right result:** a file `ai-meter.jsonl` next to it grows by one line per request.
 3. **Where:** Claude Code. **Do:** give Claude the file and ask for the report, in Vietnamese or English, for the days you want. **Right result:** `ai-cost-report.html` (open it in a browser; **Print** saves it as PDF) and `ai-cost-report.csv` (opens in Excel or Google Sheets): number of requests, LLM calls and tokens per request, cost per request and per 1,000 requests, average, 95th percentile (the time 95 requests in 100 stay under) and slowest time, by model.
 
-**What it cannot tell:** a request whose answer carried no token counts shows as "not measured", and a model with no price in the price file shows "no price"; neither is counted as zero. A model that runs on your own machines shows "runs on own machine, no API cost": its tokens and times are there, the machines' own cost is not. The price file holds list prices read from the pricing pages of Anthropic, OpenAI, Google and xAI on the day it says; for any other provider, or a price your company negotiated, ask Claude to put it in a price file of your own. "If the same tokens went to another model" is only an estimate; for a real comparison, run the project on the other model with `AI_METER_ENV=test` and make a report of those requests.
+**What it cannot tell:** a request whose answer carried no token counts shows as "not measured", and a model with no price in the price file shows "no price"; neither is counted as zero. A model that runs on your own machines shows "runs on own machine, no API cost": its tokens and times are there, the machines' own cost is not. The price file holds list prices read from the pricing pages of Anthropic, OpenAI, Google and xAI on the day it says; for any other provider, or a price your team negotiated, ask Claude to put it in a price file of your own. "If the same tokens went to another model" is only an estimate; for a real comparison, run the project on the other model with `AI_METER_ENV=test` and make a report of those requests.
 
 ---
 
@@ -185,16 +185,16 @@ If your team built an AI project or application that calls an LLM and needs a co
 
 1. Ask an admin for an account. They send you a QR code.
 2. On your phone, open **Google Authenticator** (or Microsoft Authenticator), tap **+**, choose **Scan a QR code**, and scan it.
-3. On your computer, open the board address your admin gives you (for example `https://aiworker.company.com`).
+3. On your computer, open the board address your admin gives you (for example `https://aiworker.example.com`).
 4. Type your account name and the 6-digit code shown in the app, then click **Log in**.
 
-**Correct result:** the dashboard opens. A login lasts 8 hours. Each code works only once; if it is refused, wait for the next one.
+**Correct result:** the team board opens. A login lasts 8 hours. Each code works only once; if it is refused, wait for the next one.
 
 **With Telegram** (when your admin has turned it on): log in once with name and code, open the detail board, click **Telegram**, enter the 6-digit code and press the Telegram button. From then on, press **Log in with Telegram** on the login page and confirm in Telegram. Admin changes still ask for the 6-digit code.
 
-The board only opens from the company network.
+The board only opens from your organisation's network.
 
-### 2.2 The dashboard
+### 2.2 The team board
 
 It updates by itself every second:
 
@@ -251,7 +251,7 @@ For a manager who prefers the browser: a Chrome or Edge extension shows the numb
 
 1. Get the `AI-Worker-extension.zip` file from an admin (the **Extension for Chrome, Edge** button on the Admin page). Unzip it somewhere it will stay, for example Documents: deleting the folder breaks the extension.
 2. Open `chrome://extensions` (Edge: `edge://extensions`), turn on **Developer mode**, click **Load unpacked**, choose the `AI-Worker-extension` folder.
-3. Click the extension icon, type the address you open the board with (for example `https://aiworker.company.com`), allow access to that one site, and read the 8-digit code to an admin.
+3. Click the extension icon, type the address you open the board with (for example `https://aiworker.example.com`), allow access to that one site, and read the 8-digit code to an admin.
 
 **Correct result:** within a minute of the admin approving it, the icon shows the number waiting.
 
@@ -315,8 +315,8 @@ Creating, reissuing, changing a role and deleting all ask for your OTP code agai
 
 ### 3.3 TV screens
 
-1. On the TV, open the board's address (the one your admin gives you, for example `https://aiworker.company.com`). A smart TV shows an 8-digit code by itself; on a computer plugged into a TV, click **Wall screen: pair with a code** on the login page.
-2. Scan the QR code on the TV with a phone on the company network, or type the code under **Paired devices and keys** on the Admin page.
+1. On the TV, open the board's address (the one your admin gives you, for example `https://aiworker.example.com`). A smart TV shows an 8-digit code by itself; on a computer plugged into a TV, click **Wall screen: pair with a code** on the login page.
+2. Scan the QR code on the TV with a phone on your organisation's network, or type the code under **Paired devices and keys** on the Admin page.
 3. Check the device and IP, choose **Add a new screen** (or replace an old one so no extra row is made), give it a name such as "Meeting room TV", and click **Approve**.
 
 **Correct result:** the TV shows the wall display within a few seconds. It shows short names only, no emails or IPs.
@@ -332,6 +332,8 @@ The board groups computers by the network they send from.
 - **Unnamed groups of devices:** choose a group, then a province or city, and give it a name (empty uses the province name).
 - New computers on the same network join the right branch by themselves.
 - **A new network of a known office joins it by itself.** When two people or more of an office move to the same new public IP within 15 minutes (an office with two Internet lines, or a line whose IP changed), that IP joins the office and is marked **joined by itself**. Press **Confirm** to keep it as if named by hand, or **Remove network**: a removed IP never joins by itself again. An IP that joined by itself and is not used for 30 days is forgotten. Pairing a menu bar computer trusts only IPs named by hand. When only one person moved, the group shows **Suggested: …** with that office already chosen; press **Save** to name it. The server setting `AUTO_LOCATIONS=0` turns this off, and `AUTO_LOCATION_PEOPLE` sets how many people it takes (default 2). Where the server asks for router marks (`ROUTER_MARK=1`, `docs/INSTALL.md`, step 4), an office's learned router also brings a new IP even when nobody moved with it, within a day; such an IP shows "Computers behind this location's router sent from this network" when you point at it.
+- **A new office placed by itself** (where the server has `PLACE_HINT=1` and Macs have the AI Worker location app): when two people or more at a new network say the same province, a location named after it, marked "found by itself", is made and the network joins it. One Mac's province is offered beside the unnamed group. Remove its network to remove it.
+- **A message in Telegram for a new network.** When a network with two people or more belongs to no location, each Telegram chat linked to an admin account gets one message: how many people, and the office one of them just came from if any; never who or the IP. Open the Admin page, Locations, to name it. Never at night; `NEW_PLACE_ALERTS=0` on the server turns it off.
 - A branch appears on the board's map once a computer there has sent numbers, and stays while one has sent in the last 30 days. A branch that is only declared, with no computer yet, is listed on the Admin page but not on the map.
 - A person who moves to another office is counted there from the next time their computer sends from that office's network; nobody has to change anything.
 - Staff at home, on 4G or travelling fall under "Mobile / unassigned".
@@ -371,7 +373,7 @@ With `AI_PROJECTS=1` on the server (see INSTALL), the section **AI projects and 
 
 - **Can a manager read what staff typed to Claude?** No. Chat content is never sent; the board only has numbers.
 - **Someone uses Claude all day but the board shows them idle. Why?** They are probably on claude.ai in a browser or in the Chat tab of the app. Only Claude Code (the Code tab, the terminal, an editor) on a computer with the plugin is counted.
-- **Does it work outside the office?** The plugin works anywhere. Viewing the board needs the company network. Sending numbers and updates need it too, unless an admin set your computer to **Any network**.
+- **Does it work outside the office?** The plugin works anywhere. Viewing the board needs your organisation's network. Sending numbers and updates need it too, unless an admin set your computer to **Any network**.
 - **Do I need Gemini, ChatGPT or Gemma?** No. Everything works with Claude alone.
 - **Is the cost real money?** It is the price at API rates. On a subscription plan it is for comparison only.
 - **Where do I report a problem?** Take a screenshot and send it to your admin. For the open-source project, open an issue on GitHub; security problems go through [SECURITY.md](../SECURITY.md).

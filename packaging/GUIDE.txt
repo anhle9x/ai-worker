@@ -1,9 +1,9 @@
-AI WORKER OFFICE — INSTALL GUIDE
-================================
+AI WORKER — INSTALL GUIDE
+=========================
 
 Vietnamese: see GUIDE.vi.txt in the same folder.
 
-A 3D virtual office for Claude Code: watch Claude (and Gemini, ChatGPT, Gemma if you have them) work in your browser.
+A plugin for Claude Code: see your sessions and what AI costs, turn your team's procedures (SOPs) into skills, keep AI from leaking your passwords.
 
 WHAT YOU NEED FIRST
 - The Claude app (Claude Desktop, download at https://claude.com/download), signed in, and with the Code tab opened at least once.
@@ -12,19 +12,22 @@ WHAT YOU NEED FIRST
 INSTALL
 1. Unzip the zip file into any folder.
 2. Double-click:
-   - macOS:   INSTALL-Mac.command
-              (The first time, macOS may block it: System Settings > Privacy & Security, click Open Anyway, then open the file again.)
+   - macOS:   Install AI Worker  (an installer with a window: it asks your name and which helper assistants to add,
+              shows each step, and ends with what to do next. Also sent on its own as AI-Worker-<version>-Mac.dmg.)
+              The first time, macOS blocks it ("Apple could not verify..."): click Done, open System Settings >
+              Privacy & Security, scroll down, click Open Anyway next to "Install AI Worker", then confirm.
+              INSTALL-Mac.command does the same in a Terminal window, if the installer cannot open.
    - Windows: INSTALL-Windows.bat
    - Ubuntu:  open Terminal in the unzipped folder and type: bash INSTALL-Linux.sh
               (Ubuntu usually does not run .sh files on double-click.)
               For /office to open the browser by itself you need xdg-utils (Ubuntu desktop has it).
    The setup folder holds the plugin and the installer's helper files: no need to open it, keep it next to the INSTALL files.
-3. Wait for the window to say "Done", then press Enter / any key to close it.
+3. Wait for the window to say "Done" (the Mac installer: "AI Worker is installed"), then close it.
 4. Reopen Claude Code (or type /reload-plugins if it is open), then type:
    /office         opens the control panel in your browser
    /office-pane   opens the 2D view next to the chat
    /ai-worker:help   lists what the plugin gives on this computer: commands, skills, helper assistants
-   /ai-worker:board  for managers: pairs with the company board, so Claude can answer questions about the team
+   /ai-worker:board  for managers: pairs with the team board, so Claude can answer questions about the team
    /ai-worker:voice  speak instead of typing, in Vietnamese too: opens this computer's dictation settings and shows the steps
 
 The plugin is copied into the claude-plugins-ai-worker folder inside your user folder,
@@ -48,16 +51,16 @@ command for you and you only paste it into the Code tab. Follow these steps by h
 3. Type /reload-plugins, then /office.
 
 HELPER AI ASSISTANTS (the installer does this after installing the office)
-- ChatGPT (Codex CLI): installed by default. Sign in with the company ChatGPT account (ask your admin).
+- ChatGPT (Codex CLI): installed by default. Sign in with the team's ChatGPT account (ask your admin).
   To do it later, open Terminal / PowerShell and type: codex login
 - Gemma (runs on this computer, data stays here): installed only on a computer strong enough for the 26b version
   (32 GB RAM or more, Apple chip or a dedicated graphics card, 25 GB free); the installer asks before installing.
   The 17 GB model downloads in the background; when it finishes, reopen Claude and the Gemma desk appears.
-  A weaker computer gets no Gemma of its own. If your company runs Gemma on a server, Claude uses that one:
+  A weaker computer gets no Gemma of its own. If your team runs Gemma on a server, Claude uses that one:
   the text then leaves your computer for that server, and Claude asks you before each send.
 - Gemini: optional (type y when asked). Free, sign in with your own Google account; used only for
-  web research, nothing from the company is sent. First time: type agy in Terminal / PowerShell to sign in.
-Claude hands side jobs to these assistants following the company rules: sensitive data goes only to Gemma;
+  web research, nothing from your team is sent. First time: type agy in Terminal / PowerShell to sign in.
+Claude hands side jobs to these assistants following your team's rules: sensitive data goes only to Gemma;
 ChatGPT and Gemini never receive people's names, internal documents, figures or passwords.
 The desk of an assistant that is not installed is hidden from the office.
 
@@ -69,29 +72,29 @@ Dollar-to-dong exchange rate: the "usdRate" entry (default 26000); it is used on
 Details of each entry: see ai-worker/docs/INSTALL.md in this package.
 Without Gemini/ChatGPT/Gemma the office still works fully with Claude; set that assistant to false.
 
-COMPANY-WIDE DASHBOARD
-If the package has an ASK-NAME file (a company package), the installer asks for your full name. The email of your
+TEAM BOARD
+If the package has an ASK-NAME file (a team package), the installer asks for your full name. The email of your
 Claude account is taken from the account that is signed in (it asks only when Claude is not signed in on the
-computer, and you can skip it), and if you change Claude account later, the dashboard follows.
+computer, and you can skip it), and if you change Claude account later, the team board follows.
 The computer sends usage numbers (sessions, tokens, cost, the kinds of helper assistants running; NOT chat content,
-task descriptions or file names) to the company server. You do not have to do anything else. Edit the name/email later in:
+task descriptions or file names) to the team server. You do not have to do anything else. Edit the name/email later in:
    ~/.local/share/ai-worker/user.json   (Windows: %USERPROFILE%\.local\share\ai-worker\user.json)
 A normal package (without ASK-NAME) sends nothing.
 
 Updates: when your admin has a new version, the bar above the input box shows "New version" with an Update button (or type /update).
 A new version is installed only when it carries the admin's correct signature. After it installs, quit the Claude app
 completely and open it again (on Windows: right-click the Claude icon next to the clock, then Exit; closing the
-window only hides the app). The computer must be on the company network to download it; if it cannot install by
+window only hides the app). The computer must be on your organisation's network to download it; if it cannot install by
 itself, tell your admin to get the installation package. The old version is kept in the ai-worker.old folder next to
 the plugin folder.
 
-The company server also records the latest public IP address of the computer (only the newest address is kept) to group
+The team server also records the latest public IP address of the computer (only the newest address is kept) to group
 computers of the same office into one branch on the map. It does not use GPS or ask for location permission. At home,
-on 4G or on a business trip, the computer falls into the "Mobile / unassigned" group. The people who view the dashboard
+on 4G or on a business trip, the computer falls into the "Mobile / unassigned" group. The people who view the team board
 are managers with a login code. Questions: ask your admin.
 During install, the installer tests the connection to the server; if it says the server cannot be reached, send that to
-your admin, because this computer's numbers are not on the dashboard yet.
-The dashboard only counts sessions that run on computers with the plugin installed. Claude on phones, the web and the
+your admin, because this computer's numbers are not on the team board yet.
+The team board only counts sessions that run on computers with the plugin installed. Claude on phones, the web and the
 cloud is counted separately from the Team plan report; personal accounts (Pro, Max, Ultra) are not in that report.
 
 WHAT THE OFFICE PAGE SHOWS (/office)
@@ -104,8 +107,8 @@ WHAT THE OFFICE PAGE SHOWS (/office)
 - The page opens from a file on this computer; chat content goes nowhere. Your admin sees only the totals
   (sessions, tokens, cost, quota, plugin version, the kinds of helper assistants running), not what you asked.
 
-CODEX, CURSOR AND GEMINI CLI ON THE COMPANY BOARD (company package only)
-If you work in Codex, Cursor or Gemini CLI, those sessions can show on the company board too. Claude Code is not needed for this.
+CODEX, CURSOR AND GEMINI CLI ON THE TEAM BOARD (team package only)
+If you work in Codex, Cursor or Gemini CLI, those sessions can show on the team board too. Claude Code is not needed for this.
 1. Double-click:
    - macOS:   INSTALL-Other-Tools-Mac.command
    - Windows: INSTALL-Other-Tools-Windows.bat

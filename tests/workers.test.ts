@@ -60,17 +60,17 @@ test('the Gemma server address is https, or this computer itself; the key comes 
   expect(readGemmaServer([{ url: 'https://a.example.com', model: 'x y; rm' }])?.model).toBe('gemma4:31b')
 })
 
-test('an address set on this computer beats the one the dashboard announced, and the key never goes to the announced one', () => {
+test('an address set on this computer beats the one the team board announced, and the key never goes to the announced one', () => {
   const key = 'k'.repeat(40)
   const board = { url: 'https://aiworker.example.com/gemma', model: 'gemma4:26b' }
   expect(readGemmaServer([], undefined, board)).toEqual({ url: 'https://aiworker.example.com/gemma', host: 'aiworker.example.com', model: 'gemma4:26b' })
   expect(readGemmaServer([{ url: 'https://mine.example.com' }], undefined, board)?.host).toBe('mine.example.com')
   expect(readGemmaServer([], { url: 'https://mine.example.com', key }, board)?.key).toBe(key)
-  // the dashboard's address with the key of gemma-server.json: the key stays here
-  // địa chỉ của bảng tổng cùng khoá trong gemma-server.json: khoá ở lại đây
+  // the team board's address with the key of gemma-server.json: the key stays here
+  // địa chỉ của bảng nhóm cùng khoá trong gemma-server.json: khoá ở lại đây
   expect(readGemmaServer([], { key }, board)?.key).toBe(undefined)
-  // from the dashboard only https, not even this computer
-  // từ bảng tổng chỉ https, kể cả địa chỉ của chính máy này
+  // from the team board only https, not even this computer
+  // từ bảng nhóm chỉ https, kể cả địa chỉ của chính máy này
   expect(readGemmaServer([], undefined, { url: 'http://127.0.0.1:11500' })).toBe(undefined)
 })
 
@@ -150,7 +150,7 @@ test('with both, the tool takes where and the rules keep sensitive data on this 
   expect(rules).toContain('Gemma on this computer answers instead')
 })
 
-test('tools, rules and the dashboard say where Gemma runs', () => {
+test('tools, rules and the team board say where Gemma runs', () => {
   const here = { gemma: 'gemma4:26b' }
   const there = { gemma: 'gemma4:31b', gemmaServer: 'gemma.example.com' }
   expect(ownTools(here)[0]?.description).toContain('does NOT leave the computer')

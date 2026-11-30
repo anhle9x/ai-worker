@@ -90,7 +90,7 @@ def probe(url: str, model: str, local: str = LOCAL_OLLAMA, seconds: float = CHEC
            "ms": int((time.monotonic() - started) * 1000)}
     # the address is this dashboard's own: many servers cannot reach their own public address from inside (behind NAT or a
     # firewall), so no answer here says nothing about the computers outside, which must be asked instead
-    # địa chỉ là của chính bảng tổng này: nhiều máy chủ không tự gọi được địa chỉ công khai của chính nó từ bên trong (đứng sau
+    # địa chỉ là của chính bảng nhóm này: nhiều máy chủ không tự gọi được địa chỉ công khai của chính nó từ bên trong (đứng sau
     # NAT hay tường lửa), nên không có trả lời ở đây chưa nói gì về các máy ở ngoài, phải hỏi từ máy khác
     m = URL_RE.fullmatch(url)
     out["ownHost"] = bool(own_host) and bool(m) and m.group(1).lower() == own_host.lower()

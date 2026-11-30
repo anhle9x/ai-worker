@@ -207,4 +207,7 @@ footer{justify-content:flex-end}
 /* vì sao một người đang chờ (để cuối, để thắng các luật bên trên): một nhãn nhạt, và nhãn đỏ cho đăng nhập lại, lần chờ duy nhất không câu trả lời nào gỡ được */
 .why{flex:none;font-size:11px;line-height:16px;padding:0 6px;border-radius:5px;background:var(--seg);color:var(--muted);white-space:nowrap}
 .why.auth{background:var(--bad);color:#fff;font-weight:600}
+.ver{flex:none;font-size:11px;line-height:16px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ver.old{color:#9a6400;font-weight:600}
+@media (prefers-color-scheme:dark){.ver.old{color:#ffc24b}}
 li.auth .dot{background:var(--bad)} li.auth .val{color:var(--bad)} li.auth .bar i.w{background:var(--bad)}

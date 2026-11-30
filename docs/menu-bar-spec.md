@@ -14,7 +14,7 @@ The same window, from the same `page_mini` and `mini.js`, also opens in the mana
 
 - **Emails, internal IPs, full names.** The icon and its window get the wall screen's view (`role_view`, role `wall`).
 - **Changing data on the server**, other than this computer's own notification settings and unpairing it.
-- **Working outside the company network.** The server only answers that network.
+- **Working outside your organisation's network.** The server only answers that network.
 - **Staff computers.** The icon is for managers; staff computers install nothing new.
 - **A signed macOS app.** The app has an ad-hoc signature, so the first launch needs "Open Anyway" once. An Apple Developer ID removes that step; `build.sh` already takes one.
 
@@ -30,7 +30,7 @@ The same window, from the same `page_mini` and `mini.js`, also opens in the mana
 
 | ID | Requirement | Where |
 |---|---|---|
-| F1 | `/mini` fits a window of about 360 wide: name and update time, five tabs (Waiting, Working, Quota, Cost today, Settings), the list, "Open board"; it follows light or dark mode | `page_mini` in `server/board/pages.py`, `server/static/mini.js`, `mini.css` |
+| F1 | `/mini` fits a window of about 360 wide: name and update time, five tabs (Waiting, Working, Quota, Cost today, Settings), the list, "Open board"; in Waiting, Working and Cost today each person has their plugin version after the name, the oldest of their computers, yellow when older than the newest in the team; it follows light or dark mode | `page_mini` in `server/board/pages.py`, `server/static/mini.js`, `mini.css` |
 | F2 | Waiting shows how long each person has waited; Quota shows every window the account reports, so a plan without a 5-hour limit simply has none | `WaitTracker`, `mini.js` |
 | F3 | A manager pairs their own computer: the icon opens `/mini/pair` with the code after `#`, the manager enters their account and 6-digit code, and nobody else has to approve | `mini_self_pair`, `TvPairing.self_approve` |
 | F4 | Self-pairing checks the OTP with the same limits as logging in, accepts only viewer or admin accounts, only a request from the same IP or from another IP of the same place named on the Admin page (an office with two Internet lines), with its own answer when the network changed, and at most `MENUBAR_PER_ACCOUNT` computers per account | `mini_self_pair`, `LoginGate.check_otp` |
@@ -63,7 +63,7 @@ The same window, from the same `page_mini` and `mini.js`, also opens in the mana
 
 ## Building the macOS app
 
-On a Mac with Apple's Command Line Tools (`xcode-select --install`), once per company:
+On a Mac with Apple's Command Line Tools (`xcode-select --install`), once per team:
 
 ```bash
 bash server/menubar/macos-app/build.sh https://your-board-address auto "AI Worker"

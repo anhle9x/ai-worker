@@ -1,6 +1,6 @@
 #!/bin/bash
-# Install AI Worker Office for Claude Code on Ubuntu/Linux. Run: bash INSTALL-Linux.sh
-# Cài Văn phòng AI Worker cho Claude Code trên Ubuntu/Linux. Chạy: bash INSTALL-Linux.sh
+# Install AI Worker for Claude Code on Ubuntu/Linux. Run: bash INSTALL-Linux.sh
+# Cài AI Worker cho Claude Code trên Ubuntu/Linux. Chạy: bash INSTALL-Linux.sh
 set -e
 cd "$(dirname "$0")"
 # The helper files and the plugin sit in setup/, so only the installers show at the top of the zip
@@ -24,7 +24,7 @@ pause_close() { read -r -p "$PAUSE_MSG" _ || true; }
 INSTALL_DIR="$HOME/claude-plugins-ai-worker"
 export PATH="$HOME/.local/bin:$HOME/.claude/local:$HOME/.npm-global/bin:/usr/local/bin:$PATH"
 
-say "== Installing AI Worker Office ==" "== Cài Văn phòng AI Worker =="
+say "== Installing AI Worker ==" "== Cài AI Worker =="
 if ! command -v claude >/dev/null 2>&1; then
   say "Claude Code is not installed on this computer (the 'claude' command was not found)." "Máy chưa cài Claude Code (không tìm thấy lệnh 'claude')."
   say "Install it following https://claude.com/claude-code, sign in (type claude), then run this file again." "Cài theo hướng dẫn ở https://claude.com/claude-code, đăng nhập (gõ claude), rồi chạy lại file này."
@@ -77,7 +77,7 @@ USER_FILE="$HOME/.local/share/ai-worker/user.json"
 if [ -f ASK-NAME ] && ! grep -q '"name"' "$USER_FILE" 2>/dev/null; then
   echo
   say "This package sends usage numbers (sessions, tokens, cost; NOT chat content or file names)" "Gói này gửi số liệu sử dụng (số phiên, token, chi phí; KHÔNG có nội dung chat hay tên file)"
-  say "to the company dashboard." "lên bảng tổng của công ty."
+  say "to the team board." "lên bảng nhóm."
   NAME_MSG=$(
   say "Your full name: " "Họ tên của bạn: "
   )

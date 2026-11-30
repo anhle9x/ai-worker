@@ -413,6 +413,11 @@ func Payload(d pyjson.Value, now float64) *obj {
 	if mark, ok := get(o, "routerMark").(string); ok && allIn(mark, 6, 6, isLowHex) {
 		out.Set("routerMark", mark)
 	}
+	// a province index 0 to 33, a whole number and never true or 1.0, as clean_payload keeps it
+	// chỉ số tỉnh từ 0 tới 33, số nguyên và không bao giờ là true hay 1.0, như clean_payload giữ
+	if n, ok := get(o, "placeHint").(num); ok && n.Int && n.Big == nil && n.I >= 0 && n.I < 34 {
+		out.Set("placeHint", n)
+	}
 	if list, ok := get(o, "ipHistory").([]pyjson.Value); ok {
 		var history []pyjson.Value
 		for _, e := range list {

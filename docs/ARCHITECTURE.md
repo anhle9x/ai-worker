@@ -2,7 +2,7 @@
 
 # Architecture and specification
 
-What AI Worker Office must do, how its parts fit together and why it is built this way. For installing and running it, see [INSTALL.md](INSTALL.md) and [OPERATIONS.md](OPERATIONS.md).
+What AI Worker must do, how its parts fit together and why it is built this way. For installing and running it, see [INSTALL.md](INSTALL.md) and [OPERATIONS.md](OPERATIONS.md).
 
 The code is the final authority: if this document and the code disagree, the code shows what runs today, and the document should be corrected.
 
@@ -10,7 +10,7 @@ The code is the final authority: if this document and the code disagree, the cod
 
 ### Goal
 
-Let a company see how Claude and the AI assistants are used, across all staff computers, without collecting what people actually write, and share one set of skills and rules.
+Let a team see how Claude and the AI assistants are used, across all staff computers, without collecting what people actually write, and share one set of skills and rules.
 
 ### Not in scope
 
@@ -24,9 +24,9 @@ Let a company see how Claude and the AI assistants are used, across all staff co
 | Person | Uses | Can do |
 |---|---|---|
 | Staff member | Plugin on their computer | See their own sessions, get updates, send work to assistants |
-| Admin | Dashboard, `/admin` | Everything below, plus accounts, locations, Team plan CSV, paired devices and keys, the log |
-| Viewer | Dashboard, `/board` | See numbers with names, emails and internal IPs; change nothing |
-| Wall screen | Dashboard on a TV | See numbers with shortened names; no emails or internal IPs |
+| Admin | Team board, `/admin` | Everything below, plus accounts, locations, Team plan CSV, paired devices and keys, the log |
+| Viewer | Team board, `/board` | See numbers with names, emails and internal IPs; change nothing |
+| Wall screen | Team board on a TV | See numbers with shortened names; no emails or internal IPs |
 | Manager | Menu bar icon, browser extension | See who is waiting or working, quota and cost today without opening the board, with the wall screen's data; see [menu-bar-spec.md](menu-bar-spec.md) and [chrome-extension-spec.md](chrome-extension-spec.md) |
 | Person with an AI tool | Claude Code, Codex CLI, Cursor, Gemini CLI or another tool that speaks MCP, with a key an admin approved | Ask the board in their own words. The tool reads the wall screen's data as text, or team and office totals only when the admin chose that; see [INSTALL.md](INSTALL.md) |
 | Person in a Telegram chat | Telegram on a phone or a computer, in a private chat an admin approved; only when the server's owner turned it on (`TELEGRAM_ASK=1`) | Ask the board by tapping a button or typing a short question, and, if the chat turns it on (`/alerts`), get a message when someone waits too long. The answer is a few lines made from the wall screen's data, or team and office totals only when the admin chose that; see [INSTALL.md](INSTALL.md) |
@@ -41,7 +41,7 @@ Let a company see how Claude and the AI assistants are used, across all staff co
 | F2 | A computer sends a summary when its numbers change, and at least every 5 minutes while Claude is open | `hooks/register.tsx`, `hooks/send.ts`, `hooks/team.ts`, `hooks/sendv2.ts` |
 | F3 | The server accepts only known fields and writes the sender's IP itself | `clean_payload` in `server/board/devices.py`, `Handler.ingest` in `server/webhook.py` |
 | F4 | One device stays tied to one person | `IngestGate` |
-| F5 | The dashboard needs an OTP login, and the server applies each role itself | `LoginGate`, `Handler.gate`, `role_view` |
+| F5 | The team board needs an OTP login, and the server applies each role itself | `LoginGate`, `Handler.gate`, `role_view` |
 | F6 | Changing accounts, sessions, paired devices or keys needs the OTP code again, valid for 5 minutes | `require_otp`, `LoginGate.confirm` |
 | F7 | A TV joins only after an admin approves its code | `TvPairing`, `TvStore` |
 | F8 | A computer installs an update only with a valid signature and checksum | `hooks/update.ts`, `updatePlugin` |
@@ -127,7 +127,7 @@ flowchart TD
   TG["Telegram's servers"]
   IT["Signing computer:<br/>private keys"]
   Project["Your team's AI project<br/>or application: meter"]
-  subgraph Server["Company Linux server"]
+  subgraph Server["Team Linux server"]
     Proxy["Caddy: HTTPS,<br/>IP allow-list"] --> Hook["webhook.py"]
     Hook --> Data["data/: numbers, log"]
     Hook --> Keys["keys/: OTP accounts"]
@@ -184,7 +184,7 @@ GitHub's language bar shows only the largest six; Swift and C# are counted under
 
 ### Sending numbers
 
-Only a package built for a company sends anything. Each step that can refuse does so before anything is stored.
+Only a package built for a team sends anything. Each step that can refuse does so before anything is stored.
 
 ```mermaid
 sequenceDiagram
@@ -485,7 +485,7 @@ Rolling back is a new release of the old version: a different version is accepte
 
 ### Sending text to an assistant
 
-This applies to the plugin's own tools, used when a computer has no `ai-workers` MCP server; the secret check applies to a separate `ai-workers` server too, in `tool.check`. Gemma runs on the computer when it can run `gemma4:26b`, and is then never asked about; on a computer too weak for it Gemma may run on a server the company set up, which is another machine: the person is asked before each send as for the other two, a secret stops the send, and the text goes straight to Ollama behind Caddy without passing the dashboard ([INSTALL.md](INSTALL.md), "Gemma on a server"). ChatGPT and Gemini are outside companies.
+This applies to the plugin's own tools, used when a computer has no `ai-workers` MCP server; the secret check applies to a separate `ai-workers` server too, in `tool.check`. Gemma runs on the computer when it can run `gemma4:26b`, and is then never asked about; on a computer too weak for it Gemma may run on a server the team set up, which is another machine: the person is asked before each send as for the other two, a secret stops the send, and the text goes straight to Ollama behind Caddy without passing the team board ([INSTALL.md](INSTALL.md), "Gemma on a server"). ChatGPT and Gemini are outside companies.
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%
