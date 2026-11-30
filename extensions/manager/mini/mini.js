@@ -347,7 +347,28 @@
   // the macOS app answers through window.appState; the page talks to it through webkit.messageHandlers.app
   // app macOS trả lời qua window.appState; trang nói với app qua webkit.messageHandlers.app
   var toApp = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.app
-  window.appState = function (s) { if (s && typeof s.login === 'boolean') $('login').checked = s.login }
+  // the menu bar apps also send their own version, when they last asked the server, and a newer version the server hands out;
+  // the Version row shows only then, so the browser extension and Telegram never show it
+  // app thanh menu còn gửi số bản của nó, lúc hỏi máy chủ gần nhất, và bản mới hơn máy chủ đang phát;
+  // dòng Phiên bản chỉ hiện khi đó, nên tiện ích trình duyệt và Telegram không bao giờ hiện nó
+  var VERSION = /^\d{1,6}(\.\d{1,6}){0,3}$/
+  function hhmm(ms) { var d = new Date(ms); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) }
+  window.appState = function (s) {
+    if (!s) return
+    if (typeof s.login === 'boolean') $('login').checked = s.login
+    if (typeof s.version !== 'string' || !VERSION.test(s.version)) return
+    var update = typeof s.update === 'string' && VERSION.test(s.update) ? s.update : ''
+    $('appver').hidden = false
+    // the address is set only here, inside a menu bar app, so the page itself links nowhere outside the board
+    // địa chỉ chỉ được đặt ở đây, trong app thanh menu, nên chính trang không trỏ ra ngoài bảng
+    $('appverNews').href = 'https://github.com/anhle9x/ai-worker/blob/main/CHANGELOG.md'
+    $('appverNum').textContent = s.version
+    $('appverChecked').textContent = (update ? '' : t('Up to date') + ' · ') + (typeof s.checked === 'number' && s.checked > 0 ? t('checked {time}', hhmm(s.checked)) : '')
+    $('appverNew').hidden = !update
+    $('appverNewText').textContent = update ? t('Version {n} is ready', update) : ''
+    $('appverCheck').disabled = false
+    $('appverCheck').textContent = t('Check for updates')
+  }
   if (toApp) toApp.postMessage({ action: 'hello' })
   // the Windows window (WebView2) and the Ubuntu window take short text messages: lang:en|vi, hello, login:on|off.
   // They answer hello through window.appState, like the macOS app, and show the start-at-login row (class host-login).
@@ -364,6 +385,20 @@
   })
   toHost('hello')
   tellHost(lang === 'vi' ? 'vi' : 'en')
+  // ask the app to ask the server now; it answers through window.appState, which turns the button back on
+  // nhờ app hỏi máy chủ ngay; app trả lời qua window.appState, nút được bật lại khi đó
+  $('appverCheck').addEventListener('click', function () {
+    $('appverCheck').disabled = true
+    $('appverCheck').textContent = t('Checking…')
+    if (toApp) toApp.postMessage({ action: 'checkUpdate' })
+    toHost('check')
+  })
+  // the app opens the board's download of the newer version in the browser
+  // app mở chỗ tải bản mới trên bảng bằng trình duyệt
+  $('appverGet').addEventListener('click', function () {
+    if (toApp) toApp.postMessage({ action: 'getUpdate' })
+    toHost('update')
+  })
   // the page language is the board's own lang cookie; the macOS app is told too, for its menu and notifications
   // ngôn ngữ trang là cookie lang của bảng; app macOS cũng được báo, cho menu và thông báo của nó
   $('lang').value = lang === 'vi' ? 'vi' : 'en'

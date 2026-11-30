@@ -616,6 +616,11 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
         "Question": tx("Question"),
         "Sign in again": tx("Sign in again"),
         "Old plugin": tx("Old plugin"),
+        "Up to date": tx("Up to date"),
+        "checked {time}": tx("checked {time}"),
+        "Version {n} is ready": tx("Version {n} is ready"),
+        "Checking…": tx("Checking…"),
+        "Check for updates": tx("Check for updates"),
         "Nobody is working": tx("Nobody is working"),
         "No quota reading yet": tx("No quota reading yet"),
         "{n} min": tx("{n} min"),
@@ -670,6 +675,12 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
             '<div class="row"%s><label><input type="checkbox" id="notify"> <span>%s</span></label> <select id="minutes">%s</select> <span>%s</span></div>'
             '<div class="row app-only"><label><input type="checkbox" id="login"> <span>%s</span></label></div>'
             '<div class="row"><label for="lang">%s</label> <select id="lang"><option value="en">English</option><option value="vi">Tiếng Việt</option></select></div>'  # i18n-allow: each language is named in itself
+            # the app's own version, shown only when the menu bar app tells the page (window.appState with a version)
+            # số bản của chính app, chỉ hiện khi app thanh menu báo cho trang (window.appState có số bản)
+            '<div class="row appver" id="appver" hidden><div class="appver-line"><span>__L_appver__</span> <b id="appverNum"></b> <small id="appverChecked"></small></div>'
+            '<div id="appverNew" class="appver-new" hidden><span id="appverNewText"></span><button id="appverGet" type="button" class="btn primary">__L_download__</button></div>'
+            '<div class="appver-btns"><button id="appverCheck" type="button" class="btn">__L_check__</button>'
+            '<a id="appverNews" class="btn" target="_blank" rel="noopener">__L_news__</a></div></div>'
             '<small id="saved" role="status"></small>'
             '<div class="actions"><button id="unpair" class="btn">%s</button><button id="quit" class="btn app-only">%s</button><button id="uninstall" class="btn danger app-only">%s</button></div></section>'
             '%s'
@@ -682,7 +693,9 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
                 '<script src="/tg/app.js?v=__V_TG_JS__"></script><script src="/tg/mini.js?v=__V_MINI_JS__"></script>' if telegram
                 else '<script src="/static/mini.js?v=__V_MINI_JS__"></script>')).replace("__V_MINI_JS__", asset_version("mini.js")).replace("__V_TG_JS__", asset_version("tg-app.js"))
             .replace("__L_waiting__", html.escape(tx("Waiting"))).replace("__L_working__", html.escape(tx("Working"))).replace("__L_quota__", html.escape(tx("Quota")))
-            .replace("__L_cost__", html.escape(tx("Cost"))).replace("__L_settings__", html.escape(tx("Settings")))).encode()
+            .replace("__L_cost__", html.escape(tx("Cost"))).replace("__L_settings__", html.escape(tx("Settings")))
+            .replace("__L_appver__", html.escape(tx("App version"))).replace("__L_download__", html.escape(tx("Download")))
+            .replace("__L_check__", html.escape(tx("Check for updates"))).replace("__L_news__", html.escape(tx("What's new")))).encode()
 
 
 # EN / VI switch for the two public pages, which do not load i18n.js. Both pages run this from their own script (the CSP forbids inline scripts).

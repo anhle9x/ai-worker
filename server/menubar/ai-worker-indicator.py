@@ -271,6 +271,7 @@ def run_gui():
     ind.set_status(Indicator.IndicatorStatus.ACTIVE)
     ind.set_title(NAME)
     busy = threading.Lock()
+    latest = {}
 
     def item(label, action=None):
         it = Gtk.MenuItem(label=label)
@@ -336,7 +337,12 @@ def run_gui():
         content.register_script_message_handler("host")
 
         def tell_login():
-            web["view"].run_javascript("window.appState&&window.appState({login:%s})" % ("true" if starts_at_login() else "false"), None, None, None)
+            # with this app's version, when the server last answered and a newer version: the page's Version row in Settings
+            # kèm số bản của app, lúc máy chủ trả lời gần nhất và bản mới hơn: dòng Phiên bản trong Cài đặt của trang
+            newer = (latest.get("view") or {}).get("update") or {}
+            state = {"login": starts_at_login(), "version": VERSION if is_newer(VERSION, "0") else None,
+                     "checked": int(latest.get("checked", 0) * 1000), "update": newer.get("version", "")}
+            web["view"].run_javascript("window.appState&&window.appState(%s)" % json.dumps(state), None, None, None)
 
         def heard(_content, message):
             # only the small window's own page may ask for these; a page the window was led to elsewhere is ignored
@@ -360,6 +366,16 @@ def run_gui():
                 in_background(remove_app)
             elif text == "quit":
                 Gtk.main_quit()
+            elif text == "check":
+                def check():
+                    view = look()
+                    GLib.idle_add(show, view)
+                    GLib.idle_add(tell_login)
+                in_background(check)
+            elif text == "update":
+                newer = (latest.get("view") or {}).get("update")
+                if newer:
+                    subprocess.Popen(["xdg-open", newer["url"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
         # The package is installed for the whole computer, so removing it asks for an admin password in Ubuntu's own dialog (pkexec).
         # Cancelled or refused: nothing changes. Removed: this person's settings go too, and the icon quits.
@@ -492,6 +508,11 @@ def run_gui():
         in_background(lambda: (lambda url: GLib.idle_add(show_page, url, server))(window_url(server)))
 
     def show(view):
+        # the newest view, for the page's Version row; a view from the server is a fresh check
+        # cái nhìn mới nhất, cho dòng Phiên bản của trang; cái nhìn từ máy chủ là một lần kiểm mới
+        latest["view"] = view
+        if view["state"] in ("ok", "long"):
+            latest["checked"] = time.time()
         menu = Gtk.Menu()
         server = view["server"]
         state = view["state"]

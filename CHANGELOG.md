@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.61.0 - 2026-11-30
+
+### Added
+- The menu bar apps' window has a **Version** row in Settings, like a Mac app's About page: the app's version, "Up to date · checked 21:30" or "Version … is ready" with **Download**, a **Check for updates** button that asks the server at once, and **What's new**, which opens the changelog. The row shows only in the menu bar apps (Mac 1.2, Windows 2.2, Ubuntu 2.6), never in the browser extension or Telegram. Nothing installs by itself: Download opens the board's download in the browser, as the menu line does.
+
 ## 0.60.0 - 2026-11-30
 
 ### Fixed

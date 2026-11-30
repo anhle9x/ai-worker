@@ -249,6 +249,8 @@ In **Settings** you can turn notifications on or off and choose how long a wait 
 - **Windows:** open the .msi; it replaces the installed app by itself.
 - **Ubuntu:** open the .deb with App Center, or `sudo apt install ./ai-worker-menubar.deb`.
 
+**In Settings,** the **Version** row shows the app's version and when it last asked the board, **Check for updates** asks at once, and **What's new** opens the list of changes. When a newer version is ready the row says so, with a **Download** button that does the same as the menu line.
+
 **Correct result:** the **Update to version …** line is gone from the menu. An icon installed before this feature never shows that line: update it by hand once, the same way.
 
 ### 2.4 Browser extension

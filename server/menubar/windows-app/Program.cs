@@ -58,7 +58,7 @@ namespace AIWorker
     {
         // this app's own version: kept equal to "windows" in ../app-versions.json (a test checks it), raised when the app changes
         // số bản của app này: giữ bằng "windows" trong ../app-versions.json (có bài kiểm), nâng khi app đổi
-        public const string AppVersion = "2.1";
+        public const string AppVersion = "2.2";
         public static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
         public readonly string ConfigDir;
         public readonly string Server;
@@ -522,10 +522,16 @@ namespace AIWorker
             }
         }
 
+        // what the page's Settings tab shows: start at login, this app's version, when the server last answered, a newer version
+        // những gì thẻ Cài đặt của trang hiện: tự chạy khi đăng nhập, số bản của app, lúc máy chủ trả lời gần nhất, bản mới hơn
+        void TellState() => popup?.TellState(StartsAtLogin(), Core.AppVersion, lastChecked, last.UpdateVersion);
+        long lastChecked;
+
         void Refresh()
         {
             var r = core.OneRound();
             last = r;
+            if (r.State == "ok" || r.State == "long") lastChecked = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             var old = tray.Icon;
             tray.Icon = MakeIcon(r.State, r.Count);
             old?.Dispose();
@@ -582,10 +588,12 @@ namespace AIWorker
                     itemQuit.Text = core.T("Quit");
                     Refresh();
                 };
-                p.Hello += () => popup?.TellLogin(StartsAtLogin());
+                p.Hello += TellState;
+                p.CheckRequested += () => { Refresh(); TellState(); };
+                p.UpdateRequested += () => { if (last.UpdatePath.Length > 0) OpenInBrowser(core.Server + last.UpdatePath); };
                 p.UninstallRequested += RemoveApp;
                 p.QuitRequested += Quit;
-                p.LoginChanged += on => { SetStartAtLogin(on); popup?.TellLogin(StartsAtLogin()); };
+                p.LoginChanged += on => { SetStartAtLogin(on); TellState(); };
                 return p;
             }
             catch (Exception e)

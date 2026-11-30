@@ -190,6 +190,9 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
   /// A newer app on the server: its version and the download path on the board.
   /// Bản app mới hơn trên máy chủ: số bản và đường tải trên bảng.
   var update: (version: String, path: String)?
+  /// When the server last answered, in seconds since 1970; 0 before the first answer.
+  /// Lúc máy chủ trả lời gần nhất, tính bằng giây từ 1970; 0 trước lần trả lời đầu tiên.
+  var lastChecked: Double = 0
   var timer: Timer?
 
   override init() {
@@ -304,12 +307,24 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       Task { await uninstall() }
     case "quit":
       NSApp.terminate(nil)
+    case "checkUpdate":
+      Task { await refresh(); sendState() }
+    case "getUpdate":
+      openUpdate()
     default:
       break
     }
   }
+  /// The page's Settings tab gets start at login, this app's version, when the server was last asked, and a newer version if there is one.
+  /// The versions are only digits and dots (checked by isNewer's pattern), so they go into the script as they are.
+  /// Thẻ Cài đặt của trang nhận: tự chạy khi đăng nhập, số bản của app, lúc hỏi máy chủ gần nhất, và bản mới hơn nếu có.
+  /// Số bản chỉ có chữ số và dấu chấm (đúng mẫu của isNewer), nên đưa thẳng vào đoạn mã.
   func sendState() {
-    web.evaluateJavaScript("window.appState && window.appState({login: \(SMAppService.mainApp.status == .enabled)})", completionHandler: nil)
+    let pattern = "^[0-9]{1,6}(\\.[0-9]{1,6}){0,3}$"
+    let mine = config?.version ?? ""
+    let version = mine.range(of: pattern, options: .regularExpression) != nil ? "\"\(mine)\"" : "null"
+    let newer = update.map { "\"\($0.version)\"" } ?? "\"\""
+    web.evaluateJavaScript("window.appState && window.appState({login: \(SMAppService.mainApp.status == .enabled), version: \(version), checked: \(Int(lastChecked * 1000)), update: \(newer)})", completionHandler: nil)
   }
 
   /// Unpair on the server, forget the session, stop starting at login, move the app to the Trash (it can be put back), quit.
@@ -436,6 +451,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     }
     notified.formIntersection(current)
     checkUpdate(r.json[N.apps] as? [String: Any] ?? [:])
+    lastChecked = Date().timeIntervalSince1970
     count = waiting.count
     state = long ? .long : .ok
     draw()
