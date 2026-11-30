@@ -9,12 +9,12 @@ Dành cho người quản trị triển khai AI Worker: cần chuẩn bị gì, 
 Muốn xem bảng trước khi triển khai, chạy `python3 server/demo.py` (trên Windows: `py server\demo.py`) trên máy mình: lệnh này hiện bảng với dữ liệu giả lập và không cần máy chủ (xem [README](../README.vi.md#cài-nhanh)).
 
 - **Máy chủ Linux** có `python3` từ 3.8 và systemd. Webhook không cần thư viện ngoài.
-- **Một tên miền con riêng**, ví dụ `bang.cong-ty.vn`, trỏ bản ghi DNS `A` về IP máy chủ.
+- **Một tên miền con riêng**, ví dụ `aiworker.example.com`, trỏ bản ghi DNS `A` về IP máy chủ.
 - **Caddy** (hoặc nginx) trên máy chủ để có HTTPS. Webhook chỉ nghe nội bộ, Caddy nhận kết nối từ ngoài.
-- **Danh sách IP được vào:** IP mạng các văn phòng. Máy ngoài danh sách không xem được bảng, không gửi được số liệu và không tải được bản cập nhật.
+- **Danh sách IP được vào:** IP mạng các văn phòng. Máy ngoài danh sách không xem được bảng nhóm, không gửi được số liệu và không tải được bản cập nhật, trừ khi quản trị cho máy đó gửi từ mọi mạng ([Gửi từ ngoài văn phòng](#gửi-từ-ngoài-văn-phòng-máy-được-chọn)).
 - **Một máy giữ khoá ký** có `ssh-keygen` để giữ khoá ký bản cập nhật.
 
-Địa chỉ thật, `INGEST_KEY` và khoá không đưa vào git. Trong repo chỉ dùng địa chỉ mẫu như `https://bang.cong-ty.vn`.
+Địa chỉ thật, `INGEST_KEY` và khoá không đưa vào git. Trong repo chỉ dùng địa chỉ mẫu như `https://aiworker.example.com`.
 
 ## Chọn cách cài theo quy mô
 
@@ -57,7 +57,7 @@ Khi chạm giới hạn, máy mới bị từ chối (`507 device limit reached`
      sudo sh install-receiver.sh
      ```
      Nó hỏi năm câu, mỗi câu kèm một đáp án đoán từ máy chủ (Enter là nhận), hiện lại tất cả rồi chờ Enter trước khi đổi bất cứ gì.
-   - **Kết quả đúng:** năm dòng có dấu ✔, rồi `✔ Bộ nhận trả lời ở https://<tên miền con của bộ nhận>/health`. Dòng có dấu ✘ cho biết thiếu gì và lệnh để sửa; chưa có gì bị đổi, nên sửa xong chạy lại đúng lệnh đó.
+   - **Kết quả đúng:** năm dòng có dấu ✔, rồi `✔ Bộ nhận trả lời ở https://<tên miền con của bộ nhận>:<cổng>/health`. Dòng có dấu ✘ cho biết thiếu gì và lệnh để sửa; chưa có gì bị đổi, nên sửa xong chạy lại đúng lệnh đó.
    - **Sau đó:** chưa máy nào gửi tới bộ nhận. Việc chọn máy nào gửi, thử với vài máy trước, quay lui và gỡ bỏ nằm ở [RECEIVER.vi.md](RECEIVER.vi.md#bộ-cài). Từ đó mỗi lần `sudo bash install.sh` cũng cập nhật bộ nhận.
 
 ## Lệnh trên máy nhân viên
@@ -81,7 +81,7 @@ Người làm việc trong Codex, Cursor hoặc Gemini CLI cũng hiện được
 
 Nếu dùng bản sao của kho mã này thay cho gói: `bash connectors/install.sh --server https://aiworker.example.com` (Windows: `powershell -ExecutionPolicy Bypass -File connectors\install.ps1 -Server https://aiworker.example.com`); bộ cài sẽ hỏi khoá gửi.
 
-Bộ cài hỏi về từng công cụ nó tìm thấy trên máy. Nó thêm hook của mình vào cấu hình của chính công cụ đó (`~/.codex/hooks.json` hoặc `config.toml`, `~/.cursor/hooks.json`, `~/.gemini/settings.json`) và để nguyên mọi thứ khác trong đó; một bản sao của file như lúc trước được giữ ngay bên cạnh, tên kết thúc bằng `.ai-worker-backup`. File cấu hình nào nó không đọc được như JSON thuần thì không bị sửa: bộ cài in ra các hook để bạn tự thêm. Nó dùng đúng tên và email mà plugin đã có trên máy, nên một người vẫn là một dòng trên bảng. Khi được yêu cầu, nó chép thêm 17 skill của plugin vào `~/.agents/skills/`, thư mục mà cả ba công cụ đều đọc; `make-skill` và `improve-codebase-architecture` dựa vào Claude Code nên không được chép. Skill nào bạn đã sửa sau khi được chép thì là của bạn: lần chạy sau không thay nó và `--uninstall` không gỡ nó, và bộ cài có báo. Muốn lấy lại bản của gói thì xoá thư mục của skill đó rồi chạy lại bộ cài.
+Bộ cài hỏi về từng công cụ nó tìm thấy trên máy. Nó thêm hook của mình vào cấu hình của chính công cụ đó (`~/.codex/hooks.json` hoặc `config.toml`, `~/.cursor/hooks.json`, `~/.gemini/settings.json`) và để nguyên mọi thứ khác trong đó; một bản sao của file như lúc trước được giữ ngay bên cạnh, tên kết thúc bằng `.ai-worker-backup`. File cấu hình nào nó không đọc được như JSON thuần thì không bị sửa: bộ cài in ra các hook để bạn tự thêm. Nó dùng đúng tên và email mà plugin đã có trên máy, nên một người vẫn là một dòng trên bảng. Khi được yêu cầu, nó chép thêm 23 skill của plugin vào `~/.agents/skills/`, thư mục mà cả ba công cụ đều đọc; `make-skill`, `improve-codebase-architecture` và `session-retro` dựa vào Claude Code nên không được chép. Skill nào bạn đã sửa sau khi được chép thì là của bạn: lần chạy sau không thay nó và `--uninstall` không gỡ nó, và bộ cài có báo. Muốn lấy lại bản của gói thì xoá thư mục của skill đó rồi chạy lại bộ cài.
 
 **Codex hỏi một lần.** Codex chỉ chạy hook sau khi chủ máy đã xem qua: mở Codex, gõ `/hooks`, rồi bấm tin cậy bảy hook có lệnh kết thúc bằng `ai-worker-hook.sh`. Cursor và Gemini CLI nhận hook ở lần mở kế tiếp.
 
@@ -441,6 +441,10 @@ Mỗi ngày tổng chi phí được niêm phong vào nhật ký sau một tuầ
 
 **Đã thử tới đâu.** Có bài test máy chủ (`server/test_daily_seal.py`, `server/test_telegram_bot.py`). Trên chat thật, tin đã tới lúc 07:00 và mã trong tin khớp với trang Quản trị; việc bấm vào mã để chép thì chưa thử trên chat thật. Nếu Telegram từ chối định dạng, bot gửi lại phần chữ dạng thường.
 
+### Mạng chưa thuộc địa điểm nào (tự động)
+
+Khi một mạng có từ hai người trở lên (`AUTO_LOCATION_PEOPLE`) chưa thuộc địa điểm nào, mỗi chat liên kết với tài khoản **quản trị** nhận một tin, ví dụ `📍 AI Worker · Một mạng mới có 3 người chưa thuộc địa điểm nào. Mở trang Quản trị, mục Địa điểm, để gắn tên.` Tin có thể thêm văn phòng một người trong đó vừa đi ra, hoặc tỉnh một máy Mac ở đó báo. Không bao giờ là ai hay IP, vì tin đi qua Telegram. Mỗi mạng báo một lần cho mỗi chat, không gửi ban đêm, và mỗi tin là một dòng nhật ký (`telegram-new-place`). Đặt `NEW_PLACE_ALERTS=0` trong `/etc/ai-worker.env` để tắt.
+
 ## Phát hành bản cập nhật
 
 1. Đổi `version` trong `.claude-plugin/plugin.json`.
@@ -463,7 +467,7 @@ Máy nhân viên hỏi máy chủ tối đa 4 giờ một lần, thất bại th
 
 Chỉ gói cho nhóm mới gửi; gói thường không gửi gì. Số liệu lên máy chủ của nhóm, không gửi cho bên ngoài.
 
-**Có gửi:** họ tên, email tài khoản Claude và email nhập lúc cài, mã máy ngẫu nhiên, dấu máy (mã phần cứng đã băm một chiều, để nhận ra cùng máy khi cài lại plugin, không hiện trên bảng), IP nội bộ, số phiên mở, đang làm, chờ trả lời, mô hình đang dùng, hạn mức tài khoản Claude, token và chi phí theo giờ, số việc giao cho từng trợ lý, tên loại trợ lý phụ đang chạy, trợ lý có trên máy, phiên bản plugin, và mỗi giờ plugin đã chặn hay hỏi lại bao nhiêu lần (chỉ số đếm, không có nội dung). Máy chủ tự ghi thêm IP công cộng của máy gửi, và nhớ các IP nội bộ mỗi máy đã dùng trong 30 ngày. Máy chủ cộng chi phí, token và số việc thành một con số tổng cho mỗi người mỗi ngày và giữ các tổng đó tối đa 13 tháng.
+**Có gửi:** họ tên, email tài khoản Claude và email nhập lúc cài, mã máy ngẫu nhiên, dấu máy (mã phần cứng đã băm một chiều, để nhận ra cùng máy khi cài lại plugin, không hiện trên bảng), IP nội bộ, số phiên mở, đang làm, chờ trả lời, mô hình đang dùng, hạn mức tài khoản Claude, token và chi phí theo giờ, số việc giao cho từng trợ lý, tên loại trợ lý phụ đang chạy, trợ lý có trên máy, phiên bản plugin, mỗi giờ plugin đã chặn hay hỏi lại bao nhiêu lần (chỉ số đếm, không có nội dung), và, chỉ nơi đã bật, dấu router (6 ký tự hex của bản băm có muối từ MAC router; `ROUTER_MARK=1` hoặc `"routerMark": true`) và tỉnh mà máy Mac có app định vị đang ở (`PLACE_HINT=1`, không bao giờ là toạ độ). Máy chủ tự ghi thêm IP công cộng của máy gửi, và nhớ các IP nội bộ mỗi máy đã dùng trong 30 ngày. Máy chủ cộng chi phí, token và số việc thành một con số tổng cho mỗi người mỗi ngày và giữ các tổng đó tối đa 13 tháng.
 
 **Bộ nối cho Codex, Cursor và Gemini CLI gửi:** họ tên và email gõ lúc cài, một mã máy ngẫu nhiên, thời điểm, và với mỗi công cụ là số phiên đang mở, đang làm và đang chờ. Máy chủ tự ghi IP công cộng của máy gửi. Ngoài ra không gửi gì khác. Trên máy, `~/.local/share/ai-worker/connector/` chứa khoá gửi (file chỉ tài khoản đó đọc được), mỗi phiên đang mở một dòng kèm mã phiên của chính công cụ, và báo cáo gần nhất. Mỗi công cụ đưa cho hook sự kiện của nó, trong đó có câu hỏi hoặc câu trả lời; hook đọc mã phiên và việc câu cuối có kết thúc bằng dấu hỏi hay không, và không giữ lại câu hỏi lẫn câu trả lời.
 
@@ -486,7 +490,7 @@ Sản phẩm có tiếng Anh và tiếng Việt.
 
 ## Tuỳ chỉnh và chi phí
 
-`~/.local/share/ai-worker/config.js` được tạo một lần, không bị ghi đè khi cập nhật: đổi tên hiển thị, `usdRate` (mặc định 26000), và bật tắt từng trợ lý bằng `workers`.
+`~/.local/share/ai-worker/config.js` được tạo một lần, không bị ghi đè khi cập nhật: đổi tên hiển thị, `usdRate` (mặc định 26000, chỉ dùng khi hiển thị tiếng Việt), và bật tắt từng trợ lý bằng `workers`.
 
 Chi phí là con số Claude Code tính theo bảng giá API. Dùng gói thuê bao thì đây là chi phí quy đổi để so sánh, không phải số tiền bị trừ thật.
 

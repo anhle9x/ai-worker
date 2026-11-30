@@ -44,7 +44,7 @@ Báo cáo sử dụng cho biết nhóm đã tiêu bao nhiêu cho AI. AI Worker c
 ## Điểm khác biệt
 
 - **Nhìn là biết ai đang kẹt.** Ai đang làm, ai đang chờ trả lời và chờ bao lâu, theo từng văn phòng trên bản đồ. Theo dõi được trên TV treo tường, trên biểu tượng thanh menu (macOS, Windows, Ubuntu) hay tiện ích Chrome, Edge. Tua lại 24 giờ qua để xem cả ngày diễn ra thế nào.
-- **Ai cũng dùng được, không riêng dân code.** Một gói cài cho cả nhóm, chạy trên macOS, Windows và Linux. Skill và quy tắc chung tự tới mọi máy, bản cập nhật có chữ ký số. Hướng dẫn viết dễ hiểu, có tiếng Việt.
+- **Ai cũng dùng được, không riêng dân code.** Một gói cài cho cả nhóm, chạy trên macOS, Windows và Linux. Skill và quy tắc chung tự tới mọi máy, bản cập nhật có chữ ký số; bảng nhóm hiện mỗi người đang dùng phiên bản plugin nào, tô vàng khi đã cũ, nên biết ngay ai còn phải gõ `/update`. Hướng dẫn viết dễ hiểu, có tiếng Việt.
 - **Số liệu nằm trên máy chủ của bạn.** Máy chủ tự cài trên máy Linux của bạn, chỉ cần thư viện chuẩn Python và SQLite. Từng trường dữ liệu máy nhân viên gửi lên đều ghi rõ trong [docs/DATA-MODEL.vi.md](docs/DATA-MODEL.vi.md).
 - **Báo cáo chi phí và tốc độ cho dự án AI của nhóm.** Chép một file vào dự án (Python, JavaScript, TypeScript, C#, Go, Java và Kotlin, Rust, C/C++, và app dựng bằng LangChain hay LangGraph; ngôn ngữ khác thì ghi một dòng JSON), dùng hãng LLM nào cũng được. Mỗi yêu cầu được đếm thời gian, số lần gọi LLM và token, không bao giờ ghi câu hỏi hay câu trả lời. Skill `ai-cost-report` hoặc trang **Dự án AI** trên bảng ra báo cáo: tiền mỗi yêu cầu và mỗi 1.000 yêu cầu, thời gian trung bình, p95 và chậm nhất, theo model và theo ngày; in ra PDF khổ A4 hoặc xuất CSV. Xem [đo một dự án hay ứng dụng AI](docs/AI-PROJECTS.vi.md).
 - **Chặn rủi ro ngay trên máy, có bằng chứng trên máy chủ.** Khoá, token, mật khẩu không bao giờ bị gửi sang ChatGPT hay Gemini. Những việc khó rút lại đều chờ bạn đồng ý: commit có bí mật, xoá cả thư mục, viết lại lịch sử git, chạy script vừa tải từ mạng, tắt Gatekeeper của macOS, ghi thẳng ra ổ đĩa, mở file cho mọi người. Trang web hay câu trả lời của trợ lý tìm cách ra lệnh cho Claude thì bị đánh dấu. Trên máy chủ, nhật ký có dấu vân tay chống sửa, việc giao cho ChatGPT, Gemini, Gemma được ghi lại mà không kèm nội dung, và trang Quản trị đếm số lần đã chặn. Xem [những gì plugin chặn](SECURITY.vi.md#những-gì-plugin-chặn-trên-máy).
@@ -109,7 +109,7 @@ Lệnh in ra một địa chỉ, tên tài khoản `demo` và một mã 6 số. 
 2. Đặt Caddy phía trước để có HTTPS và danh sách IP văn phòng (mẫu: `server/aiworker.caddy`).
 3. Tạo khoá ký bản cập nhật, điền `packaging/company.json`, chạy `bash packaging/build.sh packaging/company.json`.
 
-**Mỗi nhân viên:** giải nén gói, bấm đúp `INSTALL-Mac.command`, `INSTALL-Windows.bat` hoặc chạy `INSTALL-Linux.sh`, gõ họ tên đầy đủ. Trong Claude Code, gõ `/office` để xem các phiên của mình.
+**Mỗi nhân viên:** giải nén gói, trên Mac bấm đúp `Install AI Worker` (hoặc `INSTALL-Mac.command` nếu không có hay không mở được), trên Windows bấm đúp `INSTALL-Windows.bat`, hoặc chạy `INSTALL-Linux.sh`, gõ họ tên đầy đủ. Trong Claude Code, gõ `/office` để xem các phiên của mình.
 
 **Quản lý:** mở địa chỉ máy chủ, đăng nhập bằng mã 6 số trong Google Authenticator, hoặc bấm **Log in with Telegram** sau khi đã liên kết Telegram (nếu máy chủ đã cài bot Telegram). Muốn có báo thì cài biểu tượng thanh menu ở trang **Quản trị**.
 
@@ -189,7 +189,7 @@ Hướng đi của dự án. Không ghi ngày: mục nào kiểm xong thì phát
 AI Worker dùng [giấy phép MIT](LICENSE). Các phần của bên thứ ba giữ giấy phép riêng: xem [THIRD-PARTY.md](THIRD-PARTY.md). Tên và nhãn hiệu: xem [NOTICE](NOTICE).
 
 **Trách nhiệm của bạn khi triển khai.** AI Worker không kèm bảo hành. Bạn tự chạy máy chủ và tự quyết định thu thập gì, nên bạn chịu trách nhiệm về:
-- **Báo trước cho nhân viên.** Plugin gửi tên, email tài khoản, địa chỉ IP và số liệu sử dụng về máy chủ của bạn. Hãy bắt đầu từ [mẫu thông báo nhân viên](docs/employee-notice.vi.md) và nhờ bộ phận pháp lý hoặc nhân sự xem lại, vì quy định mỗi nước mỗi khác.
+- **Báo trước cho nhân viên.** Plugin gửi tên, email tài khoản, địa chỉ IP và số liệu sử dụng về máy chủ của bạn, và, nếu bạn bật, tỉnh của máy Mac và dấu router. Hãy bắt đầu từ [mẫu thông báo nhân viên](docs/employee-notice.vi.md) và nhờ bộ phận pháp lý hoặc nhân sự xem lại, vì quy định mỗi nước mỗi khác.
 - **Bảo vệ máy chủ.** Dùng HTTPS và giới hạn mạng, giữ ít tài khoản quản trị, sao lưu dữ liệu.
 - **Khoá của riêng bạn.** `keys/allowed_signers` để trống, nên cập nhật tự động chưa chạy cho tới khi bạn ghi khoá công khai của mình vào `~/.ai-worker-keys/allowed_signers` rồi đóng gói. Không bao giờ commit khoá riêng.
 - **Điều khoản của Claude, Gemini và ChatGPT.** Kiểm tra gói đang dùng có cho phép cách bạn dùng không, và nhân viên được gửi dữ liệu gì cho các dịch vụ đó.

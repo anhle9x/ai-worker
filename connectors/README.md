@@ -52,6 +52,7 @@ All in `~/.local/share/ai-worker/connector/`:
 |---|---|
 | `config` | `url`, `key` (the send key), `name`, `account`; readable by that account only |
 | `device` | The random id `device-...` of this connector |
+| `device-key` | This connector's own key (`awd1.…`), given by the server in its answer and used instead of the send key; dropped when the server refuses it, so the next send asks for a new one; readable by that account only |
 | `sessions` | One line per open session: tool, session id, state, time of its last event, a mark |
 | `sent`, `last-error` | When the board last accepted a report, or how it last refused one |
 | `report.json` | The last report sent |
@@ -60,7 +61,7 @@ All in `~/.local/share/ai-worker/connector/`:
 
 ## The report
 
-One `POST <board>/ingest` with `Authorization: Bearer <send key>` and this JSON body, sent when the counts change and at most every 5 minutes while they do not:
+One `POST <board>/ingest` with `Authorization: Bearer <send key>` (its own `device-key` once the server gave one) and this JSON body, sent when the counts change and at most every 5 minutes while they do not:
 
 ```json
 {

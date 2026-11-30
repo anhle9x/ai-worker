@@ -21,7 +21,7 @@ A manager sees at a glance, from any tab, how many staff are waiting for Claude'
 
 | Role | Uses | Can do |
 |---|---|---|
-| Manager | The extension's icon and its small window | See the five tabs of the menu bar window (Waiting, Working, Quota, Cost today, Settings); change notifications and language; unpair; open `/board` |
+| Manager | The extension's icon and its small window | See the five tabs of the menu bar window (Waiting, Working, Quota, Cost, Settings); change notifications and language; unpair; open `/board` |
 | Admin | `/admin` on the board | Approve or revoke a paired extension, like a wall screen |
 | Server | `/ext/request-code`, `/ext/poll`, `/ext/state`, `/ext/mini`, `/ext/data`, `/ext/unpair` | Hand out a pairing code, a part of the wall view for the badge, the menu bar window's page and the wall view for the popup; revoke the key when the extension unpairs itself |
 

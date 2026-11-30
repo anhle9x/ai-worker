@@ -8,7 +8,7 @@ Mọi phần của AI Worker: chạy ở đâu, cần gì, phiên bản nào đ�
 
 | Phần | Chạy trên | Ngôn ngữ | Phiên bản |
 |---|---|---|---|
-| Plugin (hook, `/office`, skill) | Máy nhân viên, bên trong Claude Code | TypeScript | `version` trong `.claude-plugin/plugin.json` (hiện 0.58.1) |
+| Plugin (hook, `/office`, skill) | Máy nhân viên, bên trong Claude Code | TypeScript | `version` trong `.claude-plugin/plugin.json` (hiện 0.59.0) |
 | Máy chủ bảng nhóm (webhook) | Máy chủ Linux | Python, chỉ thư viện chuẩn; dữ liệu trong SQLite | Theo bản phát hành của plugin |
 | Trang bảng (sơ đồ xem kiểu Mặc định, 2.5D hay 3D, và bản đồ văn phòng kiểu 2D, 2.5D hay quả địa cầu 3D) | Trình duyệt | JavaScript, three.js cho sơ đồ 3D và bản đồ 2.5D, 3D | Theo bản phát hành của plugin |
 | Biểu tượng thanh menu | macOS, Windows, Ubuntu | Python (SwiftBar trên Mac, Ubuntu), app Swift (`macos-app/`), PowerShell và C# (Windows) | Máy chủ dựng cho mỗi lần tải |
@@ -19,7 +19,7 @@ Mọi phần của AI Worker: chạy ở đâu, cần gì, phiên bản nào đ�
 | Bộ đo cho dự án hay ứng dụng AI (`skills/ai-cost-report/meter/`), tuỳ chọn | Bên trong dự án nhóm tự làm, trên máy chạy dự án | Python 3.8+ (chỉ thư viện chuẩn) và Node 18+ (không cần gói), kèm kiểu TypeScript; mỗi ngôn ngữ C#, Go, Java, Rust, C hay C++ một file; thêm một file cho app dựng bằng LangChain hay LangGraph (Python và Node); ngôn ngữ khác theo định dạng dòng | Theo bản phát hành của plugin; chép tay vào dự án |
 | Bảng giá cho các báo cáo đó (`skills/ai-cost-report/prices.json`, chép sang `server/board/prices.json`) | Skill và máy chủ đọc | JSON, giá đọc từ trang giá của từng hãng kèm ngày | Theo bản phát hành của plugin |
 | Bộ nối cho Codex, Cursor và Gemini CLI (`connectors/`) | Máy nhân viên, dưới dạng hook trong từng công cụ | sh và PowerShell; bộ cài của nó còn dùng `osascript` hoặc Node để gộp JSON | Nằm trong gói cài; cập nhật bằng cách chạy lại bộ cài của nó |
-| File cài | macOS, Windows, Linux | Bash, PowerShell | Nằm trong gói cài |
+| File cài | macOS, Windows, Linux | Bash, PowerShell; trên Mac thêm `Install AI Worker.app` (Swift, `packaging/macos-installer/`) và, khi có `"locate": true`, app định vị (`packaging/locate-mac/`, dựng một lần và giữ nguyên như đã dựng) | Nằm trong gói cài |
 | Gói cài plugin cho Windows (`AI-Worker-Plugin.msi`, `packaging/windows-msi/`), trang Quản trị phát | Máy nhân viên dùng Windows | WiX 5.0.2 bọc file zip của gói và file cài `.bat` của nó; dựng trên GitHub (job `plugin-msi`) | Theo bản phát hành của plugin; lấy về bằng `packaging/windows-msi/fetch-msi.sh` sau mỗi lần phát hành |
 
 ## 2. Mỗi máy cần gì

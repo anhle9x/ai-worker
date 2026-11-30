@@ -21,6 +21,7 @@ from board.daily import NUMBERS, PERIODS, DailyStore, totals_by_day
 from board.db import data_db, drop_old_legacy_accounts, dumps, keys_db
 from board.devicekeys import DEVICE_KEYS
 from board.devices import (
+    active_devices,
     DEVICES,
     SAVE_LISTENERS,
     IngestGate,
@@ -1193,7 +1194,12 @@ def _raw_data(now: float) -> dict:
             "waitReason": wait_reason_of(r),
             "models": r["models"], "assistants": {"known": r["known"], "gemma": r["gemma"], "chatgpt": r["chatgpt"], "gemini": r["gemini"],
                                              "chatgptModels": r["chatgptModels"], "geminiModels": r["geminiModels"]},
-            "quota": r["quota"], "pluginVersion": r["pluginVersion"],
+            "quota": r["quota"],
+            # the versions of the computers that sent in the last day, one per computer (merged by hardware mark, as the Plugin column of /board):
+            # an install left behind on a reinstalled or retired computer would otherwise keep showing its old version
+            # phiên bản của các máy còn gửi trong một ngày, mỗi máy một bản (gộp theo dấu phần cứng, như cột Plugin của /board):
+            # nếu không, một bản cài bỏ lại trên máy đã cài lại hay thôi dùng sẽ cứ hiện phiên bản cũ của nó
+            "pluginVersion": sorted({m["version"] for m in active_devices(r, now) if m["version"]}),
             # cost per hour, last 24 hours, oldest first
             # chi phí từng giờ, 24 giờ gần nhất, cũ trước mới sau
             # most hours of most people are empty: 0.0 is given as it is, not rounded again (same number, same JSON)

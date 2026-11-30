@@ -24,6 +24,7 @@ import zipfile
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -426,6 +427,26 @@ class BoardPage(unittest.TestCase):
         self.assertIn("before: 192.168.9.67 until ", cell)
         self.assertNotIn(mark, pages.page_board("adm", NOW).decode())
         self.assertNotIn("hardwareMark", devices.clean_payload(dict(new, hardwareMark="NOT-HEX"), NOW))
+
+    def test_data_gives_the_versions_of_computers_still_sending(self):
+        # a reinstall leaves the old device id behind on the same hardware, and a retired computer stops sending:
+        # neither old version may show in /data, which the Operations page, the menu bar and Telegram read
+        # cài lại bỏ lại mã máy cũ trên cùng phần cứng, và máy thôi dùng thì không gửi nữa:
+        # không phiên bản cũ nào được hiện trong /data, thứ trang tổng quan, thanh menu và Telegram đọc
+        mark = "cd" * 16
+        now_ms = int(NOW * 1000)
+        live = {"v": 1, "device": "device-ver1", "name": "Ver", "account": "ver@example.com", "lanIp": "192.168.9.4",
+                "updatedAt": now_ms, "pluginVersion": "0.58.1", "hardwareMark": mark}
+        reinstalled = dict(live, device="device-ver2", updatedAt=now_ms - 3600_000, pluginVersion="0.31.13")
+        retired = dict(live, device="device-ver3", lanIp="192.168.6.48", hardwareMark="ef" * 16, updatedAt=now_ms - 3 * 86_400_000, pluginVersion="0.30.0")
+        r = devices.group_by_person([devices.clean_payload(m, NOW) for m in (live, reinstalled, retired)], NOW)[0]
+        self.assertEqual(sorted(r["pluginVersion"]), ["0.30.0", "0.31.13", "0.58.1"])
+        self.assertEqual([m["version"] for m in devices.active_devices(r, NOW)], ["0.58.1"])
+        # read as /data reads, without adding these devices to the store the other tests count
+        # đọc đúng như /data đọc, mà không thêm các máy này vào kho các bài kiểm khác đếm
+        with mock.patch.object(views, "read_all_devices", lambda: [devices.clean_payload(m, NOW) for m in (live, reinstalled, retired)]):
+            person = [p for p in views.role_view(security.WALL, NOW)["people"] if p["name"] == "Ver"][0]
+        self.assertEqual(person["pluginVersion"], ["0.58.1"])
 
     def test_ip_history_merges_and_expires(self):
         day = 86_400_000

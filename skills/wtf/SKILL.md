@@ -1,6 +1,6 @@
 ---
 name: wtf
-description: "Explain the last message, or a supplied file, link, or passage, in plain language a person follows on the first read. Use when the user did not follow something: they type wtf, say they do not understand, or ask for it to be explained more simply. Dùng khi người dùng không hiểu điều vừa được nói: gõ wtf, nói không hiểu, hoặc nhờ giải thích lại dễ hiểu hơn. Use ce-explain to investigate how or why code works, and ce-noslop to rewrite prose."
+description: "Explain the last message, or a supplied file, link, or passage, in plain language a person follows on the first read. Use when the user did not follow something: they type wtf, say they do not understand, or ask for it to be explained more simply. Not for finding why code fails (use diagnosing-bugs), for studying how a codebase is built (use codebase-design), or for rewriting prose (use ce-noslop). Dùng khi người dùng không hiểu điều vừa được nói: gõ wtf, nói không hiểu, hoặc nhờ giải thích lại dễ hiểu hơn. Không dùng để tìm vì sao code lỗi (dùng diagnosing-bugs), để tìm hiểu cấu trúc một codebase (dùng codebase-design), hay để viết lại văn bản (dùng ce-noslop)."
 argument-hint: "[file path, URL, pasted text, or which part lost you; blank for the last message]"
 ---
 

@@ -2,6 +2,23 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.59.0 - 2026-11-30
+
+### Added
+- `packaging/check-skill-updates.py` and `packaging/skill-sources.json`, for whoever maintains a copy of AI Worker: the upstream repository and commit of each of the 14 skills taken from other projects, a check of which changed upstream since, the change file by file, and a three-way merge that keeps the changes made here. It reads GitHub through `gh`, brings nothing in by itself and commits nothing.
+
+### Changed
+- `domain-modeling` taken up to mattpocock/skills `9d775f4`: what to do with an ADR when a decision changes (write a new one that names the old way, delete the old), and bolding other glossary terms inside a definition.
+- `ui-ux-pro-max` taken up to nextlevelbuilder/ui-ux-pro-max-skill `8dcc92c`: design tokens as W3C JSON or CSS (`--tokens`), a `preview.html` of a design system (`--preview`, which loads its fonts from Google Fonts when opened), right-to-left languages, more rules for form errors and maps, a PySide6 stack. Its description here is kept. Upstream's own tests are not copied.
+- The descriptions of `wtf` and `ce-noslop` no longer send Claude to `ce-explain` and `ce-promote`, two skills AI Worker does not ship: `wtf` now points to `diagnosing-bugs`, `codebase-design` and `ce-noslop`, `ce-noslop` to `wtf`, and both have a Vietnamese part like the other skills.
+
+### Fixed
+- The Admin page's log shows a readable name for 13 kinds of line that showed their code (`location-auto-join`, `telegram-new-place`, `menubar-self-pair`, `telegram-alert` and others), in English and Vietnamese.
+- `connectors/install.sh --uninstall` now deletes the connector's own key (`device-key`) on macOS and Linux; it was left behind in `~/.local/share/ai-worker/connector/`, together with the folder. Windows already removed the whole folder.
+- On the Operations page the plugin version now sits beside the person's name. At the end of the status line a narrow panel cut it to "v…".
+- The plugin version now also shows on each person's box in the diagram, at the right of the name.
+- A computer reinstalled or no longer used no longer shows its old version beside the person. The Operations page, the menu bar window and Telegram now take, like the Plugin column of /board, one version per computer, merged by hardware mark, from the computers that sent in the last day; an install left behind kept showing, for example, 0.31.13 for someone on 0.58.1.
+
 ## 0.58.1 - 2026-11-30
 
 ### Fixed

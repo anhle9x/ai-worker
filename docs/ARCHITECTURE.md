@@ -69,6 +69,12 @@ Let a team see how Claude and the AI assistants are used, across all staff compu
 | F30 | Each computer sends with a key of its own, given in the answer to its first send and renewed while it sends; the shared key of the install package can no longer send for it, an admin can revoke one computer, and `SHARED_KEY_MODE` says what the shared key may still do | `DeviceKeys` in `server/board/devicekeys.py`; `Handler.ingest` in `server/webhook.py`; the key kept by `hooks/team.ts` |
 | F31 | A computer an admin set to **Any network** sends and gets `/update` from outside the office networks; every other computer, and the shared key, are refused there | `DeviceKeys.roams`, `set_roaming` in `server/board/devicekeys.py`; `from_away` and `/admin/device-roam` in `server/webhook.py`; `OFFICE_NETS` in `server/board/settings.py`; the block in `server/aiworker.caddy` |
 | F32 | With `"commitTrail": true` in a computer's `config.js`, Claude is reminded after each commit it makes to amend a message that lacks its kind, a fix's proven cause or what was measured; a commit is never held back | `hooks/committrail.ts` |
+| F33 | Each person's plugin version shows where a manager looks: beside the name and in the card on the Operations page, on the person's box in the diagram, after the name in the menu bar window and the Telegram window; yellow when older than the newest in the team. A person with several computers shows the oldest among the computers that sent in the last day, one version per computer merged by hardware mark, so an install left on a reinstalled computer is not counted | `physical_devices`, `active_devices` in `server/board/devices.py`; `_raw_data` in `server/board/views.py`; `pluginOf` in `server/static/ops.js`; `withVer` in `server/static/mini.js` |
+| F34 | A new public IP joins a location by itself when `AUTO_LOCATION_PEOPLE` people or more of that location move to it within 15 minutes; one person only hints at the place. The Admin page marks it "joined by itself" with Confirm and Remove; pairing a computer never trusts it; unused for 30 days it is forgotten; `AUTO_LOCATIONS=0` turns it off | `note_ip_move`, `all_branches`, `auto_alive`, `edit_location` in `server/board/views.py` |
+| F35 | With `ROUTER_MARK=1` (or `"routerMark": true` in the package) computers send 6 hex of a salted hash of their router's MAC; a mark seen from a location's named IPs by enough people on 2 days belongs to it and brings a new IP in; a mark seen at two locations is dropped for good | `router_place`, `learn_router` in `server/board/views.py`; `hooks/send.ts`, `hooks/team.ts` |
+| F36 | With `PLACE_HINT=1` Macs that have the location app send only which of the 34 provinces they are in; two people or more at one new network in one province make a location named after it, marked "found by itself" | `new_place` in `server/board/views.py`; `server/board/provinces.py`; `packaging/locate-mac/locate.swift` |
+| F37 | Each Telegram chat linked to an admin account is told when a network with `AUTO_LOCATION_PEOPLE` people or more belongs to no location: how many people, and the office one of them came from or a Mac's province, never who or the IP; each network once per chat, never at night, one audit line each; `NEW_PLACE_ALERTS=0` turns it off | `places_due` in `server/board/chat.py` |
+| F38 | A package built on a Mac has a Mac installer with a window, `Install AI Worker.app`, also as a `.dmg`, running the same steps as `INSTALL-Mac.command` | `packaging/macos-installer/main.swift`, `packaging/macos-installer/build.sh`, called by `packaging/build.sh` |
 
 ### Limits the server enforces
 
@@ -88,6 +94,7 @@ Let a team see how Claude and the AI assistants are used, across all staff compu
 | Telegram chats | 50 chats; 10 waiting for approval; 20 messages per chat in 10 minutes; a chat that is not approved is answered once an hour |
 | The window inside Telegram | 10 sessions per IP a minute, 20 per chat in 10 minutes, 3 open per chat; 60 reads per session in 10 minutes; Telegram's signed fields at most 5 minutes old and 4 KB; a refused session written to the log once per address in 10 minutes and 30 times in 10 minutes in all |
 | Alerts to Telegram chats | Each wait told once; one message every 5 minutes, 6 an hour and 30 a day per chat; none from 19:00 to 07:00; a wait over 4 hours is not told |
+| Messages about a network with no location | Read at most every 5 minutes; each network once per chat; none in the quiet hours of the alerts; only to chats linked to an admin account |
 
 ### How long data is kept
 
@@ -97,6 +104,8 @@ Let a team see how Claude and the AI assistants are used, across all staff compu
 | Totals per person per day (cost, tokens, tasks delegated, office) | The current month and the 12 before it |
 | The copy of a database made before a schema upgrade | 30 days for `board.db`, 7 days for `accounts.db` |
 | A computer that stopped sending | Shown as offline after 12 minutes, deleted after 30 days |
+| An IP that joined a location by itself | Forgotten after 30 days unused; one person's hint at a place, 7 days |
+| Router marks | Until seen at a second location, which drops the mark; at most 300 marks, each with up to 20 hashed people and its last 2 days |
 | A report from the connector for Codex, Cursor and Gemini CLI | Counted for 2 hours after it was sent, its "working" for 30 minutes; on the computer, a session with no event for 2 hours is dropped |
 | Action log | 12 months |
 | Calls of the board's MCP tool | 3 months, counted by calendar month |
@@ -170,10 +179,10 @@ Each part uses what its platform already has, so almost nothing extra needs inst
 | TypeScript | `hooks/` | The Claude app runs plugin code written in TypeScript |
 | JavaScript, HTML, CSS | `web/`, `server/static/`, `extensions/manager/`, `connectors/merge-hooks.js` | Pages in the browser and the browser extension; no build step. `merge-hooks.js` runs with `osascript` on macOS and Node elsewhere |
 | Python 3 | `server/webhook.py` and `server/board/`, `server/menubar/ai-worker.1m.py`, `server/menubar/ai-worker-indicator.py`, checks in `tests/` | Present on every Linux server and on Ubuntu. Standard library only, except `ai-worker-indicator.py`, which uses python3-gi, AppIndicator and WebKit2 from apt |
-| Swift | `server/menubar/macos-app/main.swift` | The macOS menu bar app: a native popover under the icon |
+| Swift | `server/menubar/macos-app/main.swift`, `packaging/macos-installer/main.swift`, `packaging/locate-mac/locate.swift` | The macOS menu bar app (a native popover under the icon), the Mac installer with a window and the location app |
 | PowerShell | `server/menubar/ai-worker-tray.ps1` (the fallback Windows icon), Windows installers in `packaging/`, the connector for Windows in `connectors/` | Built into Windows |
 | C# | `server/menubar/windows-app/`, `server/menubar/menubar-popup.cs` | The Windows app `AI Worker.exe` on .NET Framework 4.8 and its window (WebView2); builds on a Mac with the .NET SDK or on Windows |
-| WiX | `server/menubar/windows-app/AIWorker.wxs` | The `AI Worker.msi` installer, built on GitHub's Windows; `fetch-msi.sh` puts it in `server/menubar/`, and the server fills in its own address |
+| WiX | `server/menubar/windows-app/AIWorker.wxs`, `packaging/windows-msi/AIWorkerPlugin.wxs` | The `AI Worker.msi` installer and the plugin's `AI-Worker-Plugin.msi`, built on GitHub's Windows; `fetch-msi.sh` and `packaging/windows-msi/fetch-msi.sh` put them in `server/menubar/`, and the server fills in its own address |
 | Shell (bash), Batchfile | `packaging/`, `server/install.sh`, `connectors/install.sh` | Installers and build scripts on macOS, Linux and Windows |
 | Shell (sh) | `connectors/ai-worker-hook.sh`, `server/install-receiver.sh`, `packaging/build-receiver.sh` | The connector's hook: every macOS and Linux computer has sh, awk, sed and grep. The receiver's installer and its build need no bash either |
 | Go | `receiver/` | The optional receiver: the standard library only, one file to put on the server, built for Linux on the packaging computer |

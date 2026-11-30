@@ -13,10 +13,11 @@ INSTALL
 1. Unzip the zip file into any folder.
 2. Double-click:
    - macOS:   Install AI Worker  (an installer with a window: it asks your name and which helper assistants to add,
-              shows each step, and ends with what to do next. Also sent on its own as AI-Worker-<version>-Mac.dmg.)
+              shows each step, and ends with what to do next. Also sent on its own as AI-Worker-<version>[-company]-Mac.dmg.)
               The first time, macOS blocks it ("Apple could not verify..."): click Done, open System Settings >
               Privacy & Security, scroll down, click Open Anyway next to "Install AI Worker", then confirm.
-              INSTALL-Mac.command does the same in a Terminal window, if the installer cannot open.
+              INSTALL-Mac.command does the same in a Terminal window, if the installer cannot open or is not in
+              the package (a package built on Linux has only INSTALL-Mac.command).
    - Windows: INSTALL-Windows.bat
    - Ubuntu:  open Terminal in the unzipped folder and type: bash INSTALL-Linux.sh
               (Ubuntu usually does not run .sh files on double-click.)
@@ -89,7 +90,9 @@ itself, tell your admin to get the installation package. The old version is kept
 the plugin folder.
 
 The team server also records the latest public IP address of the computer (only the newest address is kept) to group
-computers of the same office into one branch on the map. It does not use GPS or ask for location permission. At home,
+computers of the same office into one branch on the map. It does not use GPS. Your organisation may turn on two options; ask your admin whether they are on: a location app
+on Macs that asks macOS for permission once and sends only the province, never the coordinates, and a hashed mark of
+the office router. At home,
 on 4G or on a business trip, the computer falls into the "Mobile / unassigned" group. The people who view the team board
 are managers with a login code. Questions: ask your admin.
 During install, the installer tests the connection to the server; if it says the server cannot be reached, send that to

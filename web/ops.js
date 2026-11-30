@@ -1302,13 +1302,6 @@
           // a person seen only through the connector has no cost reading: show none, not a zero
           // người chỉ được thấy qua bộ nối thì không có số chi phí: không hiện gì, thay vì hiện số không
           if (p.deviceCount !== 0) s.append(' · ', money(p.usdToday, rate))
-          const ver = pluginOf(p)
-          if (ver) {
-            const v = o('b', 'o-ver', 'v' + ver)
-            v.style.color = verOlder(ver, latestPlugin) ? COLORS.yellow : COLORS.muted
-            if (verOlder(ver, latestPlugin)) v.title = tx('Older than the newest plugin in the team ({version})', { version: latestPlugin })
-            s.append(' · ', v)
-          }
           const toolList = openTools(p)
           const toolTag = toolList.length ? o('span', 's o-tools') : null
           for (const [name, status] of toolList) {
@@ -1346,7 +1339,18 @@
           }
           const pc = o('span', 'p')
           pc.append(h, o('span', '', p.deviceCount === 0 ? '' : pct + '%'))
-          r.append(d, o('span', 'n', p.name), pc, b, s)
+          // the plugin version beside the name, where the line has room: at the end of the status line a narrow panel cut it off
+          // phiên bản plugin cạnh tên, chỗ dòng còn trống: ở cuối dòng trạng thái thì khung hẹp cắt mất
+          const n = o('span', 'n')
+          n.append(o('span', 'nm', p.name))
+          const ver = pluginOf(p)
+          if (ver) {
+            const v = o('b', 'o-ver', 'v' + ver)
+            v.style.color = verOlder(ver, latestPlugin) ? COLORS.yellow : COLORS.muted
+            if (verOlder(ver, latestPlugin)) v.title = tx('Older than the newest plugin in the team ({version})', { version: latestPlugin })
+            n.append(v)
+          }
+          r.append(d, n, pc, b, s)
           if (toolTag) r.append(toolTag)
           if (delegateTag) r.append(delegateTag)
           if (subagentTag) r.append(subagentTag)
@@ -1579,7 +1583,9 @@
       const u = 1 - t
       return [0, 1].map(k => u * u * u * a[k] + 3 * u * u * t * c1[k] + 3 * u * t * t * c2[k] + t * t * t * b[k])
     }
-    function card(g, x, y, w, h, heading, sub, color, bright, money) {
+    // tag: a short text at the right of the heading line (a person's plugin version), in tagColor; the heading gives way to it
+    // tag: chữ ngắn ở bên phải dòng tiêu đề (phiên bản plugin của một người), màu tagColor; tiêu đề nhường chỗ cho nó
+    function card(g, x, y, w, h, heading, sub, color, bright, money, tag, tagColor) {
       g.save()
       roundRect(g, x, y, w, h, 6)
       g.fillStyle = 'rgba(8,22,32,0.92)'
@@ -1599,8 +1605,18 @@
       g.fillStyle = '#e8fbff'
       g.font = '700 11px ui-monospace,Menlo,Consolas,monospace'
       g.textBaseline = 'middle'
+      let room = w - 30
+      if (tag) {
+        g.save()
+        g.font = '600 10px ui-monospace,Menlo,Consolas,monospace'
+        g.fillStyle = tagColor || COLORS.muted
+        g.textAlign = 'right'
+        g.fillText(tag, x + w - 10, y + 15)
+        room -= g.measureText(tag).width + 8
+        g.restore()
+      }
       let t = heading.toUpperCase()
-      while (t.length > 2 && g.measureText(t).width > w - 30) t = t.slice(0, -2) + '…'
+      while (t.length > 2 && g.measureText(t).width > room) t = t.slice(0, -2) + '…'
       g.fillText(t, x + 22, y + 15)
       g.fillStyle = COLORS.muted
       g.font = '500 10px ui-monospace,Menlo,Consolas,monospace'
@@ -1760,7 +1776,8 @@
         // tài khoản sắp hết hạn mức: ô đỏ, nhấp nháy, nhìn từ xa cũng thấy
         const critical = nearQuotaLimit(p)
         if (critical) g.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(t * 2.5))
-        card(g, node.x, node.y, node.w, node.h, p.name, critical ? tx('⛔ QUOTA {pct}%', { pct: critical }) : `${st.name} · ${mainModel(p) || otherToolNames(p) || compact(p.tokensIn) + ' tok'}`, critical ? COLORS.red : st.color, critical > 0 || p.status === 'working' || node.i === selected, p.usdToday / maxUsd)
+        card(g, node.x, node.y, node.w, node.h, p.name, critical ? tx('⛔ QUOTA {pct}%', { pct: critical }) : `${st.name} · ${mainModel(p) || otherToolNames(p) || compact(p.tokensIn) + ' tok'}`, critical ? COLORS.red : st.color, critical > 0 || p.status === 'working' || node.i === selected, p.usdToday / maxUsd,
+          pluginOf(p) ? 'v' + pluginOf(p) : '', verOlder(pluginOf(p), newestPlugin(people)) ? COLORS.yellow : COLORS.muted)
         g.globalAlpha = 1
         rects.push(node)
       }

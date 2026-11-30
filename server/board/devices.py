@@ -18,6 +18,7 @@ from datetime import date, datetime, timedelta
 from board import devicestore, order, settings, turns
 from board.db import data_db, dumps
 from board.settings import (
+    STALE_DEVICE_SECONDS,
     CONNECTOR_OFFLINE_SECONDS,
     CONNECTOR_TOOLS,
     CONNECTOR_WORKING_SECONDS,
@@ -1848,3 +1849,30 @@ def load_branches() -> list:
         branches = []
     _branches_cache.update(mtime=mtime, items=branches)
     return branches
+
+
+def physical_devices(r: dict) -> list:
+    """Device ids with the same hardware mark become one device: version, IP and time from the newest send; IP histories joined.
+    Gộp các mã máy cùng dấu phần cứng thành một máy: phiên bản, IP, lúc gửi lấy theo lần gửi mới nhất; lịch sử IP gộp chung."""
+    groups = {}
+    for m in r.get("devices", []):
+        groups.setdefault(m["mark"], []).append(m)
+    out = []
+    for items in groups.values():
+        newest = max(items, key=lambda m: m["at"])
+        seen = {}
+        for m in items:
+            for e in m.get("ipHistory", []) + ([{"ip": m["ip"], "from": m["at"], "to": m["at"]}] if m["ip"] else []):
+                c = seen.setdefault(e["ip"], {"ip": e["ip"], "from": e["from"], "to": e["to"]})
+                c["from"], c["to"] = min(c["from"], e["from"]), max(c["to"], e["to"])
+        earlier = sorted((e for e in seen.values() if e["ip"] != newest["ip"]), key=lambda e: -e["to"])
+        out.append(dict(newest, earlier=earlier, ids=len(items)))
+    return out
+
+
+def active_devices(r: dict, now: float) -> list:
+    """This person's devices (merged by mark) that sent within STALE_DEVICE_SECONDS; all of them if none did.
+    Các máy (đã gộp theo dấu) của người này còn gửi trong STALE_DEVICE_SECONDS; nếu không máy nào còn gửi thì trả mọi máy."""
+    everything = physical_devices(r)
+    active = [m for m in everything if now - m["at"] / 1000 < STALE_DEVICE_SECONDS]
+    return active or everything

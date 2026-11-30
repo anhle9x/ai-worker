@@ -132,7 +132,7 @@ export const VI: Record<string, string> = {
   'No tasks handed off in this session yet.': 'Chưa giao việc nào trong phiên này.',
   'Open a new session (or type /compact)': 'Nên mở phiên mới (hoặc gõ /compact)',
   'Open skill': 'Mở kỹ năng',
-  'Open the dashboard of the sessions on this computer in the browser': 'Mở bảng điều khiển các phiên trên máy này trong trình duyệt',
+  'Open the office page of the sessions on this computer in the browser': 'Mở trang văn phòng các phiên trên máy này trong trình duyệt',
   'Open the office page in a panel next to the chat': 'Mở trang văn phòng trong khung cạnh khung chat',
   'Opened {title} in the browser.': 'Đã mở {title} trên trình duyệt.',
   'Opened {title}.': 'Đã mở {title}.',

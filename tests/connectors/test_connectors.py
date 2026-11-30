@@ -389,6 +389,10 @@ class Installer(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.home, ".gemini", "settings.json")))
         self.assertTrue(os.path.exists(os.path.join(self.home, ".cursor", "hooks.json")))
         Board.reports.clear()
+        # the connector's own key, given by the board, goes with the rest: a key left behind could still send
+        # khoá riêng của bộ nối, do bảng cấp, đi cùng phần còn lại: khoá bỏ lại vẫn có thể gửi
+        with open(os.path.join(self.folder, "device-key"), "w") as f:
+            f.write("awd1.test\n")
         self.assertEqual(self.install("--uninstall").returncode, 0)
         self.assertFalse(os.path.exists(os.path.join(self.home, ".cursor", "hooks.json")))
         self.assertFalse(os.path.exists(self.folder))

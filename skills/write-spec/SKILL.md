@@ -54,7 +54,7 @@ Purpose: someone who was not in this conversation reads the spec and can tell wh
 
 | Role | Uses | Can do |
 |---|---|---|
-| Admin | Dashboard, `/admin` | Change accounts and settings |
+| Admin | Admin page, `/admin` | Change accounts and settings |
 | Viewer | Team board, `/board` | See the numbers; change nothing |
 
 ## What it must do

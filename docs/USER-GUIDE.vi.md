@@ -12,7 +12,7 @@ Việc cài máy chủ và đóng gói file cài là việc của người quả
 |---|---|---|
 | **Nhân viên** làm việc với Claude | Plugin trên máy mình: trang văn phòng, khung bên cạnh, thanh cập nhật | [1. Nhân viên](#1-nhân-viên) |
 | **Quản lý** theo dõi đội | Bảng nhóm trên trình duyệt, biểu tượng thanh menu hoặc tiện ích trình duyệt | [2. Quản lý](#2-quản-lý) |
-| **Quản trị** bảng nhóm | Trang Quản trị: tài khoản, màn hình TV, địa điểm, gói Team | [3. Quản trị](#3-quản-trị) |
+| **Quản trị** bảng nhóm | Trang Quản trị: tài khoản, thiết bị và khoá đã ghép, địa điểm, gói Team | [3. Quản trị](#3-quản-trị) |
 
 Một số từ dùng trong hướng dẫn:
 
@@ -30,11 +30,11 @@ Một số từ dùng trong hướng dẫn:
 Người quản trị gửi bạn một file zip. Bên trong có `GUIDE.vi.txt`; tóm tắt:
 
 1. Giải nén vào thư mục bất kỳ.
-2. Bấm đúp `INSTALL-Mac.command` (Mac) hoặc `INSTALL-Windows.bat` (Windows). Trên Ubuntu, mở Terminal ở thư mục đó và gõ `bash INSTALL-Linux.sh`.
-   - Lần đầu, máy Mac có thể chặn file. Mở **System Settings > Privacy & Security**, kéo xuống dòng báo file bị chặn, bấm **Open Anyway**, rồi bấm đúp file lần nữa. (Từ macOS 15, chuột phải > Open không còn cho qua.)
+2. Trên Mac, bấm đúp **Install AI Worker** (cũng được gửi riêng dạng file `.dmg`); `INSTALL-Mac.command` làm đúng việc đó trong Terminal nếu không có bộ cài hay bộ cài không mở được. Trên Windows, bấm đúp `INSTALL-Windows.bat`. Trên Ubuntu, mở Terminal ở thư mục đó và gõ `bash INSTALL-Linux.sh`.
+   - Lần đầu, máy Mac có thể chặn file. Mở **System Settings > Privacy & Security**, kéo xuống dòng báo file bị chặn, bấm **Open Anyway**, rồi bấm đúp file lần nữa. (Từ macOS 15, chuột phải > Open không còn cho qua.) Gói của nhóm có thể hiện thêm màn hình **Vị trí**: cho phép, hoặc bỏ qua nếu bạn muốn.
 3. Gói cho nhóm sẽ hỏi họ tên. Gõ đúng tên đồng nghiệp vẫn gọi bạn.
 4. Bộ cài hỏi có cài các trợ lý phụ không. Đồng ý với trợ lý nhóm đang dùng; bỏ qua hết cũng được.
-5. Khi cửa sổ báo **Xong**, bấm Enter, rồi thoát hẳn app Claude và mở lại. Trên Windows, đóng cửa sổ chỉ làm app ẩn đi: bấm chuột phải vào biểu tượng Claude cạnh đồng hồ rồi chọn **Exit**.
+5. Khi cửa sổ báo **Xong** (bộ cài trên Mac: **Đã cài xong AI Worker**), bấm Enter, rồi thoát hẳn app Claude và mở lại. Trên Windows, đóng cửa sổ chỉ làm app ẩn đi: bấm chuột phải vào biểu tượng Claude cạnh đồng hồ rồi chọn **Exit**.
 
 **Đúng là:** trong phiên mới, gõ `/office` thì trình duyệt mở một trang có phiên của bạn.
 
@@ -186,26 +186,27 @@ Nếu nhóm bạn làm một dự án hay ứng dụng AI có gọi LLM và cầ
 1. Xin người quản trị một tài khoản. Họ gửi bạn một mã QR.
 2. Trên điện thoại, mở **Google Authenticator** (hoặc Microsoft Authenticator), bấm **+**, chọn **Quét mã QR** và quét mã đó.
 3. Trên máy tính, mở địa chỉ bảng nhóm người quản trị đưa (ví dụ `https://aiworker.example.com`).
-4. Gõ tên tài khoản và mã 6 số đang hiện trong app, bấm **Đăng nhập**.
+4. Gõ tên tài khoản và mã 6 số đang hiện trong app, bấm **AUTHENTICATE ▸**.
 
-**Đúng là:** bảng nhóm mở ra. Một lần đăng nhập dùng được 8 giờ. Mỗi mã chỉ dùng được một lần; bị từ chối thì chờ mã kế tiếp.
+**Đúng là:** bảng điều khiển mở ra. Một lần đăng nhập dùng được 8 giờ. Mỗi mã chỉ dùng được một lần; bị từ chối thì chờ mã kế tiếp.
 
-**Bằng Telegram** (khi người quản trị đã bật): đăng nhập một lần bằng tên và mã, mở bảng chi tiết, bấm **Telegram**, nhập mã 6 số rồi bấm nút Telegram. Từ đó về sau, bấm **Log in with Telegram** ở trang đăng nhập và xác nhận trong Telegram. Thao tác quản trị vẫn hỏi mã 6 số.
+**Bằng Telegram** (khi người quản trị đã bật): đăng nhập một lần bằng tên và mã, mở bảng nhóm (`/board`), bấm **Telegram**, nhập mã 6 số rồi bấm nút Telegram. Từ đó về sau, bấm **Log in with Telegram** ở trang đăng nhập và xác nhận trong Telegram. Thao tác quản trị vẫn hỏi mã 6 số.
 
 Bảng nhóm chỉ mở được từ mạng của tổ chức.
 
-### 2.2 Bảng nhóm
+### 2.2 Bảng điều khiển và bảng nhóm
 
-Trang tự cập nhật mỗi giây:
+Bảng điều khiển, trang mở ra sau khi đăng nhập, tự cập nhật mỗi giây:
 
 - **Dải trạng thái trên cùng:** bao nhiêu người đang làm, đang chờ, đang rảnh, và các cảnh báo như có người gần hết hạn mức.
 - **Sơ đồ:** mỗi người nối với Claude và các trợ lý phụ; hạt sáng chạy nghĩa là đang làm hoặc đang giao việc. **Bấm vào một người** để xem số liệu của người đó.
+- **Phiên bản plugin:** cạnh tên mỗi người trong danh sách, trên ô của người đó ở sơ đồ và trong thẻ chi tiết (`PLUGIN 0.50.22 · NEWEST 0.58.1`), và sau tên trong khung thanh menu và khung Telegram. Màu vàng nghĩa là cũ hơn bản mới nhất trong nhóm: người đó nên gõ `/update`. Ai dùng nhiều máy thì hiện bản cũ nhất trong các máy còn gửi số liệu trong một ngày qua; bản cài cũ bỏ lại trên máy đã cài lại không được tính.
 - **Bản đồ nhiệt:** ai dùng nhiều nhất, vào giờ nào, trong 24 giờ qua.
 - **Chỉ số hôm nay, mức dùng từng trợ lý, nhật ký sự kiện** (mới nhất ở trên) **và biểu đồ 24 giờ.**
 - **Chế độ xem** (góc dưới bên trái): Mặc định (phẳng), 2.5D (nghiêng) hoặc 3D (kéo để xoay) cho sơ đồ, hay **Bản đồ** cho các văn phòng, có riêng ba kiểu 2D, 2.5D và quả địa cầu 3D. Trang trên máy của chính bạn chỉ có ba kiểu xem sơ đồ.
 - **Tua lại 24 giờ:** xem lại diễn biến trong ngày; **Về hiện tại** để quay về số liệu đang chạy.
 - **Giải thích** cho biết mỗi màu, mỗi đường nghĩa là gì.
-- **Bảng chi tiết** (`/board`): cùng số liệu dạng bảng, có cột Plugin cho biết máy nào chưa lên bản mới nhất. Bên dưới bảng, phần **Mức dùng theo tuần và theo tháng** mở đầu bằng biểu đồ: chi phí của cả đội theo tuần trong 12 tuần gần nhất và theo tháng trong tối đa 13 tháng, rồi mỗi văn phòng một hàng cột nhỏ, tất cả cùng một thang đo. Cột sọc là tuần hoặc tháng chưa trọn: tuần, tháng hiện tại, hoặc tuần, tháng bắt đầu có số liệu. Rê chuột vào một cột, hoặc chạm vào nó trên điện thoại, để xem ngày tháng và số tiền chính xác. Dưới biểu đồ là bảng cho thấy chi phí tuần này và tháng này của cả đội, từng văn phòng và từng người, đặt cạnh tuần trước và tháng trước. ▲ và ▼ là so với cùng số ngày trước đó, nên ngày thứ Tư được đem so với thứ Hai tới thứ Tư của tuần trước. Dấu gạch nghĩa là lúc đó máy chủ chưa có số liệu. Màn hình treo tường không có phần này.
+- **Bảng nhóm** (`/board`, nút **Bảng nhóm** ở trên cùng): cùng số liệu dạng bảng, có cột Plugin cho biết máy nào chưa lên bản mới nhất. Bên dưới bảng, phần **Mức dùng theo tuần và theo tháng** mở đầu bằng biểu đồ: chi phí của cả đội theo tuần trong 12 tuần gần nhất và theo tháng trong tối đa 13 tháng, rồi mỗi văn phòng một hàng cột nhỏ, tất cả cùng một thang đo. Cột sọc là tuần hoặc tháng chưa trọn: tuần, tháng hiện tại, hoặc tuần, tháng bắt đầu có số liệu. Rê chuột vào một cột, hoặc chạm vào nó trên điện thoại, để xem ngày tháng và số tiền chính xác. Dưới biểu đồ là bảng cho thấy chi phí tuần này và tháng này của cả đội, từng văn phòng và từng người, đặt cạnh tuần trước và tháng trước. ▲ và ▼ là so với cùng số ngày trước đó, nên ngày thứ Tư được đem so với thứ Hai tới thứ Tư của tuần trước. Dấu gạch nghĩa là lúc đó máy chủ chưa có số liệu. Màn hình treo tường không có phần này.
 
 Màu: xanh lá là đang làm, vàng là đang chờ trả lời, xanh nhạt là đang rảnh, xám là không kết nối.
 
@@ -237,7 +238,7 @@ Một biểu tượng trên thanh menu (Mac), cạnh đồng hồ (Windows) ho�
 
 **Ghép (chỉ lần đầu):** bấm biểu tượng, chọn **Ghép bằng tài khoản của tôi**, gõ tên tài khoản và mã 6 số. Mỗi tài khoản ghép được 2 máy. Nếu báo mạng đổi đường, văn phòng bạn có hai đường Internet: bấm lại, hoặc nhờ quản trị gắn cả hai địa chỉ vào cùng một địa điểm ở trang Quản trị.
 
-**Đúng là:** trong vòng 1 phút biểu tượng hiện số người đang chờ; bấm vào thì mở khung nhỏ có năm thẻ: **Đang chờ, Đang làm, Hạn mức, Chi phí hôm nay, Cài đặt**.
+**Đúng là:** trong vòng 1 phút biểu tượng hiện số người đang chờ; bấm vào thì mở khung nhỏ có năm thẻ: **Đang chờ, Đang làm, Hạn mức, Chi phí, Cài đặt**.
 
 Ở mạng bảng không cho phép (quán cà phê, ở nhà), biểu tượng mờ đi và khung ghi "Mạng này không được phép tới bảng". Máy vẫn giữ ghép, về lại mạng được phép là chạy tiếp.
 
@@ -297,7 +298,7 @@ Mọi việc trong phần này làm ở trang **Quản trị** (liên kết **Qu
 | | Quản trị | Chỉ xem | Treo tường |
 |---|---|---|---|
 | Trang Quản trị | Có | Không | Không |
-| Email, IP nội bộ, bảng chi tiết | Có | Có | Không |
+| Email, IP nội bộ, bảng nhóm | Có | Có | Không |
 | Giữ đăng nhập | 8 giờ | 8 giờ | 7 ngày |
 
 Máy chủ tự kiểm vai; không chỉ dựa vào việc ẩn nút.

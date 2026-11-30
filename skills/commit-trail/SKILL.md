@@ -25,6 +25,7 @@ Measured: `<the command that was run>` → <what it showed>   (fix, feat, perf, 
 - **`Measured:`** for `fix`, `feat`, `perf` and `security`. The command that was really run, in backticks, and the result it really gave, with its number: `` `npm test` → 214 pass, 0 fail ``. Several lines when several things were run.
 - **Not run:** when nothing could be run, say so and why: `Measured: not run — needs the production mailbox`. A bare "not run" is not enough.
 - **Part not checked:** when one part was checked and another was not, add a line `Not measured: …` that names the part and the reason.
+- **A field that does not apply is left out,** never filled with "N/A" or "none".
 - `docs`, `chore`, `refactor`, `test`, `ci`, `build`, `style`, `release` and `revert` need the subject only; a body is welcome.
 - A merge commit, `Revert "…"`, `fixup!`, `squash!` and `amend!` are left as git writes them.
 

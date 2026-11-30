@@ -52,6 +52,7 @@ Tất cả nằm trong `~/.local/share/ai-worker/connector/`:
 |---|---|
 | `config` | `url`, `key` (khoá gửi), `name`, `account`; chỉ tài khoản đó đọc được |
 | `device` | Mã ngẫu nhiên `device-...` của bộ nối này |
+| `device-key` | Khoá riêng của bộ nối này (`awd1.…`), máy chủ cấp trong câu trả lời và dùng thay cho khoá gửi; bị bỏ khi máy chủ từ chối, để lần gửi sau xin khoá mới; chỉ tài khoản đó đọc được |
 | `sessions` | Mỗi phiên đang mở một dòng: công cụ, mã phiên, trạng thái, thời điểm sự kiện cuối, một dấu |
 | `sent`, `last-error` | Lần gần nhất bảng nhận một báo cáo, hoặc lần gần nhất bảng từ chối ra sao |
 | `report.json` | Báo cáo đã gửi gần nhất |
@@ -60,7 +61,7 @@ Tất cả nằm trong `~/.local/share/ai-worker/connector/`:
 
 ## Báo cáo
 
-Một lệnh `POST <bảng>/ingest` kèm `Authorization: Bearer <khoá gửi>` và phần thân JSON dưới đây, gửi khi các số đếm thay đổi, và nhiều nhất 5 phút một lần khi chúng không đổi:
+Một lệnh `POST <bảng>/ingest` kèm `Authorization: Bearer <khoá gửi>` (hoặc `device-key` riêng khi máy chủ đã cấp) và phần thân JSON dưới đây, gửi khi các số đếm thay đổi, và nhiều nhất 5 phút một lần khi chúng không đổi:
 
 ```json
 {

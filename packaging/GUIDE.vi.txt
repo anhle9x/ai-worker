@@ -13,10 +13,11 @@ CÀI ĐẶT
 1. Giải nén file zip ra một thư mục bất kỳ.
 2. Bấm đúp:
    - macOS:   Install AI Worker  (bộ cài có cửa sổ: hỏi họ tên và các nhân viên AI phụ muốn thêm, hiện từng bước,
-              cuối cùng ghi rõ việc cần làm tiếp. Cũng được gửi riêng dạng file AI-Worker-<phiên bản>-Mac.dmg.)
+              cuối cùng ghi rõ việc cần làm tiếp. Cũng được gửi riêng dạng file AI-Worker-<phiên bản>[-company]-Mac.dmg.)
               Lần đầu macOS sẽ chặn ("Apple could not verify..."): bấm Done, mở System Settings >
               Privacy & Security, kéo xuống, bấm Open Anyway cạnh dòng "Install AI Worker", rồi xác nhận.
-              INSTALL-Mac.command làm đúng việc đó trong cửa sổ Terminal, dùng khi bộ cài không mở được.
+              INSTALL-Mac.command làm đúng việc đó trong cửa sổ Terminal, dùng khi bộ cài không mở được hoặc không có
+              trong gói (gói dựng trên Linux chỉ có INSTALL-Mac.command).
    - Windows: INSTALL-Windows.bat
    - Ubuntu:  mở Terminal trong thư mục giải nén, gõ: bash INSTALL-Linux.sh
               (Ubuntu thường không chạy file .sh khi bấm đúp.)
@@ -68,7 +69,7 @@ TUỲ CHỈNH TÊN, BIỂN HIỆU, BẬT/TẮT NHÂN VIÊN
 Sửa file (tạo ra sau lần mở phiên Claude Code đầu tiên):
    macOS, Ubuntu: ~/.local/share/ai-worker/config.js
    Windows: %USERPROFILE%\.local\share\ai-worker\config.js
-Tỷ giá quy đô la ra đồng: mục "usdRate" (mặc định 26000).
+Tỷ giá quy đô la ra đồng: mục "usdRate" (mặc định 26000); chỉ dùng khi hiển thị tiếng Việt.
 Chi tiết từng mục: xem ai-worker/docs/INSTALL.vi.md trong gói này.
 Không có Gemini/ChatGPT/Gemma: văn phòng vẫn chạy đủ với Claude; đặt nhân viên đó là false.
 
@@ -88,7 +89,8 @@ mạng của tổ chức mới tải được; máy không tự cài được th
 ai-worker.old cạnh thư mục plugin.
 
 Máy chủ của nhóm cũng ghi địa chỉ IP công cộng gần nhất của máy (chỉ giữ địa chỉ mới nhất) để gom các máy cùng
-văn phòng vào một chi nhánh trên bản đồ. Không dùng GPS, không xin quyền vị trí. Ở nhà, dùng 4G hoặc đi công tác
+văn phòng vào một chi nhánh trên bản đồ. Không dùng GPS. Tổ chức của bạn có thể bật hai tuỳ chọn, hỏi người quản trị xem có bật không: app định vị trên máy Mac,
+xin quyền macOS một lần và chỉ gửi tên tỉnh, không bao giờ gửi toạ độ, và dấu đã băm của router văn phòng. Ở nhà, dùng 4G hoặc đi công tác
 thì máy nằm trong mục "Di động / chưa gắn". Người xem bảng nhóm là quản lý có mã đăng nhập. Thắc mắc: hỏi người quản trị.
 Lúc cài, file cài thử kết nối tới máy chủ; nếu báo chưa tới được thì gửi người quản trị, số liệu máy này chưa lên bảng nhóm.
 Bảng nhóm chỉ tính phiên chạy trên máy đã cài plugin. Claude trên điện thoại, web và cloud được tính riêng từ báo cáo

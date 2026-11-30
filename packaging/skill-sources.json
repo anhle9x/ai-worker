@@ -1,0 +1,103 @@
+{
+  "about": "Where each skill taken from another project comes from, and the upstream commit the copy here matches. packaging/check-skill-updates.py compares each with its upstream. Nguồn của từng skill lấy từ dự án khác, và commit gốc mà bản ở đây khớp. packaging/check-skill-updates.py so từng skill với bản gốc.",
+  "skills": [
+    {
+      "skill": "tdd",
+      "repo": "mattpocock/skills",
+      "path": "skills/engineering/tdd",
+      "commit": "3f599139104dfceabc7754eeb91319802f85e042",
+      "pinned": "same content"
+    },
+    {
+      "skill": "diagnosing-bugs",
+      "repo": "mattpocock/skills",
+      "path": "skills/engineering/diagnosing-bugs",
+      "commit": "f3fc5632f401156837ee3872f14fe33ccf1024ea",
+      "pinned": "same content"
+    },
+    {
+      "skill": "codebase-design",
+      "repo": "mattpocock/skills",
+      "path": "skills/engineering/codebase-design",
+      "commit": "321658273cb1d20b76026717d027d505790106d4",
+      "pinned": "same content"
+    },
+    {
+      "skill": "domain-modeling",
+      "repo": "mattpocock/skills",
+      "path": "skills/engineering/domain-modeling",
+      "commit": "9d775f407fb793553675fbe2c12749c89263825d",
+      "pinned": "same content"
+    },
+    {
+      "skill": "improve-codebase-architecture",
+      "repo": "mattpocock/skills",
+      "path": "skills/engineering/improve-codebase-architecture",
+      "commit": "7739eaed7f8f3915437a8def198a6d0d7206dbc7",
+      "pinned": "same content"
+    },
+    {
+      "skill": "grilling",
+      "repo": "mattpocock/skills",
+      "path": "skills/productivity/grilling",
+      "commit": "7739eaed7f8f3915437a8def198a6d0d7206dbc7",
+      "pinned": "same content"
+    },
+    {
+      "skill": "security-audit",
+      "repo": "cloudflare/security-audit-skill",
+      "path": "skills/security-audit",
+      "commit": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",
+      "pinned": "same content"
+    },
+    {
+      "skill": "browser-testing-with-devtools",
+      "repo": "addyosmani/agent-skills",
+      "path": "skills/browser-testing-with-devtools",
+      "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
+      "pinned": "upstream as of 2026-11-30; the copy here came through a skill collection, so its SKILL.md differs in front matter and wording, kept as changes made here"
+    },
+    {
+      "skill": "interview-me",
+      "repo": "addyosmani/agent-skills",
+      "path": "skills/interview-me",
+      "commit": "1d32b886c25d189b6dd6a455e76728bcaefb96b0",
+      "pinned": "same content"
+    },
+    {
+      "skill": "ui-ux-pro-max",
+      "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "path": ".claude/skills/ui-ux-pro-max",
+      "commit": "8dcc92c1970fa40d204dcdcce42bda9862371501",
+      "pinned": "same content"
+    },
+    {
+      "skill": "meeting-notes",
+      "repo": "alapha888/agent-skills-en",
+      "path": "skills/meeting-notes",
+      "commit": "dda468a18abaa725d5f5e0a3b23ea319b0526817",
+      "pinned": "upstream as of 2026-11-30; the copy here came through a skill collection, so its SKILL.md differs in front matter and wording, kept as changes made here"
+    },
+    {
+      "skill": "lesson-generator",
+      "repo": "dair-ai/dair-academy-plugins",
+      "path": "plugins/lesson-generator/skills/lesson-generator",
+      "commit": "0abffdcb374644c77b2aabf02f694e15f85ebc16",
+      "pinned": "upstream as of 2026-11-30; the copy here came through a skill collection, so its SKILL.md differs in front matter and wording, kept as changes made here"
+    },
+    {
+      "skill": "wtf",
+      "repo": "EveryInc/compound-engineering-plugin",
+      "path": "skills/wtf",
+      "commit": "89b2766b22daad0d4c10ca36f8a0ef68c8cc9c57",
+      "pinned": "same content"
+    },
+    {
+      "skill": "ce-noslop",
+      "repo": "EveryInc/compound-engineering-plugin",
+      "path": "skills/ce-noslop",
+      "commit": "89b2766b22daad0d4c10ca36f8a0ef68c8cc9c57",
+      "pinned": "same content"
+    }
+  ]
+}

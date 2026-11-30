@@ -1,6 +1,6 @@
 ---
 name: ce-noslop
-description: "Rewrite, check, or draft prose so it carries no AI writing tells, reads plainly on the first read, and keeps every source fact. Use when asked to make writing plainer or free of those tells, to check writing for them, or when drafting from supplied content. Use ce-promote for channel-specific marketing copy."
+description: "Rewrite, check, or draft prose so it carries no AI writing tells, reads plainly on the first read, and keeps every source fact. Use when asked to make writing plainer or free of those tells, to check writing for them, or when drafting from supplied content. Not for explaining something the user did not follow (use wtf). Viết lại, soát hoặc soạn văn bản cho hết dấu vết văn AI, đọc một lần là hiểu, và giữ đủ mọi dữ kiện của nguồn. Dùng khi được nhờ viết cho dễ đọc, bỏ giọng văn AI, soát một đoạn văn xem còn dấu vết đó không, hoặc soạn từ nội dung có sẵn. Không dùng để giải thích điều người dùng chưa hiểu (việc đó dùng wtf)."
 argument-hint: "[mode:author|edit|detect] [text, file path, or nothing]"
 ---
 

@@ -21,7 +21,7 @@ Quản lý nhìn một cái, ở bất kỳ tab nào, là biết bao nhiêu nhâ
 
 | Vai | Dùng | Làm được |
 |---|---|---|
-| Quản lý | Biểu tượng tiện ích và cửa sổ nhỏ của nó | Xem năm thẻ của khung thanh menu (Đang chờ, Đang làm, Hạn mức, Chi phí hôm nay, Cài đặt); đổi thông báo và ngôn ngữ; bỏ ghép; mở `/board` |
+| Quản lý | Biểu tượng tiện ích và cửa sổ nhỏ của nó | Xem năm thẻ của khung thanh menu (Đang chờ, Đang làm, Hạn mức, Chi phí, Cài đặt); đổi thông báo và ngôn ngữ; bỏ ghép; mở `/board` |
 | Quản trị | `/admin` trên bảng | Duyệt hoặc thu hồi tiện ích đã ghép, như với màn hình treo tường |
 | Máy chủ | `/ext/request-code`, `/ext/poll`, `/ext/state`, `/ext/mini`, `/ext/data`, `/ext/unpair` | Cấp mã ghép, đưa một phần số liệu của phần treo tường cho biểu tượng, trang khung thanh menu và phần treo tường cho cửa sổ nhỏ; thu hồi khoá khi tiện ích tự bỏ ghép |
 

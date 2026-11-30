@@ -1,5 +1,5 @@
 ---
-description: "Open the dashboard of the sessions on this computer in the browser. Mở bảng các phiên trên máy này trong trình duyệt."
+description: "Open the office page of the sessions on this computer in the browser. Mở trang văn phòng các phiên trên máy này trong trình duyệt."
 disable-model-invocation: true
 ---
 

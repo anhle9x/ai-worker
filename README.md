@@ -44,7 +44,7 @@ Usage reports tell you what the team spent on AI. AI Worker tells you **who need
 ## What makes it different
 
 - **See who is stuck, as it happens.** Who is working, who is waiting for an answer and for how long, per office on a map. Watch it on a TV wall screen, from a menu bar icon (macOS, Windows, Ubuntu) or a Chrome or Edge extension. Rewind the last 24 hours to see how the day went.
-- **The whole office can use it, not only developers.** One installer for the team, on macOS, Windows and Linux. Shared skills and rules reach every computer, and updates arrive signed. The guides use plain language, in English and Vietnamese.
+- **The whole office can use it, not only developers.** One installer for the team, on macOS, Windows and Linux. Shared skills and rules reach every computer, and updates arrive signed; the team board shows which plugin version each person runs, in yellow when it is behind, so you see who still has to type `/update`. The guides use plain language, in English and Vietnamese.
 - **Your data stays on your server.** The server runs on your own Linux machine with Python's standard library and SQLite. Every field an employee's computer sends is listed in [docs/DATA-MODEL.md](docs/DATA-MODEL.md).
 - **A cost and speed report for the AI projects your team builds.** Copy one file into the project (Python, JavaScript, TypeScript, C#, Go, Java and Kotlin, Rust, C/C++, and apps built with LangChain or LangGraph; any other language writes one JSON line), with any LLM provider. Each request is counted: time, LLM calls and tokens, never the question or the answer. The `ai-cost-report` skill, or the board's **AI projects** page, turns that into a report: cost per request and per 1,000 requests, average, 95th percentile and slowest time, by model and by day; print it as an A4 PDF or export a CSV. See [measure an AI project or application](docs/AI-PROJECTS.md).
 - **Guardrails on every computer, a record on the server.** Keys, tokens and passwords never leave for ChatGPT or Gemini. Anything hard to undo waits for your yes: a commit holding a secret, deleting a whole folder, rewriting git history, running a script straight from the internet, turning off macOS's Gatekeeper, writing straight to a disk, opening a file to everyone. A web page, or a helper's answer, that tries to give Claude orders is flagged. On the server, the audit log is fingerprinted against tampering, work handed to ChatGPT, Gemini or Gemma is recorded without its text, and the Admin page counts what was stopped. See [what the plugin stops](SECURITY.md#what-the-plugin-stops-on-the-computer).
@@ -109,7 +109,7 @@ It prints an address, the account name `demo` and a 6-digit code. Open the addre
 2. Put Caddy in front for HTTPS and your office IP list (template: `server/aiworker.caddy`).
 3. Make the update signing keys, fill in `packaging/company.json`, run `bash packaging/build.sh packaging/company.json`.
 
-**Each employee:** unzip the package, double-click `INSTALL-Mac.command`, `INSTALL-Windows.bat` or run `INSTALL-Linux.sh`, type your full name. In Claude Code, type `/office` to see your own sessions.
+**Each employee:** unzip the package, double-click `Install AI Worker` on a Mac (or `INSTALL-Mac.command` if it is not there or will not open), `INSTALL-Windows.bat` on Windows, or run `INSTALL-Linux.sh`, type your full name. In Claude Code, type `/office` to see your own sessions.
 
 **Managers:** open the server address, sign in with the 6-digit code from Google Authenticator, or press **Log in with Telegram** once Telegram is linked (when the server has a Telegram bot set up). Install the menu bar icon from the **Admin** page if you want alerts.
 
@@ -189,7 +189,7 @@ Designed against the common web risks (CSRF, XSS, injection, broken login, acces
 AI Worker is under the [MIT License](LICENSE). Third-party parts keep their own licenses: see [THIRD-PARTY.md](THIRD-PARTY.md). Names and trademarks: see [NOTICE](NOTICE).
 
 **Your responsibilities if you deploy it.** AI Worker comes with no warranty. You run your own server and decide what is collected, so you are responsible for:
-- **Telling your staff first.** It sends names, account emails, IP addresses and usage numbers to your server. Start from the [employee notice template](docs/employee-notice.md) and have your legal or HR contact review it, because rules differ by country.
+- **Telling your staff first.** It sends names, account emails, IP addresses and usage numbers to your server, and, if you turn them on, the province of a Mac and a router mark. Start from the [employee notice template](docs/employee-notice.md) and have your legal or HR contact review it, because rules differ by country.
 - **Securing the server.** Protect access with HTTPS and a network limit, keep admin accounts small, and back up the data.
 - **Your own keys.** `keys/allowed_signers` ships empty, so updates stay off until you put your own public key in `~/.ai-worker-keys/allowed_signers` and build the package. Never commit a private key.
 - **The terms of Claude, Gemini and ChatGPT.** Check that your plans allow the way you use them, and what data your staff may send to them.

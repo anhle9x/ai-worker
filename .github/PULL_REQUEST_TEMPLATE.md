@@ -6,10 +6,7 @@
 
 ## How you checked it
 
-- [ ] `claude plugin test .`
-- [ ] `cd server && python3 -m unittest test_webhook`
-- [ ] `python3 tests/check-i18n.py`
-- [ ] `bash packaging/check-clean.sh`
+- [ ] All twelve checks in [CONTRIBUTING.md](../CONTRIBUTING.md#checks-to-run) pass
 - [ ] Opened the changed page on a computer and a phone (if a page changed)
 
 ## Before sending

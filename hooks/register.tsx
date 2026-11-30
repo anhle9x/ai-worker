@@ -2031,7 +2031,7 @@ export const register: Register = on => {
     // installWeb reads the language from user.json and config.js, so the commands below are described in it
     // installWeb đọc ngôn ngữ từ user.json và config.js, nên các lệnh bên dưới được mô tả bằng ngôn ngữ đó
     await installWeb($)
-    await $.command.register({ name: 'office', description: tx('Open the dashboard of the sessions on this computer in the browser') })
+    await $.command.register({ name: 'office', description: tx('Open the office page of the sessions on this computer in the browser') })
     await $.command.register({ name: 'office-pane', description: tx('Open the office page in a panel next to the chat') })
     await $.command.register({ name: 'update', description: tx('Check for and install a new version of the plugin from the team server') })
     await $.command.register({ name: 'board', description: tx('For managers: pair this computer with the team board, so Claude can answer questions about the team') })

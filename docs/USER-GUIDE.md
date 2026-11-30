@@ -12,7 +12,7 @@ Setting up the server and building the install package is the admin's work, cove
 |---|---|---|
 | **Staff member** working with Claude | The plugin on your own computer: the office page, the side pane, the update bar | [1. Staff](#1-staff) |
 | **Manager** following the team | The team board in the browser, the menu bar icon or the browser extension | [2. Managers](#2-managers) |
-| **Admin** of the board | The Admin page: accounts, TV screens, locations, Team plan | [3. Admins](#3-admins) |
+| **Admin** of the board | The Admin page: accounts, paired devices and keys, locations, Team plan | [3. Admins](#3-admins) |
 
 Words used in this guide:
 
@@ -30,11 +30,11 @@ Words used in this guide:
 Your admin gives you a zip file. Read `GUIDE.txt` inside it; in short:
 
 1. Unzip it into any folder.
-2. Double-click `INSTALL-Mac.command` (Mac) or `INSTALL-Windows.bat` (Windows). On Ubuntu, open Terminal in that folder and type `bash INSTALL-Linux.sh`.
-   - The first time, a Mac may block the file. Open **System Settings > Privacy & Security**, scroll down to the line about the blocked file, click **Open Anyway**, then double-click the file again. (Since macOS 15, right-click > Open no longer lets it through.)
+2. On a Mac, double-click **Install AI Worker** (also sent alone as a `.dmg`); `INSTALL-Mac.command` does the same in Terminal if the installer is not there or will not open. On Windows, double-click `INSTALL-Windows.bat`. On Ubuntu, open Terminal in that folder and type `bash INSTALL-Linux.sh`.
+   - The first time, a Mac may block the file. Open **System Settings > Privacy & Security**, scroll down to the line about the blocked file, click **Open Anyway**, then double-click the file again. (Since macOS 15, right-click > Open no longer lets it through.) A team package may also show a **Location** screen: allow it, or skip it if you prefer.
 3. A team package asks for your full name. Type it the way colleagues know you.
 4. The installer offers the helper assistants. Say yes to the ones your team uses; you can skip them all.
-5. When the window says **Done**, press Enter, then quit the Claude app completely and open it again. On Windows, closing the window only hides the app: right-click the Claude icon next to the clock and choose **Exit**.
+5. When the window says **Done** (the Mac installer: **AI Worker is installed**), press Enter, then quit the Claude app completely and open it again. On Windows, closing the window only hides the app: right-click the Claude icon next to the clock and choose **Exit**.
 
 **Correct result:** in a new session, typing `/office` opens a page in your browser with your session on it.
 
@@ -186,26 +186,27 @@ If your team built an AI project or application that calls an LLM and needs a co
 1. Ask an admin for an account. They send you a QR code.
 2. On your phone, open **Google Authenticator** (or Microsoft Authenticator), tap **+**, choose **Scan a QR code**, and scan it.
 3. On your computer, open the board address your admin gives you (for example `https://aiworker.example.com`).
-4. Type your account name and the 6-digit code shown in the app, then click **Log in**.
+4. Type your account name and the 6-digit code shown in the app, then click **AUTHENTICATE ▸**.
 
-**Correct result:** the team board opens. A login lasts 8 hours. Each code works only once; if it is refused, wait for the next one.
+**Correct result:** the dashboard opens. A login lasts 8 hours. Each code works only once; if it is refused, wait for the next one.
 
-**With Telegram** (when your admin has turned it on): log in once with name and code, open the detail board, click **Telegram**, enter the 6-digit code and press the Telegram button. From then on, press **Log in with Telegram** on the login page and confirm in Telegram. Admin changes still ask for the 6-digit code.
+**With Telegram** (when your admin has turned it on): log in once with name and code, open the team board (`/board`), click **Telegram**, enter the 6-digit code and press the Telegram button. From then on, press **Log in with Telegram** on the login page and confirm in Telegram. Admin changes still ask for the 6-digit code.
 
 The board only opens from your organisation's network.
 
-### 2.2 The team board
+### 2.2 The dashboard and the team board
 
-It updates by itself every second:
+The dashboard, the page that opens after you log in, updates by itself every second:
 
 - **Status bar at the top:** how many people are working, waiting and idle, and warnings such as someone near their quota.
 - **Diagram:** each person linked to Claude and the helper assistants; moving dots mean work is happening or being handed over. **Click a person** to see their numbers.
+- **Plugin version:** beside each person's name in the list, on their box in the diagram and in their card (`PLUGIN 0.50.22 · NEWEST 0.58.1`), and after the name in the menu bar window and the Telegram window. Yellow means older than the newest version in the team: that person should type `/update`. Someone with several computers shows the oldest version among the computers that sent in the last day; an old install left on a reinstalled computer is not counted.
 - **Heat map:** who used the most, and at what hour, over the past 24 hours.
 - **Today's numbers, usage per assistant, an event log** (newest on top) **and a 24-hour chart.**
 - **View mode** (bottom left): Default (flat), 2.5D (tilted) or 3D (drag to rotate) for the diagram, or **Map** for the offices, which has its own 2D, 2.5D and 3D globe. The page on your own computer has the three diagram views only.
 - **Replay last 24 hours:** play back the day; **Back to now** returns to live.
 - **Explain** shows what each colour and line means.
-- **Detail board** (`/board`): the same numbers as a table, with the Plugin column showing which computers are not on the latest version. Below the table, **Use by week and month** starts with charts: the team's cost per week for the last 12 weeks and per month for up to 13 months, then a small row of columns for each office, all on one scale. A striped column is a week or month that is not whole: the current one, or the one the numbers start in. Point at a column, or tap it on a phone, to see its dates and exact amount. Under the charts, a table shows the cost of this week and this month for the whole team, each office and each person, next to last week and last month. ▲ and ▼ compare with the same number of days before, so a Wednesday is measured against Monday to Wednesday of last week. A dash means the server had no numbers yet for that time. Wall screens do not have this part.
+- **Team board** (`/board`, the **Team board** button at the top): the same numbers as a table, with the Plugin column showing which computers are not on the latest version. Below the table, **Use by week and month** starts with charts: the team's cost per week for the last 12 weeks and per month for up to 13 months, then a small row of columns for each office, all on one scale. A striped column is a week or month that is not whole: the current one, or the one the numbers start in. Point at a column, or tap it on a phone, to see its dates and exact amount. Under the charts, a table shows the cost of this week and this month for the whole team, each office and each person, next to last week and last month. ▲ and ▼ compare with the same number of days before, so a Wednesday is measured against Monday to Wednesday of last week. A dash means the server had no numbers yet for that time. Wall screens do not have this part.
 
 Colours: green is working, yellow is waiting for an answer, light blue is idle, grey is offline.
 
@@ -237,7 +238,7 @@ An icon in the menu bar (Mac), next to the clock (Windows) or in the top bar (Ub
 
 **Pair it (first time only):** click the icon, then **Pair with my account**, and type your account name and 6-digit code. An account may pair 2 computers. If it says the network changed, your office has two Internet lines: press again, or ask your admin to name both addresses as one place on the Admin page.
 
-**Correct result:** within a minute the icon shows the number of people waiting, and a click opens a small window with five tabs: **Waiting, Working, Quota, Cost today, Settings**.
+**Correct result:** within a minute the icon shows the number of people waiting, and a click opens a small window with five tabs: **Waiting, Working, Quota, Cost, Settings**.
 
 On a network the board does not allow (a cafe, home), the icon is dimmed and its window says "This network may not reach the board". It stays paired and works again once you are back on an allowed network.
 
@@ -297,7 +298,7 @@ Everything here is on the **Admin** page (the **Admin** link at the top of the b
 | | Admin | View only | Wall display |
 |---|---|---|---|
 | Admin page | Yes | No | No |
-| Emails, internal IPs, the detail board | Yes | Yes | No |
+| Emails, internal IPs, the team board | Yes | Yes | No |
 | Stays logged in | 8 hours | 8 hours | 7 days |
 
 The server checks the role itself; hiding a button is not the only protection.

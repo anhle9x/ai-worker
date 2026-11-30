@@ -333,7 +333,7 @@ if [ "$ACTION" = uninstall ]; then
     rmdir "$SKILLS_DIR" "$HOME/.agents" 2> /dev/null
     say "  Skills removed from $SKILLS_DIR" "  Đã gỡ các skill khỏi $SKILLS_DIR"
   fi
-  for f in config device sessions sessions.new sent last-error report.json ours.json wgetrc skills-installed ai-worker-hook.sh install.sh merge-hooks.js lang.sh; do rm -f "$DIR/$f"; done
+  for f in config device device-key answer sessions sessions.new sent last-error report.json ours.json wgetrc skills-installed ai-worker-hook.sh install.sh merge-hooks.js lang.sh; do rm -f "$DIR/$f"; done
   rmdir "$DIR/state.lock" "$DIR/send.lock" "$DIR" "$(dirname "$DIR")" 2> /dev/null
   say "Done. Codex, Cursor and Gemini CLI no longer send anything to the board." "Xong. Codex, Cursor và Gemini CLI không còn gửi gì lên bảng."
   for tool in codex cursor gemini; do

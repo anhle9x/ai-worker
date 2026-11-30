@@ -69,6 +69,12 @@ Giúp nhóm thấy Claude và các trợ lý AI được dùng thế nào trên 
 | F30 | Mỗi máy gửi bằng một khoá riêng, được cấp trong câu trả lời cho lần gửi đầu và được đổi mới khi máy còn gửi; mã chung trong gói cài không gửi thay được cho nó nữa, quản trị thu hồi được từng máy, và `SHARED_KEY_MODE` quy định mã chung còn làm được gì | `DeviceKeys` trong `server/board/devicekeys.py`; `Handler.ingest` trong `server/webhook.py`; khoá do `hooks/team.ts` giữ |
 | F31 | Máy được quản trị đặt **Mọi mạng** thì gửi và nhận `/update` từ ngoài các mạng văn phòng; mọi máy khác, và mã chung, bị từ chối ở đó | `DeviceKeys.roams`, `set_roaming` trong `server/board/devicekeys.py`; `from_away` và `/admin/device-roam` trong `server/webhook.py`; `OFFICE_NETS` trong `server/board/settings.py`; khối trong `server/aiworker.caddy` |
 | F32 | Khi `config.js` của máy có `"commitTrail": true`, sau mỗi commit Claude tạo, Claude được nhắc sửa lời commit còn thiếu loại thay đổi, nguyên nhân đã chứng minh của một lần sửa lỗi hoặc kết quả đã đo; commit không bao giờ bị giữ lại | `hooks/committrail.ts` |
+| F33 | Phiên bản plugin của từng người hiện ở chỗ quản lý hay nhìn: cạnh tên và trong thẻ chi tiết ở trang tổng quan, trên ô của người đó ở sơ đồ, sau tên trong khung thanh menu và khung Telegram; tô vàng khi cũ hơn bản mới nhất trong nhóm. Người dùng nhiều máy hiện bản cũ nhất trong các máy còn gửi trong một ngày qua, mỗi máy một bản gộp theo dấu phần cứng, nên bản cài cũ bỏ lại trên máy đã cài lại không được tính | `physical_devices`, `active_devices` trong `server/board/devices.py`; `_raw_data` trong `server/board/views.py`; `pluginOf` trong `server/static/ops.js`; `withVer` trong `server/static/mini.js` |
+| F34 | Một IP công cộng mới tự vào một địa điểm khi từ `AUTO_LOCATION_PEOPLE` người trở lên của địa điểm đó cùng chuyển sang nó trong 15 phút; một người thì chỉ gợi ý địa điểm. Trang Quản trị ghi "tự vào" kèm Xác nhận và Gỡ; ghép máy không bao giờ tin IP này; 30 ngày không dùng thì quên; `AUTO_LOCATIONS=0` để tắt | `note_ip_move`, `all_branches`, `auto_alive`, `edit_location` trong `server/board/views.py` |
+| F35 | Với `ROUTER_MARK=1` (hoặc `"routerMark": true` trong gói) máy gửi 6 ký tự hex của bản băm có muối từ MAC router; dấu được đủ người gửi từ IP đã gắn của một địa điểm trong 2 ngày thì thuộc địa điểm đó và đưa IP mới vào; dấu thấy ở hai địa điểm thì bị bỏ hẳn | `router_place`, `learn_router` trong `server/board/views.py`; `hooks/send.ts`, `hooks/team.ts` |
+| F36 | Với `PLACE_HINT=1` máy Mac có app định vị chỉ gửi mình đang ở tỉnh nào trong 34 tỉnh; từ hai người trở lên ở cùng một mạng mới trong cùng một tỉnh thì tạo một địa điểm mang tên tỉnh đó, ghi "(tự đặt)" | `new_place` trong `server/board/views.py`; `server/board/provinces.py`; `packaging/locate-mac/locate.swift` |
+| F37 | Mỗi chat Telegram liên kết với tài khoản quản trị được báo khi một mạng có từ `AUTO_LOCATION_PEOPLE` người trở lên chưa thuộc địa điểm nào: bao nhiêu người, và văn phòng một người vừa đi ra hoặc tỉnh một máy Mac báo, không bao giờ là ai hay IP; mỗi mạng một lần cho mỗi chat, không gửi ban đêm, mỗi tin một dòng nhật ký; `NEW_PLACE_ALERTS=0` để tắt | `places_due` trong `server/board/chat.py` |
+| F38 | Gói dựng trên Mac có bộ cài có cửa sổ cho Mac, `Install AI Worker.app`, kèm bản `.dmg`, chạy đúng các bước của `INSTALL-Mac.command` | `packaging/macos-installer/main.swift`, `packaging/macos-installer/build.sh`, được `packaging/build.sh` gọi |
 
 ### Giới hạn máy chủ áp dụng
 
@@ -88,6 +94,7 @@ Giúp nhóm thấy Claude và các trợ lý AI được dùng thế nào trên 
 | Chat Telegram | 50 chat; 10 chat chờ duyệt; mỗi chat 20 tin trong 10 phút; chat chưa được duyệt được trả lời mỗi giờ một lần |
 | Khung bên trong Telegram | 10 phiên mỗi IP mỗi phút, 20 phiên mỗi chat trong 10 phút, 3 phiên mở mỗi chat; 60 lần đọc mỗi phiên trong 10 phút; các trường Telegram ký cũ tối đa 5 phút và tối đa 4 KB; phiên bị từ chối được ghi vào nhật ký một lần cho mỗi địa chỉ trong 10 phút và 30 lần trong 10 phút cho tất cả |
 | Tin báo tới chat Telegram | Mỗi lần chờ báo một lần; mỗi chat tối đa một tin mỗi 5 phút, 6 tin mỗi giờ, 30 tin mỗi ngày; không gửi từ 19:00 tới 07:00; lần chờ quá 4 giờ không báo |
+| Tin về mạng chưa có địa điểm | Đọc tối đa mỗi 5 phút; mỗi mạng một lần cho mỗi chat; không gửi trong giờ im lặng của tin báo; chỉ tới chat liên kết với tài khoản quản trị |
 
 ### Dữ liệu giữ bao lâu
 
@@ -97,6 +104,8 @@ Giúp nhóm thấy Claude và các trợ lý AI được dùng thế nào trên 
 | Tổng theo từng người từng ngày (chi phí, token, số việc giao, văn phòng) | Tháng hiện tại và 12 tháng trước đó |
 | Bản sao cơ sở dữ liệu làm trước một lần nâng lược đồ | 30 ngày với `board.db`, 7 ngày với `accounts.db` |
 | Máy không gửi nữa | Hiện ngoại tuyến sau 12 phút, xoá sau 30 ngày |
+| IP tự vào một địa điểm | Quên sau 30 ngày không dùng; gợi ý địa điểm của một người, 7 ngày |
+| Dấu router | Tới khi thấy ở địa điểm thứ hai thì bỏ dấu; tối đa 300 dấu, mỗi dấu tối đa 20 người đã băm và 2 ngày gần nhất |
 | Báo cáo của bộ nối cho Codex, Cursor và Gemini CLI | Được tính trong 2 giờ kể từ lúc gửi, riêng "đang làm" trong 30 phút; trên máy, phiên không có sự kiện nào trong 2 giờ thì bị bỏ |
 | Nhật ký thao tác | 12 tháng |
 | Các lần gọi công cụ MCP của bảng | 3 tháng, tính theo tháng dương lịch |
@@ -170,10 +179,10 @@ Mỗi phần dùng thứ có sẵn trên nền của nó, nên gần như không
 | TypeScript | `hooks/` | App Claude chạy mã plugin viết bằng TypeScript |
 | JavaScript, HTML, CSS | `web/`, `server/static/`, `extensions/manager/`, `connectors/merge-hooks.js` | Trang trong trình duyệt và tiện ích trình duyệt; không cần bước dựng. `merge-hooks.js` chạy bằng `osascript` trên macOS và Node ở nơi khác |
 | Python 3 | `server/webhook.py` và `server/board/`, `server/menubar/ai-worker.1m.py`, `server/menubar/ai-worker-indicator.py`, các bước kiểm trong `tests/` | Có sẵn trên mọi máy chủ Linux và trên Ubuntu. Chỉ dùng thư viện chuẩn, trừ `ai-worker-indicator.py` dùng python3-gi, AppIndicator và WebKit2 do apt cài |
-| Swift | `server/menubar/macos-app/main.swift` | App thanh menu macOS: khung gốc của macOS dưới biểu tượng |
+| Swift | `server/menubar/macos-app/main.swift`, `packaging/macos-installer/main.swift`, `packaging/locate-mac/locate.swift` | App thanh menu macOS (khung gốc của macOS dưới biểu tượng), bộ cài có cửa sổ cho Mac và app định vị |
 | PowerShell | `server/menubar/ai-worker-tray.ps1` (biểu tượng Windows dự phòng), file cài Windows trong `packaging/`, bộ nối cho Windows trong `connectors/` | Có sẵn trong Windows |
 | C# | `server/menubar/windows-app/`, `server/menubar/menubar-popup.cs` | App Windows `AI Worker.exe` trên .NET Framework 4.8 và khung của nó (WebView2); dựng được trên Mac bằng .NET SDK hoặc trên Windows |
-| WiX | `server/menubar/windows-app/AIWorker.wxs` | Gói cài `AI Worker.msi`, dựng trên Windows của GitHub; `fetch-msi.sh` đưa vào `server/menubar/`, máy chủ tự điền địa chỉ của nó |
+| WiX | `server/menubar/windows-app/AIWorker.wxs`, `packaging/windows-msi/AIWorkerPlugin.wxs` | Gói cài `AI Worker.msi` và gói `AI-Worker-Plugin.msi` của plugin, dựng trên Windows của GitHub; `fetch-msi.sh` và `packaging/windows-msi/fetch-msi.sh` đưa chúng vào `server/menubar/`, máy chủ tự điền địa chỉ của nó |
 | Shell (bash), Batchfile | `packaging/`, `server/install.sh`, `connectors/install.sh` | File cài và script đóng gói trên macOS, Linux, Windows |
 | Shell (sh) | `connectors/ai-worker-hook.sh`, `server/install-receiver.sh`, `packaging/build-receiver.sh` | Hook của bộ nối: máy macOS và Linux nào cũng có sh, awk, sed và grep. Bộ cài của bộ nhận và bước dựng nó cũng không cần bash |
 | Go | `receiver/` | Bộ nhận tuỳ chọn: chỉ thư viện chuẩn, một file để đặt lên máy chủ, dựng cho Linux ở máy đóng gói |

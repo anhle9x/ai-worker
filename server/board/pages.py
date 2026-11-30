@@ -8,7 +8,7 @@ import re
 from datetime import datetime
 
 from board.assets import UI_VERSION, asset_version
-from board.devices import group_by_person, read_all_devices, wait_reason_of
+from board.devices import active_devices, group_by_person, physical_devices, read_all_devices, wait_reason_of
 from board.lang import current_lang, tx
 from board.security import WALL
 from board import settings
@@ -903,33 +903,6 @@ def latest_plugin_version(rows: list) -> str:
     Bản plugin mới nhất có trong team: máy nào thấp hơn là chưa cập nhật."""
     all_items = [version for r in rows for version in r["pluginVersion"]]
     return max(all_items, key=_version_tuple) if all_items else ""
-
-
-def physical_devices(r: dict) -> list:
-    """Device ids with the same hardware mark become one device: version, IP and time from the newest send; IP histories joined.
-    Gộp các mã máy cùng dấu phần cứng thành một máy: phiên bản, IP, lúc gửi lấy theo lần gửi mới nhất; lịch sử IP gộp chung."""
-    groups = {}
-    for m in r.get("devices", []):
-        groups.setdefault(m["mark"], []).append(m)
-    out = []
-    for items in groups.values():
-        newest = max(items, key=lambda m: m["at"])
-        seen = {}
-        for m in items:
-            for e in m.get("ipHistory", []) + ([{"ip": m["ip"], "from": m["at"], "to": m["at"]}] if m["ip"] else []):
-                c = seen.setdefault(e["ip"], {"ip": e["ip"], "from": e["from"], "to": e["to"]})
-                c["from"], c["to"] = min(c["from"], e["from"]), max(c["to"], e["to"])
-        earlier = sorted((e for e in seen.values() if e["ip"] != newest["ip"]), key=lambda e: -e["to"])
-        out.append(dict(newest, earlier=earlier, ids=len(items)))
-    return out
-
-
-def active_devices(r: dict, now: float) -> list:
-    """This person's devices (merged by mark) that sent within STALE_DEVICE_SECONDS; all of them if none did.
-    Các máy (đã gộp theo dấu) của người này còn gửi trong STALE_DEVICE_SECONDS; nếu không máy nào còn gửi thì trả mọi máy."""
-    everything = physical_devices(r)
-    active = [m for m in everything if now - m["at"] / 1000 < STALE_DEVICE_SECONDS]
-    return active or everything
 
 
 def short_time(at_ms: float, now: float) -> str:
