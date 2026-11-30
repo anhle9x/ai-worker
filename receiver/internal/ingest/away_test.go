@@ -32,6 +32,9 @@ type fakePython struct {
 	drop bool
 	seq  int64
 	rows []pyjson.Value
+	// routerMark: the policy turns the router mark on
+	// routerMark: chính sách bật dấu router
+	routerMark bool
 }
 
 func (f *fakePython) ServeHTTP(w http.ResponseWriter, req *http.Request) {
@@ -39,7 +42,7 @@ func (f *fakePython) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	defer f.mu.Unlock()
 	switch {
 	case strings.HasPrefix(req.URL.Path, "/internal/policy"):
-		_, _ = io.WriteString(w, `{"proto": 2, "seq": 1, "boot": "p", "ingestBurst": 20, "ingestPerSecond": 1, "tzHours": 7, "minGapMs": 2000}`)
+		_, _ = io.WriteString(w, fmt.Sprintf(`{"proto": 2, "seq": 1, "boot": "p", "ingestBurst": 20, "ingestPerSecond": 1, "tzHours": 7, "minGapMs": 2000, "routerMark": %t}`, f.routerMark))
 	case strings.HasPrefix(req.URL.Path, "/internal/devices"):
 		_, _ = io.WriteString(w, `{"devices": [], "next": null}`)
 	case req.URL.Path == "/internal/rows" && !f.away:

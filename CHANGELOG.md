@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.57.0 - 2026-11-30
+
+### Changed
+- The router mark is turned on from the server: `ROUTER_MARK=1` in `ai-worker.env`, then `install.sh` again. Every answer to a send now says whether the server wants it (`routerMark`, also from the Go receiver), and the plugin follows from its next send, so turning it on or off needs no new package. `"routerMark": true` in the company package still works for a server that says nothing; once a server has said, its word wins.
+
 ## 0.56.0 - 2026-11-30
 
 ### Added

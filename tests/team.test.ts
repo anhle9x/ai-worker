@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { buildHelp, skillLine } from '../hooks/help'
 import { claudeCandidate, isClaudeCodeVersion, findHostApp, parseLinuxHost, parseWindowsHost, hasSigningKeys, parseHash, parseSignatureResult, parseManifest, releaseKeys, shouldOfferUpdate } from '../hooks/update'
 import { WEBHOOK_BACKOFF_FIRST_MS, WEBHOOK_BACKOFF_MAX_MS, backoff, webhookDown, ROUTE_REST_FIRST_MS, ROUTE_REST_MAX_MS, ROUTE_TTL_DEFAULT_MS, ROUTE_TTL_MAX_MS, ROUTE_TTL_MIN_MS, receiverAllowed, receiverOutcome, routeFrom, routeRested, routeTarget } from '../hooks/team'
-import { BUSY_MAX_MS, DEVICE_ID_LENGTH, OPEN_MS, PACE_MAX_MS, PACE_MIN_MS, paceFrom, permissionPrompted, REFUSED_FIRST_MS, REFUSED_MAX_MS, buildMachineSummary, deviceKeyIn, refusalAfter, newDeviceId, hardwareMark, parseHardwareId, parseDefaultGateway, parseNeighborMac, routerMark, sha256Hex, isLanIp, mergeShare, mergeTeam, parseLanIp, parseSessionFile, readShareConfig, summarySignature, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, answerModel, toQuota, quotaForecast, quotaWarning, spanLabel } from '../hooks/team'
+import { BUSY_MAX_MS, DEVICE_ID_LENGTH, OPEN_MS, PACE_MAX_MS, PACE_MIN_MS, paceFrom, permissionPrompted, REFUSED_FIRST_MS, REFUSED_MAX_MS, buildMachineSummary, deviceKeyIn, refusalAfter, newDeviceId, hardwareMark, parseHardwareId, parseDefaultGateway, parseNeighborMac, routerMark, routerMarkAsked, sha256Hex, isLanIp, mergeShare, mergeTeam, parseLanIp, parseSessionFile, readShareConfig, summarySignature, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, answerModel, toQuota, quotaForecast, quotaWarning, spanLabel } from '../hooks/team'
 
 const H = 3_600_000
 const NOW = 500_000 * H
@@ -357,6 +357,16 @@ test('parseNeighborMac reads the router MAC of macOS, Linux and Windows, and ski
     '00:50:56:c0:00:08', '00:0c:29:aa:bb:cc', '00:15:5d:01:02:03', '08:00:27:aa:bb:cc', '00:00:00:00:00:00', 'ff:ff:ff:ff:ff:ff']) {
     expect(parseNeighborMac(`192.168.1.1 dev eth0 lladdr ${mac} REACHABLE`)).toBeUndefined()
   }
+})
+
+test('the server turns the router mark on or off in its answer; an older server says nothing', () => {
+  const ok = (text: string) => ({ status: 200, text })
+  expect(routerMarkAsked(ok('{"ok": true, "routerMark": true}'))).toBe(true)
+  expect(routerMarkAsked(ok('{"ok": true, "routerMark": false}'))).toBe(false)
+  expect(routerMarkAsked(ok('{"ok": true}'))).toBeUndefined()
+  expect(routerMarkAsked(ok('{"ok": true, "routerMark": "yes"}'))).toBeUndefined()
+  expect(routerMarkAsked(ok('not json'))).toBeUndefined()
+  expect(routerMarkAsked({ status: 401, text: '{"routerMark": true}' })).toBeUndefined()
 })
 
 test('parseDefaultGateway takes the Windows gateway with the lowest metric', () => {

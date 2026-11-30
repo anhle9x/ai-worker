@@ -210,6 +210,14 @@ class IngestAnswers(unittest.TestCase):
         self.assertIs(answer["needFull"], False)
         self.assertEqual(answer["boot"], devices.BOOT_ID)
         self.assertRegex(answer["boot"], r"\A[0-9a-f]{16}\Z")
+        # the router switch rides on every answer, off by default
+        # công tắc dấu router đi kèm mọi câu trả lời, mặc định tắt
+        self.assertIs(answer["routerMark"], False)
+        settings.ROUTER_MARK = True
+        try:
+            self.assertIs(self.send(self.packet("device-v2a", v=1))[1]["routerMark"], True)
+        finally:
+            settings.ROUTER_MARK = False
 
     def test_changed_hours_from_an_unknown_computer_ask_for_the_whole_book(self):
         h = self.hour()

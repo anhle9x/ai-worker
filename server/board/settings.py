@@ -323,6 +323,11 @@ AUTO_LOCATIONS = os.environ.get("AUTO_LOCATIONS", "1").strip() != "0"
 # Cần bao nhiêu người khác nhau mang một IP mới vào thì nó mới vào một địa điểm (mặc định 2). 1 hợp với văn phòng một hai người, nhưng khi
 # đó một người đi từ văn phòng ra quán cà phê trong 15 phút sẽ mang IP của quán vào; trang Quản trị hiện nó và gỡ được.
 AUTO_LOCATION_PEOPLE = max(1, int(os.environ.get("AUTO_LOCATION_PEOPLE", "2").strip() or 2))
+# 1 asks every computer, in the answer to each send, for a 6-hex mark of its router, so an office's learned router brings its new IP
+# (board/views.py); 0 (the default) asks none. A plugin of 0.57.0 or later follows it within a send; an older one reads only its package.
+# 1 là xin mọi máy, trong câu trả lời cho mỗi lần gửi, một dấu 6 ký tự hex của router, để router đã học của một văn phòng mang IP mới vào
+# (board/views.py); 0 (mặc định) là không xin máy nào. Plugin từ 0.57.0 làm theo ngay lần gửi sau; plugin cũ hơn chỉ đọc gói của nó.
+ROUTER_MARK = os.environ.get("ROUTER_MARK", "0").strip() == "1"
 # The live feed of the board from the receiver (docs/RECEIVER.md, section 3): RECEIVER_LIVE_URL is the receiver's address as the boards
 # reach it (https://ingest.example.com), RECEIVER_BOARD_ORIGIN the board's own (https://aiworker.example.com), the only page the receiver lets
 # open the feed. Both, with RECEIVER=1, open POST /sse/ticket and add the receiver to the pages' connect-src; either missing, neither happens.

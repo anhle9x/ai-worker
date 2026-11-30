@@ -333,6 +333,18 @@ export function parseNeighborMac(out: string): string | undefined {
   return mac
 }
 
+/** Whether the server's answer to a send turns the router mark on or off (`ROUTER_MARK` on the server); undefined when it says nothing, as an older server. */
+/** Câu trả lời của máy chủ cho một lần gửi có bật hay tắt dấu router không (`ROUTER_MARK` trên máy chủ); undefined khi không nói gì, như máy chủ cũ. */
+export function routerMarkAsked(r: { status: number; text: string }): boolean | undefined {
+  if (r.status < 200 || r.status > 299) return undefined
+  try {
+    const v = (JSON.parse(r.text) as { routerMark?: unknown }).routerMark
+    return typeof v === 'boolean' ? v : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** What the machine sends instead of the router's MAC: 6 hex of a salted SHA-256. Short on purpose: each mark fits tens of thousands of real MACs, so a home router cannot be looked up from it. */
 /** Thứ máy gửi thay cho MAC của router: 6 ký tự hex của SHA-256 có muối. Cố ý ngắn: mỗi dấu ứng với hàng chục nghìn MAC thật, nên không tra ra được router nhà ai. */
 export function routerMark(mac: string): string {

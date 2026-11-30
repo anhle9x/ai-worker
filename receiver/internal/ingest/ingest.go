@@ -78,24 +78,27 @@ func startingRetry() string { return RetryAfter(15, 45) }
 // Policy is the numbered policy document of the Python server (board/receiver.py, Policy.document).
 // Policy là tài liệu chính sách có số thứ tự của máy chủ Python (board/receiver.py, Policy.document).
 type Policy struct {
-	Proto           int64    `json:"proto"`
-	Seq             int64    `json:"seq"`
-	Boot            string   `json:"boot"`
-	Reset           bool     `json:"reset"`
-	Written         []string `json:"written"`
-	Revoked         []string `json:"revoked"`
-	RenewBefore     int64    `json:"renewBefore"`
-	SharedKeyMode   string   `json:"sharedKeyMode"`
-	MinGapMs        int64    `json:"minGapMs"`
-	StateGapMs      int64    `json:"stateGapMs"`
-	MaxGapMs        int64    `json:"maxGapMs"`
-	IngestBurst     float64  `json:"ingestBurst"`
-	IngestPerSecond float64  `json:"ingestPerSecond"`
-	MaxBodyBytes    int64    `json:"maxBodyBytes"`
-	CheckPercent    float64  `json:"checkPercent"`
-	TzHours         float64  `json:"tzHours"`
-	Checked         int64    `json:"checked"`
-	Mismatches      int64    `json:"mismatches"`
+	Proto         int64    `json:"proto"`
+	Seq           int64    `json:"seq"`
+	Boot          string   `json:"boot"`
+	Reset         bool     `json:"reset"`
+	Written       []string `json:"written"`
+	Revoked       []string `json:"revoked"`
+	RenewBefore   int64    `json:"renewBefore"`
+	SharedKeyMode string   `json:"sharedKeyMode"`
+	MinGapMs      int64    `json:"minGapMs"`
+	StateGapMs    int64    `json:"stateGapMs"`
+	MaxGapMs      int64    `json:"maxGapMs"`
+	// RouterMark: ROUTER_MARK on the Python server, told to the computers in every answer so they send their router's mark
+	// RouterMark: ROUTER_MARK trên máy chủ Python, báo cho các máy trong mỗi câu trả lời để chúng gửi dấu router của mình
+	RouterMark      bool    `json:"routerMark"`
+	IngestBurst     float64 `json:"ingestBurst"`
+	IngestPerSecond float64 `json:"ingestPerSecond"`
+	MaxBodyBytes    int64   `json:"maxBodyBytes"`
+	CheckPercent    float64 `json:"checkPercent"`
+	TzHours         float64 `json:"tzHours"`
+	Checked         int64   `json:"checked"`
+	Mismatches      int64   `json:"mismatches"`
 	// BoardOrigins: the pages allowed to open the live feed; EndedSessions: the sids of sessions closed while their ticket lives
 	// BoardOrigins: các trang được mở luồng số trực tiếp; EndedSessions: sid của các phiên đã đóng trong lúc vé của chúng còn sống
 	BoardOrigins  []string `json:"boardOrigins"`
@@ -1000,7 +1003,7 @@ func (r *Receiver) ingest(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	reply(w, http.StatusOK, answer{OK: true, Accepts: []int{1, 2}, MinGapMs: minGap, StateGapMs: stateGap, MaxGapMs: policy.MaxGapMs,
-		NeedFull: outcome == clean.NeedFull, Boot: r.Boot})
+		NeedFull: outcome == clean.NeedFull, Boot: r.Boot, RouterMark: policy.RouterMark})
 }
 
 // answer has the fields of Python's answer to /ingest, in the same order.
@@ -1013,6 +1016,7 @@ type answer struct {
 	MaxGapMs   int64  `json:"maxGapMs"`
 	NeedFull   bool   `json:"needFull"`
 	Boot       string `json:"boot"`
+	RouterMark bool   `json:"routerMark"`
 }
 
 func field(v pyjson.Value, k string) pyjson.Value {

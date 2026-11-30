@@ -1120,7 +1120,7 @@ class Handler(BaseHTTPRequestHandler):
         # máy chủ này đọc được định dạng nào, muốn nhịp gửi ra sao, có cần cả sổ giờ không, và đây là lần khởi động nào của máy chủ
         # (docs/DATA-MODEL.vi.md, "Định dạng v: 2"). Plugin cũ chỉ đọc ok và deviceKey
         answer = {"ok": True, "accepts": [1, 2], "minGapMs": SEND_PACE.note(d["device"], time.time()), "stateGapMs": settings.INGEST_STATE_GAP_MS,
-                  "maxGapMs": settings.INGEST_MAX_GAP_MS, "needFull": outcome == NEED_FULL, "boot": BOOT_ID}
+                  "maxGapMs": settings.INGEST_MAX_GAP_MS, "needFull": outcome == NEED_FULL, "boot": BOOT_ID, "routerMark": settings.ROUTER_MARK}
         # a computer that sent with the shared key gets its own key; one whose key is getting old gets a new one
         # máy gửi bằng khoá chung nhận khoá riêng; máy có khoá sắp cũ nhận khoá mới
         claims = self.device_claims

@@ -15,7 +15,7 @@ import { EDIT_TOOLS, addUsage, buildFileEdit, compactKeepInstructions, compacted
 import { answerModel, buildMachineSummary, PACE_MIN_MS, quotaWarning, HARDWARE_ID_PROBES, hardwareMark, LAN_IP_PROBES, mergeShare, parseDefaultGateway, parseNeighborMac, ROUTER_PROBES, routerMark, mergeTeam, newDeviceId, OPEN_MS, parseHardwareId, parseLanIp, parseSessionFile, permissionPrompted, readShareConfig, SHARE_OFF, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, toQuota } from './team'
 import { chatTitle, cleanTitle, newTitles, nextTitle, notePrompt, noteRename, titleDue } from './titles'
 import { lastCost, logSpend, readLedger, rememberCost, repairLedgerOnce, writeLedger, writeLongSpend, type LedgerIo } from './ledger'
-import { DEVICE_KEY, GEMMA_BOARD_KEY, send, type SendMem, type SendTarget } from './send'
+import { DEVICE_KEY, GEMMA_BOARD_KEY, ROUTER_ASKED_KEY, send, type SendMem, type SendTarget } from './send'
 import { NET_TIMEOUT_MS, withTimeout, type Fetch, type Store } from './io'
 import type { ShareConfig } from './team'
 import { DESKTOP_BUNDLE_ID, DETACH_PERL, LINUX_DETACH, LINUX_FIND_SCRIPT, LINUX_RESTART_SCRIPT, RESTART_SCRIPT, WINDOWS_FIND_SCRIPT, WINDOWS_HELPER, WINDOWS_RESTART_SCRIPT, WINDOWS_CLAUDE_SCRIPT, UNIX_CLAUDE_SCRIPT, claudeCandidate, isClaudeCodeVersion, findHostApp, parseLinuxHost, parseWindowsHost, parseHash, hasSigningKeys, parseSignatureResult, parseManifest, releaseKeys, shouldOfferUpdate, type SignatureResult, type Manifest } from './update'
@@ -644,10 +644,13 @@ async function officeAddress($: EngineInterface, now: number): Promise<string | 
 
 let router: { at: number; mark?: string } | undefined
 
-/** The mark of the router this machine sits behind, read again with the office address; undefined unless the company turned it on, or when no MAC is found (VPN, phone sharing 4G). */
-/** Dấu của router máy đang đứng sau, đọc lại cùng nhịp với địa chỉ văn phòng; undefined trừ khi công ty đã bật, hay khi không thấy MAC (VPN, điện thoại phát 4G). */
+/** The mark of the router this machine sits behind, read again with the office address; undefined unless the company turned it on (`ROUTER_MARK` on the server, or `routerMark` in the package), or when no MAC is found (VPN, phone sharing 4G). */
+/** Dấu của router máy đang đứng sau, đọc lại cùng nhịp với địa chỉ văn phòng; undefined trừ khi công ty đã bật (`ROUTER_MARK` trên máy chủ, hay `routerMark` trong gói), hay khi không thấy MAC (VPN, điện thoại phát 4G). */
 async function routerMarkNow($: EngineInterface, now: number): Promise<string | undefined> {
-  if (!share.routerMark) return undefined
+  // the server's switch wins once it has spoken: an admin turns it on or off there without a new package
+  // công tắc của máy chủ thắng khi nó đã lên tiếng: quản trị bật hay tắt ở đó mà không cần gói mới
+  const asked = await $.store.get(ROUTER_ASKED_KEY).catch(() => undefined)
+  if (!(typeof asked === 'boolean' ? asked : share.routerMark)) return undefined
   if (router && now - router.at < LAN_IP_EVERY_MS) return router.mark
   const run = async (argv: string[]) => {
     try {
