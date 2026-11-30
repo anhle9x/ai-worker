@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.58.1 - 2026-11-30
+
+### Fixed
+- The Windows installer of 0.58.0 stopped before the helper assistants: one line of `packaging/helpers.ps1` said "your team's ChatGPT account" inside single quotes, which PowerShell reads as the end of the text. It now doubles the quote as PowerShell wants. Only the install packages and the public repo had it: the signed package that `/update` brings does not hold that file.
+
 ## 0.58.0 - 2026-11-30
 
 ### Added

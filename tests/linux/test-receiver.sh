@@ -219,7 +219,7 @@ cp "$TLS"/fullchain.pem "$TLS"/privkey.pem /etc/ai-worker-receiver/
 chgrp -R ai-worker /etc/ai-worker-receiver; chmod 750 /etc/ai-worker-receiver; chmod 640 /etc/ai-worker-receiver/*.pem
 printf '\n\n\n\n\nn\n' | AI_WORKER_LANG=en AI_WORKER_ASK=1 AI_WORKER_CADDY_DIR=/tmp/receiver-caddy sh server/install-receiver.sh > "$OUT" 2>&1
 RESULT=$?
-check 'the guesses are shown: the board from Caddy, the other address on 443, ingest.<domain>, the certificate found' 'grep -q "dashboard people open: *https://aiworker.corp.test" "$OUT" && grep -q "receiver listens on: *$IP:443" "$OUT" && grep -q "will send to: *https://ingest.corp.test" "$OUT" && grep -q "Certificate and key: */etc/ai-worker-receiver/fullchain.pem, /etc/ai-worker-receiver/privkey.pem" "$OUT"'
+check 'the guesses are shown: the board from Caddy, the other address on 443, ingest.<domain>, the certificate found' 'grep -q "team board people open: *https://aiworker.corp.test" "$OUT" && grep -q "receiver listens on: *$IP:443" "$OUT" && grep -q "will send to: *https://ingest.corp.test" "$OUT" && grep -q "Certificate and key: */etc/ai-worker-receiver/fullchain.pem, /etc/ai-worker-receiver/privkey.pem" "$OUT"'
 check 'n at the end stops with nothing changed' '[ "$RESULT" = 0 ] && grep -q "nothing was changed" "$OUT" && [ ! -f "$RENV" ] && [ ! -f "$UNIT" ]'
 printf '\n\n\n\n\n\n' | AI_WORKER_LANG=en AI_WORKER_ASK=1 AI_WORKER_CADDY_DIR=/tmp/receiver-caddy sh server/install-receiver.sh > "$OUT" 2>&1
 RESULT=$?

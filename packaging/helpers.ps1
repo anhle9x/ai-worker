@@ -88,7 +88,7 @@ if ($codex) {
   if ($LASTEXITCODE -eq 0) {
     Say-Text 'ChatGPT (Codex): installed and signed in.' 'ChatGPT (Codex): đã cài, đã đăng nhập.'
   } else {
-    Say-Text 'ChatGPT (Codex): needs sign-in with your team's ChatGPT account (ask your admin if you do not have one).' 'ChatGPT (Codex): cần đăng nhập bằng tài khoản ChatGPT của nhóm (hỏi người quản trị nếu chưa có).'
+    Say-Text 'ChatGPT (Codex): needs sign-in with your team''s ChatGPT account (ask your admin if you do not have one).' 'ChatGPT (Codex): cần đăng nhập bằng tài khoản ChatGPT của nhóm (hỏi người quản trị nếu chưa có).'
     $qLogin = (
       Say-Text -AsString 'Open the browser to sign in now?' 'Mở trình duyệt để đăng nhập ngay?')
     if (Ask-Yes $qLogin) {
