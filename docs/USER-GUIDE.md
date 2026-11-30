@@ -235,7 +235,7 @@ An icon in the menu bar (Mac), next to the clock (Windows) or in the top bar (Ub
    - **Ubuntu:** **Download for Ubuntu (.deb)**, open it with App Center, or type `sudo apt install ./ai-worker-menubar.deb`.
 3. Only install a file you downloaded yourself from the board. Never open an installer sent by email or chat.
 
-**Pair it (first time only):** click the icon, then **Pair with my account**, and type your account name and 6-digit code. An account may pair 2 computers.
+**Pair it (first time only):** click the icon, then **Pair with my account**, and type your account name and 6-digit code. An account may pair 2 computers. If it says the network changed, your office has two Internet lines: press again, or ask your admin to name both addresses as one place on the Admin page.
 
 **Correct result:** within a minute the icon shows the number of people waiting, and a click opens a small window with five tabs: **Waiting, Working, Quota, Cost today, Settings**.
 
@@ -331,6 +331,7 @@ The board groups computers by the network they send from.
 
 - **Unnamed groups of devices:** choose a group, then a province or city, and give it a name (empty uses the province name).
 - New computers on the same network join the right branch by themselves.
+- **A new network of a known office joins it by itself.** When two people or more of an office move to the same new public IP within 15 minutes (an office with two Internet lines, or a line whose IP changed), that IP joins the office and is marked **joined by itself**. Press **Confirm** to keep it as if named by hand, or **Remove network**: a removed IP never joins by itself again. An IP that joined by itself and is not used for 30 days is forgotten. Pairing a menu bar computer trusts only IPs named by hand. When only one person moved, the group shows **Suggested: …** with that office already chosen; press **Save** to name it. The server setting `AUTO_LOCATIONS=0` turns this off, and `AUTO_LOCATION_PEOPLE` sets how many people it takes (default 2). Where the company package sends router marks (`docs/INSTALL.md`, step 4), an office's learned router also brings a new IP even when nobody moved with it, within a day; such an IP shows "Computers behind this location's router sent from this network" when you point at it.
 - A branch appears on the board's map once a computer there has sent numbers, and stays while one has sent in the last 30 days. A branch that is only declared, with no computer yet, is listed on the Admin page but not on the map.
 - A person who moves to another office is counted there from the next time their computer sends from that office's network; nobody has to change anything.
 - Staff at home, on 4G or travelling fall under "Mobile / unassigned".

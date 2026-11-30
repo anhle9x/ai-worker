@@ -694,7 +694,11 @@
     newGroup.label = tx('New location in a province or city')
     PROVINCES.forEach((t, i) => addOption(newGroup, 'tinh:' + i, t[0]))
     picker.append(newGroup)
-    picker.value = draft.picker || ''
+    // one computer just moved here from a place: offered first, still saved only by the admin
+    // một máy vừa chuyển từ một địa điểm sang đây: được gợi ý trước, vẫn chỉ lưu khi quản trị bấm
+    const hinted = g.suggest && branches.find(b => b.id === g.suggest)
+    if (hinted) groupBox.append(o('small', 'qt-hint', tx('Suggested: {name}, a device just moved here from it', { name: hinted.name })))
+    picker.value = draft.picker || (hinted ? 'ma:' + hinted.id : '')
     const name = o('input')
     name.placeholder = tx('Name (leave empty: province name)')
     name.maxLength = 60
@@ -740,6 +744,18 @@
           const isLast = b.customNetworks.length === 1
           if (confirm(tx('Remove network {ip} from {name}?', { ip, name: b.name }) + (isLast ? '\n\n' + tx('This is the last network: the pin of this location will disappear from the map. Data is not deleted.') : ''))) post('/locations', { ip, remove: true, confirm: true }, () => toast(tx('Removed network {ip}', { ip })))
         }, 'qt-button critical'))
+        h.append(d)
+      }
+      // IPs that joined by themselves: two people or more of this place moved to them together; pairing a computer never trusts them
+      // IP tự vào: từ hai người trở lên của nơi này cùng chuyển sang; ghép máy không bao giờ tin chúng
+      for (const ip of b.autoNetworks || []) {
+        const d = o('div', 'qt-row')
+        d.append(o('span', '', ip), o('small', 'qt-auto', tx('joined by itself')))
+        d.firstChild.title = (b.autoHow || {})[ip] === 'router' ? tx('Computers behind this location\'s router sent from this network') : tx('Two people or more of this location moved to this network together')
+        d.append(button(tx('Confirm'), () => post('/locations', { ip, confirmAuto: true }, () => toast(tx('Confirmed network {ip}', { ip }))), 'qt-button'),
+          button(tx('Remove network'), () => {
+            if (confirm(tx('Remove {ip} from {name}? It will not join by itself again.', { ip, name: b.name }))) post('/locations', { ip, removeAuto: true }, () => toast(tx('Removed network {ip}', { ip })))
+          }, 'qt-button critical'))
         h.append(d)
       }
       p.append(h)

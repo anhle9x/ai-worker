@@ -2,6 +2,15 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.56.0 - 2026-11-30
+
+### Added
+- A new public IP of a known office joins it by itself. When two people or more of an office move to the same new public IP within 15 minutes, as computers do in an office whose two Internet lines take turns or whose line changed its IP, the IP joins that office. The Admin page marks it "joined by itself", with **Confirm** (keep it as named by hand) and **Remove network** (it never joins by itself again); unused for 30 days it is forgotten, and each join is in the audit log. One person moving only suggests the office beside the unnamed group, already chosen. Pairing a menu bar computer still trusts only IPs named by hand or declared by IT. Private and tunnel addresses (such as WireGuard's) never join. `AUTO_LOCATIONS=0` in the server settings turns it off. Nothing new is collected from computers: the server uses the public IP it already sees.
+- An office's router can bring its new IP too, where the company turns it on: with `"routerMark": true` in the company package's `sharing`, each computer sends 6 hex of a salted hash of its router's MAC (read with `route`/`arp` on macOS and Windows, `ip neigh` on Linux; MACs a computer makes up, multicast and those shared by VRRP, HSRP, GLBP and virtual machines are never sent). The server learns a router for an office once two people or more sent it from that office's named IPs on two days, and drops a router seen at two offices. People behind a learned router then bring a new IP within a day, even when nobody moved with it. Off by default; the employee notice has the line to add. `AUTO_LOCATION_PEOPLE` sets how many people a new IP needs (default 2).
+
+### Fixed
+- Pairing a menu bar computer in an office with two Internet lines no longer fails now and then with "The code is wrong or has expired". The code is asked on one line and the pairing may come on the other, and the server took only the same IP. It now also takes another IP of the same place named on the Admin page, so naming both addresses as one place is enough; and when the IP still differs, it says the network changed and to try again, not that the code is wrong. An IP of another place, or of no place, is still refused.
+
 ## 0.55.0 - 2026-11-29
 
 ### Added

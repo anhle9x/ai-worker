@@ -201,6 +201,7 @@ from board.views import (
     record_history,
     VIEWS,
     role_view,
+    same_place,
     totals_view,
     tv_action,
 )
@@ -718,7 +719,7 @@ class Handler(BaseHTTPRequestHandler):
         if ACCOUNTS.role_of(account) not in (ADMIN, VIEWER):
             return self.reply(403, {"error": tx("This account cannot pair a menu bar computer")})
         try:
-            TV_PAIRING.self_approve(code, account, ip, now, TV.owned_by(account, now))
+            TV_PAIRING.self_approve(code, account, ip, now, TV.owned_by(account, now), same_place)
         except MenubarLimit as e:
             return self.reply(409, {"error": str(e)})
         except ValueError as e:

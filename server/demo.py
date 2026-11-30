@@ -340,6 +340,11 @@ def main(argv=None) -> int:
         # the people who start out waiting have already waited a while, so the board has waiting times to show
         # những người lúc đầu đang chờ đã chờ sẵn một lúc, để bảng có thời gian chờ mà hiện
         stores.WAIT_TRACKER.since.update(waiting_since)
+        # a network named on the Admin page and one that joined that office by itself, so the Admin page has both kinds to show
+        # một mạng gắn ở trang Quản trị và một mạng tự vào văn phòng đó, để trang Quản trị có cả hai loại mà hiện
+        at_ms = int(now * 1000)
+        stores.LOCATIONS.mutate(lambda d: views.edit_location(d, {"ip": "113.161.1.10", "id": "hcm"}))
+        stores.LOCATIONS.mutate(lambda d: d.setdefault("autoIps", {}).update({"113.161.1.77": {"id": "hcm", "at": at_ms, "lastSeen": at_ms}}))
         project_key = sample_projects(now)
 
         def keep_alive() -> None:

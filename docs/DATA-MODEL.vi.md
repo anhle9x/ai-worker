@@ -65,6 +65,7 @@ Khung bên trong Telegram (`TELEGRAM_APP=1`) không gửi gì qua máy chủ c�
 | `device` | Mã ngẫu nhiên `device-[a-z0-9]{1,40}` do plugin tạo. Bản cài mới tạo 16 chữ và số từ nguồn ngẫu nhiên an toàn, như bộ nối; mã do bản cũ tạo (8 ký tự) được giữ nguyên |
 | `name`, `account`, `enteredAccount` | Tên đã khai và email tài khoản Claude |
 | `ip`, `lanIp`, `ipHistory` | IP gửi (lấy từ kết nối), IP nội bộ, 10 IP gần nhất trong 30 ngày. Lịch sử do máy chủ tự lập, máy nhân viên không gửi được |
+| `routerMark` | 6 ký tự hex của bản băm có muối từ MAC router, chỉ gửi khi gói công ty có `"routerMark": true`; được học theo từng văn phòng trong tài liệu `locations` (`routerMarks`) để IP mới vào đúng văn phòng; không bao giờ hiện ra |
 | `hardwareMark` | Bản băm một chiều của mã phần cứng; các máy cùng dấu tính là một; không bao giờ hiện ra |
 | `openSessions`, `working`, `waiting` | Số phiên đang mở, đang làm, đang chờ trả lời |
 | `ledger` | Token và tiền theo giờ, 8 ngày gần nhất |

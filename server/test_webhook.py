@@ -880,10 +880,12 @@ class RoutePermissions(unittest.TestCase):
             login.SESSIONS.__init__()
             login.SESSIONS.sessions.update({"tok-" + n: (n, NOW + 3600) for n in ("adm", "viewer", "wall")})
             login.SESSIONS.used_step.clear()
-            # a request from another IP cannot be approved from here
-            # yêu cầu từ IP khác không duyệt được từ đây
+            # a request from another IP cannot be approved from here, and the answer says the network changed, not that the code is wrong
+            # yêu cầu từ IP khác không duyệt được từ đây, và câu trả lời nói mạng đã đổi, không nói mã sai
             other, _ = stores.TV_PAIRING.request_code("", "10.9.9.9", "test", time.time(), menubar=True)
-            self.assertEqual(self.self_pair("mgr", secret, other)[0], 400)
+            status, b = self.self_pair("mgr", secret, other)
+            self.assertEqual(status, 400)
+            self.assertIn("network changed", json.loads(b)["error"])
             login.SESSIONS.used_step.clear()
             # a wrong OTP is refused and counted
             # OTP sai bị từ chối và bị đếm
@@ -940,6 +942,34 @@ class RoutePermissions(unittest.TestCase):
             stores.ACCOUNTS.d["accounts"] = saved
             login.SESSIONS.__init__()
             login.SESSIONS.sessions.update({"tok-" + n: (n, NOW + 3600) for n in ("adm", "viewer", "wall")})
+
+    def test_self_pair_across_two_lines_of_one_place(self):
+        def test(secret):
+            # an office with two Internet lines: the code was asked on one, the pairing comes on the other. Both named as one place on
+            # the Admin page, so it passes; an address of another place, or of no place, still does not
+            # văn phòng có hai đường Internet: mã được xin trên đường này, lời ghép tới trên đường kia. Cả hai được gắn vào cùng một địa
+            # điểm ở trang Quản trị nên qua được; địa chỉ của nơi khác, hay không thuộc nơi nào, vẫn không qua
+            line_a, other_place, nowhere = "203.0.113.7", "198.51.100.9", "192.0.2.44"
+            stores.LOCATIONS.mutate(lambda d: views.edit_location(d, {"ip": line_a, "name": "Two lines", "lat": 10.8, "lon": 106.7}))
+            place = next(b["id"] for b in views.all_branches() if b["name"] == "Two lines")
+            stores.LOCATIONS.mutate(lambda d: views.edit_location(d, {"ip": "127.0.0.1", "id": place}))
+            stores.LOCATIONS.mutate(lambda d: views.edit_location(d, {"ip": other_place, "name": "Elsewhere", "lat": 16.0, "lon": 108.2}))
+            try:
+                for ip in (other_place, nowhere):
+                    with self.subTest(ip=ip):
+                        code, _ = stores.TV_PAIRING.request_code("", ip, "AI Worker menu bar (macOS)", time.time(), menubar=True)
+                        login.SESSIONS.used_step.clear()
+                        status, b = self.self_pair("mgr", secret, code)
+                        self.assertEqual(status, 400)
+                        self.assertIn("network changed", json.loads(b)["error"])
+                code, key = stores.TV_PAIRING.request_code("", line_a, "AI Worker menu bar (macOS)", time.time(), menubar=True)
+                login.SESSIONS.used_step.clear()
+                self.assertEqual(self.self_pair("mgr", secret, code)[0], 200)
+                self.assertEqual(stores.TV_PAIRING.poll(key, time.time())["owner"], "mgr")
+            finally:
+                for ip in (line_a, "127.0.0.1", other_place):
+                    stores.LOCATIONS.mutate(lambda d, ip=ip: views.edit_location(d, {"ip": ip, "remove": True, "confirm": True}))
+        self.with_manager(test)
 
     def test_self_pair_counts_codes_approved_but_not_joined(self):
         def test(secret):
@@ -4225,7 +4255,9 @@ class PageMatchesServer(unittest.TestCase):
         for name in ("function groupForm", "function locationsSection"):
             block = js_block(self.admin_js, name)
             self.assert_subset(props(block, "b"), self.data["branches"][0], name)
-            self.assert_subset(props(block, "g") or {"ip"}, self.data["unnamedGroups"][0], name)
+            # suggest is there only while a computer just moved to that network from a place (views.unnamed_groups)
+            # suggest chỉ có khi một máy vừa chuyển từ một địa điểm sang mạng đó (views.unnamed_groups)
+            self.assert_subset(props(block, "g") or {"ip"}, set(self.data["unnamedGroups"][0]) | {"suggest"}, name)
         # b is also a button
         # b còn là nút bấm
         self.assert_subset(props(js_block(self.ops_js, "function drawMap"), "b"), set(self.data["branches"][0]) | {"addEventListener", "setAttribute", "title", "type"}, "map")
@@ -5949,6 +5981,190 @@ class DeviceKeys(unittest.TestCase):
                 self.assertEqual(conn.getresponse().status, 200)
             finally:
                 conn.close()
+
+
+class AutoLocations(unittest.TestCase):
+    """A new public IP joins a place by itself when people of that place move to it together (an office whose lines take turns or change).
+    Một IP công cộng mới tự vào một địa điểm khi người của nơi đó cùng chuyển sang nó (văn phòng có các đường mạng thay phiên hay đổi IP)."""
+
+    OFFICE, NEW, CAFE = "113.161.1.10", "113.161.1.77", "116.110.2.20"
+    PEOPLE = ("autoan", "autobinh", "autochi")
+
+    def setUp(self):
+        self.saved_switch = settings.AUTO_LOCATIONS
+        settings.AUTO_LOCATIONS = True
+        views.AUTO_MOVES.clear()
+        views.ROUTER_SEEN.clear()
+        stores.LOCATIONS.mutate(lambda d: views.edit_location(d, {"ip": self.OFFICE, "name": "Auto office", "lat": 10.8, "lon": 106.7}))
+        self.office = next(b["id"] for b in views.all_branches() if b["name"] == "Auto office")
+        self.t0 = time.time() - 3600
+
+    def tearDown(self):
+        settings.AUTO_LOCATIONS = self.saved_switch
+        views.AUTO_MOVES.clear()
+        views.ROUTER_SEEN.clear()
+        def clean(d):
+            for key in ("autoIps", "autoRefused", "routerMarks"):
+                d.pop(key, None)
+            for ip in [ip for ip, place in d.get("ipToLocation", {}).items() if place == self.office]:
+                d["ipToLocation"].pop(ip)
+            d["branches"] = [b for b in d.get("branches", []) if b["id"] != self.office]
+        stores.LOCATIONS.mutate(clean)
+        for name in self.PEOPLE:
+            drop_device("device-" + name)
+
+    def send(self, name, ip, at, router=None):
+        base = {"v": 2, "device": "device-" + name, "name": name, "account": name + "@example.com", "updatedAt": int(at * 1000)}
+        if router:
+            base["routerMark"] = router
+        d = devices.clean_payload(dict(base, full=True, hours={}), at)
+        d["ip"] = ip
+        self.assertEqual(devices.save_ingest(d, at, "full"), devices.SAVED)
+
+    def place_of(self, ip):
+        return views.branch_of({"latestIp": ip}, views.all_branches())
+
+    def test_two_people_moving_together_attach_the_new_ip(self):
+        for i, name in enumerate(self.PEOPLE[:2]):
+            self.send(name, self.OFFICE, self.t0 + i)
+        self.send(self.PEOPLE[0], self.NEW, self.t0 + 60)
+        # one person is only a hint, shown beside the unnamed group
+        # một người chỉ là gợi ý, hiện cạnh nhóm chưa đặt tên
+        self.assertEqual(self.place_of(self.NEW), "")
+        self.assertEqual(views.suggested_place(self.NEW, self.t0 + 60), self.office)
+        self.send(self.PEOPLE[1], self.NEW, self.t0 + 120)
+        self.assertEqual(self.place_of(self.NEW), self.office)
+        doc = stores.LOCATIONS.read()
+        self.assertIn(self.NEW, doc["autoIps"])
+        self.assertNotIn(self.NEW, doc.get("ipToLocation", {}))
+        branch = next(b for b in views.all_branches() if b["id"] == self.office)
+        self.assertEqual((branch["customNetworks"], branch["autoNetworks"]), ([self.OFFICE], [self.NEW]))
+        # an IP that joined by itself is not trusted for pairing a computer: only IPs an admin named are
+        # IP tự vào không được tin khi ghép máy: chỉ IP do quản trị gắn mới được tin
+        self.assertFalse(views.same_place(self.OFFICE, self.NEW))
+
+    def test_the_same_person_twice_is_still_one(self):
+        self.send(self.PEOPLE[0], self.OFFICE, self.t0)
+        self.send(self.PEOPLE[0], self.NEW, self.t0 + 60)
+        self.send(self.PEOPLE[0], self.OFFICE, self.t0 + 120)
+        self.send(self.PEOPLE[0], self.NEW, self.t0 + 180)
+        self.assertEqual(self.place_of(self.NEW), "")
+
+    def test_a_move_after_a_long_gap_does_not_count(self):
+        # someone who left the office and sends from a café 20 minutes later did not move with the office's lines
+        # người rời văn phòng và gửi từ quán cà phê 20 phút sau không phải là chuyển theo đường mạng của văn phòng
+        for i, name in enumerate(self.PEOPLE[:2]):
+            self.send(name, self.OFFICE, self.t0 + i)
+            self.send(name, self.CAFE, self.t0 + i + 20 * 60)
+        self.assertEqual(self.place_of(self.CAFE), "")
+        self.assertIsNone(views.suggested_place(self.CAFE, self.t0 + 20 * 60 + 5))
+
+    def test_a_private_or_tunnel_address_never_joins(self):
+        for i, name in enumerate(self.PEOPLE[:2]):
+            self.send(name, self.OFFICE, self.t0 + i)
+            self.send(name, "10.99.0.3", self.t0 + 60 + i)
+        self.assertNotIn("10.99.0.3", stores.LOCATIONS.read().get("autoIps", {}))
+
+    def test_switched_off_nothing_joins(self):
+        settings.AUTO_LOCATIONS = False
+        for i, name in enumerate(self.PEOPLE[:2]):
+            self.send(name, self.OFFICE, self.t0 + i)
+            self.send(name, self.NEW, self.t0 + 60 + i)
+        self.assertEqual(self.place_of(self.NEW), "")
+
+    def attach_new(self):
+        for i, name in enumerate(self.PEOPLE[:2]):
+            self.send(name, self.OFFICE, self.t0 + i)
+            self.send(name, self.NEW, self.t0 + 60 + i)
+        self.assertEqual(self.place_of(self.NEW), self.office)
+
+    def test_removed_by_an_admin_it_does_not_join_again(self):
+        self.attach_new()
+        stores.LOCATIONS.mutate(lambda d: views.edit_location(d, {"ip": self.NEW, "removeAuto": True}))
+        self.assertEqual(self.place_of(self.NEW), "")
+        self.send(self.PEOPLE[0], self.OFFICE, self.t0 + 300)
+        self.send(self.PEOPLE[1], self.OFFICE, self.t0 + 301)
+        self.send(self.PEOPLE[0], self.NEW, self.t0 + 360)
+        self.send(self.PEOPLE[1], self.NEW, self.t0 + 361)
+        self.assertEqual(self.place_of(self.NEW), "")
+        # named by hand later, it is a place's IP again
+        # sau này gắn tay thì nó lại là IP của địa điểm
+        stores.LOCATIONS.mutate(lambda d: views.edit_location(d, {"ip": self.NEW, "id": self.office}))
+        self.assertEqual(self.place_of(self.NEW), self.office)
+        self.assertNotIn(self.NEW, stores.LOCATIONS.read().get("autoRefused", []))
+
+    def test_confirmed_by_an_admin_it_is_named_by_hand(self):
+        self.attach_new()
+        stores.LOCATIONS.mutate(lambda d: views.edit_location(d, {"ip": self.NEW, "confirmAuto": True}))
+        doc = stores.LOCATIONS.read()
+        self.assertEqual(doc["ipToLocation"][self.NEW], self.office)
+        self.assertNotIn(self.NEW, doc.get("autoIps", {}))
+        self.assertTrue(views.same_place(self.OFFICE, self.NEW))
+
+    def test_unused_for_30_days_it_is_forgotten(self):
+        self.attach_new()
+        stores.LOCATIONS.mutate(lambda d: d["autoIps"][self.NEW].update(lastSeen=int((time.time() - 31 * 86400) * 1000)))
+        self.assertEqual(self.place_of(self.NEW), "")
+        # used again it stays: each send from it marks it seen
+        # được dùng lại thì giữ: mỗi lần gửi từ nó đánh dấu đã thấy
+        stores.LOCATIONS.mutate(lambda d: d["autoIps"][self.NEW].update(lastSeen=int((time.time() - 29 * 86400) * 1000)))
+        views.AUTO_MOVES.clear()
+        self.send(self.PEOPLE[2], self.NEW, time.time())
+        self.assertGreater(stores.LOCATIONS.read()["autoIps"][self.NEW]["lastSeen"], (time.time() - 60) * 1000)
+
+    def test_the_router_mark_is_kept_only_in_its_shape(self):
+        base = {"v": 2, "device": "device-autoan", "name": "a", "account": "a@example.com", "updatedAt": int(time.time() * 1000), "full": True, "hours": {}}
+        self.assertEqual(devices.clean_payload(dict(base, routerMark="a1b2c3"), time.time()).get("routerMark"), "a1b2c3")
+        for bad in ("A1B2C3", "a1b2c", "a1b2c3d", "0123456789abcdef0123456789abcdef", 123456, None):
+            with self.subTest(mark=bad):
+                self.assertNotIn("routerMark", devices.clean_payload(dict(base, routerMark=bad), time.time()))
+
+    def learn_router(self, mark="a1b2c3", days=(2, 1)):
+        # two people behind one router, sending from the office's named IP on two days
+        # hai người sau cùng một router, gửi từ IP đã gắn của văn phòng trong hai ngày
+        for back in days:
+            for i, name in enumerate(self.PEOPLE[:2]):
+                self.send(name, self.OFFICE, self.t0 - back * 86400 + i, router=mark)
+
+    def test_a_learned_router_brings_a_new_ip_even_with_nobody_moving_together(self):
+        self.learn_router()
+        self.assertEqual(stores.LOCATIONS.read()["routerMarks"]["a1b2c3"]["id"], self.office)
+        # hours later, the line changed its IP while nobody was online: the first two people behind the router bring it
+        # vài giờ sau, đường mạng đã đổi IP lúc không ai trực tuyến: hai người đầu tiên sau router mang nó vào
+        self.send(self.PEOPLE[0], self.NEW, self.t0 + 5 * 3600, router="a1b2c3")
+        self.assertEqual(self.place_of(self.NEW), "")
+        self.assertEqual(views.suggested_place(self.NEW, self.t0 + 5 * 3600), self.office)
+        self.send(self.PEOPLE[1], self.NEW, self.t0 + 7 * 3600, router="a1b2c3")
+        self.assertEqual(self.place_of(self.NEW), self.office)
+        self.assertEqual(stores.LOCATIONS.read()["autoIps"][self.NEW]["how"], "router")
+        self.assertFalse(views.same_place(self.OFFICE, self.NEW))
+
+    def test_a_router_seen_on_one_day_only_is_not_learned(self):
+        self.learn_router(days=(1,))
+        for i, name in enumerate(self.PEOPLE[:2]):
+            self.send(name, self.NEW, self.t0 + 5 * 3600 + i, router="a1b2c3")
+        self.assertEqual(self.place_of(self.NEW), "")
+
+    def test_a_router_seen_at_two_places_is_dropped(self):
+        other = "116.110.2.21"
+        stores.LOCATIONS.mutate(lambda d: views.edit_location(d, {"ip": other, "id": self.office}))
+        stores.LOCATIONS.mutate(lambda d: views.edit_location(d, {"ip": self.CAFE, "name": "Auto other", "lat": 16.0, "lon": 108.2}))
+        try:
+            self.learn_router()
+            self.send(self.PEOPLE[2], self.CAFE, self.t0 - 3600, router="a1b2c3")
+            self.assertTrue(stores.LOCATIONS.read()["routerMarks"]["a1b2c3"].get("shared"))
+            for i, name in enumerate(self.PEOPLE[:2]):
+                self.send(name, self.NEW, self.t0 + 5 * 3600 + i, router="a1b2c3")
+            self.assertEqual(self.place_of(self.NEW), "")
+        finally:
+            for ip in (other, self.CAFE):
+                stores.LOCATIONS.mutate(lambda d, ip=ip: views.edit_location(d, {"ip": ip, "remove": True, "confirm": True}))
+
+    def test_the_admin_page_shows_the_hint_and_the_ip_that_joined(self):
+        self.send(self.PEOPLE[0], self.OFFICE, self.t0)
+        self.send(self.PEOPLE[0], self.NEW, self.t0 + 60)
+        groups = views.unnamed_groups(devices.group_by_person(devices.read_all_devices(), self.t0 + 61), views.all_branches(), self.t0 + 61)
+        self.assertEqual(next(g for g in groups if g["ip"] == self.NEW).get("suggest"), self.office)
 
 
 if __name__ == "__main__":

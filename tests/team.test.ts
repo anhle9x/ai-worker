@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { buildHelp, skillLine } from '../hooks/help'
 import { claudeCandidate, isClaudeCodeVersion, findHostApp, parseLinuxHost, parseWindowsHost, hasSigningKeys, parseHash, parseSignatureResult, parseManifest, releaseKeys, shouldOfferUpdate } from '../hooks/update'
 import { WEBHOOK_BACKOFF_FIRST_MS, WEBHOOK_BACKOFF_MAX_MS, backoff, webhookDown, ROUTE_REST_FIRST_MS, ROUTE_REST_MAX_MS, ROUTE_TTL_DEFAULT_MS, ROUTE_TTL_MAX_MS, ROUTE_TTL_MIN_MS, receiverAllowed, receiverOutcome, routeFrom, routeRested, routeTarget } from '../hooks/team'
-import { BUSY_MAX_MS, DEVICE_ID_LENGTH, OPEN_MS, PACE_MAX_MS, PACE_MIN_MS, paceFrom, permissionPrompted, REFUSED_FIRST_MS, REFUSED_MAX_MS, buildMachineSummary, deviceKeyIn, refusalAfter, newDeviceId, hardwareMark, parseHardwareId, sha256Hex, isLanIp, mergeShare, mergeTeam, parseLanIp, parseSessionFile, readShareConfig, summarySignature, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, answerModel, toQuota, quotaForecast, quotaWarning, spanLabel } from '../hooks/team'
+import { BUSY_MAX_MS, DEVICE_ID_LENGTH, OPEN_MS, PACE_MAX_MS, PACE_MIN_MS, paceFrom, permissionPrompted, REFUSED_FIRST_MS, REFUSED_MAX_MS, buildMachineSummary, deviceKeyIn, refusalAfter, newDeviceId, hardwareMark, parseHardwareId, parseDefaultGateway, parseNeighborMac, routerMark, sha256Hex, isLanIp, mergeShare, mergeTeam, parseLanIp, parseSessionFile, readShareConfig, summarySignature, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, answerModel, toQuota, quotaForecast, quotaWarning, spanLabel } from '../hooks/team'
 
 const H = 3_600_000
 const NOW = 500_000 * H
@@ -10,7 +10,7 @@ const NOW = 500_000 * H
 test('sharing stays off unless IT turns it on, and ~ means home', () => {
   expect(readShareConfig(undefined, '/Users/an').enabled).toBe(false)
   const c = readShareConfig({ enabled: true, name: ' An ', account: 'An@Example.com', folders: '~/Drive/AI/', viewBoard: 'yes' }, '/Users/an')
-  expect(c).toEqual({ enabled: true, name: 'An', account: 'an@example.com', folders: ['/Users/an/Drive/AI'], viewBoard: false, webhook: '', ingestKey: '', viewCode: '', ingestHosts: [] })
+  expect(c).toEqual({ enabled: true, name: 'An', account: 'an@example.com', folders: ['/Users/an/Drive/AI'], viewBoard: false, webhook: '', ingestKey: '', viewCode: '', ingestHosts: [], routerMark: false })
   const nas = readShareConfig({ folders: ['/Volumes/AI/office/', 'Z:\\office', 'Y:\\', '\\\\nas\\AI', '//nas/AI', ''] }, '/Users/an')
   expect(nas.folders).toEqual(['/Volumes/AI/office', 'Z:\\office', 'Y:\\'])
 })
@@ -92,7 +92,7 @@ test('company settings ship in the package; the machine and the person fill in t
   const shipped = { enabled: true, name: '', account: '', folders: ['/Volumes/AI/office', 'Z:\\office'], viewBoard: false }
   const mine = { enabled: true, name: '', account: '', folders: '', viewBoard: false }
   const c = readShareConfig(mergeShare(shipped, mine, { name: 'Binh', account: 'Binh@Example.com' }), '/Users/b')
-  expect(c).toEqual({ enabled: true, name: 'Binh', account: 'binh@example.com', folders: ['/Volumes/AI/office', 'Z:\\office'], viewBoard: false, webhook: '', ingestKey: '', viewCode: '', ingestHosts: [] })
+  expect(c).toEqual({ enabled: true, name: 'Binh', account: 'binh@example.com', folders: ['/Volumes/AI/office', 'Z:\\office'], viewBoard: false, webhook: '', ingestKey: '', viewCode: '', ingestHosts: [], routerMark: false })
   // the machine's own config wins, and the manager turns xemTong on there
   // config của chính máy thắng, và người quản lý bật xemTong ở đó
   expect(readShareConfig(mergeShare(shipped, { viewBoard: true, folders: '~/thu' }, {}), '/Users/b').folders).toEqual(['/Users/b/thu'])
@@ -340,6 +340,43 @@ test('parseHardwareId reads macOS, Windows and Linux output, and the mark hides 
   expect(m).not.toContain('1a2b3c4d')
   const s = buildMachineSummary([], undefined, 1, { device: 'device-a', name: 'A', account: 'a@b', hardwareMark: m })
   expect(s.hardwareMark).toBe(m)
+})
+
+test('parseNeighborMac reads the router MAC of macOS, Linux and Windows, and skips made-up or shared ones', () => {
+  // macOS drops the leading 0 of each byte
+  // macOS bỏ số 0 đầu mỗi byte
+  expect(parseNeighborMac('? (192.168.1.1) at 0:1a:2b:3c:4d:5e on en0 ifscope [ethernet]\n')).toBe('00:1a:2b:3c:4d:5e')
+  expect(parseNeighborMac('192.168.1.1 dev wlan0 lladdr 00:1A:2B:3C:4D:5F REACHABLE\n')).toBe('00:1a:2b:3c:4d:5f')
+  const win = '\r\nInterface: 192.168.1.5 --- 0x7\r\n  Internet Address      Physical Address      Type\r\n  192.168.1.1           f4-6d-04-aa-bb-cc     động\r\n' // i18n-allow
+  expect(parseNeighborMac(win)).toBe('f4:6d:04:aa:bb:cc')
+  expect(parseNeighborMac('? (192.168.1.1) at (incomplete) on en0 ifscope [ethernet]\n')).toBeUndefined()
+  expect(parseNeighborMac('192.168.1.1 dev wlan0 FAILED\n')).toBeUndefined()
+  // made up by the computer itself (Docker, a phone sharing 4G), multicast, VRRP, HSRP, GLBP, VMware, Hyper-V, VirtualBox
+  // do chính máy tự đặt (Docker, điện thoại phát 4G), multicast, VRRP, HSRP, GLBP, VMware, Hyper-V, VirtualBox
+  for (const mac of ['02:42:ac:11:00:02', 'a6:5c:89:12:34:56', '01:00:5e:00:00:01', '00:00:5e:00:01:01', '00:00:0c:07:ac:01', '00:07:b4:00:01:02',
+    '00:50:56:c0:00:08', '00:0c:29:aa:bb:cc', '00:15:5d:01:02:03', '08:00:27:aa:bb:cc', '00:00:00:00:00:00', 'ff:ff:ff:ff:ff:ff']) {
+    expect(parseNeighborMac(`192.168.1.1 dev eth0 lladdr ${mac} REACHABLE`)).toBeUndefined()
+  }
+})
+
+test('parseDefaultGateway takes the Windows gateway with the lowest metric', () => {
+  const out = 'Network Destination        Netmask          Gateway       Interface  Metric\r\n          0.0.0.0          0.0.0.0      10.0.0.1      10.0.0.7     50\r\n          0.0.0.0          0.0.0.0    192.168.1.1    192.168.1.5     25\r\n'
+  expect(parseDefaultGateway(out)).toBe('192.168.1.1')
+  expect(parseDefaultGateway('nothing here')).toBeUndefined()
+})
+
+test('the router mark is 6 hex, the same for one router, and never the MAC itself', () => {
+  const m = routerMark('00:1a:2b:3c:4d:5e')
+  expect(m).toMatch(/^[0-9a-f]{6}$/)
+  expect(routerMark('00:1a:2b:3c:4d:5e')).toBe(m)
+  expect(routerMark('00:1a:2b:3c:4d:5f')).not.toBe(m)
+  expect('001a2b3c4d5e').not.toContain(m)
+  // off unless the company turns it on in the shipped settings
+  // tắt trừ khi công ty bật trong cấu hình phát kèm
+  expect(readShareConfig({}, '/h').routerMark).toBe(false)
+  expect(readShareConfig({ routerMark: true }, '/h').routerMark).toBe(true)
+  expect(buildMachineSummary([], undefined, 1, { device: 'device-a', name: 'A', account: 'a@b' }).routerMark).toBeUndefined()
+  expect(buildMachineSummary([], undefined, 1, { device: 'device-a', name: 'A', account: 'a@b', routerMark: m }).routerMark).toBe(m)
 })
 
 test('the app to reopen is the topmost ancestor, and only an app bundle', () => {

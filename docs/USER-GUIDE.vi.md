@@ -235,7 +235,7 @@ Một biểu tượng trên thanh menu (Mac), cạnh đồng hồ (Windows) ho�
    - **Ubuntu:** **Tải cho Ubuntu (.deb)**, mở bằng App Center, hoặc gõ `sudo apt install ./ai-worker-menubar.deb`.
 3. Chỉ cài file bạn tự tải từ bảng tổng. Không mở file cài nhận qua email hay chat.
 
-**Ghép (chỉ lần đầu):** bấm biểu tượng, chọn **Ghép bằng tài khoản của tôi**, gõ tên tài khoản và mã 6 số. Mỗi tài khoản ghép được 2 máy.
+**Ghép (chỉ lần đầu):** bấm biểu tượng, chọn **Ghép bằng tài khoản của tôi**, gõ tên tài khoản và mã 6 số. Mỗi tài khoản ghép được 2 máy. Nếu báo mạng đổi đường, văn phòng bạn có hai đường Internet: bấm lại, hoặc nhờ quản trị gắn cả hai địa chỉ vào cùng một địa điểm ở trang Quản trị.
 
 **Đúng là:** trong vòng 1 phút biểu tượng hiện số người đang chờ; bấm vào thì mở khung nhỏ có năm thẻ: **Đang chờ, Đang làm, Hạn mức, Chi phí hôm nay, Cài đặt**.
 
@@ -331,6 +331,7 @@ Bảng tổng gom máy theo mạng mà máy gửi số liệu từ đó.
 
 - **Nhóm máy chưa đặt tên:** chọn một nhóm, chọn tỉnh hoặc thành phố, đặt tên (để trống thì lấy tên tỉnh).
 - Máy mới ở cùng mạng tự vào đúng chi nhánh.
+- **Mạng mới của một văn phòng đã biết tự vào văn phòng đó.** Khi từ hai người trở lên của một văn phòng cùng chuyển sang một IP công cộng mới trong vòng 15 phút (văn phòng có hai đường Internet, hay một đường vừa đổi IP), IP đó vào văn phòng ấy và được đánh dấu **tự vào**. Bấm **Xác nhận** để giữ như gắn tay, hoặc **Gỡ mạng**: IP đã gỡ không bao giờ tự vào lại. IP tự vào mà 30 ngày không ai dùng thì bị quên. Ghép máy thanh menu chỉ tin IP gắn tay. Khi chỉ có một người chuyển, nhóm hiện **Gợi ý: …** và đã chọn sẵn văn phòng đó; bấm **Lưu** để gắn. Cài đặt máy chủ `AUTO_LOCATIONS=0` tắt việc này, còn `AUTO_LOCATION_PEOPLE` đặt cần bao nhiêu người (mặc định 2). Nơi gói công ty gửi dấu router (`docs/INSTALL.vi.md`, bước 4), router đã học của một văn phòng còn mang IP mới vào kể cả khi không ai cùng chuyển, trong vòng một ngày; IP đó hiện "Các máy sau router của địa điểm này đã gửi từ mạng này" khi trỏ chuột vào.
 - Một chi nhánh hiện trên bản đồ của bảng khi đã có máy ở đó gửi số liệu, và còn hiện chừng nào có máy đã gửi trong 30 ngày gần đây. Chi nhánh mới chỉ khai báo, chưa có máy nào, thì có trong trang Quản trị nhưng chưa có trên bản đồ.
 - Người chuyển sang văn phòng khác được tính ở đó từ lần kế tiếp máy họ gửi số liệu từ mạng của văn phòng ấy; không ai phải sửa gì.
 - Nhân viên ở nhà, dùng 4G hay đi công tác nằm trong nhóm "Di động / chưa gắn".

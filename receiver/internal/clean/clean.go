@@ -408,6 +408,11 @@ func Payload(d pyjson.Value, now float64) *obj {
 	if mark, ok := get(o, "hardwareMark").(string); ok && allIn(mark, 32, 32, isLowHex) {
 		out.Set("hardwareMark", mark)
 	}
+	// 6 hex of the router's salted mark, as clean_payload keeps it
+	// 6 ký tự hex của dấu router có muối, như clean_payload giữ
+	if mark, ok := get(o, "routerMark").(string); ok && allIn(mark, 6, 6, isLowHex) {
+		out.Set("routerMark", mark)
+	}
 	if list, ok := get(o, "ipHistory").([]pyjson.Value); ok {
 		var history []pyjson.Value
 		for _, e := range list {

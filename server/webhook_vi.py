@@ -33,6 +33,7 @@ VI = {
     "Claude plugin on {os}": "Plugin Claude trên {os}",
     "Too many wrong tries, try again in 10 minutes": "Nhập sai nhiều lần, thử lại sau 10 phút",
     "The code is wrong or has expired": "Mã không đúng hoặc đã hết hạn",
+    "This computer's network changed between asking for the code and pairing, as an office with two Internet lines does. Try again, or name both addresses as one place on the Admin page.": "Mạng của máy này đổi đường giữa lúc lấy mã và lúc ghép, như ở văn phòng có hai đường Internet. Hãy thử lại, hoặc gắn cả hai địa chỉ vào cùng một địa điểm ở trang Quản trị.",
     "Not paired": "Chưa ghép",
     "Limit of {n} screens reached, remove some first": "Đã đủ {n} màn hình, hãy thu hồi bớt",
     "Limit of {n} MCP keys reached, revoke some first": "Đã đủ {n} khoá MCP, hãy thu hồi bớt",

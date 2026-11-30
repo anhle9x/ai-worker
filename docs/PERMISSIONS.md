@@ -38,6 +38,7 @@ The server does not trust the IP of a request unless the request comes through t
 | How many times ai-worker stopped something across the team in the last 7 days, counts only (`blocked7d`) | Yes | Yes | No |
 | Work handed to ChatGPT, Gemini or Gemma: one record each, who, which helper, lengths, what stopped it, what the check of the answer found, a fingerprint of the prompt; never the text | Yes | No | No |
 | Computer groups with no name | Yes | No | No |
+| Networks that joined an office by themselves, and the office suggested beside a group with no name | Yes | No | No |
 | Text board `/board` | Yes | Yes | No |
 | `/admin` page and installers | Yes | No | No |
 

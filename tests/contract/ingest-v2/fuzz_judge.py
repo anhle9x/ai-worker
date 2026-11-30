@@ -24,7 +24,7 @@ from board import devices  # noqa: E402
 
 NOW = 1795200000.0
 FIELDS = ("v", "device", "updatedAt", "seq", "name", "account", "enteredAccount", "lanIp", "ip", "pluginVersion", "openSessions", "working",
-          "waiting", "tools", "hardwareMark", "ipHistory", "delegating", "models", "subagents", "waitingFor", "ledger", "tasks", "blocks", "hours", "full",
+          "waiting", "tools", "hardwareMark", "routerMark", "ipHistory", "delegating", "models", "subagents", "waitingFor", "ledger", "tasks", "blocks", "hours", "full",
           "assistants", "quota", "delegations")
 INNER = ("usd", "usdMicro", "input", "output", "cacheRead", "cacheWrite", "gemini", "chatgpt", "gemma", "secret", "commit", "risky", "page",
          "answer", "codex", "cursor", "openSessions", "working", "waiting", "chatgptModel", "geminiModel", "kind", "pct", "resetsAt", "readAt",
@@ -58,7 +58,7 @@ class Gen:
         pieces = ["a", "Z", " ", ".", "\u00e9", "\u0100", "\U0001f600", "\x00", "\x1f", "\x7f", "\t", "\n", "device-", "0", "9", "f", "x", "\"", "\\", "/", " "]
         s = "".join(r.choice(pieces) for _ in range(r.choice([0, 1, 2, 5, 10, 24, 25, 32, 40, 79, 80, 130])))
         if r.random() < 0.2:
-            s = r.choice(["device-" + "".join(r.choice("abc019") for _ in range(r.randint(0, 42))), "".join(r.choice("0123456789abcdef") for _ in range(r.choice([24, 32, 31]))),
+            s = r.choice(["device-" + "".join(r.choice("abc019") for _ in range(r.randint(0, 42))), "".join(r.choice("0123456789abcdef") for _ in range(r.choice([24, 32, 31, 6, 5, 7]))),
                           "ask_gemini", "ask_chatgpt", "generate_image", "ask_local", "plugin", "ai-workers", "ok", "refused", "secret", "aimed",
                           "GitHub token", "x", "AWS key.", "chatgpt", "gemini", "gemma", "codex"])
         return json.dumps(s, ensure_ascii=self.r.random() < 0.5)

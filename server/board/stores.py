@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 from datetime import datetime
+from typing import Callable, Optional
 
 from board import daily, sealing
 from board.db import account_row, data_db, dumps, keys_db, revoked_row, screen_row
@@ -499,18 +500,24 @@ class TvPairing:
                 raise ValueError(tx("The code is wrong or has expired"))
             return dict(r)
 
-    def self_approve(self, code: str, account: str, ip: str, now: float, owned: int = 0) -> None:
+    def self_approve(self, code: str, account: str, ip: str, now: float, owned: int = 0, same_place: Optional[Callable[[str, str], bool]] = None) -> None:
         """A manager approves their own computer: only a menu bar client's request made from the same IP as the person approving, so nobody pairs a computer elsewhere
         and a viewer cannot approve a wall screen or a browser extension, which need an admin. owned: the account's computers already paired;
         approved requests not yet joined count too, so several codes approved at once cannot pass MENUBAR_PER_ACCOUNT.
+        same_place(a, b): two IPs of one place named on the Admin page also count as the same, for an office whose two Internet lines
+        take turns; any other IP gets its own answer, so a person with the right code is not told the code is wrong.
         Quản lý tự duyệt máy của mình: chỉ yêu cầu của ứng dụng thanh menu gửi từ cùng IP với người duyệt, để không ai ghép hộ một máy ở nơi khác
         và người xem không duyệt được màn hình treo tường hay tiện ích trình duyệt, những thứ cần quản trị. owned: số máy tài khoản đã ghép;
-        yêu cầu đã duyệt mà chưa nhận phiên cũng được tính, để duyệt cùng lúc nhiều mã không vượt được MENUBAR_PER_ACCOUNT."""
+        yêu cầu đã duyệt mà chưa nhận phiên cũng được tính, để duyệt cùng lúc nhiều mã không vượt được MENUBAR_PER_ACCOUNT.
+        same_place(a, b): hai IP của cùng một địa điểm đã đặt ở trang Quản trị cũng tính là một, cho văn phòng có hai đường Internet
+        thay phiên nhau; IP khác thì có câu trả lời riêng, để người có mã đúng không bị báo là mã sai."""
         with self.lock:
             self._sweep(now)
             r = self.pending.get(code)
-            if not r or r["name"] or r["ip"] != ip or not r.get("menubar") or r.get("kind"):
+            if not r or r["name"] or not r.get("menubar") or r.get("kind"):
                 raise ValueError(tx("The code is wrong or has expired"))
+            if r["ip"] != ip and not (same_place and same_place(r["ip"], ip)):
+                raise ValueError(tx("This computer's network changed between asking for the code and pairing, as an office with two Internet lines does. Try again, or name both addresses as one place on the Admin page."))
             if owned + sum(1 for x in self.pending.values() if x.get("owner") == account) >= MENUBAR_PER_ACCOUNT:
                 raise MenubarLimit(tx("This account already has {n} computers. Remove one on the Admin page first.", n=MENUBAR_PER_ACCOUNT))
             r.update(name=tx("Menu bar · {account}", account=account), approvedBy=account, owner=account, replaceId="", expiresAt=now + TV_APPROVE_SECONDS)

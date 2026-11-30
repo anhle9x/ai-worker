@@ -2,6 +2,7 @@
 Mỗi vai được thấy gì, số liệu và thao tác quản trị, và lịch sử của bảng."""
 
 import csv
+import hashlib
 import io
 import ipaddress
 import json
@@ -21,10 +22,12 @@ from board.db import data_db, drop_old_legacy_accounts, dumps, keys_db
 from board.devicekeys import DEVICE_KEYS
 from board.devices import (
     DEVICES,
+    SAVE_LISTENERS,
     IngestGate,
     blocks_since,
     group_by_person,
     load_branches,
+    person_key,
     read_all_devices,
     status_of,
     wait_reason_of,
@@ -68,31 +71,239 @@ from board.stores import (
 )
 
 
-def all_branches() -> list:
-    """Branches in the file declared by IT plus locations named on the board.
-    Chi nhánh trong file do IT khai báo cộng với địa điểm đã đặt tên trên bảng."""
+# an IP that joined a place by itself (see note_ip_move): two people or more of that place must move to it within AUTO_MOVE_SECONDS;
+# one person only hints at the place for AUTO_HINT_SECONDS; unused for AUTO_KEEP_DAYS it is forgotten; its last use is written at most
+# once every AUTO_SEEN_EVERY seconds
+# IP tự vào một địa điểm (xem note_ip_move): từ hai người trở lên của nơi đó phải chuyển sang nó trong AUTO_MOVE_SECONDS; một người chỉ
+# gợi ý địa điểm trong AUTO_HINT_SECONDS; không ai dùng trong AUTO_KEEP_DAYS thì bị quên; lần dùng cuối ghi nhiều nhất mỗi AUTO_SEEN_EVERY giây
+AUTO_MOVE_SECONDS = 15 * 60
+# a router mark (sent only where the company turned it on) belongs to a place once two people or more sent it from that place's named IPs
+# on two days or more; then people behind it bring a new IP within ROUTER_WINDOW_SECONDS of each other. Kept for at most ROUTER_MAX_MARKS
+# dấu router (chỉ gửi nơi công ty đã bật) thuộc về một địa điểm khi từ hai người trở lên đã gửi nó từ IP đã gắn của nơi đó trong từ hai ngày
+# trở lên; rồi những người sau router đó mang một IP mới vào khi họ tới cách nhau trong ROUTER_WINDOW_SECONDS. Giữ tối đa ROUTER_MAX_MARKS
+ROUTER_DAYS = 2
+ROUTER_WINDOW_SECONDS = 86400
+ROUTER_MAX_MARKS = 300
+AUTO_HINT_SECONDS = 7 * 86400
+AUTO_KEEP_DAYS = 30
+AUTO_SEEN_EVERY = 86400
+AUTO_MAX_IPS = 500
+
+
+def auto_alive(entry: dict, now: float) -> bool:
+    return now * 1000 - (entry.get("lastSeen") or 0) <= AUTO_KEEP_DAYS * 86_400_000
+
+
+def all_branches(auto: bool = True) -> list:
+    """Branches in the file declared by IT plus locations named on the board. auto: with the IPs that joined a place by themselves
+    (autoNetworks); without them, only what IT or an admin named, which is all that pairing a computer trusts.
+    Chi nhánh trong file do IT khai báo cộng với địa điểm đã đặt tên trên bảng. auto: kèm các IP tự vào một địa điểm (autoNetworks);
+    không kèm thì chỉ còn những gì IT hay quản trị đã gắn, thứ duy nhất việc ghép máy tin."""
     loc_data = LOCATIONS.read()
-    branches = [dict(b, networks=list(b["networks"]), customNetworks=[]) for b in load_branches()]
+    branches = [dict(b, networks=list(b["networks"]), customNetworks=[], autoNetworks=[], autoHow={}) for b in load_branches()]
     branches += [{"id": b["id"], "name": b["name"], "lat": b["lat"], "lon": b["lon"], "isHq": b.get("isHq") is True,
-            "people": set(), "networks": [], "customNetworks": []} for b in loc_data.get("branches", [])]
+            "people": set(), "networks": [], "customNetworks": [], "autoNetworks": [], "autoHow": {}} for b in loc_data.get("branches", [])]
     by_id = {b["id"]: b for b in branches}
     for ip, location_id in loc_data.get("ipToLocation", {}).items():
         if location_id in by_id:
             by_id[location_id]["networks"].append(ipaddress.ip_network(ip))
             by_id[location_id]["customNetworks"].append(ip)
+    if auto:
+        now = time.time()
+        for ip, entry in loc_data.get("autoIps", {}).items():
+            if entry.get("id") in by_id and auto_alive(entry, now) and ip not in loc_data.get("ipToLocation", {}):
+                by_id[entry["id"]]["networks"].append(ipaddress.ip_network(ip))
+                by_id[entry["id"]]["autoNetworks"].append(ip)
+                by_id[entry["id"]]["autoHow"][ip] = "router" if entry.get("how") == "router" else "moved"
     return branches
 
 
+class AutoMoves:
+    """Who moved from a place to a new public IP, kept a few minutes in memory: enough people together make the IP join that place.
+    One person leaves a hint for the Admin page. Lost on a restart, which only delays the next join.
+    Ai đã chuyển từ một địa điểm sang một IP công cộng mới, giữ vài phút trong bộ nhớ: đủ người cùng chuyển thì IP vào địa điểm đó.
+    Một người để lại gợi ý cho trang Quản trị. Mất khi khởi động lại, chỉ làm lần vào sau chậm hơn."""
+
+    def __init__(self, window: float = AUTO_MOVE_SECONDS):
+        self.window = window
+        self.lock = threading.Lock()
+        self.moves = {}
+        self.hints = {}
+
+    def clear(self) -> None:
+        with self.lock:
+            self.moves.clear()
+            self.hints.clear()
+
+    def note(self, ip: str, place: str, person: str, now: float) -> int:
+        """Counts this person's move to ip from place; returns how many different people moved there from it within AUTO_MOVE_SECONDS.
+        Đếm lần chuyển sang ip từ place của người này; trả về số người khác nhau đã chuyển sang đó từ nơi ấy trong AUTO_MOVE_SECONDS."""
+        with self.lock:
+            if len(self.moves) > 1000:
+                self.moves = {k: v for k, v in self.moves.items() if any(now - t <= self.window for p in v.values() for t in p.values())}
+                self.hints = {k: v for k, v in self.hints.items() if now - v[1] <= AUTO_HINT_SECONDS}
+            people = self.moves.setdefault(ip, {}).setdefault(place, {})
+            people[person] = now
+            for who in [w for w, t in people.items() if now - t > self.window]:
+                people.pop(who)
+            self.hints[ip] = (place, now)
+            return len(people)
+
+    def forget(self, ip: str) -> None:
+        with self.lock:
+            self.moves.pop(ip, None)
+            self.hints.pop(ip, None)
+
+    def hint(self, ip: str, now: float):
+        with self.lock:
+            h = self.hints.get(ip)
+        return h[0] if h and now - h[1] <= AUTO_HINT_SECONDS else None
+
+
+AUTO_MOVES = AutoMoves()
+# people behind a learned router sending from a new IP, over a day: the line may have changed while nobody was online
+# những người sau một router đã học gửi từ một IP mới, trong một ngày: đường mạng có thể đã đổi lúc không ai trực tuyến
+ROUTER_SEEN = AutoMoves(ROUTER_WINDOW_SECONDS)
+
+
+def router_place(loc_data: dict, mark: str) -> str:
+    """The place a router mark belongs to: learned on ROUTER_DAYS days or more from settings.AUTO_LOCATION_PEOPLE people or more, and never seen at another place.
+    Địa điểm của một dấu router: đã học trong từ ROUTER_DAYS ngày trở lên từ settings.AUTO_LOCATION_PEOPLE người trở lên, và chưa từng thấy ở nơi khác."""
+    entry = (loc_data.get("routerMarks") or {}).get(mark) or {}
+    if entry.get("shared") or len(entry.get("people") or []) < settings.AUTO_LOCATION_PEOPLE or len(entry.get("days") or []) < ROUTER_DAYS:
+        return ""
+    return entry.get("id") or ""
+
+
+def learn_router(mark: str, place: str, person: str, now: float) -> None:
+    """A person sent this router mark from an IP an admin or IT named for place: remember who and which day; seen at two places, the
+    mark is dropped for good (a MAC shared by several routers). Written only when something new is learned.
+    Một người đã gửi dấu router này từ một IP mà quản trị hay IT gắn cho place: nhớ ai và ngày nào; thấy ở hai nơi thì dấu bị bỏ hẳn
+    (MAC dùng chung cho nhiều router). Chỉ ghi khi học được điều mới."""
+    day = datetime.fromtimestamp(now, LOCAL_TZ).strftime("%Y-%m-%d")
+    who = hashlib.sha256(person.encode()).hexdigest()[:12]
+    entry = (LOCATIONS.read().get("routerMarks") or {}).get(mark) or {}
+    if entry.get("shared") or (entry.get("id") == place and who in (entry.get("people") or []) and day in (entry.get("days") or [])):
+        return
+
+    def learn(d):
+        marks = d.setdefault("routerMarks", {})
+        e = marks.get(mark)
+        if e is None:
+            if len(marks) >= ROUTER_MAX_MARKS:
+                return
+            e = marks[mark] = {"id": place, "people": [], "days": []}
+        if e.get("shared"):
+            return
+        if e["id"] != place:
+            marks[mark] = {"id": "", "shared": True}
+            return
+        e["people"] = sorted(set(e["people"]) | {who})[-20:]
+        e["days"] = sorted(set(e["days"]) | {day})[-ROUTER_DAYS:]
+    LOCATIONS.mutate(learn)
+
+
+def is_public_ip(text: str) -> bool:
+    try:
+        return ipaddress.ip_address(text).is_global
+    except ValueError:
+        return False
+
+
+def suggested_place(ip: str, now: float):
+    """The place one person moved to ip from, while ip belongs to no place yet: the Admin page offers it beside the unnamed group.
+    Địa điểm mà một người đã chuyển từ đó sang ip, khi ip chưa thuộc nơi nào: trang Quản trị gợi ý nó cạnh nhóm chưa đặt tên."""
+    place = AUTO_MOVES.hint(ip, now) or ROUTER_SEEN.hint(ip, now)
+    return place if place and not branch_of({"latestIp": ip}, all_branches()) else None
+
+
+def note_ip_move(old, new: dict, now: float) -> None:
+    """After each saved send: a computer that sent from a place's IP a moment ago and now sends from a new public IP counts towards
+    that IP joining the place. Also marks an IP that joined as still used. Off with AUTO_LOCATIONS=0.
+    Sau mỗi lần gửi đã ghi: máy vừa gửi từ IP của một địa điểm và giờ gửi từ một IP công cộng mới thì được đếm cho việc IP đó vào
+    địa điểm. Cũng đánh dấu IP đã tự vào là vẫn được dùng. Tắt bằng AUTO_LOCATIONS=0."""
+    if not settings.AUTO_LOCATIONS:
+        return
+    ip = str(new.get("ip") or "")
+    if not is_public_ip(ip):
+        return
+    loc_data = LOCATIONS.read()
+    entry = loc_data.get("autoIps", {}).get(ip)
+    if entry and ip not in loc_data.get("ipToLocation", {}):
+        if not auto_alive(entry, now):
+            LOCATIONS.mutate(lambda d: d.get("autoIps", {}).pop(ip, None))
+        elif now * 1000 - (entry.get("lastSeen") or 0) > AUTO_SEEN_EVERY * 1000:
+            def seen(d):
+                if ip in d.get("autoIps", {}):
+                    d["autoIps"][ip]["lastSeen"] = int(now * 1000)
+            LOCATIONS.mutate(seen)
+            return
+        else:
+            return
+    mark = new.get("routerMark") if isinstance(new.get("routerMark"), str) else ""
+    if mark:
+        # learned only on IPs that IT or an admin named: an IP that joined by itself never teaches a mark, so a mistake cannot spread
+        # chỉ học trên IP do IT hay quản trị gắn: IP tự vào không bao giờ dạy dấu, để một lần sai không lan ra
+        named = branch_of({"latestIp": ip}, all_branches(auto=False))
+        if named:
+            learn_router(mark, named, person_key(new), now)
+            return
+    if ip in loc_data.get("autoRefused", []):
+        return
+    branches = all_branches()
+    if branch_of({"latestIp": ip}, branches):
+        return
+    how = "moved"
+    place = router_place(LOCATIONS.read(), mark) if mark else ""
+    if place:
+        how = "router"
+        if ROUTER_SEEN.note(ip, place, person_key(new), now) < settings.AUTO_LOCATION_PEOPLE:
+            return
+    else:
+        old_ip = str((old or {}).get("ip") or "")
+        if not old_ip or old_ip == ip or now - ((old or {}).get("updatedAt") or 0) / 1000 > AUTO_MOVE_SECONDS:
+            return
+        place = branch_of({"latestIp": old_ip}, branches)
+        if not place or AUTO_MOVES.note(ip, place, person_key(new), now) < settings.AUTO_LOCATION_PEOPLE:
+            return
+
+    def join(d):
+        if ip in d.get("ipToLocation", {}) or ip in d.get("autoRefused", []):
+            return False
+        auto = {k: v for k, v in d.get("autoIps", {}).items() if auto_alive(v, now)}
+        if len(auto) >= AUTO_MAX_IPS:
+            return False
+        auto[ip] = {"id": place, "at": int(now * 1000), "lastSeen": int(now * 1000), "how": how}
+        d["autoIps"] = auto
+        return True
+    if LOCATIONS.mutate(join):
+        AUDIT_LOG.write(action="location-auto-join", ip=ip, id=place, how=how)
+    AUTO_MOVES.forget(ip)
+    ROUTER_SEEN.forget(ip)
+
+
+SAVE_LISTENERS.append(note_ip_move)
+
+
 def unnamed_groups(rows: list, branches: list, now: float) -> list:
-    """People not in any branch yet, grouped by the most recent public IP; bigger groups first.
-    Người chưa thuộc chi nhánh nào, gom theo IP công cộng gửi gần nhất; nhóm đông lên trước."""
+    """People not in any branch yet, grouped by the most recent public IP; bigger groups first. suggest: the place one person moved
+    from to that IP lately (AutoMoves), for the admin to confirm in one step.
+    Người chưa thuộc chi nhánh nào, gom theo IP công cộng gửi gần nhất; nhóm đông lên trước. suggest: địa điểm một người vừa chuyển từ
+    đó sang IP này (AutoMoves), để quản trị xác nhận một bước."""
     groups = {}
     for r in rows:
         ip = r.get("latestIp")
         if not ip or now - r["updatedAt"] / 1000 > KEEP_LOCATION_DAYS * 86400 or branch_of(r, branches):
             continue
         groups.setdefault(ip, []).append(r["name"])
-    return [{"ip": ip, "people": sorted(name)} for ip, name in sorted(groups.items(), key=lambda x: (-len(x[1]), x[0]))]
+    out = []
+    for ip, name in sorted(groups.items(), key=lambda x: (-len(x[1]), x[0])):
+        g = {"ip": ip, "people": sorted(name)}
+        place = AUTO_MOVES.hint(ip, now) or ROUTER_SEEN.hint(ip, now)
+        if place and any(b["id"] == place for b in branches):
+            g["suggest"] = place
+        out.append(g)
+    return out
 
 
 def edit_location(d: dict, body: dict) -> None:
@@ -102,6 +313,26 @@ def edit_location(d: dict, body: dict) -> None:
     # sai dạng thì ném ValueError
     ip = str(ipaddress.ip_address(str(body.get("ip"))))
     ip_map, locations = d.setdefault("ipToLocation", {}), d.setdefault("branches", [])
+    auto = d.get("autoIps", {})
+    # an IP that joined by itself: removed, it never joins by itself again; confirmed, it is named by hand
+    # IP tự vào: gỡ thì không bao giờ tự vào lại; xác nhận thì thành gắn tay
+    if body.get("removeAuto") is True:
+        entry = auto.pop(ip, None)
+        refused = [x for x in d.get("autoRefused", []) if x != ip][-(AUTO_MAX_IPS - 1):]
+        d["autoRefused"] = refused + [ip]
+        return {"action": "auto-remove", "ip": ip, "id": (entry or {}).get("id")}
+    if body.get("confirmAuto") is True:
+        entry = auto.pop(ip, None)
+        if not entry or entry.get("id") not in {b["id"] for b in all_branches()}:
+            raise ValueError(tx("no such branch"))
+        ip_map[ip] = entry["id"]
+        return {"action": "auto-confirm", "ip": ip, "id": entry["id"]}
+    if body.get("remove") is not True:
+        # named by hand from now on
+        # từ giờ là gắn tay
+        auto.pop(ip, None)
+        if ip in d.get("autoRefused", []):
+            d["autoRefused"] = [x for x in d["autoRefused"] if x != ip]
     if body.get("remove") is True:
         location_id = ip_map.pop(ip, None)
         # a location set on the board with no network left is dropped too; enough is logged to set it again by hand
@@ -284,7 +515,7 @@ PERSON_FIELDS_BY_ROLE = {
 }
 BRANCH_FIELDS_ALL = frozenset({"id", "name", "lat", "lon", "isHq"})
 BRANCH_FIELDS_BY_ROLE = {
-    ADMIN: BRANCH_FIELDS_ALL | {"customNetworks"},
+    ADMIN: BRANCH_FIELDS_ALL | {"customNetworks", "autoNetworks", "autoHow"},
     VIEWER: BRANCH_FIELDS_ALL,
     WALL: BRANCH_FIELDS_ALL,
 }
@@ -658,6 +889,16 @@ def branch_name_for_ip(ip: str) -> str:
     return next((b["name"] for b in branches if b["id"] == branch_id), "")
 
 
+def same_place(a: str, b: str) -> bool:
+    """Two IPs of one branch or location, as an office with two Internet lines sends from; an IP of no place matches nothing. Only IPs
+    that IT or an admin named count: an IP that joined a place by itself never does (all_branches).
+    Hai IP của cùng một chi nhánh hay địa điểm, như văn phòng có hai đường Internet gửi đi; IP không thuộc nơi nào thì không khớp gì.
+    Chỉ tính IP do IT hay quản trị gắn: IP tự vào một địa điểm không bao giờ được tính (all_branches)."""
+    branches = all_branches(auto=False)
+    place = branch_of({"latestIp": a}, branches)
+    return bool(place) and place == branch_of({"latestIp": b}, branches)
+
+
 def tv_action(path: str, body: dict, actor: str) -> tuple:
     """View a request, approve, revoke, rename a screen. Returns (the part for the log, the part to send back).
     Xem yêu cầu, duyệt, thu hồi, đổi tên màn hình. Trả (phần ghi nhật ký, phần trả về)."""
@@ -931,7 +1172,7 @@ def _raw_data(now: float) -> dict:
             # what ai-worker stopped or asked about across the team in the last 7 days, totals only
             # những gì ai-worker đã chặn hay hỏi trên cả team trong 7 ngày qua, chỉ số tổng
             "blocked7d": blocks_since(devices, this_hour - 7 * 24 + 1),
-            "branches": [{"id": b["id"], "name": b["name"], "lat": b["lat"], "lon": b["lon"], "isHq": b["isHq"], "customNetworks": b["customNetworks"]} for b in branches],
+            "branches": [{"id": b["id"], "name": b["name"], "lat": b["lat"], "lon": b["lon"], "isHq": b["isHq"], "customNetworks": b["customNetworks"], "autoNetworks": b["autoNetworks"], "autoHow": b["autoHow"]} for b in branches],
             "unnamedGroups": unnamed_groups(rows, branches, now), "team": team_summary(rows)}
 
 

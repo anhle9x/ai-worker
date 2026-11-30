@@ -66,6 +66,7 @@ The window inside Telegram (`TELEGRAM_APP=1`) sends nothing through Telegram's s
 | `name`, `account`, `enteredAccount` | Declared name and Claude account email |
 | `ip`, `lanIp`, `ipHistory` | Sending IP (taken from the connection), internal IP, the last 10 IPs of 30 days. The history is built by the server, never sent by the computer |
 | `hardwareMark` | One-way hash of the computer's own id; computers with the same mark count as one; never shown |
+| `routerMark` | 6 hex of a salted hash of the router's MAC, sent only when the company package has `"routerMark": true`; learned per office in the `locations` document (`routerMarks`) to let a new IP join that office; never shown |
 | `openSessions`, `working`, `waiting` | Session counts |
 | `ledger` | Tokens and money per hour, last 8 days |
 | `tasks`, `delegating` | Tasks delegated to Gemini, ChatGPT and Gemma, per hour and now |

@@ -288,6 +288,10 @@ def clean_payload(d, now: float):
     # dấu phần cứng đã băm một chiều: cùng máy vật lý dù plugin cài lại có mã máy mới
     if isinstance(d.get("hardwareMark"), str) and re.fullmatch(r"[0-9a-f]{32}", d["hardwareMark"]):
         out["hardwareMark"] = d["hardwareMark"]
+    # 6 hex of a salted hash of the router's MAC, sent only where the company turned it on: tells an office's new IP (board/views.py)
+    # 6 ký tự hex của bản băm có muối từ MAC của router, chỉ gửi nơi công ty đã bật: nhận ra IP mới của một văn phòng (board/views.py)
+    if isinstance(d.get("routerMark"), str) and re.fullmatch(r"[0-9a-f]{6}", d["routerMark"]):
+        out["routerMark"] = d["routerMark"]
     # IP history written by the server (ingest replaces whatever the device sent)
     # lịch sử IP do máy chủ ghi (ingest ghi đè phần máy gửi lên)
     history = []
@@ -361,7 +365,7 @@ def _clean_again(d: dict, now: float):
             out[field] = text
     for field in SESSION_COUNTS:
         out[field] = d[field]
-    for field in ("tools", "hardwareMark"):
+    for field in ("tools", "hardwareMark", "routerMark"):
         if field in d:
             out[field] = d[field]
     history = []
@@ -562,7 +566,7 @@ def _steady(m: dict) -> tuple:
 # (see DeviceCache._write_state, late)
 # các trường cho biết máy là của ai và ở đâu: khi chúng đổi thì ghi ngay vào dòng devices, kể cả khi có bộ nhận
 # (xem DeviceCache._write_state, late)
-IDENTITY_FIELDS = ("device", "name", "account", "enteredAccount", "lanIp", "ip", "pluginVersion", "hardwareMark", "assistants")
+IDENTITY_FIELDS = ("device", "name", "account", "enteredAccount", "lanIp", "ip", "pluginVersion", "hardwareMark", "routerMark", "assistants")
 # how often state_loop writes the devices rows held back (see late)
 # state_loop ghi các dòng devices đang để sau bao lâu một lần (xem late)
 LATE_WRITE_SECONDS = 30
@@ -1329,6 +1333,11 @@ def decide(kept, d: dict, now: float, kind: str, last_full=None) -> tuple:
     return SAVED, kind
 
 
+# called with (old row, new row, time) after each saved send; board/views.py adds the one that lets a new IP join a place by itself
+# được gọi với (dòng cũ, dòng mới, thời điểm) sau mỗi lần gửi đã ghi; board/views.py thêm người nghe cho IP mới tự vào một địa điểm
+SAVE_LISTENERS = []
+
+
 def save_ingest(d: dict, now: float, kind: str = "v1", decided: bool = False, stamp=None) -> str:
     """Save one send and say what was done (SAVED, NEED_FULL or STALE). The IP history comes from the device's previous row, never from the device.
     kind is send_kind() of what was sent. stamp: the times its hours are written with (order.Stamps), by default the send's own
@@ -1372,7 +1381,15 @@ def save_ingest(d: dict, now: float, kind: str = "v1", decided: bool = False, st
             DEVICES.merge(new, {k: d.get(k) or {} for k in HOUR_KINDS}, int(time.time()), again=again, stamp=stamp)
         else:
             DEVICES.save(dict(new, **replace_hours(d)), int(time.time()), lazy=True, cleaned=True, again=again, stamp=stamp)
-        return SAVED
+    # outside the lock: a listener may write another store (the places an IP joins by itself, board/views.py), and a failing one never
+    # loses the send
+    # ngoài khoá: người nghe có thể ghi kho khác (địa điểm mà IP tự vào, board/views.py), và người nghe lỗi không bao giờ làm mất lần gửi
+    for listener in SAVE_LISTENERS:
+        try:
+            listener(old, new, now)
+        except Exception as e:  # noqa: BLE001
+            sys.stderr.write("save listener: %s\n" % e)
+    return SAVED
 
 
 def save_device(d: dict) -> None:

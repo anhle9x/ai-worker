@@ -44,9 +44,12 @@ export type ShareConfig = {
   /** Hosts of the Go receiver this machine may send to besides those under the webhook's own domain (docs/RECEIVER.md, section 4). */
   /** Các máy chủ của bộ nhận Go mà máy này được gửi tới, ngoài các máy chủ dưới chính tên miền của webhook (docs/RECEIVER.vi.md, mục 4). */
   ingestHosts: string[]
+  /** Send a 6-hex mark of the router this machine sits behind, so the board knows an office's new IP (off unless the company turns it on). */
+  /** Gửi một dấu 6 ký tự hex của router máy đang đứng sau, để bảng nhận ra IP mới của một văn phòng (tắt trừ khi công ty bật). */
+  routerMark: boolean
 }
 
-export const SHARE_OFF: ShareConfig = { enabled: false, name: '', account: '', folders: [], viewBoard: false, webhook: '', ingestKey: '', viewCode: '', ingestHosts: [] }
+export const SHARE_OFF: ShareConfig = { enabled: false, name: '', account: '', folders: [], viewBoard: false, webhook: '', ingestKey: '', viewCode: '', ingestHosts: [], routerMark: false }
 
 export function readShareConfig(raw: unknown, home: string): ShareConfig {
   const c = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -73,6 +76,7 @@ export function readShareConfig(raw: unknown, home: string): ShareConfig {
     ingestHosts: (Array.isArray(c.ingestHosts) ? c.ingestHosts : [])
       .map(v => text(v).toLowerCase())
       .filter(h => /^[a-z0-9.-]+$/.test(h) && h.includes('.')),
+    routerMark: c.routerMark === true,
   }
 }
 
@@ -142,6 +146,9 @@ export type MachineSummary = {
   /** One-way hash of the computer's own hardware id: a reinstalled plugin gets a new `device` but the same mark. */
   /** Dấu phần cứng của máy đã băm một chiều: cài lại plugin có `device` mới nhưng vẫn cùng dấu. */
   hardwareMark?: string
+  /** A 6-hex mark of the router this machine sits behind, only when the company turned it on (`routerMark` in the shipped settings). */
+  /** Dấu 6 ký tự hex của router máy đang đứng sau, chỉ khi công ty đã bật (`routerMark` trong cấu hình phát kèm). */
+  routerMark?: string
 }
 
 /** The rate-limit windows worth keeping from a reading: the known kinds, the percent clamped, the reset as ms. */
@@ -291,6 +298,47 @@ export function parseHardwareId(out: string): string | undefined {
   return id && /[1-9a-f]/.test(id) ? id : undefined
 }
 
+/**
+ * Commands that print the router's MAC on macOS and Linux: the default gateway, then its entry in the neighbour table. Windows has no `sh`:
+ * it runs `route print` (parseDefaultGateway) then `arp -a <gateway>`. None sends anything out.
+ */
+/** Các lệnh in MAC của router trên macOS và Linux: cổng mặc định, rồi dòng của nó trong bảng hàng xóm. Windows không có `sh`: chạy `route print` (parseDefaultGateway) rồi `arp -a <cổng>`. Không lệnh nào gửi gì ra ngoài. */
+export const ROUTER_PROBES: string[][] = [
+  ['sh', '-c', 'gw=$(route -n get default 2>/dev/null | awk \'/gateway:/{print $2}\'); [ -n "$gw" ] && arp -n "$gw"'],
+  ['sh', '-c', 'set -- $(ip -4 route show default 2>/dev/null | head -1); [ "$1" = default ] && [ "$2" = via ] && ip neigh show "$3" dev "$5"'],
+]
+
+/** The Windows default gateway in `route print -4 0.0.0.0`, the lowest metric first. */
+/** Cổng mặc định của Windows trong `route print -4 0.0.0.0`, metric thấp nhất trước. */
+export function parseDefaultGateway(out: string): string | undefined {
+  let best: { ip: string; metric: number } | undefined
+  for (const m of out.matchAll(/^\s*0\.0\.0\.0\s+0\.0\.0\.0\s+(\d+\.\d+\.\d+\.\d+)\s+\S+\s+(\d+)/gm)) {
+    if (!best || Number(m[2]) < best.metric) best = { ip: m[1]!, metric: Number(m[2]) }
+  }
+  return best?.ip
+}
+
+// a MAC shared by several routers or made up by a virtual machine is no mark of one place: VRRP, HSRP, GLBP, VMware, Hyper-V, VirtualBox
+// MAC dùng chung cho nhiều router hay do máy ảo đặt ra thì không phải dấu của một nơi: VRRP, HSRP, GLBP, VMware, Hyper-V, VirtualBox
+const SHARED_MAC_PREFIXES = ['00:00:5e', '00:00:0c:07:ac', '00:07:b4', '00:50:56', '00:0c:29', '00:05:69', '00:1c:14', '00:15:5d', '08:00:27']
+
+/** The router's MAC in the output of `arp` (macOS, Windows) or `ip neigh` (Linux), lower case with colons; undefined for one the computer made up (the locally administered bit, as Docker and phones sharing 4G use), multicast, or shared. */
+/** MAC của router trong kết quả `arp` (macOS, Windows) hay `ip neigh` (Linux), chữ thường, phân cách bằng dấu hai chấm; undefined với MAC do máy tự đặt (bit locally administered, như Docker và điện thoại phát 4G), multicast, hoặc dùng chung. */
+export function parseNeighborMac(out: string): string | undefined {
+  const m = /(?<![0-9a-f:-])([0-9a-f]{1,2}(?:[:-][0-9a-f]{1,2}){5})(?![0-9a-f:-])/i.exec(out)?.[1]
+  if (!m) return undefined
+  const mac = m.split(/[:-]/).map(b => b.padStart(2, '0').toLowerCase()).join(':')
+  const first = parseInt(mac.slice(0, 2), 16)
+  if (first & 0x03 || /^(00:){5}00$/.test(mac) || SHARED_MAC_PREFIXES.some(p => mac.startsWith(p))) return undefined
+  return mac
+}
+
+/** What the machine sends instead of the router's MAC: 6 hex of a salted SHA-256. Short on purpose: each mark fits tens of thousands of real MACs, so a home router cannot be looked up from it. */
+/** Thứ máy gửi thay cho MAC của router: 6 ký tự hex của SHA-256 có muối. Cố ý ngắn: mỗi dấu ứng với hàng chục nghìn MAC thật, nên không tra ra được router nhà ai. */
+export function routerMark(mac: string): string {
+  return sha256Hex(`ai-worker-router-mark|${mac}`).slice(0, 6)
+}
+
 /** What the machine sends instead of its id: the first 32 hex of a salted SHA-256, so the id cannot be read back. */
 /** Thứ máy gửi thay cho mã gốc: 32 ký tự hex đầu của SHA-256 có muối, không đọc ngược ra mã được. */
 export function hardwareMark(id: string): string {
@@ -411,7 +459,7 @@ export function buildMachineSummary(
   sessions: readonly (TeamState & { seenAt?: number })[],
   ledger: Ledger | undefined,
   now: number,
-  who: { device: string; name: string; account: string; lanIp?: string; enteredAccount?: string; assistants?: Assistants; pluginVersion?: string; hardwareMark?: string },
+  who: { device: string; name: string; account: string; lanIp?: string; enteredAccount?: string; assistants?: Assistants; pluginVersion?: string; hardwareMark?: string; routerMark?: string },
   delegations: readonly Delegation[] = [],
 ): MachineSummary {
   const fromHour = Math.floor(now / 3_600_000) - LEDGER_HOURS
@@ -453,11 +501,12 @@ export function buildMachineSummary(
       c[j.worker]++
     }
   }
-  const { lanIp, enteredAccount, assistants, pluginVersion, hardwareMark, ...id } = who
+  const { lanIp, enteredAccount, assistants, pluginVersion, hardwareMark, routerMark, ...id } = who
   return {
     v: 1, ...id, ...(lanIp ? { lanIp } : {}), ...(enteredAccount ? { enteredAccount } : {}), ...(assistants ? { assistants } : {}), ...(quota ? { quota } : {}),
     ...(pluginVersion ? { pluginVersion } : {}),
     ...(hardwareMark ? { hardwareMark } : {}),
+    ...(routerMark ? { routerMark } : {}),
     ...(Object.keys(subagents).length ? { subagents } : {}),
     ...(Object.keys(waitingFor).length ? { waitingFor } : {}),
     ...(Object.keys(blocks).length ? { blocks } : {}),

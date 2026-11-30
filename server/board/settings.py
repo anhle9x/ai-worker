@@ -313,6 +313,16 @@ RECEIVER_PEOPLE_SECONDS = max(0.0, float(os.environ.get("RECEIVER_PEOPLE_SECONDS
 # mọi giờ của ngày đó, một lô của bộ nhận được ghi chung, không có điểm lưu cho từng dòng, và lịch sử của nó để cho history_loop ghi
 # (muộn tới 30 giây). 0 là quay về cách cũ; server/test_apply_paths.py chạy cả hai.
 RECEIVER_FAST_APPLY = os.environ.get("RECEIVER_FAST_APPLY", "1").strip() != "0"
+# A new public IP joins a place by itself when two people or more of that place move to it within minutes (an office whose Internet lines
+# take turns or change); the Admin page marks it, and can confirm or remove it. 0 turns it off; IPs that joined stay until removed.
+# Một IP công cộng mới tự vào một địa điểm khi từ hai người trở lên của nơi đó cùng chuyển sang nó trong vài phút (văn phòng có các đường
+# Internet thay phiên hay đổi IP); trang Quản trị đánh dấu nó, và xác nhận hay gỡ được. 0 là tắt; IP đã tự vào thì ở lại tới khi bị gỡ.
+AUTO_LOCATIONS = os.environ.get("AUTO_LOCATIONS", "1").strip() != "0"
+# How many different people must bring a new IP before it joins a place (default 2). 1 suits an office of one or two people, but then one
+# person who walks from the office to a café within 15 minutes brings the café's IP; the Admin page shows it and can remove it.
+# Cần bao nhiêu người khác nhau mang một IP mới vào thì nó mới vào một địa điểm (mặc định 2). 1 hợp với văn phòng một hai người, nhưng khi
+# đó một người đi từ văn phòng ra quán cà phê trong 15 phút sẽ mang IP của quán vào; trang Quản trị hiện nó và gỡ được.
+AUTO_LOCATION_PEOPLE = max(1, int(os.environ.get("AUTO_LOCATION_PEOPLE", "2").strip() or 2))
 # The live feed of the board from the receiver (docs/RECEIVER.md, section 3): RECEIVER_LIVE_URL is the receiver's address as the boards
 # reach it (https://ingest.example.com), RECEIVER_BOARD_ORIGIN the board's own (https://aiworker.example.com), the only page the receiver lets
 # open the feed. Both, with RECEIVER=1, open POST /sse/ticket and add the receiver to the pages' connect-src; either missing, neither happens.

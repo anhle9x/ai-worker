@@ -16,6 +16,7 @@ Từ ngày [ngày], [công ty] sẽ cài plugin AI Worker cho Claude Code trên 
 - Tên của bạn, email tài khoản Claude, mã máy, địa chỉ IP nội bộ và IP công cộng của máy; máy chủ nhớ các IP nội bộ mỗi máy đã dùng trong 30 ngày
 - Email bạn gõ lúc cài plugin, nếu có gõ
 - Dấu máy: mã cố định của máy tính đã băm một chiều, không đọc ngược ra mã gốc được. Dấu này chỉ để bảng nhận ra cùng một máy khi cài lại plugin, không hiện trên bảng
+- [Chỉ khi công ty bật dấu router] Dấu router: 6 ký tự lấy từ bản băm một chiều của địa chỉ router mà máy bạn đang kết nối. Rất nhiều router chung một dấu, nên không biết được là router nào hay ở đâu. Dấu này chỉ để bảng nhận ra IP mới của văn phòng bạn, không hiện trên bảng
 - Số phiên đang mở, Claude đang làm việc hay đang chờ bạn, và vì sao chờ: xin quyền, câu hỏi, hay cần đăng nhập lại (không bao giờ có nội dung nó hỏi)
 - [Chỉ khi có cài bộ nối cho Codex, Cursor và Gemini CLI] Với từng công cụ đó: số phiên đang mở, đang làm hay đang chờ bạn
 - Số token đã dùng, chi phí ước tính, số việc giao cho từng trợ lý, phần hạn mức đã dùng

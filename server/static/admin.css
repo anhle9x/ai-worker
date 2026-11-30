@@ -85,3 +85,5 @@ summary{cursor:pointer;color:var(--m);padding:6px 0}
 .qt-menu-list a{color:#e8fbff;text-decoration:none;font-size:12px;padding:7px 12px;white-space:nowrap}
 .qt-menu-list a:hover,.qt-menu-list a:focus-visible{background:rgba(94,230,240,.12);outline:none}
 .qt-menu-list.to-left{left:auto;right:0}
+.qt-hint{display:block;margin-top:4px;color:var(--s)}
+.qt-auto{flex:none;padding:0 6px;border-radius:5px;border:1px solid currentColor;color:var(--yellow)}

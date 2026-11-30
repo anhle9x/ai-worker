@@ -12,7 +12,7 @@ import type { EngineInterface, Register, ToolCallResult } from 'claude-code'
 import type { Activity, BlockKind, Job, TeamState, WorkerId } from '../types'
 import { MAX_SHOT_BYTES, applyPlan, describeTool, finishPlan, folderName, mergeActivity, savedActivity, sayEntry, shotFile, shotName, staleSessionFiles, unusedShots, youEntry } from './activity'
 import { EDIT_TOOLS, addUsage, buildFileEdit, compactKeepInstructions, compactedNotice, contextAdvice, contextFill, contextNoteForClaude, contextWarning, costDelta, formatUsd, shortCount, toUsage } from './edits'
-import { answerModel, buildMachineSummary, PACE_MIN_MS, quotaWarning, HARDWARE_ID_PROBES, hardwareMark, LAN_IP_PROBES, mergeShare, mergeTeam, newDeviceId, OPEN_MS, parseHardwareId, parseLanIp, parseSessionFile, permissionPrompted, readShareConfig, SHARE_OFF, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, toQuota } from './team'
+import { answerModel, buildMachineSummary, PACE_MIN_MS, quotaWarning, HARDWARE_ID_PROBES, hardwareMark, LAN_IP_PROBES, mergeShare, parseDefaultGateway, parseNeighborMac, ROUTER_PROBES, routerMark, mergeTeam, newDeviceId, OPEN_MS, parseHardwareId, parseLanIp, parseSessionFile, permissionPrompted, readShareConfig, SHARE_OFF, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, toQuota } from './team'
 import { chatTitle, cleanTitle, newTitles, nextTitle, notePrompt, noteRename, titleDue } from './titles'
 import { lastCost, logSpend, readLedger, rememberCost, repairLedgerOnce, writeLedger, writeLongSpend, type LedgerIo } from './ledger'
 import { DEVICE_KEY, GEMMA_BOARD_KEY, send, type SendMem, type SendTarget } from './send'
@@ -642,6 +642,36 @@ async function officeAddress($: EngineInterface, now: number): Promise<string | 
   return ip
 }
 
+let router: { at: number; mark?: string } | undefined
+
+/** The mark of the router this machine sits behind, read again with the office address; undefined unless the company turned it on, or when no MAC is found (VPN, phone sharing 4G). */
+/** Dấu của router máy đang đứng sau, đọc lại cùng nhịp với địa chỉ văn phòng; undefined trừ khi công ty đã bật, hay khi không thấy MAC (VPN, điện thoại phát 4G). */
+async function routerMarkNow($: EngineInterface, now: number): Promise<string | undefined> {
+  if (!share.routerMark) return undefined
+  if (router && now - router.at < LAN_IP_EVERY_MS) return router.mark
+  const run = async (argv: string[]) => {
+    try {
+      const r = await $.process.run(argv)
+      return r.exitCode === 0 ? r.stdout : ''
+    } catch {
+      // not this system's command
+      // không phải lệnh của hệ này
+      return ''
+    }
+  }
+  let mac: string | undefined
+  for (const argv of ROUTER_PROBES) {
+    mac = parseNeighborMac(await run(argv))
+    if (mac) break
+  }
+  if (!mac) {
+    const gw = parseDefaultGateway(await run(['route', 'print', '-4', '0.0.0.0']))
+    if (gw) mac = parseNeighborMac(await run(['arp', '-a', gw]))
+  }
+  router = { at: now, mark: mac ? routerMark(mac) : undefined }
+  return router.mark
+}
+
 /** Sending has failed since `since` (undefined while it works); the page shows it, the app toasts it once per outage. */
 /** Việc gửi đã lỗi từ `since` (undefined khi đang chạy được); trang hiện nó, app báo một lần cho mỗi đợt sự cố. */
 let shareFail: { since: number; error: string } | undefined
@@ -804,7 +834,7 @@ async function shareOnce($: EngineInterface) {
       const device = await machineId($)
       const lanIp = await officeAddress($, now)
       const summary = buildMachineSummary(sessions, ledger, now, {
-        device, name: share.name, account, lanIp, enteredAccount, pluginVersion: await pluginVersion($), hardwareMark: await machineMark($),
+        device, name: share.name, account, lanIp, enteredAccount, pluginVersion: await pluginVersion($), hardwareMark: await machineMark($), routerMark: await routerMarkNow($, now),
         ...(own
           ? {
               assistants: {

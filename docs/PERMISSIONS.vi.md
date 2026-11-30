@@ -38,6 +38,7 @@ Máy chủ chỉ tin IP ghi trong yêu cầu khi yêu cầu đi qua proxy trên 
 | Số lần ai-worker đã chặn trên cả team trong 7 ngày qua, chỉ số đếm (`blocked7d`) | Có | Có | Không |
 | Việc giao cho ChatGPT, Gemini hay Gemma: mỗi việc một biên bản, ai, trợ lý nào, độ dài, đã chặn gì, bước kiểm câu trả lời thấy gì, dấu vân tay của đề bài; không bao giờ có chữ | Có | Không | Không |
 | Nhóm máy chưa đặt tên | Có | Không | Không |
+| Mạng tự vào một văn phòng, và văn phòng được gợi ý cạnh nhóm máy chưa đặt tên | Có | Không | Không |
 | Bảng chữ `/board` | Có | Có | Không |
 | Trang `/admin` và gói cài | Có | Không | Không |
 
