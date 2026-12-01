@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.63.1 - 2026-12-01
+
+### Changed
+- The switch in the menu bar window's Settings is called **Install updates automatically**, not "Update by itself", the same words as the box on the new-version card, in English and Vietnamese alike.
+
 ## 0.63.0 - 2026-12-01
 
 ### Changed

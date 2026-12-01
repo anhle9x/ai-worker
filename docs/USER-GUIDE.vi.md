@@ -249,7 +249,7 @@ Trong **Cài đặt** có thể bật tắt thông báo và chọn chờ bao lâ
 - **Windows:** mở file .msi; nó tự thay app đang cài.
 - **Ubuntu:** mở file .deb bằng App Center, hoặc `sudo apt install ./ai-worker-menubar.deb`.
 
-**Tự cập nhật:** khi bảng có bản cập nhật có chữ ký, app tự cập nhật: một thông báo, rồi "Đang tải bản … 40%" và "Đang cài…" trong menu và trong Cài đặt, rồi tự mở lại ở bản mới (Ubuntu hỏi mật khẩu máy). Có trục trặc thì app nói lý do và giữ bản cũ. Tắt **Tự cập nhật** trong Cài đặt nếu muốn chỉ cập nhật khi mình chọn.
+**Tự cập nhật:** khi bảng có bản cập nhật có chữ ký, app tự cập nhật: một thông báo, rồi "Đang tải bản … 40%" và "Đang cài…" trong menu và trong Cài đặt, rồi tự mở lại ở bản mới (Ubuntu hỏi mật khẩu máy). Có trục trặc thì app nói lý do và giữ bản cũ. Tắt **Tự động cài bản mới** trong Cài đặt nếu muốn chỉ cập nhật khi mình chọn.
 
 **Trong Cài đặt,** dòng **Phiên bản app** cho biết số bản của app và lúc nó hỏi bảng gần nhất; **Kiểm tra bản mới** hỏi ngay, **Có gì mới** mở danh sách thay đổi. Khi có bản mới, dòng đó báo luôn, kèm nút **Tải về** làm đúng như dòng trong menu.
 

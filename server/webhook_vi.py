@@ -202,7 +202,6 @@ VI = {
     "Version {n} is ready": "Đã có bản {n}",
     "Download": "Tải về",
     "Check for updates": "Kiểm tra bản mới",
-    "Update by itself": "Tự cập nhật",
     "Close": "Đóng",
     "Version history": "Lịch sử phiên bản",
     "You're up to date!": "Bạn đang dùng bản mới nhất!",
