@@ -58,6 +58,43 @@ echo "$old" | python3 -c 'import json, sys; u = json.load(sys.stdin).get("update
 echo "{\"version\": \"$LINUX\"}" > "$APPDIR/config.json"
 python3 "$APPDIR/ai-worker-indicator.py" --once | python3 -c 'import json, sys; sys.exit(0 if json.load(sys.stdin).get("update") is None else 1)' \
   && check ok "an up-to-date Ubuntu icon offers nothing" || check no "an up-to-date Ubuntu icon offers nothing"
+# the Ubuntu icon updates itself: sign-app-updates.sh signs the code with a test key, the icon fetches and checks it with a one-time
+# ticket, and the helper (here not as root, on a copy of /usr/lib) checks again and swaps the files; a manifest signed by another key is refused
+# biểu tượng Ubuntu tự cập nhật: sign-app-updates.sh ký mã bằng khoá thử, biểu tượng lấy và kiểm bằng vé dùng một lần, và chương trình phụ
+# (ở đây không chạy root, trên bản sao của /usr/lib) kiểm lại rồi thay file; bản kê ký bằng khoá khác bị từ chối
+SIGNED="$TMP/signed"
+mkdir -p "$SIGNED/packaging" "$SIGNED/server/menubar"
+cp "$ROOT/packaging/sign-app-updates.sh" "$SIGNED/packaging/"
+cp "$ROOT/server/menubar/ai-worker-indicator.py" "$ROOT/server/menubar/ai-worker.1m.py" "$ROOT/server/menubar/vi.json" "$SIGNED/server/menubar/"
+echo "{\"mac\": \"1.0\", \"windows\": \"1.0\", \"linux\": \"$LINUX\"}" > "$SIGNED/server/menubar/app-versions.json"
+ssh-keygen -q -t ed25519 -N "" -C test -f "$TMP/key"
+echo "ai-worker $(cut -d' ' -f1,2 "$TMP/key.pub")" > "$TMP/signers"
+KEY="$TMP/key" SIGNERS="$TMP/signers" bash "$SIGNED/packaging/sign-app-updates.sh" > "$TMP/sign.log" 2>&1
+kill $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
+MENUBAR_TEST_DIR="$SIGNED/server/menubar" python3 "$ROOT/tests/menubar/fake_server.py" "$PORT" > "$TMP/server2.log" 2>&1 &
+SERVER=$!
+for _ in $(seq 1 30); do grep -q ready "$TMP/server2.log" && break; sleep 0.5; done
+rm -f "$AI_WORKER_MENUBAR_DIR/menubar-session" "$AI_WORKER_MENUBAR_DIR/menubar-pending.json"
+echo "{\"server\": \"http://127.0.0.1:$PORT\", \"lang\": \"en\"}" > "$AI_WORKER_MENUBAR_DIR/menubar.json"
+cp "$SIGNED/server/menubar/update-signers" "$APPDIR/update-signers"
+cp "$ROOT/server/menubar/update-helper.py" "$APPDIR/update-helper"
+echo '{"server": "x", "version": "2.6"}' > "$APPDIR/config.json"
+python3 "$APPDIR/ai-worker-indicator.py" --once > /dev/null; sleep 1
+offer="$(python3 "$APPDIR/ai-worker-indicator.py" --once)"
+echo "$offer" | python3 -c 'import json, sys; u = json.load(sys.stdin).get("update") or {}; sys.exit(0 if u.get("version") == sys.argv[1] and u.get("auto") is True else 1)' "$LINUX" \
+  && check ok "the server offers a signed Ubuntu update" || check no "the server offers a signed Ubuntu update: $(echo "$offer" | cut -c1-200)"
+folder="$(cd "$APPDIR" && python3 -c 'import importlib.util, sys; s = importlib.util.spec_from_file_location("i", "ai-worker-indicator.py"); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.fetch_update(sys.argv[1], sys.argv[2]))' "http://127.0.0.1:$PORT" "$LINUX" 2>&1)"
+[ -s "$folder/package.tar" ] && check ok "the icon fetches the package with a ticket and checks it" || check no "the icon fetches the package with a ticket and checks it: $folder"
+AI_WORKER_HELPER_TEST_LIB="$APPDIR" python3 "$APPDIR/update-helper" "$folder/package.tar" "$folder/manifest" "$folder/manifest.sig" > "$TMP/helper.log" 2>&1
+python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1]))["version"] == sys.argv[2] else 1)' "$APPDIR/config.json" "$LINUX" \
+  && cmp -s "$APPDIR/ai-worker-indicator.py" "$ROOT/server/menubar/ai-worker-indicator.py" \
+  && check ok "the helper checks again and installs the new files" || check no "the helper checks again and installs the new files: $(cat "$TMP/helper.log")"
+ssh-keygen -q -t ed25519 -N "" -C other -f "$TMP/other"
+echo '{"server": "x", "version": "2.6"}' > "$APPDIR/config.json"
+rm -f "$folder/manifest.sig"
+ssh-keygen -q -Y sign -f "$TMP/other" -n ai-worker-app "$folder/manifest" < /dev/null
+AI_WORKER_HELPER_TEST_LIB="$APPDIR" python3 "$APPDIR/update-helper" "$folder/package.tar" "$folder/manifest" "$folder/manifest.sig" > "$TMP/helper2.log" 2>&1 \
+  && check no "a manifest signed by another key is refused" || check ok "a manifest signed by another key is refused"
 # http is only for this very computer: a name that merely starts with localhost is refused
 # http chỉ dành cho chính máy này: tên chỉ bắt đầu bằng localhost bị từ chối
 echo '{"server": "http://localhost.evil.example.com", "lang": "en"}' > "$AI_WORKER_MENUBAR_DIR/menubar.json"

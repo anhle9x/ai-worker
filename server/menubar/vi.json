@@ -43,5 +43,17 @@
  "Open {name}": "Mở {name}",
  "A new version of {name} is ready": "Đã có bản mới của {name}",
  "Open the icon's menu and choose Update to version {v}": "Mở menu của biểu tượng và chọn Cập nhật lên bản {v}",
- "Update to version {v}": "Cập nhật lên bản {v}"
+ "Update to version {v}": "Cập nhật lên bản {v}",
+ "Updating to version {v}…": "Đang tự cập nhật lên bản {v}…",
+ "Checking version {v}…": "Đang kiểm bản {v}…",
+ "Downloading version {v}… {p}%": "Đang tải bản {v}… {p}%",
+ "Installing version {v}…": "Đang cài bản {v}…",
+ "Could not update to version {v}": "Chưa cập nhật được bản {v}",
+ "Still on version {v}: {why}": "Vẫn dùng bản {v}: {why}",
+ "the update is not signed with this app's key": "bản cập nhật không có chữ ký đúng của app",
+ "the update is for another app or is not newer": "bản cập nhật không đúng app hoặc không mới hơn",
+ "the download is damaged": "file tải về bị hỏng",
+ "the new version did not start": "bản mới không chạy được",
+ "{name} is now version {v}": "{name} đã lên bản {v}",
+ "Updated from version {old}": "Đã cập nhật từ bản {old}"
 }

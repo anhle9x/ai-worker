@@ -52,11 +52,25 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 cp "$HERE/../vi.json" "$APP/Contents/Resources/vi.json"
 # the app's own version, from app-versions.json: the server reads it back from the .zip and the app compares it to say a new one is ready
 # số bản của app, lấy từ app-versions.json: máy chủ đọc lại từ file .zip và app so số này để báo có bản mới
-VERSION="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["mac"])' "$HERE/../app-versions.json")"
+VERSION="${MAC_APP_VERSION:-$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["mac"])' "$HERE/../app-versions.json")}"
 python3 -c 'import json, sys; json.dump({"server": sys.argv[1].rstrip("/"), "lang": sys.argv[2], "name": sys.argv[3], "dialect": sys.argv[5], "version": sys.argv[6]}, open(sys.argv[4], "w"))' \
   "$SERVER" "$LANG_CODE" "$NAME" "$APP/Contents/Resources/config.json" "$DIALECT" "$VERSION"
 
 BUNDLE_ID="com.ai-worker.menubar.$(printf '%s' "$SERVER" | shasum -a 256 | cut -c1-8)"
+
+# The key that signs this app's updates stays on this Mac, never on the server: an app installs an update only when its manifest
+# carries this key's signature, so a server taken over cannot push other code. Made once, with a passphrase ssh-keygen asks for;
+# keep it with the team's other keys. A new key means every app must be installed by hand once more.
+# Khoá ký bản cập nhật của app nằm trên máy Mac này, không bao giờ trên máy chủ: app chỉ cài bản cập nhật khi bản kê mang chữ ký
+# của khoá này, nên máy chủ bị chiếm cũng không đẩy được mã khác. Tạo một lần, với mật khẩu ssh-keygen hỏi; giữ cùng các khoá khác
+# của nhóm. Đổi khoá thì mọi app phải cài tay thêm một lần.
+SIGN_KEY="${MAC_APP_SIGN_KEY:-$HOME/.ai-worker/mac-app-signing-key}"
+if [ ! -f "$SIGN_KEY" ]; then
+  mkdir -p "$(dirname "$SIGN_KEY")" && chmod 700 "$(dirname "$SIGN_KEY")"
+  echo "Making the key that signs app updates: $SIGN_KEY (choose a passphrase and keep it)"
+  ssh-keygen -q -t ed25519 -C "ai-worker-mac-app" -f "$SIGN_KEY"
+fi
+printf 'ai-worker-mac namespaces="ai-worker-app" %s\n' "$(cut -d' ' -f1,2 "$SIGN_KEY.pub")" > "$APP/Contents/Resources/update-signers"
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -83,6 +97,13 @@ codesign --verify --strict "$APP"
 ZIP="$OUT/$(printf '%s' "$NAME" | tr ' ' '-')-menu-bar-mac-app.zip"
 rm -f "$ZIP"
 ( cd "$OUT" && ditto -c -k --keepParent "$NAME.app" "$ZIP" )
+# the manifest an installed app checks before it updates itself: what it is, which version, and the exact bytes of the .zip
+# bản kê app đã cài kiểm trước khi tự cập nhật: là gì, bản nào, và đúng từng byte của file .zip
+MANIFEST="$ZIP.manifest"
+printf 'app=ai-worker-menubar-mac\nversion=%s\nbundle=%s\nsize=%s\nsha256=%s\n' "$VERSION" "$BUNDLE_ID" "$(stat -f %z "$ZIP")" \
+  "$(shasum -a 256 "$ZIP" | cut -d' ' -f1)" > "$MANIFEST"
+rm -f "$MANIFEST.sig"
+ssh-keygen -Y sign -q -f "$SIGN_KEY" -n ai-worker-app "$MANIFEST"
 
 # the same app as a disk image: opening it shows the app next to Applications, to drag across
 # cùng app đó dạng ổ đĩa ảo: mở ra thấy app cạnh thư mục Applications, chỉ việc kéo sang
@@ -103,4 +124,5 @@ xattr -wx com.apple.FinderInfo "000000000000000004000000000000000000000000000000
 hdiutil detach -quiet "$MNT"
 hdiutil convert -quiet "$BUILD/rw.dmg" -format UDZO -o "$DMG" -ov
 echo "Built: $ZIP"
+echo "Signed: $MANIFEST.sig (copy the .manifest and .manifest.sig next to the .zip on the server)"
 echo "Built: $DMG"

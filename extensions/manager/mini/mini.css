@@ -228,3 +228,5 @@ li.auth .dot{background:var(--bad)} li.auth .val{color:var(--bad)} li.auth .bar 
 .appver .btn[disabled]{opacity:.6;cursor:default}
 .appver .appver-new .btn{flex:none;padding:5px 14px}
 .appver [hidden]{display:none}
+.appver .appver-auto{display:flex;align-items:center;gap:8px;margin-top:8px}
+.appver .appver-auto input{margin:0}

@@ -158,6 +158,7 @@ public class MenuBarPopup : Form
         if (message == "quit") { Hide(); if (QuitRequested != null) QuitRequested(); return; }
         if (message == "login:on" || message == "login:off") { if (LoginChanged != null) LoginChanged(message == "login:on"); return; }
         if (message == "check") { if (CheckRequested != null) CheckRequested(); return; }
+        if (message == "auto:on" || message == "auto:off") { if (AutoChanged != null) AutoChanged(message == "auto:on"); return; }
         if (message == "update") { if (UpdateRequested != null) UpdateRequested(); return; }
         int height;
         if (message != null && message.StartsWith("h:") && int.TryParse(message.Substring(2), out height)) AnimateTo(Math.Min(MAX_HEIGHT, Math.Max(MIN_HEIGHT, height)));
@@ -210,6 +211,7 @@ public class MenuBarPopup : Form
     // dòng Phiên bản trong Cài đặt: hỏi máy chủ ngay, và mở chỗ tải bản app mới hơn
     public event Action CheckRequested;
     public event Action UpdateRequested;
+    public event Action<bool> AutoChanged;
 
     // answers the page the way the macOS app does: window.appState({login: true|false})
     // trả lời trang như app macOS: window.appState({login: true|false})
@@ -222,12 +224,12 @@ public class MenuBarPopup : Form
     // versions are only digits and dots, so they go into the script as they are, anything else is dropped
     // như trên kèm số bản của app, lúc máy chủ trả lời gần nhất (ms từ 1970, 0 khi chưa có) và bản mới hơn hay "";
     // số bản chỉ có chữ số và dấu chấm nên đưa thẳng vào đoạn mã, thứ khác bị bỏ
-    public void TellState(bool on, string version, long checkedMs, string update)
+    public void TellState(bool on, string version, long checkedMs, string update, string status = "", bool? auto = null)
     {
         var ok = new System.Text.RegularExpressions.Regex(@"^\d{1,6}(\.\d{1,6}){0,3}$");
         var v = ok.IsMatch(version ?? "") ? "\"" + version + "\"" : "null";
         var u = ok.IsMatch(update ?? "") ? "\"" + update + "\"" : "\"\"";
-        if (ready) view.CoreWebView2.ExecuteScriptAsync("window.appState&&window.appState({login:" + (on ? "true" : "false") + ",version:" + v + ",checked:" + checkedMs + ",update:" + u + "})");
+        if (ready) view.CoreWebView2.ExecuteScriptAsync("window.appState&&window.appState({login:" + (on ? "true" : "false") + ",version:" + v + ",checked:" + checkedMs + ",update:" + u + ",status:" + new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(status ?? "") + ",auto:" + (auto == null ? "null" : auto.Value ? "true" : "false") + "})");
     }
 
     public void Open(string url, string server)

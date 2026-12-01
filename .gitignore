@@ -38,3 +38,9 @@ server/menubar/AI-Worker-Plugin.msi
 # the location helper built by packaging/locate-mac/build-locate.sh: kept, not rebuilt, since its signature carries the permission
 # app định vị do packaging/locate-mac/build-locate.sh dựng: giữ lại, không dựng lại, vì chữ ký của nó mang quyền vị trí
 packaging/locate-mac/build/
+# menu bar app updates signed by packaging/sign-app-updates.sh, and the public key the Ubuntu .deb carries: made at each release
+# bản cập nhật app thanh menu ký bằng packaging/sign-app-updates.sh, và khoá công khai gói .deb Ubuntu mang theo: tạo mỗi lần phát hành
+server/menubar/AI-Worker.msi.manifest
+server/menubar/AI-Worker.msi.manifest.sig
+server/menubar/AI-Worker-linux-app.tar*
+server/menubar/update-signers

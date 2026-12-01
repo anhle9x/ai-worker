@@ -101,7 +101,105 @@ def update_of(data, server):
     linux = (data.get("apps") or {}).get("linux") if isinstance(data.get("apps"), dict) else None
     if not isinstance(linux, dict) or linux.get("path") != "/menubar/install-ubuntu.deb" or not is_newer(linux.get("version"), VERSION):
         return None
-    return {"version": linux["version"], "url": server.rstrip("/") + linux["path"]}
+    return {"version": linux["version"], "url": server.rstrip("/") + linux["path"], "auto": linux.get("auto") is True}
+
+
+# ---- updating itself: the server only hands out files; the signature in the manifest decides ----
+# ---- tự cập nhật: máy chủ chỉ phát file; chữ ký trong bản kê quyết định ----
+HELPER = os.path.join(HERE, "update-helper")
+# the command the .deb puts in /usr/bin to start this icon
+# lệnh gói .deb đặt trong /usr/bin để mở biểu tượng này
+MENUBAR_LAUNCHER = "ai-worker-menubar"
+SIGNERS = os.path.join(HERE, "update-signers")
+UPDATE_FROM = os.path.join(os.path.dirname(core.SESSION), "menubar-update-from")
+UPDATE_FAILED = os.path.join(os.path.dirname(core.SESSION), "menubar-update-failed")
+AUTO_UPDATE = os.path.join(os.path.dirname(core.SESSION), "menubar-auto-update")
+
+
+def read_text(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def can_update_itself():
+    """Installed by the .deb with its helper and the release key's public half, with pkexec and ssh-keygen there, and not turned off.
+    Được gói .deb cài kèm chương trình phụ và nửa công khai của khoá phát hành, có pkexec và ssh-keygen, và không bị tắt."""
+    import shutil
+    return (os.path.isfile(HELPER) and os.path.getsize(SIGNERS) > 20 if os.path.isfile(SIGNERS) else False) \
+        and bool(shutil.which("pkexec")) and bool(shutil.which("ssh-keygen")) and read_text(AUTO_UPDATE) != "off"
+
+
+def fetch_update(server, version, progress=lambda pct: None):
+    """Fetch the signed manifest, check it with the installed key (the helper checks again as root), fetch the package with a
+    one-time ticket and check its size and sha256. Returns the folder holding package.tar, manifest and manifest.sig; ValueError says why not.
+    Lấy bản kê có chữ ký, kiểm bằng khoá đã cài (chương trình phụ kiểm lại bằng root), lấy gói bằng vé dùng một lần và kiểm cỡ, sha256.
+    Trả thư mục chứa package.tar, manifest và manifest.sig; ValueError nói lý do khi không được."""
+    import hashlib
+    import tempfile
+    import urllib.request
+    cookie = "session=" + read_session()
+    status, data, _ = core.call(server, "GET", "/mini/app/linux", cookie=cookie)
+    manifest, signature = (data or {}).get("manifest"), (data or {}).get("signature")
+    if status != 200 or not isinstance(manifest, str) or not isinstance(signature, str):
+        raise ValueError(tx("Cannot reach the server"))
+    work = tempfile.mkdtemp(prefix="ai-worker-update-")
+    for name, text in (("manifest", manifest), ("manifest.sig", signature)):
+        with open(os.path.join(work, name), "w", encoding="utf-8") as f:
+            f.write(text)
+    with open(os.path.join(work, "manifest"), "rb") as f:
+        checked = subprocess.run(["ssh-keygen", "-Y", "verify", "-f", SIGNERS, "-I", "ai-worker", "-n", "ai-worker-app",
+                                  "-s", os.path.join(work, "manifest.sig")], stdin=f, capture_output=True, timeout=30)
+    if checked.returncode != 0:
+        raise ValueError(tx("the update is not signed with this app's key"))
+    fields = dict(line.split("=", 1) for line in manifest.splitlines() if "=" in line)
+    size = int(fields["size"]) if fields.get("size", "").isdigit() else 0
+    if fields.get("app") != "ai-worker-menubar-linux" or fields.get("version") != version or not is_newer(version, VERSION) \
+            or not 0 < size < 20_000_000 or not re.fullmatch(r"[0-9a-f]{64}", fields.get("sha256", "")):
+        raise ValueError(tx("the update is for another app or is not newer"))
+    status, data, _ = core.call(server, "POST", "/mini/app/ticket", cookie=cookie)
+    if status != 200 or not isinstance((data or {}).get("ticket"), str):
+        raise ValueError(tx("Cannot reach the server"))
+    req = urllib.request.Request(server.rstrip("/") + "/mini/app/linux/package", headers={"User-Agent": core.UA, "Cookie": cookie, "X-Ticket": data["ticket"]})
+    got, digest, last = bytearray(), hashlib.sha256(), -1
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+    try:
+        with urllib.request.build_opener(NoRedirect).open(req, timeout=60) as r:
+            while True:
+                chunk = r.read(65536)
+                if not chunk:
+                    break
+                got += chunk
+                digest.update(chunk)
+                if len(got) > size:
+                    break
+                pct = len(got) * 100 // size
+                if pct // 5 != last:
+                    last = pct // 5
+                    progress(pct)
+    except OSError:
+        raise ValueError(tx("Cannot reach the server")) from None
+    if len(got) != size or digest.hexdigest() != fields["sha256"]:
+        raise ValueError(tx("the download is damaged"))
+    with open(os.path.join(work, "package.tar"), "wb") as f:
+        f.write(got)
+    return work
+
+
+def after_update():
+    """At start: after an update, say it worked, or that the old version stayed.
+    Lúc mở: sau khi cập nhật, báo đã xong, hoặc vẫn giữ bản cũ."""
+    came_from = read_text(UPDATE_FROM)
+    if not came_from:
+        return
+    core.remove(UPDATE_FROM)
+    if came_from != VERSION:
+        core.remove(UPDATE_FAILED)
+        core.notify(tx("{name} is now version {v}", name=NAME, v=VERSION), tx("Updated from version {old}", old=came_from))
 
 
 def remind_update(update):
@@ -149,7 +247,9 @@ def look():
         return view
     core.remind(data)
     update = update_of(data, server)
-    if update:
+    # an update this icon will install by itself is announced when it starts, not with the "open the menu" reminder
+    # bản cập nhật biểu tượng này sẽ tự cài thì được báo lúc bắt đầu, không bằng lời nhắc "mở menu"
+    if update and not (update["auto"] and can_update_itself() and read_text(UPDATE_FAILED) != update["version"]):
         remind_update(update)
     now_ms = time.time() * 1000
     limit = data.get("notifyMinutes", 10)
@@ -272,6 +372,50 @@ def run_gui():
     ind.set_title(NAME)
     busy = threading.Lock()
     latest = {}
+    # what the update is doing ("Downloading version 2.7… 40%"), shown in the menu and the window; "" when idle
+    # việc cập nhật đang làm ("Đang tải bản 2.7… 40%"), hiện trong menu và khung; "" khi rảnh
+    updating = {"text": ""}
+
+    def set_updating(text):
+        updating["text"] = text
+        if latest.get("view"):
+            show(latest["view"])
+        if web.get("tell"):
+            web["tell"]()
+        return False
+
+    def start_update(version):
+        """Fetch and check in the background, then let the root helper install it (Ubuntu asks for the password), then start again.
+        Tải và kiểm ở nền, rồi để chương trình phụ chạy root cài (Ubuntu hỏi mật khẩu), rồi mở lại."""
+        if updating["text"]:
+            return
+        set_updating(tx("Checking version {v}…", v=version))
+        server = core.CFG.get("server", "").rstrip("/")
+
+        def work():
+            import shutil
+            folder = ""
+            try:
+                folder = fetch_update(server, version, lambda pct: GLib.idle_add(set_updating, tx("Downloading version {v}… {p}%", v=version, p=pct)))
+                GLib.idle_add(set_updating, tx("Installing version {v}…", v=version))
+                done = subprocess.run(["pkexec", HELPER] + [os.path.join(folder, n) for n in ("package.tar", "manifest", "manifest.sig")],
+                                      capture_output=True, text=True, timeout=600)
+                if done.returncode != 0:
+                    # 126/127: the password box was cancelled or refused
+                    # 126/127: hộp mật khẩu bị huỷ hoặc từ chối
+                    raise ValueError(tx("the password was not given") if done.returncode in (126, 127) else (done.stderr.strip() or "helper"))
+                core.save_private(UPDATE_FROM, VERSION)
+                subprocess.Popen(["/usr/bin/" + MENUBAR_LAUNCHER] if os.path.exists("/usr/bin/" + MENUBAR_LAUNCHER) else [sys.executable, os.path.abspath(__file__)],
+                                 start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                GLib.idle_add(Gtk.main_quit)
+            except (ValueError, OSError, subprocess.SubprocessError) as e:
+                core.save_private(UPDATE_FAILED, version)
+                core.notify(tx("Could not update to version {v}", v=version), tx("Still on version {v}: {why}", v=VERSION, why=str(e)[:160]))
+                GLib.idle_add(set_updating, "")
+            finally:
+                if folder:
+                    shutil.rmtree(folder, ignore_errors=True)
+        in_background(work)
 
     def item(label, action=None):
         it = Gtk.MenuItem(label=label)
@@ -341,8 +485,11 @@ def run_gui():
             # kèm số bản của app, lúc máy chủ trả lời gần nhất và bản mới hơn: dòng Phiên bản trong Cài đặt của trang
             newer = (latest.get("view") or {}).get("update") or {}
             state = {"login": starts_at_login(), "version": VERSION if is_newer(VERSION, "0") else None,
-                     "checked": int(latest.get("checked", 0) * 1000), "update": newer.get("version", "")}
+                     "checked": int(latest.get("checked", 0) * 1000), "update": newer.get("version", ""), "status": updating["text"],
+                     "auto": (read_text(AUTO_UPDATE) != "off") if os.path.isfile(HELPER) else None}
             web["view"].run_javascript("window.appState&&window.appState(%s)" % json.dumps(state), None, None, None)
+
+        web["tell"] = tell_login
 
         def heard(_content, message):
             # only the small window's own page may ask for these; a page the window was led to elsewhere is ignored
@@ -372,10 +519,11 @@ def run_gui():
                     GLib.idle_add(show, view)
                     GLib.idle_add(tell_login)
                 in_background(check)
+            elif text in ("auto:on", "auto:off"):
+                core.save_private(AUTO_UPDATE, text[5:])
+                tell_login()
             elif text == "update":
-                newer = (latest.get("view") or {}).get("update")
-                if newer:
-                    subprocess.Popen(["xdg-open", newer["url"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                update_now((latest.get("view") or {}).get("update"))
 
         # The package is installed for the whole computer, so removing it asks for an admin password in Ubuntu's own dialog (pkexec).
         # Cancelled or refused: nothing changes. Removed: this person's settings go too, and the icon quits.
@@ -536,11 +684,12 @@ def run_gui():
         else:
             # a newer .deb on the server: the browser downloads it, and opening it upgrades the installed one
             # gói .deb mới hơn trên máy chủ: trình duyệt tải về, mở file là nâng cấp bản đang cài
-            if view.get("update"):
-                url = view["update"]["url"]
-                download = ["xdg-open", url]
-                menu.append(item(tx("Update to version {v}", v=view["update"]["version"]),
-                                 lambda: subprocess.Popen(download, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
+            if updating["text"]:
+                menu.append(item(updating["text"]))
+                menu.append(Gtk.SeparatorMenuItem())
+            elif view.get("update"):
+                newer = view["update"]
+                menu.append(item(tx("Update to version {v}", v=newer["version"]), lambda: update_now(newer)))
                 menu.append(Gtk.SeparatorMenuItem())
             # the menu stays short; the small window is where everything is, as on the Mac
             # menu giữ ngắn; mọi thứ nằm trong khung nhỏ, như trên Mac
@@ -559,6 +708,17 @@ def run_gui():
         ind.set_menu(menu)
         return False
 
+    def update_now(newer):
+        """The menu line or the window's Download: install it here when this icon can, else open the board's download.
+        Dòng trong menu hay nút Tải về của khung: tự cài khi biểu tượng làm được, không thì mở chỗ tải trên bảng."""
+        if not newer:
+            return
+        if newer.get("auto") and can_update_itself():
+            core.remove(UPDATE_FAILED)
+            start_update(newer["version"])
+        else:
+            subprocess.Popen(["xdg-open", newer["url"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     def refresh():
         # after a change from the menu: look again now, without starting a second timer
         # sau khi đổi từ menu: xem lại ngay, không bật thêm bộ hẹn giờ thứ hai
@@ -576,10 +736,17 @@ def run_gui():
             finally:
                 busy.release()
             GLib.idle_add(show, view)
+            # a signed update and nothing against it: start it now, quietly
+            # có bản cập nhật có chữ ký và không có gì cản: bắt đầu ngay, lặng lẽ
+            newer = view.get("update")
+            if newer and newer.get("auto") and not updating["text"] and read_text(UPDATE_FAILED) != newer["version"] and can_update_itself():
+                core.notify(tx("A new version of {name} is ready", name=NAME), tx("Updating to version {v}…", v=newer["version"]))
+                GLib.idle_add(start_update, newer["version"])
             GLib.timeout_add_seconds(PAIR_POLL_SECONDS if view["state"] == "pair" else POLL_SECONDS, tick)
         in_background(work)
         return False
 
+    after_update()
     show({"state": "off", "count": 0, "people": [], "code": "", "server": core.CFG.get("server", "").rstrip("/")})
     tick()
     Gtk.main()

@@ -922,6 +922,9 @@ class MiniHandoff:
 
 
 MINI_HANDOFF = MiniHandoff()
+# one-time tickets a paired menu bar app shows to download its own update: tied to its session, short-lived, sent in a header
+# vé dùng một lần app thanh menu đã ghép trình ra để tải bản cập nhật của nó: gắn với phiên, hạn ngắn, gửi trong header
+APP_TICKETS = MiniHandoff()
 
 
 class WaitTracker:

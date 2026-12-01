@@ -5,6 +5,7 @@
 // Build: build.sh next to this file (swiftc from Apple's Command Line Tools, no Xcode needed).
 // Đóng gói: build.sh cạnh file này (swiftc trong Command Line Tools của Apple, không cần Xcode).
 import AppKit
+import CryptoKit
 import ServiceManagement
 import UserNotifications
 import WebKit
@@ -240,6 +241,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       try? SMAppService.mainApp.register()
       writePrivate("login-set", "1")
     }
+    afterUpdate()
     draw()
     Task { await refresh() }
     timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in Task { await self?.refresh() } }
@@ -311,6 +313,9 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       Task { await refresh(); sendState() }
     case "getUpdate":
       openUpdate()
+    case "autoUpdate":
+      writePrivate("auto-update", body["on"] as? Bool == false ? "off" : "on")
+      sendState()
     default:
       break
     }
@@ -324,7 +329,13 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     let mine = config?.version ?? ""
     let version = mine.range(of: pattern, options: .regularExpression) != nil ? "\"\(mine)\"" : "null"
     let newer = update.map { "\"\($0.version)\"" } ?? "\"\""
-    web.evaluateJavaScript("window.appState && window.appState({login: \(SMAppService.mainApp.status == .enabled), version: \(version), checked: \(Int(lastChecked * 1000)), update: \(newer)})", completionHandler: nil)
+    // the progress line goes in as a JSON string, so its words cannot break out of it
+    // dòng tiến trình đi vào dạng chuỗi JSON, nên chữ trong đó không thoát ra ngoài được
+    // only an app that can update itself shows the switch: it carries the key and sits in a folder it may write
+    // chỉ app tự cập nhật được mới hiện công tắc: có khoá và nằm trong thư mục ghi được
+    let autoJSON = bundle.url(forResource: "update-signers", withExtension: nil) == nil ? "null" : (readFile("auto-update") == "off" ? "false" : "true")
+    let statusJSON = (try? JSONSerialization.data(withJSONObject: [updating ?? ""], options: [])).flatMap { String(data: $0, encoding: .utf8) }.map { String($0.dropFirst().dropLast()) } ?? "\"\""
+    web.evaluateJavaScript("window.appState && window.appState({login: \(SMAppService.mainApp.status == .enabled), version: \(version), checked: \(Int(lastChecked * 1000)), update: \(newer), status: \(statusJSON), auto: \(autoJSON)})", completionHandler: nil)
   }
 
   /// Unpair on the server, forget the session, stop starting at login, move the app to the Trash (it can be put back), quit.
@@ -357,7 +368,10 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
 
   func showMenu() {
     let menu = NSMenu()
-    if let u = update {
+    if let text = updating {
+      menu.addItem(withTitle: text, action: nil, keyEquivalent: "").isEnabled = false
+      menu.addItem(.separator())
+    } else if let u = update {
       menu.addItem(withTitle: tx("Update to version {v}", ["v": u.version]), action: #selector(openUpdate), keyEquivalent: "").target = self
       menu.addItem(.separator())
     }
@@ -493,14 +507,196 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
           path.range(of: "^/menubar/install-mac\\.(dmg|zip)$", options: .regularExpression) != nil,
           isNewer(version, than: config?.version ?? "") else { update = nil; return }
     update = (version, path)
+    // the server has a signed package and this app can replace itself: update now, quietly, showing only the progress
+    // máy chủ có gói có chữ ký và app này tự thay được: cập nhật ngay, lặng lẽ, chỉ hiện tiến trình
+    let auto = mac["auto"] as? Bool == true && canUpdateItself() && readFile("auto-update") != "off"
+    if auto && updating == nil && readFile("update-failed") != version {
+      notify(tx("A new version of {name} is ready", ["name": appName]), tx("Updating to version {v}…", ["v": version]), id: "update-" + version)
+      Task { await updateItself(to: version) }
+      return
+    }
     if readFile("update-notified") == version { return }
     writePrivate("update-notified", version)
-    let content = UNMutableNotificationContent()
-    content.title = tx("A new version of {name} is ready", ["name": appName])
-    content.body = tx("Open the icon's menu and choose Update to version {v}", ["v": version])
-    Task { try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "update-" + version, content: content, trigger: nil)) }
+    notify(tx("A new version of {name} is ready", ["name": appName]), tx("Open the icon's menu and choose Update to version {v}", ["v": version]), id: "update-" + version)
   }
-  @objc func openUpdate() { if let u = update, let url = URL(string: server + u.path) { NSWorkspace.shared.open(url) } }
+  func notify(_ title: String, _ body: String, id: String) {
+    let content = UNMutableNotificationContent()
+    content.title = title
+    content.body = body
+    Task { try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) }
+  }
+  /// The menu line: update in place when the app can, else open the board's download (an admin's browser).
+  /// Dòng trong menu: tự cập nhật khi app làm được, không thì mở chỗ tải trên bảng (trình duyệt của quản trị).
+  @objc func openUpdate() {
+    guard let u = update else { return }
+    if canUpdateItself() && updating == nil {
+      removeFile("update-failed")
+      Task { await updateItself(to: u.version) }
+    } else if let url = URL(string: server + u.path) {
+      NSWorkspace.shared.open(url)
+    }
+  }
+
+  // MARK: updating itself
+  // MARK: tự cập nhật
+
+  /// What the update is doing, for the menu and the Settings tab: "Downloading version 1.3… 40%", "Installing…"; nil when idle.
+  /// Việc cập nhật đang làm, cho menu và thẻ Cài đặt: "Đang tải bản 1.3… 40%", "Đang cài…"; nil khi rảnh.
+  var updating: String?
+
+  /// The app replaces itself only from a folder it may write, not from a copy macOS runs from a hidden place (App Translocation),
+  /// and only when it carries the public key the manifest must be signed with.
+  /// App chỉ tự thay khi nằm trong thư mục ghi được, không phải bản macOS chạy từ chỗ ẩn (App Translocation),
+  /// và chỉ khi có khoá công khai mà bản kê phải được ký bằng.
+  func canUpdateItself() -> Bool {
+    if readFile("auto-update") == "off" { return false }
+    let path = bundle.bundleURL.path
+    return !path.contains("/AppTranslocation/") && bundle.url(forResource: "update-signers", withExtension: nil) != nil
+      && FileManager.default.isWritableFile(atPath: bundle.bundleURL.deletingLastPathComponent().path)
+  }
+
+  @MainActor func setUpdating(_ text: String?) {
+    updating = text
+    sendState()
+  }
+
+  /// Fetch the signed manifest, check its signature with the key inside this app, fetch the package with a one-time ticket,
+  /// check its size and sha256, unpack it next to this app, check it is the same app (bundle id, server, signature intact) and newer,
+  /// then hand over to a small script that swaps the two once this app has quit, opens the new one, and puts the old one back
+  /// if the new one does not start within 30 seconds.
+  /// Lấy bản kê có chữ ký, kiểm chữ ký bằng khoá trong app này, lấy gói bằng vé dùng một lần, kiểm cỡ và sha256, giải nén cạnh app này,
+  /// kiểm đúng là app này (bundle id, máy chủ, chữ ký còn nguyên) và mới hơn, rồi giao cho một script nhỏ đổi chỗ hai bản khi app này đã thoát,
+  /// mở bản mới, và trả bản cũ về nếu bản mới không chạy được trong 30 giây.
+  @MainActor func updateItself(to version: String) async {
+    let failed = { (why: String) in
+      self.writePrivateFailed(version)
+      self.setUpdating(nil)
+      self.notify(tx("Could not update to version {v}", ["v": version]), tx("Still on version {v}: {why}", ["v": config?.version ?? "?", "why": why]), id: "update-failed-" + version)
+    }
+    setUpdating(tx("Checking version {v}…", ["v": version]))
+    let token = readFile("session")
+    let cookie = N.session + "=" + token
+    guard let m = await call("GET", "/mini/app/mac", cookie: cookie), m.status == 200,
+          let manifestText = m.json["manifest"] as? String, let signature = m.json["signature"] as? String else { return failed(tx("Cannot reach the server")) }
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("aiw-update-" + UUID().uuidString, isDirectory: true)
+    try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    defer { try? FileManager.default.removeItem(at: tmp) }
+    let manifestFile = tmp.appendingPathComponent("manifest"), sigFile = tmp.appendingPathComponent("manifest.sig")
+    guard (try? Data(manifestText.utf8).write(to: manifestFile)) != nil, (try? Data(signature.utf8).write(to: sigFile)) != nil,
+          let signers = bundle.url(forResource: "update-signers", withExtension: nil),
+          run("/usr/bin/ssh-keygen", ["-Y", "verify", "-f", signers.path, "-I", "ai-worker-mac", "-n", "ai-worker-app", "-s", sigFile.path], input: manifestFile) == 0
+    else { return failed(tx("the update is not signed with this app's key")) }
+    var fields: [String: String] = [:]
+    for line in manifestText.split(separator: "\n") {
+      let parts = line.split(separator: "=", maxSplits: 1).map(String.init)
+      if parts.count == 2 { fields[parts[0]] = parts[1] }
+    }
+    let mine = config?.version ?? ""
+    guard fields["app"] == "ai-worker-menubar-mac", let v = fields["version"], v == version, isNewer(v, than: mine),
+          fields["bundle"] == bundle.bundleIdentifier, let size = Int(fields["size"] ?? ""), size > 0, size < 50_000_000,
+          let sha = fields["sha256"], sha.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil
+    else { return failed(tx("the update is for another app or is not newer")) }
+    guard let t = await call("POST", "/mini/app/ticket", cookie: cookie, origin: server), t.status == 200, let ticket = t.json["ticket"] as? String
+    else { return failed(tx("Cannot reach the server")) }
+    // the package, read in pieces so the menu can show how far it is
+    // gói, đọc từng phần để menu hiện đã tới đâu
+    guard let url = URL(string: server + "/mini/app/mac/package") else { return failed("url") }
+    var req = URLRequest(url: url)
+    req.setValue(cookie, forHTTPHeaderField: "Cookie")
+    req.setValue(ticket, forHTTPHeaderField: "X-Ticket")
+    req.timeoutInterval = 60
+    var data = Data()
+    do {
+      let (bytes, resp) = try await http.bytes(for: req)
+      guard (resp as? HTTPURLResponse)?.statusCode == 200 else { return failed(tx("Cannot reach the server")) }
+      var last = -1
+      for try await byte in bytes {
+        data.append(byte)
+        if data.count > size { break }
+        let pct = data.count * 100 / size
+        if pct / 5 != last { last = pct / 5; setUpdating(tx("Downloading version {v}… {p}%", ["v": version, "p": String(pct)])) }
+      }
+    } catch { return failed(tx("Cannot reach the server")) }
+    let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    guard data.count == size, digest == sha else { return failed(tx("the download is damaged")) }
+    setUpdating(tx("Installing version {v}…", ["v": version]))
+    // unpacked next to this app, so the swap is a rename on the same disk
+    // giải nén cạnh app này, để đổi chỗ chỉ là đổi tên trên cùng ổ đĩa
+    let zip = tmp.appendingPathComponent("app.zip")
+    let parent = bundle.bundleURL.deletingLastPathComponent()
+    let staging = parent.appendingPathComponent("." + bundle.bundleURL.lastPathComponent + ".update", isDirectory: true)
+    try? FileManager.default.removeItem(at: staging)
+    guard (try? data.write(to: zip)) != nil, run("/usr/bin/ditto", ["-x", "-k", zip.path, staging.path]) == 0,
+          let found = try? FileManager.default.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil).first(where: { $0.pathExtension == "app" }),
+          let newBundle = Bundle(url: found), newBundle.bundleIdentifier == bundle.bundleIdentifier,
+          let cfgURL = newBundle.url(forResource: "config", withExtension: "json"), let cfgData = try? Data(contentsOf: cfgURL),
+          let cfg = try? JSONDecoder().decode(Config.self, from: cfgData), cfg.server == config?.server, cfg.version == version,
+          run("/usr/bin/codesign", ["--verify", "--strict", found.path]) == 0
+    else { try? FileManager.default.removeItem(at: staging); return failed(tx("the update is for another app or is not newer")) }
+    _ = run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", found.path])
+    // the script outlives this app: it waits for it to quit, swaps, opens the new one, and puts the old one back if it does not start
+    // script sống lâu hơn app này: chờ app thoát, đổi chỗ, mở bản mới, và trả bản cũ về nếu bản mới không chạy
+    let script = tmp.deletingLastPathComponent().appendingPathComponent("aiw-swap-" + UUID().uuidString + ".sh")
+    let body = """
+    #!/bin/sh
+    PID="$1"; OLD="$2"; NEW="$3"; DATA="$4"; VER="$5"; STAGE="$6"
+    while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done
+    BAK="$OLD.update-old"
+    rm -rf "$BAK"
+    mv "$OLD" "$BAK" || { rm -rf "$STAGE"; echo "$VER" > "$DATA/update-failed"; open "$OLD"; exit 1; }
+    if ! mv "$NEW" "$OLD"; then mv "$BAK" "$OLD"; rm -rf "$STAGE"; echo "$VER" > "$DATA/update-failed"; open "$OLD"; exit 1; fi
+    rm -rf "$STAGE"
+    rm -f "$DATA/update-ok"
+    open "$OLD"
+    i=0
+    while [ $i -lt 60 ]; do
+      if [ "$(cat "$DATA/update-ok" 2>/dev/null)" = "$VER" ]; then rm -rf "$BAK"; rm -f "$0"; exit 0; fi
+      sleep 0.5; i=$((i+1))
+    done
+    pkill -f "$OLD/Contents/MacOS/MenuBar"
+    sleep 1
+    rm -rf "$OLD"; mv "$BAK" "$OLD"; echo "$VER" > "$DATA/update-failed"; open "$OLD"; rm -f "$0"
+    """
+    guard (try? Data(body.utf8).write(to: script)) != nil else { return failed("script") }
+    writePrivate("update-from", mine)
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/bin/sh")
+    p.arguments = [script.path, String(ProcessInfo.processInfo.processIdentifier), bundle.bundleURL.path, found.path, dataDir.path, version, staging.path]
+    guard (try? p.run()) != nil else { return failed("script") }
+    NSApp.terminate(nil)
+  }
+  func writePrivateFailed(_ version: String) { writePrivate("update-failed", version) }
+
+  /// Runs a system tool and returns its exit code (-1 when it could not start), with a file as its input when given.
+  /// Chạy một công cụ hệ thống và trả mã thoát (-1 khi không chạy được), lấy một file làm đầu vào khi có.
+  func run(_ tool: String, _ args: [String], input: URL? = nil) -> Int32 {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: tool)
+    p.arguments = args
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    if let input, let h = try? FileHandle(forReadingFrom: input) { p.standardInput = h }
+    guard (try? p.run()) != nil else { return -1 }
+    p.waitUntilExit()
+    return p.terminationStatus
+  }
+
+  /// After an update: the new app says it started (the swap script waits for this), and tells the person; after a failed one, says so.
+  /// Sau khi cập nhật: app mới báo đã chạy (script đổi chỗ chờ điều này), và báo người dùng; sau lần hỏng thì nói ra.
+  func afterUpdate() {
+    let mine = config?.version ?? ""
+    writePrivate("update-ok", mine)
+    let from = readFile("update-from")
+    if !from.isEmpty && from != mine {
+      removeFile("update-from")
+      removeFile("update-failed")
+      notify(tx("{name} is now version {v}", ["name": appName, "v": mine]), tx("Updated from version {old}", ["old": from]), id: "updated-" + mine)
+    } else if !from.isEmpty {
+      removeFile("update-from")
+      let v = readFile("update-failed")
+      if !v.isEmpty { notify(tx("Could not update to version {v}", ["v": v]), tx("Still on version {v}: {why}", ["v": mine, "why": tx("the new version did not start")]), id: "update-failed-" + v) }
+    }
+  }
 
   // MARK: the icon
   // MARK: biểu tượng

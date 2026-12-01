@@ -108,6 +108,7 @@ from board.packages import (
     menubar_deb,
     menubar_extension,
     menubar_mac_dmg,
+    app_package,
     menubar_msi,
     menubar_zip,
     tv_mac_zip,
@@ -173,6 +174,7 @@ from board.stores import (
     AUDIT_LOG,
     LOCATIONS,
     MINI_HANDOFF,
+    APP_TICKETS,
     REVOKED_KEYS,
     TEAM,
     TEAM_CSV_MAX_BYTES,
@@ -736,6 +738,36 @@ class Handler(BaseHTTPRequestHandler):
         # script thanh menu hỏi mỗi phút: máy còn dùng thì gia hạn như màn hình TV, tới TV_CEILING_SECONDS thì phải ghép lại
         TV.touch(token, self.client_ip(), y.now)
         self.reply(200, mini_state(token, y.now))
+
+    def get_app_update(self, y: "RequestCtx") -> None:
+        """A paired menu bar app updating itself. /mini/app/mac gives the signed manifest; /mini/app/mac/package gives the package,
+        only against a one-time ticket from POST /mini/app/ticket sent in the X-Ticket header, so a copied request or address fetches nothing.
+        App thanh menu đã ghép tự cập nhật. /mini/app/mac trả bản kê có chữ ký; /mini/app/mac/package trả gói, chỉ khi có vé dùng
+        một lần từ POST /mini/app/ticket gửi trong header X-Ticket, nên chép lại yêu cầu hay địa chỉ cũng không tải được gì."""
+        if not self.is_paired_computer(y):
+            return self.reply(403, {"error": tx("Only a paired computer can do this")})
+        system = self.path.split("/")[3]
+        package = app_package(system)
+        if not package:
+            return self.reply(404, {"error": tx("Not found")})
+        if not self.path.endswith("/package"):
+            return self.reply(200, {"manifest": package["manifest"], "signature": package["signature"]})
+        token = SESSIONS.token_of(y.cookie)
+        if not token or APP_TICKETS.take(self.headers.get("X-Ticket", "")[:64], y.now) != token:
+            return self.reply(403, {"error": tx("Ticket missing or used")})
+        with open(package["path"], "rb") as f:
+            body = f.read()
+        AUDIT_LOG.write(action="menubar-app-update", tv=TV.id_of(token), system=system, clientIp=self.client_ip())
+        self.reply_page(200, body, content_type={"mac": "application/zip", "windows": "application/x-msi"}.get(system, "application/x-tar"))
+
+    def post_app_ticket(self, y: "RequestCtx") -> None:
+        if not self.is_paired_computer(y):
+            return self.reply(403, {"error": tx("Only a paired computer can do this")})
+        try:
+            ticket = APP_TICKETS.issue(SESSIONS.token_of(y.cookie), y.now)
+        except ValueError as e:
+            return self.reply(429, {"error": str(e)})
+        self.reply(200, {"ticket": ticket})
 
     def get_ext_state(self, y: "RequestCtx") -> None:
         """The browser extension asks every minute with its key: renewed like a TV screen, seen on the Admin page like one.
@@ -1942,6 +1974,12 @@ GET_ROUTES = {
     "/data": Route(Handler.get_data, PERM_LOGIN, allow_query=True),
     "/mini": Route(Handler.get_mini, PERM_PUBLIC, allow_query=True),
     "/mini/state": Route(Handler.get_mini_state, PERM_LOGIN),
+    "/mini/app/mac": Route(Handler.get_app_update, PERM_LOGIN),
+    "/mini/app/mac/package": Route(Handler.get_app_update, PERM_LOGIN),
+    "/mini/app/windows": Route(Handler.get_app_update, PERM_LOGIN),
+    "/mini/app/windows/package": Route(Handler.get_app_update, PERM_LOGIN),
+    "/mini/app/linux": Route(Handler.get_app_update, PERM_LOGIN),
+    "/mini/app/linux/package": Route(Handler.get_app_update, PERM_LOGIN),
     "/ext/state": Route(Handler.get_ext_state, PERM_DEVICE_KEY),
     "/ext/data": Route(Handler.get_ext_data, PERM_DEVICE_KEY),
     "/ext/mini": Route(Handler.get_ext_mini, PERM_DEVICE_KEY, allow_query=True),
@@ -2055,6 +2093,7 @@ POST_ROUTES = {
     "/tg/unpair": Route(Handler.tg_unpair, PERM_TG_SESSION, telegram_app=True),
     "/tg/settings": Route(Handler.tg_settings, PERM_TG_SESSION, telegram_app=True),
     "/mini/handoff": Route(Handler.mini_action, PERM_LOGIN, origin_policy=ORIGIN_IF_PRESENT),
+    "/mini/app/ticket": Route(Handler.post_app_ticket, PERM_LOGIN, origin_policy=ORIGIN_IF_PRESENT),
     "/mini/pair": Route(Handler.mini_self_pair, PERM_PUBLIC, origin_policy=ORIGIN_REQUIRED),
     "/mini/settings": Route(Handler.mini_action, PERM_LOGIN, origin_policy=ORIGIN_REQUIRED),
     "/mini/unpair": Route(Handler.mini_action, PERM_LOGIN, origin_policy=ORIGIN_REQUIRED),

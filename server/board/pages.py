@@ -679,6 +679,7 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
             # số bản của chính app, chỉ hiện khi app thanh menu báo cho trang (window.appState có số bản)
             '<div class="row appver" id="appver" hidden><div class="appver-line"><span>__L_appver__</span> <b id="appverNum"></b> <small id="appverChecked"></small></div>'
             '<div id="appverNew" class="appver-new" hidden><span id="appverNewText"></span><button id="appverGet" type="button" class="btn primary">__L_download__</button></div>'
+            '<label class="appver-auto"><input type="checkbox" id="appverAuto"> <span>__L_auto__</span></label>'
             '<div class="appver-btns"><button id="appverCheck" type="button" class="btn">__L_check__</button>'
             '<a id="appverNews" class="btn" target="_blank" rel="noopener">__L_news__</a></div></div>'
             '<small id="saved" role="status"></small>'
@@ -695,7 +696,7 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
             .replace("__L_waiting__", html.escape(tx("Waiting"))).replace("__L_working__", html.escape(tx("Working"))).replace("__L_quota__", html.escape(tx("Quota")))
             .replace("__L_cost__", html.escape(tx("Cost"))).replace("__L_settings__", html.escape(tx("Settings")))
             .replace("__L_appver__", html.escape(tx("App version"))).replace("__L_download__", html.escape(tx("Download")))
-            .replace("__L_check__", html.escape(tx("Check for updates"))).replace("__L_news__", html.escape(tx("What's new")))).encode()
+            .replace("__L_check__", html.escape(tx("Check for updates"))).replace("__L_auto__", html.escape(tx("Update by itself"))).replace("__L_news__", html.escape(tx("What's new")))).encode()
 
 
 # EN / VI switch for the two public pages, which do not load i18n.js. Both pages run this from their own script (the CSP forbids inline scripts).

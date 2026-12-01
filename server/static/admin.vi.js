@@ -275,6 +275,7 @@ window.I18n.add({
   'Menu bar pairing failed': 'Ghép thanh menu không thành',
   'Menu bar pairing refused': 'Ghép thanh menu bị từ chối',
   'Paired a menu bar app': 'Đã ghép app thanh menu',
+  'A menu bar app downloaded its update': 'App thanh menu đã tải bản cập nhật',
   'Key for an AI project sent too often': 'Khoá của dự án AI gửi quá nhiều',
   'Sent an alert to Telegram': 'Gửi tin báo qua Telegram',
   'Turned alerts on for a chat': 'Bật tin báo cho một chat',

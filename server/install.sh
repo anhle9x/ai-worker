@@ -12,6 +12,77 @@ case "${AI_WORKER_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in
 esac
 export AI_WORKER_LANG
 say() { if [ "$AI_WORKER_LANG" = vi ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi; }
+# Progress: each big step prints "[3/7] …", a slow one shows that it is still working, and the last line says it is done.
+# The words of a step are on the say line under step, so both languages stay on say lines.
+# Tiến trình: mỗi bước lớn in "[3/7] …", bước lâu cho thấy vẫn đang chạy, và dòng cuối nói rõ đã xong.
+# Chữ của một bước nằm ở dòng say ngay dưới step, để cả hai ngôn ngữ vẫn ở dòng say.
+STEP=0
+STEPS=7
+SPIN_PID=""
+BUSY_OUT=""
+step() {
+  STEP=$((STEP + 1))
+  printf '[%s/%s] ' "$STEP" "$STEPS"
+}
+secs() {
+  say "$1 s" "$1 giây"
+}
+working() {
+  say "working" "đang chạy"
+}
+# on a terminal a turning mark and the seconds; in a log or through ssh without -t, a dot every 3 seconds
+# trên màn hình là một dấu xoay và số giây; trong nhật ký hay qua ssh không có -t thì một dấu chấm mỗi 3 giây
+spin() {
+  local start=$SECONDS i=0 marks='|/-\' word
+  word=$(working)
+  if [ -t 1 ]; then
+    while :; do
+      printf '\r  %s %s %s ' "${marks:i%4:1}" "$word" "$(secs $((SECONDS - start)))"
+      i=$((i + 1))
+      sleep 0.2
+    done
+  else
+    printf '  %s' "$word"
+    while :; do sleep 3; printf '.'; done
+  fi
+}
+# busy COMMAND...: runs COMMAND with its output held until it ends, shows that it is still working, then prints that output.
+# It returns the command's status, so set -e stops the script where it stopped before.
+# busy LỆNH...: chạy LỆNH, giữ phần nó in ra tới khi xong, cho thấy vẫn đang chạy, rồi in phần đó ra.
+# Nó trả về trạng thái của lệnh, nên set -e dừng script đúng chỗ như trước.
+busy() {
+  local rc=0 start=$SECONDS took
+  BUSY_OUT=$(mktemp)
+  spin &
+  SPIN_PID=$!
+  "$@" > "$BUSY_OUT" 2>&1 || rc=$?
+  kill "$SPIN_PID" 2>/dev/null || true
+  wait "$SPIN_PID" 2>/dev/null || true
+  SPIN_PID=""
+  took=$(secs $((SECONDS - start)))
+  if [ -t 1 ]; then printf '\r\033[K'; else printf '\n'; fi
+  if [ "$rc" = 0 ]; then
+    say "  ✔ done ($took)" "  ✔ xong ($took)"
+  else
+    say "  ✘ failed ($took)" "  ✘ không thành công ($took)"
+  fi
+  sed 's/^/    /' "$BUSY_OUT"
+  rm -f "$BUSY_OUT"
+  BUSY_OUT=""
+  return "$rc"
+}
+# a step that fails (set -e) says which step it was, so the screen never just stops
+# một bước hỏng (set -e) thì nói rõ là bước nào, để màn hình không bao giờ dừng ngang không lời
+on_exit() {
+  local rc=$?
+  [ -n "$SPIN_PID" ] && kill "$SPIN_PID" 2>/dev/null
+  [ -n "$BUSY_OUT" ] && rm -f "$BUSY_OUT"
+  if [ "$rc" != 0 ] && [ "$STEP" -gt 0 ]; then
+    echo
+    say "✘ Stopped at step $STEP/$STEPS: see the messages above. The steps after it were not done." "✘ Dừng ở bước $STEP/$STEPS: xem các dòng phía trên. Các bước sau chưa được làm."
+  fi
+}
+trap on_exit EXIT
 cd "$(dirname "$0")"
 if [ "$(id -u)" != 0 ]; then
   say "Run with sudo: sudo bash install.sh" "Cần chạy bằng sudo: sudo bash install.sh"
@@ -26,6 +97,8 @@ APP_DIR=/opt/ai-worker
 PORT=${PORT:-8788}
 ENV=/etc/ai-worker.env
 
+step
+say "Copying the program files…" "Đang chép các file chương trình…"
 id ai-worker >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin ai-worker
 umask 022
 mkdir -p "$APP_DIR/data"
@@ -76,6 +149,8 @@ chown -R ai-worker: "$APP_DIR/keys"
 chmod 700 "$APP_DIR/keys"
 find "$APP_DIR/data" -type f -exec chmod 600 {} +
 
+step
+say "Checking the settings and keys…" "Đang kiểm cấu hình và khoá…"
 FIRST_RUN=0
 if [ ! -f "$ENV" ]; then
   FIRST_RUN=1
@@ -207,6 +282,8 @@ fi
 SET_MEMORY=$(sed -n 's/^WEBHOOK_MEMORY_MB=\([0-9][0-9]*\)[[:space:]]*$/\1/p' "$ENV" | tail -1)
 [ -n "$SET_MEMORY" ] && WEBHOOK_MEMORY="${SET_MEMORY}M"
 
+step
+say "Restarting the webhook service…" "Đang khởi động lại dịch vụ webhook…"
 cat > /etc/systemd/system/ai-worker-webhook.service <<EOF
 [Unit]
 Description=AI Worker team board webhook
@@ -236,13 +313,20 @@ ReadWritePaths=$APP_DIR/data $APP_DIR/keys
 WantedBy=multi-user.target
 EOF
 
-systemctl daemon-reload
-systemctl enable --now ai-worker-webhook
-systemctl restart ai-worker-webhook
+restart_webhook() { systemctl daemon-reload && systemctl enable --now ai-worker-webhook && systemctl restart ai-worker-webhook; }
+busy restart_webhook
 # wait up to 10 seconds for the first answer: Python and the database take a moment to start
 # chờ tối đa 10 giây cho lần trả lời đầu: Python và cơ sở dữ liệu cần chút thời gian để khởi động
+step
+say "Waiting for the webhook to answer…" "Đang chờ webhook trả lời…"
 PORT_NOW=$(sed -n 's/^PORT=//p' "$ENV"); PORT_NOW=${PORT_NOW:-$PORT}
-for _ in 1 2 3 4 5 6 7 8 9 10; do curl -fsS "http://127.0.0.1:$PORT_NOW/health" >/dev/null 2>&1 && break; sleep 1; done
+wait_health() {
+  for _ in 1 2 3 4 5 6 7 8 9 10; do curl -fsS "http://127.0.0.1:$PORT_NOW/health" >/dev/null 2>&1 && return 0; sleep 1; done
+  return 1
+}
+# no answer yet is not a stop: the lines below say whether it runs, as before
+# chưa trả lời chưa phải là dừng: các dòng phía dưới cho biết nó có chạy không, như trước
+busy wait_health || true
 
 # Names in OTP= that the webhook has imported now live, sealed, in the accounts database: take them out of the config file,
 # then start the webhook once more so its environment no longer holds them either. A name not imported yet stays.
@@ -276,14 +360,13 @@ os.replace(tmp, env_path)
 PY
   then
     say "  Took the imported OTP secrets out of $ENV: they are in the accounts database now." "  Đã bỏ các khoá OTP đã nhập khỏi $ENV: giờ chúng nằm trong cơ sở dữ liệu tài khoản."
-    systemctl restart ai-worker-webhook
-    for _ in 1 2 3 4 5 6 7 8 9 10; do curl -fsS "http://127.0.0.1:$PORT_NOW/health" >/dev/null 2>&1 && break; sleep 1; done
+    busy systemctl restart ai-worker-webhook
+    busy wait_health || true
   fi
 fi
 
 . "$ENV"
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
-echo
 if curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
   say "✔ The webhook is running." "✔ Webhook đang chạy."
 else
@@ -297,6 +380,8 @@ fi
 # It starts only when a token is there, and it is taken away when asking from Telegram is turned off.
 # Tiến trình bot Telegram: một dịch vụ riêng, chạy dưới người dùng riêng, chỉ tới được chính máy này, các máy chủ DNS của nó và Telegram.
 # Nó chỉ chạy khi đã có khoá của bot, và bị gỡ khi việc hỏi qua Telegram bị tắt.
+step
+say "Setting up the Telegram bot process…" "Đang cài tiến trình bot Telegram…"
 if [ "$ASK" = 1 ] && ! grep -q '^TELEGRAM_ASK_TOKEN=[^[:space:]]' "$BOT_ENV"; then
   if [ -f "$BOT_UNIT" ]; then systemctl disable --now "$BOT_SERVICE" >/dev/null 2>&1 || true; fi
   say "  Asking from Telegram is on, but there is no bot token yet: put the token of a bot made for this with @BotFather into $BOT_ENV (TELEGRAM_ASK_TOKEN=), then run this installer again." "  Hỏi bảng qua Telegram đang bật, nhưng chưa có khoá của bot: ghi khoá của một bot tạo riêng cho việc này bằng @BotFather vào $BOT_ENV (TELEGRAM_ASK_TOKEN=), rồi chạy lại bộ cài này."
@@ -350,10 +435,8 @@ $BOT_FENCE
 [Install]
 WantedBy=multi-user.target
 EOF
-  systemctl daemon-reload
-  systemctl enable "$BOT_SERVICE" >/dev/null 2>&1
-  systemctl restart "$BOT_SERVICE"
-  sleep 2
+  restart_bot() { systemctl daemon-reload && { systemctl enable "$BOT_SERVICE" >/dev/null 2>&1; } && systemctl restart "$BOT_SERVICE" && sleep 2; }
+  busy restart_bot
   if [ "$(systemctl is-active "$BOT_SERVICE")" = active ]; then
     say "✔ The Telegram bot process is running. The /admin page, under Paired devices and keys, says whether Telegram takes its token." "✔ Tiến trình bot Telegram đang chạy. Trang /admin, mục Thiết bị và khoá đã ghép, cho biết Telegram có nhận khoá của nó không."
   else
@@ -364,15 +447,22 @@ elif [ -f "$BOT_UNIT" ]; then
   rm -f "$BOT_UNIT"
   systemctl daemon-reload
   say "  Asking from Telegram is off: the bot's service is removed. Its token stays in $BOT_ENV; delete that file if you will not use it again." "  Hỏi bảng qua Telegram đang tắt: dịch vụ của bot đã bị gỡ. Khoá của nó vẫn nằm trong $BOT_ENV; hãy xoá file đó nếu bạn không dùng lại."
+else
+  say "  Off (TELEGRAM_ASK=1 is not in $ENV): nothing to do." "  Đang tắt (không có TELEGRAM_ASK=1 trong $ENV): không có gì để làm."
 fi
 # The Go receiver, when install-receiver.sh set it up: it takes the program of this copy of server/ too. Nothing otherwise.
 # Bộ nhận Go, khi install-receiver.sh đã cài nó: nó cũng nhận file chạy của bản server/ này. Không thì không làm gì.
+step
+say "Updating the Go receiver, if it is set up…" "Đang cập nhật bộ nhận Go, nếu đã cài…"
 if [ -z "${AI_WORKER_FROM_RECEIVER:-}" ] && [ -f install-receiver.sh ]; then
-  if ! sh install-receiver.sh --update; then
+  if ! busy sh install-receiver.sh --update; then
     say "✘ The receiver was not updated: see above, or 'journalctl -u ai-worker-receiver'" "✘ Bộ nhận chưa được cập nhật: xem phía trên, hoặc 'journalctl -u ai-worker-receiver'"
   fi
+else
+  say "  Skipped: install-receiver.sh is not here, or it is the one running this installer." "  Bỏ qua: không có install-receiver.sh ở đây, hoặc chính nó đang chạy bộ cài này."
 fi
-echo
+step
+say "Checking the admin accounts…" "Đang kiểm tài khoản quản trị…"
 # the key is printed only on the first install; a re-run to update does not print it (so it does not leak through the screen history)
 # mã chỉ in lần cài đầu; chạy lại để cập nhật thì không in (khỏi lộ qua lịch sử màn hình)
 if [ "$FIRST_RUN" = 1 ]; then
@@ -418,3 +508,5 @@ say "No admin yet. Name the first admin account [it-team]: " "Chưa có quản t
   fi
 fi
 say "Manage accounts, locations, the Team plan and the log on the /admin page." "Quản lý tài khoản, địa điểm, gói Team, nhật ký ở trang /admin."
+echo
+say "✔ Done: all $STEPS steps finished in $(secs "$SECONDS")." "✔ Xong: đã chạy hết $STEPS bước trong $(secs "$SECONDS")."

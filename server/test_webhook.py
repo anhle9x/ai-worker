@@ -715,6 +715,14 @@ class RoutePermissions(unittest.TestCase):
         "/mini": (200, 200, 200, 200, 200),
         "/mini?h=wrong": (303, 303, 303, 303, 303),
         "/mini/state": (401, 403, 403, 403, 200),
+        # a paired app updating itself; no signed package in the tests, so the paired computer gets 404
+        # app đã ghép tự cập nhật; khi chạy thử không có gói có chữ ký, nên máy đã ghép nhận 404
+        "/mini/app/mac": (401, 403, 403, 403, 404),
+        "/mini/app/mac/package": (401, 403, 403, 403, 404),
+        "/mini/app/windows": (401, 403, 403, 403, 404),
+        "/mini/app/windows/package": (401, 403, 403, 403, 404),
+        "/mini/app/linux": (401, 403, 403, 403, 404),
+        "/mini/app/linux/package": (401, 403, 403, 403, 404),
         # the extension's key goes only in the Authorization header: no cookie, not even a TV's, opens it
         # khoá của tiện ích chỉ đi trong header Authorization: không cookie nào, kể cả của TV, mở được
         "/ext/state": (401, 401, 401, 401, 401),
@@ -1209,6 +1217,45 @@ class RoutePermissions(unittest.TestCase):
             finally:
                 packages.MENUBAR_MAC_APP, packages.MENUBAR_DIR = old_app, old_dir
 
+    def test_app_update_needs_a_signed_package_a_paired_app_and_a_one_time_ticket(self):
+        import tempfile
+        old_app = packages.MENUBAR_MAC_APP
+        with tempfile.TemporaryDirectory() as d:
+            try:
+                packages.MENUBAR_MAC_APP = os.path.join(d, "AI-Worker-menu-bar-mac-app.zip")
+                with zipfile.ZipFile(packages.MENUBAR_MAC_APP, "w") as z:
+                    z.writestr("AI Worker.app/Contents/Resources/config.json", json.dumps({"server": "https://x", "version": "7.0"}))
+                # no signed manifest yet: nothing to fetch, and /mini/state does not offer an update in place
+                # chưa có bản kê có chữ ký: không có gì để tải, và /mini/state không mời tự cập nhật
+                self.assertEqual(self.call("GET", "/mini/app/mac", self.tv_token)[0], 404)
+                self.assertNotIn("auto", packages.menubar_updates()["mac"])
+                with open(packages.MENUBAR_MAC_APP + ".manifest", "w") as f:
+                    f.write("app=ai-worker-menubar-mac\nversion=7.0\n")
+                with open(packages.MENUBAR_MAC_APP + ".manifest.sig", "w") as f:
+                    f.write("-----BEGIN SSH SIGNATURE-----\nabc\n-----END SSH SIGNATURE-----\n")
+                self.assertTrue(packages.menubar_updates()["mac"]["auto"])
+                # only a paired computer: not logged in 401, an admin's browser 403
+                # chỉ máy đã ghép: chưa đăng nhập 401, trình duyệt quản trị 403
+                self.assertEqual(self.call("GET", "/mini/app/mac")[0], 401)
+                self.assertEqual(self.call("GET", "/mini/app/mac", "tok-adm")[0], 403)
+                status, b = self.call("GET", "/mini/app/mac", self.tv_token)
+                self.assertEqual(status, 200)
+                self.assertIn("version=7.0", json.loads(b)["manifest"])
+                # the package itself: never without a ticket, a ticket works once
+                # chính gói: không bao giờ thiếu vé, mỗi vé dùng một lần
+                self.assertEqual(self.call("GET", "/mini/app/mac/package", self.tv_token)[0], 403)
+                status, b = self.call("POST", "/mini/app/ticket", self.tv_token)
+                self.assertEqual(status, 200)
+                ticket = json.loads(b)["ticket"]
+                self.assertEqual(self.call("GET", "/mini/app/mac/package", "tok-adm", X_Ticket=ticket)[0], 403)
+                status, b = self.call("GET", "/mini/app/mac/package", self.tv_token, X_Ticket=ticket)
+                self.assertEqual(status, 200)
+                with open(packages.MENUBAR_MAC_APP, "rb") as f:
+                    self.assertEqual(b, f.read())
+                self.assertEqual(self.call("GET", "/mini/app/mac/package", self.tv_token, X_Ticket=ticket)[0], 403)
+            finally:
+                packages.MENUBAR_MAC_APP = old_app
+
     def test_menu_bar_apps_carry_the_versions_in_app_versions_json(self):
         # the Windows app has its version compiled in and the Mac build reads the file: both must follow app-versions.json
         # app Windows có số bản biên dịch sẵn và bản dựng Mac đọc file: cả hai phải theo app-versions.json
@@ -1431,7 +1478,7 @@ class RoutePermissions(unittest.TestCase):
     def test_every_route_has_permission_test(self):
         self.assertEqual(set(w.GET_ROUTES), {d.split("?")[0] for d in self.GET if not d.startswith(("/static/", "/releases/")) and d != "/missing"})
         self.assertEqual(set(w.POST_ROUTES), set(self.POST_ADMIN) | {"/ingest", "/login", "/logout", "/tv/request-code", "/tv/poll",
-                                                                       "/mini/handoff", "/mini/settings", "/mini/unpair", "/mini/pair",
+                                                                       "/mini/handoff", "/mini/settings", "/mini/unpair", "/mini/pair", "/mini/app/ticket",
                                                                        "/ext/request-code", "/ext/poll", "/ext/unpair", "/telegram/start", "/telegram/unlink",
                                                                        "/mcp", "/mcp/request-code", "/mcp/poll", "/bot/telegram", "/tg/session", "/tg/unpair", "/tg/settings",
                                                                        "/projects/ingest", "/admin/project-key", "/admin/project-prices", "/admin/project-delete",

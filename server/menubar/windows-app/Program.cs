@@ -46,6 +46,9 @@ namespace AIWorker
         // bản app mới hơn máy chủ đang phát: số bản và đường tải, "" khi không có
         public string UpdateVersion = "";
         public string UpdatePath = "";
+        // the server has a signed .msi this app may install by itself
+        // máy chủ có file .msi có chữ ký mà app này tự cài được
+        public bool UpdateAuto;
     }
 
     // Why: "permission", "question" or "auth" when the board says, "" from an older board
@@ -58,7 +61,7 @@ namespace AIWorker
     {
         // this app's own version: kept equal to "windows" in ../app-versions.json (a test checks it), raised when the app changes
         // số bản của app này: giữ bằng "windows" trong ../app-versions.json (có bài kiểm), nâng khi app đổi
-        public const string AppVersion = "2.2";
+        public const string AppVersion = "2.3";
         public static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
         public readonly string ConfigDir;
         public readonly string Server;
@@ -234,7 +237,108 @@ namespace AIWorker
             if (!(state.TryGetValue("apps", out var a) && a is Dictionary<string, object> apps && apps.TryGetValue("windows", out var w) && w is Dictionary<string, object> win)) return;
             var version = Str(win, "version");
             var path = Str(win, "path");
-            if (path == "/menubar/install-windows.msi" && IsNewer(version, AppVersion)) { round.UpdateVersion = version; round.UpdatePath = path; }
+            if (path == "/menubar/install-windows.msi" && IsNewer(version, AppVersion)) { round.UpdateVersion = version; round.UpdatePath = path; round.UpdateAuto = win.TryGetValue("auto", out var au) && au is bool ab && ab; }
+        }
+
+        // ---- updating itself: the server only hands out files; the signature in the manifest decides ----
+        // ---- tự cập nhật: máy chủ chỉ phát file; chữ ký trong bản kê quyết định ----
+        public static string SignersFile => Path.Combine(InstallDir, "update-signers");
+        public string UpdateFromFile => Path.Combine(ConfigDir, "menubar-update-from");
+        public string UpdateFailedFile => Path.Combine(ConfigDir, "menubar-update-failed");
+        public string AutoUpdateFile => Path.Combine(ConfigDir, "menubar-auto-update");
+
+        // Installed with the release key's public half (GitHub puts it in at build time) and allowed to: an empty key file means
+        // this copy was built without one (a fork), so it only says a new version is ready
+        // Được cài kèm nửa công khai của khoá phát hành (GitHub đưa vào lúc dựng) và được phép: file khoá rỗng nghĩa là bản này
+        // dựng không có khoá (bản fork), nên chỉ báo có bản mới
+        public bool CanUpdateItself()
+        {
+            try { return new FileInfo(SignersFile).Length > 20 && File.ReadAllText(AutoUpdateFile).Trim() != "off"; }
+            catch (FileNotFoundException) { return File.Exists(SignersFile) && new FileInfo(SignersFile).Length > 20; }
+            catch { return false; }
+        }
+
+        static string SshKeygen()
+        {
+            var system = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "OpenSSH", "ssh-keygen.exe");
+            return File.Exists(system) ? system : "ssh-keygen.exe";
+        }
+
+        // Fetches the signed manifest, checks it with the key installed beside this app, fetches the .msi with a one-time ticket,
+        // checks size and sha256, and leaves it in a private temporary folder. Returns its path, or throws with the reason.
+        // Lấy bản kê có chữ ký, kiểm bằng khoá cài cạnh app, lấy file .msi bằng vé dùng một lần, kiểm cỡ và sha256,
+        // để nó trong thư mục tạm riêng. Trả đường dẫn, hoặc ném lỗi kèm lý do.
+        public string FetchUpdate(string version, Action<int> progress)
+        {
+            var cookie = "session=" + ReadSession();
+            var m = Call("GET", "/mini/app/windows", cookie);
+            var manifest = Str(m.Json, "manifest");
+            var signature = Str(m.Json, "signature");
+            if (m.Status != 200 || manifest.Length == 0) throw new Exception(T("Cannot reach the server"));
+            var dir = Path.Combine(Path.GetTempPath(), "AIWorkerUpdate");
+            Directory.CreateDirectory(dir);
+            var manifestFile = Path.Combine(dir, "manifest");
+            var sigFile = manifestFile + ".sig";
+            File.WriteAllText(manifestFile, manifest, new UTF8Encoding(false));
+            File.WriteAllText(sigFile, signature, new UTF8Encoding(false));
+            var psi = new ProcessStartInfo(SshKeygen(), "-Y verify -f \"" + SignersFile + "\" -I ai-worker -n ai-worker-app -s \"" + sigFile + "\"")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            int code;
+            try
+            {
+                using (var p = Process.Start(psi))
+                {
+                    p.StandardInput.Write(manifest);
+                    p.StandardInput.Close();
+                    p.StandardOutput.ReadToEnd();
+                    p.WaitForExit(30000);
+                    code = p.HasExited ? p.ExitCode : -1;
+                }
+            }
+            catch { code = -1; }
+            if (code != 0) throw new Exception(T("the update is not signed with this app's key"));
+            var fields = new Dictionary<string, string>();
+            foreach (var line in manifest.Split('\n'))
+            {
+                var i = line.IndexOf('=');
+                if (i > 0) fields[line.Substring(0, i)] = line.Substring(i + 1).Trim();
+            }
+            if (!fields.TryGetValue("app", out var app) || app != "ai-worker-menubar-windows" || !fields.TryGetValue("version", out var v) || v != version || !IsNewer(v, AppVersion)
+                || !fields.TryGetValue("size", out var sizeText) || !long.TryParse(sizeText, out var size) || size <= 0 || size > 100000000
+                || !fields.TryGetValue("sha256", out var sha) || !Regex.IsMatch(sha, "^[0-9a-f]{64}$"))
+                throw new Exception(T("the update is for another app or is not newer"));
+            var t = Call("POST", "/mini/app/ticket", cookie);
+            var ticket = Str(t.Json, "ticket");
+            if (t.Status != 200 || ticket.Length == 0) throw new Exception(T("Cannot reach the server"));
+            var req = new HttpRequestMessage(HttpMethod.Get, new Uri(Server + "/mini/app/windows/package"));
+            req.Headers.Add("Cookie", cookie);
+            req.Headers.Add("X-Ticket", ticket);
+            var target = Path.Combine(dir, "AI-Worker-" + v + ".msi");
+            using (var res = client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult())
+            {
+                if ((int)res.StatusCode != 200) throw new Exception(T("Cannot reach the server"));
+                using (var input = res.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
+                using (var output = File.Create(target))
+                using (var hash = SHA256.Create())
+                {
+                    var buffer = new byte[65536];
+                    long total = 0;
+                    int read, last = -1;
+                    while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        total += read;
+                        if (total > size) throw new Exception(T("the download is damaged"));
+                        output.Write(buffer, 0, read);
+                        hash.TransformBlock(buffer, 0, read, null, 0);
+                        var pct = (int)(total * 100 / size);
+                        if (pct / 5 != last) { last = pct / 5; progress(pct); }
+                    }
+                    hash.TransformFinalBlock(new byte[0], 0, 0);
+                    var digest = BitConverter.ToString(hash.Hash).Replace("-", "").ToLowerInvariant();
+                    if (total != size || digest != sha) throw new Exception(T("the download is damaged"));
+                }
+            }
+            return target;
         }
         string PairText(string code) => T("Pairing code") + ": " + code.Substring(0, 4) + "-" + code.Substring(4);
 
@@ -439,7 +543,12 @@ namespace AIWorker
             var menu = new ContextMenuStrip();
             // shown only when the server hands out a newer app; the .msi upgrades the installed one in place
             // chỉ hiện khi máy chủ phát bản app mới hơn; file .msi nâng cấp ngay bản đang cài
-            itemUpdate = menu.Items.Add("", null, (a, b) => { if (last.UpdatePath.Length > 0) OpenInBrowser(core.Server + last.UpdatePath); });
+            itemUpdate = menu.Items.Add("", null, (a, b) =>
+            {
+                if (last.UpdateVersion.Length == 0) return;
+                if (last.UpdateAuto && core.CanUpdateItself()) { try { File.Delete(core.UpdateFailedFile); } catch { } StartSelfUpdate(last.UpdateVersion); }
+                else OpenInBrowser(core.Server + last.UpdatePath);
+            });
             itemUpdate.Visible = false;
             itemText = menu.Items.Add("");
             itemText.Enabled = false;
@@ -450,6 +559,7 @@ namespace AIWorker
             tray.MouseClick += (a, e) => { if (e.Button == MouseButtons.Left) OpenFromTray(); };
             tray.BalloonTipClicked += (a, b) => OpenFromTray();
             hasToasts = RegisterAppName();
+            AfterUpdate();
             // first run: start at login (afterwards the person turns it on or off in the window)
             // lần chạy đầu: tự chạy khi đăng nhập (sau đó người dùng bật tắt trong khung)
             var marker = Path.Combine(core.ConfigDir, "start-at-login-set");
@@ -524,8 +634,95 @@ namespace AIWorker
 
         // what the page's Settings tab shows: start at login, this app's version, when the server last answered, a newer version
         // những gì thẻ Cài đặt của trang hiện: tự chạy khi đăng nhập, số bản của app, lúc máy chủ trả lời gần nhất, bản mới hơn
-        void TellState() => popup?.TellState(StartsAtLogin(), Core.AppVersion, lastChecked, last.UpdateVersion);
+        void TellState() => popup?.TellState(StartsAtLogin(), Core.AppVersion, lastChecked, last.UpdateVersion, updating ?? "",
+            File.Exists(Core.SignersFile) && new FileInfo(Core.SignersFile).Length > 20 ? (bool?)core.CanUpdateItself() : null);
         long lastChecked;
+        // what the update is doing ("Downloading version 2.3… 40%"), shown in the menu and the window; null when idle
+        // việc cập nhật đang làm ("Đang tải bản 2.3… 40%"), hiện trong menu và khung; null khi rảnh
+        string updating;
+
+        void SetUpdating(string text)
+        {
+            updating = text;
+            itemUpdate.Visible = text != null || last.UpdateVersion.Length > 0;
+            itemUpdate.Enabled = text == null;
+            itemUpdate.Text = text ?? core.T("Update to version {v}").Replace("{v}", last.UpdateVersion);
+            TellState();
+        }
+
+        // Download and check on a background thread, then hand over to a small script that waits for this app to quit, runs the .msi
+        // quietly with this server's address (Windows puts the old version back if it fails) and opens the app again
+        // Tải và kiểm ở luồng nền, rồi giao cho một script nhỏ chờ app này thoát, chạy file .msi lặng lẽ kèm địa chỉ máy chủ này
+        // (Windows tự trả bản cũ về nếu hỏng) rồi mở lại app
+        void StartSelfUpdate(string version)
+        {
+            if (updating != null) return;
+            SetUpdating(core.T("Checking version {v}…").Replace("{v}", version));
+            var ui = SynchronizationContext.Current;
+            new Thread(() =>
+            {
+                try
+                {
+                    var msi = core.FetchUpdate(version, pct => ui.Post(_ => SetUpdating(core.T("Downloading version {v}… {p}%").Replace("{v}", version).Replace("{p}", pct.ToString())), null));
+                    ui.Post(_ => InstallUpdate(msi, version), null);
+                }
+                catch (Exception e)
+                {
+                    ui.Post(_ =>
+                    {
+                        try { core.SavePrivate(core.UpdateFailedFile, version); } catch { }
+                        SetUpdating(null);
+                        Notify(core.T("Could not update to version {v}").Replace("{v}", version), core.T("Still on version {v}: {why}").Replace("{v}", Core.AppVersion).Replace("{why}", e.Message), "");
+                    }, null);
+                }
+            }) { IsBackground = true }.Start();
+        }
+
+        void InstallUpdate(string msi, string version)
+        {
+            SetUpdating(core.T("Installing version {v}…").Replace("{v}", version));
+            try { core.SavePrivate(core.UpdateFromFile, Core.AppVersion); } catch { }
+            var script = Path.Combine(Path.GetDirectoryName(msi), "install.cmd");
+            // %1 this app's process id, %2 the .msi, %3 the server, %4 the version, %5 the failure marker, %6 the app to open again
+            // %1 mã tiến trình của app này, %2 file .msi, %3 máy chủ, %4 số bản, %5 file đánh dấu hỏng, %6 app để mở lại
+            File.WriteAllText(script, "@echo off\r\n" +
+                ":wait\r\n" +
+                "tasklist /FI \"PID eq %~1\" 2>nul | find \"%~1\" >nul && (timeout /t 1 /nobreak >nul & goto wait)\r\n" +
+                "msiexec /i \"%~2\" /qn /norestart SERVER=\"%~3\"\r\n" +
+                "if errorlevel 1 (echo %~4> \"%~5\")\r\n" +
+                "start \"\" \"%~6\"\r\n" +
+                "del \"%~2\"\r\n", Encoding.ASCII);
+            var args = "/c \"\"" + script + "\" " + Process.GetCurrentProcess().Id + " \"" + msi + "\" \"" + core.Server + "\" " + version + " \"" + core.UpdateFailedFile + "\" \"" + ExePath + "\"\"";
+            try
+            {
+                Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe"), args) { UseShellExecute = false, CreateNoWindow = true });
+            }
+            catch (Exception e)
+            {
+                SetUpdating(null);
+                Notify(core.T("Could not update to version {v}").Replace("{v}", version), core.T("Still on version {v}: {why}").Replace("{v}", Core.AppVersion).Replace("{why}", e.Message), "");
+                return;
+            }
+            Quit();
+        }
+
+        // After an update: tell the person it worked, or that Windows kept the old version
+        // Sau khi cập nhật: báo người dùng đã xong, hoặc Windows đã giữ bản cũ
+        void AfterUpdate()
+        {
+            string from = "", failed = "";
+            try { from = File.Exists(core.UpdateFromFile) ? File.ReadAllText(core.UpdateFromFile).Trim() : ""; } catch { }
+            if (from.Length == 0) return;
+            try { File.Delete(core.UpdateFromFile); } catch { }
+            if (from != Core.AppVersion)
+            {
+                try { File.Delete(core.UpdateFailedFile); } catch { }
+                Notify(core.T("{name} is now version {v}").Replace("{name}", "AI Worker").Replace("{v}", Core.AppVersion), core.T("Updated from version {old}").Replace("{old}", from), "");
+                return;
+            }
+            try { failed = File.Exists(core.UpdateFailedFile) ? File.ReadAllText(core.UpdateFailedFile).Trim() : ""; } catch { }
+            if (failed.Length > 0) Notify(core.T("Could not update to version {v}").Replace("{v}", failed), core.T("Still on version {v}: {why}").Replace("{v}", Core.AppVersion).Replace("{why}", core.T("the new version did not start")), "");
+        }
 
         void Refresh()
         {
@@ -538,12 +735,24 @@ namespace AIWorker
             var tip = "AI Worker: " + r.Text;
             tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
             itemText.Text = r.Text;
-            itemUpdate.Visible = r.UpdateVersion.Length > 0;
-            itemUpdate.Text = core.T("Update to version {v}").Replace("{v}", r.UpdateVersion);
+            if (updating == null)
+            {
+                itemUpdate.Visible = r.UpdateVersion.Length > 0;
+                itemUpdate.Text = core.T("Update to version {v}").Replace("{v}", r.UpdateVersion);
+            }
+            // a signed .msi and nothing against it: update now, quietly, showing only the progress
+            // có file .msi có chữ ký và không có gì cản: cập nhật ngay, lặng lẽ, chỉ hiện tiến trình
+            var failedBefore = "";
+            try { failedBefore = File.Exists(core.UpdateFailedFile) ? File.ReadAllText(core.UpdateFailedFile).Trim() : ""; } catch { }
+            if (r.UpdateVersion.Length > 0 && r.UpdateAuto && updating == null && failedBefore != r.UpdateVersion && core.CanUpdateItself())
+            {
+                Notify(core.T("A new version of {name} is ready").Replace("{name}", "AI Worker"), core.T("Updating to version {v}…").Replace("{v}", r.UpdateVersion), "");
+                StartSelfUpdate(r.UpdateVersion);
+            }
             // one notification per new version, remembered across restarts
             // mỗi bản mới chỉ báo một lần, nhớ cả khi app mở lại
             var seen = Path.Combine(core.ConfigDir, "menubar-update-notified");
-            if (r.UpdateVersion.Length > 0 && (File.Exists(seen) ? File.ReadAllText(seen).Trim() : "") != r.UpdateVersion)
+            if (r.UpdateVersion.Length > 0 && updating == null && (File.Exists(seen) ? File.ReadAllText(seen).Trim() : "") != r.UpdateVersion)
             {
                 try { core.SavePrivate(seen, r.UpdateVersion); } catch { }
                 Notify(core.T("A new version of {name} is ready").Replace("{name}", "AI Worker"), core.T("Open the icon's menu and choose Update to version {v}").Replace("{v}", r.UpdateVersion), "");
@@ -590,7 +799,8 @@ namespace AIWorker
                 };
                 p.Hello += TellState;
                 p.CheckRequested += () => { Refresh(); TellState(); };
-                p.UpdateRequested += () => { if (last.UpdatePath.Length > 0) OpenInBrowser(core.Server + last.UpdatePath); };
+                p.UpdateRequested += () => itemUpdate.PerformClick();
+                p.AutoChanged += on => { try { core.SavePrivate(core.AutoUpdateFile, on ? "on" : "off"); } catch { } TellState(); };
                 p.UninstallRequested += RemoveApp;
                 p.QuitRequested += Quit;
                 p.LoginChanged += on => { SetStartAtLogin(on); TellState(); };

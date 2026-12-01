@@ -283,6 +283,33 @@ def mac_app_version() -> str:
     return _MAC_VERSION_CACHE["version"]
 
 
+def app_package(system: str) -> dict:
+    """The package a paired app may fetch to update itself, with its signed manifest: {path, manifest, signature}, or {} when the
+    server has no signed package for that system. The manifest names the version, sha256 and size and is signed with a key the server
+    never holds (build.sh on the Mac that built the app), so a server taken over cannot make an app install something else.
+    Gói app đã ghép được tải để tự cập nhật, kèm bản kê có chữ ký: {path, manifest, signature}, hoặc {} khi máy chủ không có gói
+    có chữ ký cho hệ đó. Bản kê ghi số bản, sha256 và cỡ, ký bằng khoá máy chủ không bao giờ giữ (build.sh trên máy Mac dựng app),
+    nên máy chủ bị chiếm cũng không làm app cài thứ khác được."""
+    # Mac: the app this team built with its own key; Windows: the .msi as GitHub built it, before the server fills in its address;
+    # Ubuntu: the app's code files; the last two are signed with the release key by packaging/sign-app-updates.sh
+    # Mac: app nhóm này dựng bằng khoá riêng; Windows: file .msi đúng như GitHub dựng, trước khi máy chủ điền địa chỉ;
+    # Ubuntu: các file mã của app; hai cái sau ký bằng khoá phát hành qua packaging/sign-app-updates.sh
+    path = {"mac": MENUBAR_MAC_APP, "windows": os.path.join(MENUBAR_DIR, "AI-Worker.msi"),
+            "linux": os.path.join(MENUBAR_DIR, "AI-Worker-linux-app.tar")}.get(system, "")
+    if not path:
+        return {}
+    try:
+        with open(path + ".manifest", encoding="utf-8") as f:
+            manifest = f.read(8192)
+        with open(path + ".manifest.sig", encoding="utf-8") as f:
+            signature = f.read(4096)
+    except OSError:
+        return {}
+    if not os.path.isfile(path) or "-----BEGIN SSH SIGNATURE-----" not in signature:
+        return {}
+    return {"path": path, "manifest": manifest, "signature": signature}
+
+
 def menubar_updates() -> dict:
     """For each system, the menu bar app this server can hand out: its version and where an admin downloads it. A system with no package is left out.
     Với mỗi hệ điều hành, app thanh menu máy chủ này phát được: số bản và chỗ quản trị tải về. Hệ nào không có gói thì bỏ qua."""
@@ -290,9 +317,16 @@ def menubar_updates() -> dict:
     mac = mac_app_version()
     if mac:
         out["mac"] = {"version": mac, "path": "/menubar/install-mac.dmg" if menubar_mac_dmg() else "/menubar/install-mac.zip"}
+        # an app that can update itself fetches the signed package from /mini/app/mac; older apps ignore this field
+        # app tự cập nhật được thì lấy gói có chữ ký từ /mini/app/mac; app cũ bỏ qua trường này
+        if app_package("mac"):
+            out["mac"]["auto"] = True
     if os.path.isfile(os.path.join(MENUBAR_DIR, "AI-Worker.msi")):
         out["windows"] = {"version": APP_VERSIONS["windows"], "path": "/menubar/install-windows.msi"}
     out["linux"] = {"version": MENUBAR_DEB_VERSION, "path": "/menubar/install-ubuntu.deb"}
+    for system in ("windows", "linux"):
+        if system in out and app_package(system):
+            out[system]["auto"] = True
     return out
 
 
@@ -310,6 +344,15 @@ def menubar_deb(board_url: str) -> bytes:
     for source, mode in (("ai-worker-indicator.py", 0o755), ("ai-worker.1m.py", 0o644), ("vi.json", 0o644)):
         with open(os.path.join(MENUBAR_DIR, source), "rb") as f:
             add("%s/%s" % (lib, source), f.read(), mode)
+    # the root helper that installs a signed update, and the release key's public half it checks with (from sign-app-updates.sh; empty
+    # without one, and then the icon only says a new version is ready)
+    # chương trình phụ chạy root cài bản cập nhật có chữ ký, và nửa công khai của khoá phát hành nó dùng để kiểm (từ sign-app-updates.sh;
+    # rỗng khi chưa có, và khi đó biểu tượng chỉ báo có bản mới)
+    with open(os.path.join(MENUBAR_DIR, "update-helper.py"), "rb") as f:
+        add(lib + "/update-helper", f.read(), 0o755)
+    signers = os.path.join(MENUBAR_DIR, "update-signers")
+    with open(signers, "rb") if os.path.isfile(signers) else io.BytesIO(b"") as f:
+        add(lib + "/update-signers", f.read(4096), 0o644)
     add(lib + "/config.json", json.dumps({"server": board_url.rstrip("/"), "lang": lang.DEFAULT_LANG or "auto", "name": "AI Worker",
                                         "version": MENUBAR_DEB_VERSION}).encode())
     for color in ("black", "white"):
@@ -334,7 +377,7 @@ def menubar_deb(board_url: str) -> bytes:
     add("etc/xdg/autostart/%s.desktop" % MENUBAR_DEB_NAME, (desktop + "X-GNOME-Autostart-enabled=true\n").encode())
     control = (
         "Package: %s\nVersion: %s\nArchitecture: all\nMaintainer: AI Worker <noreply@localhost>\nSection: utils\nPriority: optional\n"
-        "Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-ayatanaappindicator3-0.1 | gir1.2-appindicator3-0.1, gir1.2-webkit2-4.1 | gir1.2-webkit2-4.0\n"
+        "Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-ayatanaappindicator3-0.1 | gir1.2-appindicator3-0.1, gir1.2-webkit2-4.1 | gir1.2-webkit2-4.0, openssh-client, pkexec | policykit-1\n"
         "Recommends: libnotify-bin, google-chrome-stable | chromium | chromium-browser, wl-clipboard | xclip\n"
         "Installed-Size: %d\nDescription: AI Worker menu bar icon for managers\n"
         " Shows in the top bar how many people are waiting for an answer, from the board at %s.\n"

@@ -13,6 +13,12 @@ os.makedirs(os.environ["DATA_DIR"])
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "server"))
 import webhook as w  # noqa: E402
 from board import devices, stores  # noqa: E402
+from board import packages  # noqa: E402
+
+# MENUBAR_TEST_DIR: signed app updates made by the test (sign-app-updates.sh run on a copy), served in place of server/menubar
+# MENUBAR_TEST_DIR: bản cập nhật app có chữ ký do bài thử tạo (sign-app-updates.sh chạy trên bản sao), phát thay cho server/menubar
+if os.environ.get("MENUBAR_TEST_DIR"):
+    packages.MENUBAR_DIR = os.environ["MENUBAR_TEST_DIR"]
 
 now = time.time()
 hour = str(int(now // 3600))

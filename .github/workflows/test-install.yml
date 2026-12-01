@@ -201,6 +201,14 @@ jobs:
         shell: pwsh
         working-directory: server/menubar/windows-app
         run: dotnet build -c Release -o build
+      # the public key the app checks its updates with; a fork without the variable gets an empty file, and its app only says a new version is ready
+      # khoá công khai app dùng kiểm bản cập nhật; bản fork không có biến này nhận file rỗng, và app của nó chỉ báo có bản mới
+      - name: Put in the update key
+        shell: pwsh
+        working-directory: server/menubar/windows-app
+        env:
+          SIGNERS: ${{ vars.APP_UPDATE_SIGNERS }}
+        run: Set-Content -Path build/update-signers -Value "$env:SIGNERS" -NoNewline -Encoding ascii
       - name: Build AI Worker.msi
         shell: pwsh
         working-directory: server/menubar/windows-app

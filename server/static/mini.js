@@ -364,10 +364,18 @@
     $('appverNews').href = 'https://github.com/anhle9x/ai-worker/blob/main/CHANGELOG.md'
     $('appverNum').textContent = s.version
     $('appverChecked').textContent = (update ? '' : t('Up to date') + ' · ') + (typeof s.checked === 'number' && s.checked > 0 ? t('checked {time}', hhmm(s.checked)) : '')
-    $('appverNew').hidden = !update
-    $('appverNewText').textContent = update ? t('Version {n} is ready', update) : ''
+    // while the app updates itself it sends what it is doing ("Downloading version 1.3… 40%"), shown in place of Download
+    // trong lúc app tự cập nhật, nó gửi việc đang làm ("Đang tải bản 1.3… 40%"), hiện thay cho nút Tải về
+    var status = typeof s.status === 'string' ? s.status.slice(0, 120) : ''
+    $('appverNew').hidden = !update && !status
+    $('appverNewText').textContent = status || (update ? t('Version {n} is ready', update) : '')
+    $('appverGet').hidden = !!status
     $('appverCheck').disabled = false
     $('appverCheck').textContent = t('Check for updates')
+    // the switch shows only for an app that can update itself, and says whether it does
+    // công tắc chỉ hiện với app tự cập nhật được, và cho biết nó có đang tự cập nhật không
+    $('appverAuto').parentNode.hidden = typeof s.auto !== 'boolean'
+    if (typeof s.auto === 'boolean') $('appverAuto').checked = s.auto
   }
   if (toApp) toApp.postMessage({ action: 'hello' })
   // the Windows window (WebView2) and the Ubuntu window take short text messages: lang:en|vi, hello, login:on|off.
@@ -395,6 +403,10 @@
   })
   // the app opens the board's download of the newer version in the browser
   // app mở chỗ tải bản mới trên bảng bằng trình duyệt
+  $('appverAuto').addEventListener('change', function () {
+    if (toApp) toApp.postMessage({ action: 'autoUpdate', on: $('appverAuto').checked })
+    toHost('auto:' + ($('appverAuto').checked ? 'on' : 'off'))
+  })
   $('appverGet').addEventListener('click', function () {
     if (toApp) toApp.postMessage({ action: 'getUpdate' })
     toHost('update')

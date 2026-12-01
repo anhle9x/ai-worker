@@ -2,6 +2,16 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.62.0 - 2026-12-01
+
+### Added
+- The Mac menu bar app updates itself, quietly: when the board has a newer signed package, the app downloads it with a one-time ticket (`POST /mini/app/ticket`, then `/mini/app/mac/package` with `X-Ticket`), checks a manifest signed with a key that stays on the Mac that built the app (`build.sh` makes it), the size, the sha256, that it is the same app and newer, then swaps itself and opens again; if the new one does not start within 30 seconds the old one comes back. The menu and the Settings tab show "Downloading version … 40%" and "Installing…", with one notification when it starts and one when it is done or failed. A server taken over cannot push other code, since it never holds the key. Mac app 1.3; apps before it update by hand once.
+- The Windows and Ubuntu menu bar apps update themselves the same way, signed with the release key: after `fetch-msi.sh`, `packaging/sign-app-updates.sh` signs a manifest for `AI-Worker.msi` and for `AI-Worker-linux-app.tar` (the Ubuntu app's code files) and writes `server/menubar/update-signers`. Windows downloads the .msi as GitHub built it, checks it with the key GitHub put in from the `APP_UPDATE_SIGNERS` repository variable (a fork without it only says a new version is ready), then runs `msiexec /qn` with this server's address and opens again; Windows keeps the old version if the install fails. Ubuntu checks the package, then a helper installed by the .deb checks it again as root through Ubuntu's password box, replaces only the three code files and keeps the team's `config.json`. Windows app 2.3, Ubuntu 2.7 (the .deb now needs `openssh-client` and `pkexec`).
+- Settings has an **Update by itself** switch, shown only in an app that can update itself.
+
+### Changed
+- `server/install.sh` shows its progress: each of its 7 steps prints a line such as `[3/7] Restarting the webhook service…`, the slow parts (restarting the services, waiting for the webhook to answer, updating the Go receiver) show a turning mark with the seconds on a terminal, or a dot every 3 seconds through `ssh` without `-t` or in a log, then `✔ done (4 s)`; the output of those commands follows. The last line says `✔ Done: all 7 steps finished in 23 s.`, and a step that stops the installer says which step it was. What the installer does is unchanged.
+
 ## 0.61.0 - 2026-11-30
 
 ### Added
