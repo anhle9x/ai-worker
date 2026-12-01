@@ -358,10 +358,8 @@
     if (typeof s.login === 'boolean') $('login').checked = s.login
     if (typeof s.version !== 'string' || !VERSION.test(s.version)) return
     var update = typeof s.update === 'string' && VERSION.test(s.update) ? s.update : ''
+    appInfo = { version: s.version, auto: s.auto, update: update }
     $('appver').hidden = false
-    // the address is set only here, inside a menu bar app, so the page itself links nowhere outside the board
-    // địa chỉ chỉ được đặt ở đây, trong app thanh menu, nên chính trang không trỏ ra ngoài bảng
-    $('appverNews').href = 'https://github.com/anhle9x/ai-worker/blob/main/CHANGELOG.md'
     $('appverNum').textContent = s.version
     $('appverChecked').textContent = (update ? '' : t('Up to date') + ' · ') + (typeof s.checked === 'number' && s.checked > 0 ? t('checked {time}', hhmm(s.checked)) : '')
     // while the app updates itself it sends what it is doing ("Downloading version 1.3… 40%"), shown in place of Download
@@ -370,8 +368,13 @@
     $('appverNew').hidden = !update && !status
     $('appverNewText').textContent = status || (update ? t('Version {n} is ready', update) : '')
     $('appverGet').hidden = !!status
-    $('appverCheck').disabled = false
-    $('appverCheck').textContent = t('Check for updates')
+    var asked = !!checkStarted
+    checkDone(!!update)
+    if (typeof showProgress === 'function') showProgress(typeof s.status === 'string' ? s.status : '')
+    // a check the person asked for that finds a new version opens the card, unless they skipped that version
+    // lần kiểm người dùng bấm mà thấy bản mới thì mở tấm thẻ, trừ khi họ đã bỏ qua bản đó
+    if (asked && update && update !== skipped() && typeof s.status === 'string' && !s.status) setTimeout(function () { showUpdate(update) }, 900)
+    else if (asked && !update) setTimeout(showUpToDate, 900)
     // the switch shows only for an app that can update itself, and says whether it does
     // công tắc chỉ hiện với app tự cập nhật được, và cho biết nó có đang tự cập nhật không
     $('appverAuto').parentNode.hidden = typeof s.auto !== 'boolean'
@@ -395,22 +398,162 @@
   tellHost(lang === 'vi' ? 'vi' : 'en')
   // ask the app to ask the server now; it answers through window.appState, which turns the button back on
   // nhờ app hỏi máy chủ ngay; app trả lời qua window.appState, nút được bật lại khi đó
+  // The app answers in well under a second, too fast to see: the button spins for at least 0.8 s, then says what it found for
+  // 2 s and the line under the version lights up, so a click always shows it did something. No answer in 15 s: it says so.
+  // App trả lời chưa tới một giây, nhanh quá không kịp thấy: nút quay ít nhất 0,8 giây, rồi nói đã thấy gì trong 2 giây và dòng dưới
+  // số bản sáng lên, nên bấm lúc nào cũng thấy có tác dụng. Sau 15 giây không có trả lời thì nút nói vậy.
+  var checkStarted = 0, checkTimer = 0
+  function checkDone(found) {
+    var button = $('appverCheck')
+    if (!checkStarted) { if (!button.classList.contains('done')) { button.disabled = false; button.textContent = t('Check for updates') } return }
+    var wait = Math.max(0, 800 - (Date.now() - checkStarted))
+    checkStarted = 0
+    clearTimeout(checkTimer)
+    setTimeout(function () {
+      button.classList.remove('busy')
+      button.classList.add('done')
+      button.textContent = found ? t('A new version is ready') : t('You have the newest version')
+      $('appverChecked').classList.add('flash')
+      setTimeout(function () {
+        button.classList.remove('done')
+        button.disabled = false
+        button.textContent = t('Check for updates')
+        $('appverChecked').classList.remove('flash')
+      }, 2000)
+    }, wait)
+  }
   $('appverCheck').addEventListener('click', function () {
     $('appverCheck').disabled = true
+    $('appverCheck').classList.add('busy')
     $('appverCheck').textContent = t('Checking…')
+    checkStarted = Date.now()
+    checkTimer = setTimeout(function () {
+      checkStarted = 0
+      $('appverCheck').classList.remove('busy')
+      $('appverCheck').disabled = false
+      $('appverCheck').textContent = t('Could not check, try again')
+    }, 15000)
     if (toApp) toApp.postMessage({ action: 'checkUpdate' })
     toHost('check')
   })
   // the app opens the board's download of the newer version in the browser
   // app mở chỗ tải bản mới trên bảng bằng trình duyệt
+  // ---- What's new and a new version, drawn in the window like the questions: never a page outside ----
+  // ---- Có gì mới và bản mới, vẽ trong khung như các câu hỏi: không bao giờ mở trang bên ngoài ----
+  // which app asks: the window's own browser says the system (WebKit on macOS, WebView2 on Windows, WebKitGTK on Ubuntu)
+  // app nào đang hỏi: trình duyệt của khung cho biết hệ điều hành (WebKit trên macOS, WebView2 trên Windows, WebKitGTK trên Ubuntu)
+  var SYSTEM = /Windows/.test(navigator.userAgent) ? 'windows' : /Mac/.test(navigator.userAgent) ? 'mac' : 'linux'
+  var appInfo = {}
+  function releases() {
+    try { return JSON.parse(document.body.getAttribute('data-news') || '[]').filter(function (r) { return r && r.versions && r.versions[SYSTEM] }) } catch (e) { return [] }
+  }
+  function day(text) { return String(text || '').split('-').reverse().join('/') }
+  function card(cls) {
+    var veil = document.createElement('div'); veil.className = 'hoi'
+    var box = document.createElement('div'); box.className = 'hoi-the ' + cls; box.setAttribute('role', 'dialog')
+    veil.appendChild(box)
+    function close() { veil.remove(); document.removeEventListener('keydown', key, true); if (box.onclose) box.onclose() }
+    function key(e) { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close() } }
+    veil.addEventListener('click', function (e) { if (e.target === veil) close() })
+    document.addEventListener('keydown', key, true)
+    document.body.appendChild(veil)
+    box.close = close
+    return box
+  }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
+  function head(box, title, sub) {
+    var h = el('div', 'the-dau'); h.appendChild(el('span', 'logo')); var w = el('div'); w.appendChild(el('b', '', title)); if (sub) w.appendChild(el('small', '', sub)); h.appendChild(w); box.appendChild(h)
+  }
+  function notesList(notes) { var ul = el('ul', 'ghi-chu'); (notes || []).forEach(function (n) { ul.appendChild(el('li', '', n)) }); return ul }
+  // Version history: each release folds open, the newest first and open, the installed one marked
+  // Lịch sử phiên bản: mỗi bản mở ra gập lại được, bản mới nhất ở trên và đang mở, bản đang cài có nhãn
+  $('appverNews').addEventListener('click', function () {
+    var box = card('lich-su')
+    head(box, t('Version history'), t("What's new in the latest versions."))
+    releases().slice(0, 3).forEach(function (r, i) {
+      var item = el('div', 'ban' + (i === 0 ? ' mo' : ''))
+      var top = el('button', 'ban-dau'); top.type = 'button'
+      top.appendChild(el('span', 'mui'))
+      var name = el('span', 'ten'); name.appendChild(el('b', '', 'AI Worker ' + r.versions[SYSTEM])); name.appendChild(el('small', '', day(r.date))); top.appendChild(name)
+      if (r.versions[SYSTEM] === appInfo.version) top.appendChild(el('span', 'da-cai', t('Installed')))
+      top.addEventListener('click', function () { item.classList.toggle('mo') })
+      item.appendChild(top); item.appendChild(notesList(r.notes)); box.appendChild(item)
+    })
+    var row = el('div', 'hoi-nut'); var ok = el('button', 'btn', t('Close')); ok.type = 'button'; ok.addEventListener('click', box.close); row.appendChild(ok); box.appendChild(row)
+    ok.focus()
+  })
+  // A new version, when the person checks or chooses to update: what it brings, and the choice; installing turns the card into
+  // the progress the app reports, until the app quits and opens again on the new version
+  // Bản mới, khi người dùng kiểm hoặc chọn cập nhật: bản đó có gì, và lựa chọn; bấm cài thì tấm thẻ chuyển thành tiến trình app báo,
+  // cho tới khi app thoát và mở lại ở bản mới
+  // Up to date: a small card in the middle of the window, like a Mac app's, with OK and Version history
+  // Đang là bản mới nhất: tấm thẻ nhỏ giữa khung, như app Mac, có OK và Lịch sử phiên bản
+  function showUpToDate() {
+    var box = card('moi-nhat')
+    box.parentNode.classList.add('giua')
+    box.appendChild(el('span', 'logo'))
+    box.appendChild(el('b', '', t("You're up to date!")))
+    box.appendChild(el('p', '', t('AI Worker {n} is the newest version.', appInfo.version || '')))
+    var ok = el('button', 'btn primary', 'OK'); ok.type = 'button'; ok.addEventListener('click', box.close)
+    var history = el('button', 'btn', t('Version history')); history.type = 'button'
+    history.addEventListener('click', function () { box.close(); $('appverNews').click() })
+    box.appendChild(ok); box.appendChild(history)
+    ok.focus()
+  }
+  var updateCard = null
+  function skipped() { try { return localStorage.getItem('aiw-skip-version') || '' } catch (e) { return '' } }
+  function showUpdate(version) {
+    if (updateCard || !version) return
+    var box = updateCard = card('ban-moi')
+    box.onclose = function () { updateCard = null }
+    head(box, t('A new version of AI Worker is ready'), t('Version {n} is out, you have {old}. Install it now?', version).replace('{old}', appInfo.version || '?'))
+    var release = releases().filter(function (r) { return r.versions[SYSTEM] === version })[0]
+    var body = el('div', 'noi-dung')
+    body.appendChild(el('b', '', 'AI Worker ' + version)); body.appendChild(notesList(release ? release.notes : []))
+    box.appendChild(body)
+    var auto = el('label', 'tu-cai'); var tick = el('input'); tick.type = 'checkbox'; tick.checked = appInfo.auto !== false
+    auto.appendChild(tick); auto.appendChild(el('span', '', t('Install updates automatically')))
+    if (typeof appInfo.auto === 'boolean') box.appendChild(auto)
+    var row = el('div', 'hoi-nut ba')
+    var skip = el('button', 'btn', t('Skip this version')); skip.type = 'button'
+    var later = el('button', 'btn', t('Remind me later')); later.type = 'button'
+    var go = el('button', 'btn primary', t('Install update')); go.type = 'button'
+    function keepAuto() { if (typeof appInfo.auto === 'boolean' && tick.checked !== appInfo.auto) { $('appverAuto').checked = tick.checked; $('appverAuto').dispatchEvent(new Event('change')) } }
+    skip.addEventListener('click', function () { try { localStorage.setItem('aiw-skip-version', version) } catch (e) {} keepAuto(); box.close() })
+    later.addEventListener('click', function () { keepAuto(); box.close() })
+    go.addEventListener('click', function () {
+      keepAuto()
+      box.textContent = ''
+      head(box, t('Updating AI Worker'), t('The app opens again by itself when it is done.'))
+      var bar = el('div', 'tien-trinh'); bar.appendChild(el('i')); box.appendChild(bar)
+      box.appendChild(el('p', 'tien-chu', t('Checking…')))
+      box.classList.add('dang-cai')
+      if (toApp) toApp.postMessage({ action: 'getUpdate' })
+      toHost('update')
+    })
+    row.appendChild(skip); row.appendChild(later); row.appendChild(go); box.appendChild(row)
+    go.focus()
+  }
+  // the progress line the app sends ("Downloading version 1.4… 40%") fills the bar; an empty one after it means it stopped
+  // dòng tiến trình app gửi ("Đang tải bản 1.4… 40%") lấp đầy thanh; dòng rỗng sau đó nghĩa là đã dừng
+  function showProgress(status) {
+    if (!updateCard || !updateCard.classList.contains('dang-cai')) return
+    var fill = updateCard.querySelector('.tien-trinh i')
+    // the app stopped without quitting: it says why in a notification, so the card goes
+    // app dừng mà không thoát: nó nói lý do bằng thông báo, nên tấm thẻ đóng lại
+    if (!status) { if (fill.style.width) updateCard.close(); return }
+    updateCard.querySelector('.tien-chu').textContent = status
+    var m = /(\d{1,3})%/.exec(status)
+    if (m) fill.style.width = Math.min(100, +m[1]) + '%'
+    else if (parseInt(fill.style.width, 10) >= 95) fill.style.width = '100%'
+    else if (!fill.style.width) fill.style.width = '3%'
+  }
+
   $('appverAuto').addEventListener('change', function () {
     if (toApp) toApp.postMessage({ action: 'autoUpdate', on: $('appverAuto').checked })
     toHost('auto:' + ($('appverAuto').checked ? 'on' : 'off'))
   })
-  $('appverGet').addEventListener('click', function () {
-    if (toApp) toApp.postMessage({ action: 'getUpdate' })
-    toHost('update')
-  })
+  $('appverGet').addEventListener('click', function () { showUpdate(appInfo.update) })
   // the page language is the board's own lang cookie; the macOS app is told too, for its menu and notifications
   // ngôn ngữ trang là cookie lang của bảng; app macOS cũng được báo, cho menu và thông báo của nó
   $('lang').value = lang === 'vi' ? 'vi' : 'en'

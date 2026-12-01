@@ -230,3 +230,54 @@ li.auth .dot{background:var(--bad)} li.auth .val{color:var(--bad)} li.auth .bar 
 .appver [hidden]{display:none}
 .appver .appver-auto{display:flex;align-items:center;gap:8px;margin-top:8px}
 .appver .appver-auto input{margin:0}
+/* Check for updates: a small spinner while it asks, the answer in the accent colour, and the line under the version lighting up once */
+/* Kiểm tra bản mới: vòng xoay nhỏ khi đang hỏi, câu trả lời màu nhấn, và dòng dưới số bản sáng lên một lần */
+.appver .btn.busy::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:appver-spin .7s linear infinite}
+.appver .btn.done{color:var(--accent);border-color:var(--accent);opacity:1}
+.appver .appver-line small{transition:color .3s}
+.appver .appver-line small.flash{color:var(--accent)}
+@keyframes appver-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.appver .btn.busy::before{animation:none}}
+/* What's new: a short dated list on the same card as the questions */
+/* Có gì mới: danh sách ngắn có ngày, trên cùng tấm thẻ với các câu hỏi */
+.hoi-the.news ul{max-height:280px;margin:8px 0 12px}
+.hoi-the.news li{display:block;padding:6px 0;border-bottom:1px solid var(--line);border-radius:0}
+.hoi-the.news li small{display:block;color:var(--muted);font-size:11px}
+/* the two cards: Version history (releases that fold open) and a new version (notes, a choice, then a progress bar) */
+/* hai tấm thẻ: Lịch sử phiên bản (các bản mở ra gập lại) và bản mới (ghi chú, lựa chọn, rồi thanh tiến trình) */
+.hoi-the .the-dau{display:flex;gap:10px;align-items:flex-start;margin-bottom:10px}
+.hoi-the .the-dau .logo{flex:none;width:28px;height:28px}
+.hoi-the .the-dau b{display:block;font-size:14px}
+.hoi-the .the-dau small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.hoi-the ul.ghi-chu{list-style:disc;max-height:none;margin:6px 0 4px;padding:0 0 0 18px;overflow:visible}
+.hoi-the ul.ghi-chu li{display:list-item;padding:3px 0;font-size:13px;line-height:1.4}
+.lich-su .ban{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;overflow:hidden}
+.lich-su .ban-dau{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.lich-su .ban-dau .mui{flex:none;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s}
+.lich-su .ban.mo .ban-dau .mui{transform:rotate(45deg)}
+.lich-su .ban-dau .ten{flex:1;min-width:0}
+.lich-su .ban-dau .ten b{display:block;font-size:13px}
+.lich-su .ban-dau .ten small{color:var(--muted);font-size:11px}
+.lich-su .ban-dau .da-cai{flex:none;color:var(--accent);font-size:12px;font-weight:600}
+.lich-su .ban ul.ghi-chu{display:none;margin:0 10px 8px;border-top:1px solid var(--line);padding-top:6px;padding-left:18px}
+.lich-su .ban.mo ul.ghi-chu{display:block}
+.lich-su{max-height:calc(100vh - 20px);overflow:auto}
+.ban-moi .noi-dung{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:10px;max-height:180px;overflow:auto}
+.ban-moi .noi-dung b{font-size:13px}
+.ban-moi .tu-cai{display:flex;gap:8px;align-items:center;margin-bottom:10px;font-size:12px}
+.ban-moi .tu-cai input{margin:0;flex:none}
+.hoi-nut.ba{flex-wrap:wrap}
+.hoi-nut.ba .btn{flex:1 1 auto}
+.ban-moi .btn.primary{background:var(--accent);color:var(--on-accent,#fff);border-color:transparent;font-weight:600}
+.ban-moi .tien-trinh{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:4px 0 8px}
+.ban-moi .tien-trinh i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.ban-moi .tien-chu{margin:0;color:var(--muted);font-size:12px}
+/* up to date: centred, logo on top, OK above Version history */
+/* đang là bản mới nhất: ở giữa, logo trên cùng, OK nằm trên Lịch sử phiên bản */
+.hoi.giua{align-items:center;justify-content:center}
+.hoi-the.moi-nhat{width:auto;max-width:260px;margin:10px auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;padding:18px}
+.hoi-the.moi-nhat .logo{width:48px;height:48px;background-size:44px 44px}
+.hoi-the.moi-nhat b{font-size:14px}
+.hoi-the.moi-nhat p{margin:0 0 4px;font-size:13px;color:var(--muted)}
+.hoi-the.moi-nhat .btn{width:100%;flex:none}
+.hoi-the.moi-nhat .btn.primary{background:var(--accent);color:var(--on-accent,#fff);border-color:transparent;font-weight:600}

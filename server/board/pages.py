@@ -10,7 +10,7 @@ from datetime import datetime
 from board.assets import UI_VERSION, asset_version
 from board.devices import active_devices, group_by_person, physical_devices, read_all_devices, wait_reason_of
 from board.lang import current_lang, tx
-from board.packages import menubar_updates
+from board.packages import APP_NEWS, menubar_updates
 from board.security import WALL
 from board import settings
 from board.settings import (
@@ -621,6 +621,24 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
         "Version {n} is ready": tx("Version {n} is ready"),
         "Checking…": tx("Checking…"),
         "Check for updates": tx("Check for updates"),
+        "What's new": tx("What's new"),
+        "Close": tx("Close"),
+        "Version history": tx("Version history"),
+        "You're up to date!": tx("You're up to date!"),
+        "AI Worker {n} is the newest version.": tx("AI Worker {n} is the newest version."),
+        "What's new in the latest versions.": tx("What's new in the latest versions."),
+        "Installed": tx("Installed"),
+        "A new version of AI Worker is ready": tx("A new version of AI Worker is ready"),
+        "Version {n} is out, you have {old}. Install it now?": tx("Version {n} is out, you have {old}. Install it now?"),
+        "Install updates automatically": tx("Install updates automatically"),
+        "Skip this version": tx("Skip this version"),
+        "Remind me later": tx("Remind me later"),
+        "Install update": tx("Install update"),
+        "Updating AI Worker": tx("Updating AI Worker"),
+        "The app opens again by itself when it is done.": tx("The app opens again by itself when it is done."),
+        "A new version is ready": tx("A new version is ready"),
+        "You have the newest version": tx("You have the newest version"),
+        "Could not check, try again": tx("Could not check, try again"),
         "Nobody is working": tx("Nobody is working"),
         "No quota reading yet": tx("No quota reading yet"),
         "{n} min": tx("{n} min"),
@@ -661,7 +679,12 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
                 '<p class="empty">%s</p></main></body></html>' % (
                     html.escape(tx("AI Worker")), html.escape(tx("This computer is not paired. Click the menu bar icon to see the pairing code, and ask an admin to approve it."))
                 )).encode()
-    return ((head + '<body data-words="%s" data-lang="%s" data-rate="%s"><main class="mini">'
+    # the menu bar apps' recent changes, short and in the page's language, for What's new (shown in the window, no link out)
+    # các thay đổi gần đây của app thanh menu, ngắn gọn theo ngôn ngữ của trang, cho nút Có gì mới (hiện trong khung, không dẫn ra ngoài)
+    lang = current_lang()
+    news = json.dumps([{"date": r["date"], "versions": {k: r[k] for k in ("mac", "windows", "linux") if k in r},
+                        "notes": [n.get(lang) or n["en"] for n in r.get("notes", [])]} for r in APP_NEWS], ensure_ascii=False)
+    return ((head + '<body data-words="%s" data-lang="%s" data-rate="%s" data-news="__NEWS__"><main class="mini">'
             '<header><span class="logo" aria-hidden="true"></span><div><b>%s</b><small id="updated"></small></div><span id="badge" class="badge" hidden></span></header>'
             '<section id="hero" class="hero" aria-live="polite"><div class="big"><strong id="big">–</strong><span id="bigLabel"></span></div><p id="sub" class="sub"></p><div id="chart" class="chart7" hidden></div><div id="stats" class="stats" hidden></div></section>'
             '<nav role="tablist">'
@@ -681,7 +704,7 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
             '<div id="appverNew" class="appver-new" hidden><span id="appverNewText"></span><button id="appverGet" type="button" class="btn primary">__L_download__</button></div>'
             '<label class="appver-auto"><input type="checkbox" id="appverAuto"> <span>__L_auto__</span></label>'
             '<div class="appver-btns"><button id="appverCheck" type="button" class="btn">__L_check__</button>'
-            '<a id="appverNews" class="btn" target="_blank" rel="noopener">__L_news__</a></div></div>'
+            '<button id="appverNews" type="button" class="btn">__L_news__</button></div></div>'
             '<small id="saved" role="status"></small>'
             '<div class="actions"><button id="unpair" class="btn">%s</button><button id="quit" class="btn app-only">%s</button><button id="uninstall" class="btn danger app-only">%s</button></div></section>'
             '%s'
@@ -695,6 +718,7 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
                 else '<script src="/static/mini.js?v=__V_MINI_JS__"></script>')).replace("__V_MINI_JS__", asset_version("mini.js")).replace("__V_TG_JS__", asset_version("tg-app.js"))
             .replace("__L_waiting__", html.escape(tx("Waiting"))).replace("__L_working__", html.escape(tx("Working"))).replace("__L_quota__", html.escape(tx("Quota")))
             .replace("__L_cost__", html.escape(tx("Cost"))).replace("__L_settings__", html.escape(tx("Settings")))
+            .replace("__NEWS__", html.escape(news, quote=True))
             .replace("__L_appver__", html.escape(tx("App version"))).replace("__L_download__", html.escape(tx("Download")))
             .replace("__L_check__", html.escape(tx("Check for updates"))).replace("__L_auto__", html.escape(tx("Update by itself"))).replace("__L_news__", html.escape(tx("What's new")))).encode()
 

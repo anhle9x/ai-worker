@@ -1,0 +1,11 @@
+[
+ {"date": "2026-12-01", "mac": "1.3", "windows": "2.3", "linux": "2.7", "notes": [
+  {"en": "Updates itself: the app downloads a new version, checks its signature and installs it, showing only the progress.", "vi": "Tự cập nhật: app tự tải bản mới, kiểm chữ ký rồi cài, chỉ hiện tiến trình."},
+  {"en": "An Update by itself switch in Settings, to update only when you choose.", "vi": "Có công tắc Tự cập nhật trong Cài đặt, để chỉ cập nhật khi bạn chọn."}]},
+ {"date": "2026-11-30", "mac": "1.2", "windows": "2.2", "linux": "2.6", "notes": [
+  {"en": "Settings shows this app's version, with Check for updates and What's new.", "vi": "Cài đặt hiện phiên bản app, kèm nút Kiểm tra bản mới và Có gì mới."},
+  {"en": "Names show in full: the wait reason sits under the name, and Old plugin shows when someone needs /update.", "vi": "Tên hiện đủ: lý do chờ nằm dưới tên, và chữ Plugin cũ hiện khi ai đó cần gõ /update."}]},
+ {"date": "2026-11-30", "mac": "1.1", "windows": "2.1", "linux": "2.5", "notes": [
+  {"en": "The menu says when a newer version of the app is ready, with one notification.", "vi": "Menu báo khi có bản app mới, kèm một thông báo."},
+  {"en": "A new app icon.", "vi": "Biểu tượng app mới."}]}
+]

@@ -719,10 +719,13 @@ class RoutePermissions(unittest.TestCase):
         # app đã ghép tự cập nhật; khi chạy thử không có gói có chữ ký, nên máy đã ghép nhận 404
         "/mini/app/mac": (401, 403, 403, 403, 404),
         "/mini/app/mac/package": (401, 403, 403, 403, 404),
-        "/mini/app/windows": (401, 403, 403, 403, 404),
-        "/mini/app/windows/package": (401, 403, 403, 403, 404),
-        "/mini/app/linux": (401, 403, 403, 403, 404),
-        "/mini/app/linux/package": (401, 403, 403, 403, 404),
+        # Windows and Ubuntu packages are signed at release into server/menubar (kept out of git): 200 for the manifest and 403 for the
+        # package without a ticket when they are there, 404 when not
+        # gói Windows và Ubuntu được ký lúc phát hành vào server/menubar (không vào git): có thì bản kê 200 và gói thiếu vé 403, không có thì 404
+        "/mini/app/windows": (401, 403, 403, 403, 200 if packages.app_package("windows") else 404),
+        "/mini/app/windows/package": (401, 403, 403, 403, 403 if packages.app_package("windows") else 404),
+        "/mini/app/linux": (401, 403, 403, 403, 200 if packages.app_package("linux") else 404),
+        "/mini/app/linux/package": (401, 403, 403, 403, 403 if packages.app_package("linux") else 404),
         # the extension's key goes only in the Authorization header: no cookie, not even a TV's, opens it
         # khoá của tiện ích chỉ đi trong header Authorization: không cookie nào, kể cả của TV, mở được
         "/ext/state": (401, 401, 401, 401, 401),

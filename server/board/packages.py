@@ -257,6 +257,12 @@ MENUBAR_DEB_NAME = "ai-worker-menubar"
 with open(os.path.join(MENUBAR_DIR, "app-versions.json"), encoding="utf-8") as _f:
     APP_VERSIONS = json.load(_f)
 MENUBAR_DEB_VERSION = APP_VERSIONS["linux"]
+# What's new in the menu bar apps, newest release first: the app version on each system and short notes in English and Vietnamese;
+# add an entry when the apps change
+# Có gì mới trong app thanh menu, bản mới nhất trước: số bản app trên từng hệ và ghi chú ngắn tiếng Anh và tiếng Việt;
+# thêm một mục khi app đổi
+with open(os.path.join(MENUBAR_DIR, "app-news.json"), encoding="utf-8") as _f:
+    APP_NEWS = json.load(_f)[:8]
 _MAC_VERSION_CACHE: dict = {}
 
 

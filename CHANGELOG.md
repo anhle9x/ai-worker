@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.63.0 - 2026-12-01
+
+### Changed
+- In the menu bar window's Settings, **Check for updates** shows that it works: a spinner while the app asks, then "You have the newest version" or "A new version is ready" for 2 seconds, and the time under the version lights up; with no answer in 15 seconds it says so. **What's new** no longer opens the changelog on GitHub: a **Version history** card in the window lists the last three app versions, the newest open and the installed one marked, in the page's language, from `server/menubar/app-news.json` (add an entry there when the apps change). A check that finds nothing shows a **You're up to date!** card with OK and Version history; one that finds a new version, or **Download**, shows **A new version of AI Worker is ready** with that version's notes, a box to update by itself from now on, and **Skip this version**, **Remind me later** and **Install update**, which turns the card into a progress bar until the app opens again.
+
 ## 0.62.1 - 2026-12-01
 
 ### Fixed
