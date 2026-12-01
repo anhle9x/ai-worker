@@ -12,7 +12,7 @@ from board.devices import active_devices, group_by_person, physical_devices, rea
 from board.lang import current_lang, tx
 from board.packages import APP_NEWS, menubar_updates
 from board.security import WALL
-from board import settings
+from board import settings, tunnel
 from board.settings import (
     DAILY_KEEP_MONTHS,
     DAILY_RECOUNT_SECONDS,
@@ -21,7 +21,7 @@ from board.settings import (
     STALE_DEVICE_SECONDS,
     USD_RATE,
 )
-from board.stores import ACCOUNTS, TV, is_tv
+from board.stores import ACCOUNTS, AUDIT_LOG, TV, is_tv
 from board.telegram import bot_name
 from board.views import role_view, usage_view
 
@@ -512,7 +512,14 @@ def mini_state(token: str, now: float) -> dict:
     working = sum(1 for p in view["people"] if p.get("working") and p.get("status") != "offline")
     # the menu bar apps compare "apps" with their own version to say a new one is ready; an app older than this field skips it
     # app thanh menu so "apps" với số bản của mình để báo có bản mới; app cũ hơn trường này thì bỏ qua
-    return {"waiting": waiting, "working": working, "apps": menubar_updates(), **TV.mini_settings(token, now)}
+    # a remote access invite an admin made for this very computer on /admin, handed out once (board/tunnel.py)
+    # mã mời truy cập từ xa mà quản trị tạo cho chính máy này trên /admin, trao một lần (board/tunnel.py)
+    tv_id = TV.id_of(token)
+    invite = tunnel.pending_for(tv_id, now) if tunnel.ready(now) else ""
+    if invite:
+        AUDIT_LOG.write(action="tunnel-invite-fetched", id=tv_id)
+    return {"waiting": waiting, "working": working, "apps": menubar_updates(), **TV.mini_settings(token, now),
+            **({"tunnelInvite": invite} if invite else {})}
 
 
 def ext_state(now: float) -> dict:

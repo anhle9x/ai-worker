@@ -180,6 +180,44 @@ func call(_ method: String, _ path: String, cookie: String = "", origin: String 
 
 enum State { case ok, long, off, blocked, pair, setup }
 
+/// The admin tunnel's background service (packaging/tunnel): one word in, one JSON line out. Nil when it is not there or does not answer.
+/// Dịch vụ nền của đường hầm quản trị (packaging/tunnel): gửi một chữ, nhận một dòng JSON. Nil khi chưa cài hay không trả lời.
+let tunnelSocket = "/var/run/ai-worker-tunnel.sock"
+func tunnelAsk(_ cmd: String, body: String? = nil) -> [String: Any]? {
+  let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+  guard fd >= 0 else { return nil }
+  defer { close(fd) }
+  var tv = timeval(tv_sec: 20, tv_usec: 0)
+  setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+  var addr = sockaddr_un()
+  addr.sun_family = sa_family_t(AF_UNIX)
+  let path = Array(tunnelSocket.utf8CString)
+  guard path.count <= MemoryLayout.size(ofValue: addr.sun_path) else { return nil }
+  withUnsafeMutableBytes(of: &addr.sun_path) { dst in path.withUnsafeBytes { dst.copyMemory(from: $0) } }
+  let ok = withUnsafePointer(to: &addr) {
+    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+  }
+  guard ok == 0 else { return nil }
+  let line = Array((cmd + "\n").utf8)
+  guard write(fd, line, line.count) == line.count else { return nil }
+  if let body {
+    // the pasted lines, then the end of what this side sends
+    // các dòng dán vào, rồi báo hết phần gửi của phía này
+    let bytes = Array(body.utf8)
+    guard bytes.count < 16_000, write(fd, bytes, bytes.count) == bytes.count else { return nil }
+    shutdown(fd, SHUT_WR)
+  }
+  var data = Data()
+  var buf = [UInt8](repeating: 0, count: 2048)
+  while true {
+    let n = read(fd, &buf, buf.count)
+    if n <= 0 { break }
+    data.append(contentsOf: buf[0..<n])
+    if buf[n - 1] == 10 { break }
+  }
+  return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+}
+
 final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKUIDelegate {
   let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
   let popover = NSPopover()
@@ -376,6 +414,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       menu.addItem(.separator())
     }
     if !server.isEmpty { menu.addItem(withTitle: tx("Open board"), action: #selector(openBoard), keyEquivalent: "").target = self }
+    addTunnelItems(menu)
     let login = menu.addItem(withTitle: tx("Start at login"), action: #selector(toggleLogin), keyEquivalent: "")
     login.target = self
     login.state = SMAppService.mainApp.status == .enabled ? .on : .off
@@ -384,6 +423,109 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     item.menu = menu
     item.button?.performClick(nil)
     item.menu = nil
+  }
+  /// Remote access (the tunnel to the board server), only on a Mac where its background service is installed: a switch, and one line saying how it is.
+  /// Truy cập từ xa (đường hầm tới máy chủ bảng), chỉ trên máy Mac đã cài dịch vụ nền của nó: một công tắc, và một dòng cho biết tình trạng.
+  func addTunnelItems(_ menu: NSMenu) {
+    guard FileManager.default.fileExists(atPath: tunnelSocket) else { return }
+    let st = tunnelAsk("status")
+    // not joined to the server yet: give the public key out, take the server's lines in
+    // chưa nối với máy chủ: đưa khoá công khai ra, nhận các dòng của máy chủ vào
+    if let st, st["configured"] as? Bool == false {
+      menu.addItem(withTitle: tx("Remote access: not set up"), action: nil, keyEquivalent: "").isEnabled = false
+      menu.addItem(withTitle: tx("Enter remote access code"), action: #selector(enterTunnelCode), keyEquivalent: "").target = self
+      menu.addItem(withTitle: tx("Copy public key"), action: #selector(copyTunnelKey), keyEquivalent: "").target = self
+      menu.addItem(withTitle: tx("Paste server settings"), action: #selector(pasteTunnelSettings), keyEquivalent: "").target = self
+      menu.addItem(.separator())
+      return
+    }
+    let on = st?["on"] as? Bool ?? false
+    let toggle = menu.addItem(withTitle: tx("Remote access"), action: #selector(toggleTunnel), keyEquivalent: "")
+    toggle.target = self
+    toggle.state = on ? .on : .off
+    var line = ""
+    if st == nil {
+      line = tx("The tunnel service on this Mac is not responding. Install AI-Worker-tunnel.pkg again if it keeps happening.")
+      toggle.isEnabled = false
+    } else if let err = st?["error"] as? String, !err.isEmpty {
+      // the service speaks English (it runs as root, with no person's language); its fixed sentences are in vi.json
+      // dịch vụ nói tiếng Anh (chạy bằng root, không có ngôn ngữ của ai); các câu cố định của nó nằm trong vi.json
+      line = tx(err)
+    } else if on {
+      let hs = st?["handshake"] as? Double ?? 0
+      line = Date().timeIntervalSince1970 - hs < 180
+        ? tx("Connected at {t}", ["t": DateFormatter.localizedString(from: Date(timeIntervalSince1970: hs), dateStyle: .none, timeStyle: .short)])
+        : tx("Connecting…")
+    }
+    if !line.isEmpty { menu.addItem(withTitle: line, action: nil, keyEquivalent: "").isEnabled = false }
+    menu.addItem(.separator())
+  }
+  @objc func toggleTunnel() {
+    let want = tunnelAsk("status")?["on"] as? Bool == true ? "off" : "on"
+    DispatchQueue.global().async {
+      let st = tunnelAsk(want)
+      if want == "on", let err = st?["error"] as? String, !err.isEmpty {
+        DispatchQueue.main.async { self.notify(tx("Remote access"), tx(err), id: "tunnel") }
+      }
+    }
+  }
+  /// Joins remote access with an invite: aiw-tunnel enroll sends only the public key with it and takes the server's answer.
+  /// The code goes on the program's input, never on its command line.
+  /// Vào truy cập từ xa bằng mã mời: aiw-tunnel enroll chỉ gửi khoá công khai kèm mã và nhận câu trả lời của máy chủ.
+  /// Mã đi vào đầu vào của chương trình, không bao giờ nằm trên dòng lệnh.
+  func joinTunnel(_ code: String) {
+    let tool = "/Library/Application Support/AI Worker Tunnel/aiw-tunnel"
+    guard !server.isEmpty, FileManager.default.isExecutableFile(atPath: tool),
+          code.range(of: "^[A-Za-z0-9_-]{16,64}$", options: .regularExpression) != nil else {
+      return notify(tx("Remote access"), tx("Install AI-Worker-tunnel.pkg on this Mac (Admin page), then make a new invite."), id: "tunnel")
+    }
+    let board = server
+    DispatchQueue.global().async {
+      let p = Process(), input = Pipe(), errors = Pipe()
+      p.executableURL = URL(fileURLWithPath: tool)
+      p.arguments = ["enroll", board]
+      p.standardInput = input
+      p.standardOutput = FileHandle.nullDevice
+      p.standardError = errors
+      var ok = false, why = ""
+      if (try? p.run()) != nil {
+        input.fileHandleForWriting.write(Data(code.utf8))
+        try? input.fileHandleForWriting.close()
+        p.waitUntilExit()
+        ok = p.terminationStatus == 0
+        why = String(data: errors.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if why.hasPrefix("Error: ") { why = tx(String(why.dropFirst(7))) }
+      }
+      DispatchQueue.main.async {
+        self.notify(tx("Remote access"), ok ? tx("This computer joined and remote access is on: the Admin page opens from outside the office.") : why.isEmpty ? tx("The tunnel service on this Mac is not responding. Install AI-Worker-tunnel.pkg again if it keeps happening.") : why, id: "tunnel")
+      }
+    }
+  }
+  @objc func enterTunnelCode() {
+    let alert = NSAlert()
+    alert.messageText = tx("Enter remote access code")
+    alert.informativeText = tx("Paste the code shown on the Admin page, Remote access.")
+    let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+    field.stringValue = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    alert.accessoryView = field
+    alert.addButton(withTitle: tx("Connect"))
+    alert.addButton(withTitle: tx("Cancel"))
+    NSApp.activate(ignoringOtherApps: true)
+    if alert.runModal() == .alertFirstButtonReturn { joinTunnel(field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)) }
+  }
+  @objc func copyTunnelKey() {
+    guard let key = tunnelAsk("pubkey")?["publicKey"] as? String, key.count == 44 else {
+      return notify(tx("Remote access"), tx("The tunnel service on this Mac is not responding. Install AI-Worker-tunnel.pkg again if it keeps happening."), id: "tunnel")
+    }
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(key, forType: .string)
+    notify(tx("Public key copied"), tx("On the server, paste it into wg-phone.sh --add <name> <IP> --key, then copy the Address line and the [Peer] block it prints"), id: "tunnel")
+  }
+  @objc func pasteTunnelSettings() {
+    let text = NSPasteboard.general.string(forType: .string) ?? ""
+    guard let st = tunnelAsk("setup", body: text) else { return notify(tx("Remote access"), tx("The tunnel service on this Mac is not responding. Install AI-Worker-tunnel.pkg again if it keeps happening."), id: "tunnel") }
+    if let err = st["error"] as? String, !err.isEmpty { return notify(tx("Remote access"), tx(err), id: "tunnel") }
+    notify(tx("Remote access"), tx("Set up. Turn it on from this menu."), id: "tunnel")
   }
   @objc func openBoard() { if let u = URL(string: server + N.board) { NSWorkspace.shared.open(u) } }
   @objc func toggleLogin() {
@@ -436,6 +578,9 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     }
     if r.status == 403 { state = .blocked; return draw() }
     guard r.status == 200 else { state = .off; return draw() }
+    // an invite an admin made for this computer on /admin: the tunnel service joins with it by itself
+    // mã mời quản trị tạo cho máy này trên /admin: dịch vụ đường hầm tự dùng nó để vào
+    if let invite = r.json["tunnelInvite"] as? String { joinTunnel(invite) }
     let waiting = r.json[N.waiting] as? [[String: Any]] ?? []
     let notify = r.json[N.notify] as? Bool ?? true
     let minutes = r.json[N.notifyMinutes] as? Int ?? 10

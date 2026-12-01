@@ -1,0 +1,13 @@
+#!/bin/sh
+# Starts the service. It makes its own key the first time it is asked for the public one (menu: Copy public key).
+# Bật dịch vụ. Dịch vụ tự tạo khoá ở lần đầu được hỏi khoá công khai (menu: Chép khoá công khai).  i18n-allow
+DIR="/Library/Application Support/AI Worker Tunnel"
+PLIST=/Library/LaunchDaemons/com.ai-worker.tunnel.plist
+install -o root -g wheel -m 644 "$DIR/com.ai-worker.tunnel.plist" "$PLIST"
+chown root:wheel "$DIR" "$DIR/aiw-tunnel" "$DIR/uninstall.sh"
+chmod 755 "$DIR" "$DIR/aiw-tunnel"
+[ -f "$DIR/tunnel.conf" ] && chown root:wheel "$DIR/tunnel.conf" && chmod 600 "$DIR/tunnel.conf"
+launchctl bootstrap system "$PLIST"
+i=0
+while [ $i -lt 20 ] && [ ! -S /var/run/ai-worker-tunnel.sock ]; do sleep 0.5; i=$((i+1)); done
+[ -S /var/run/ai-worker-tunnel.sock ]

@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.64.0 - 2026-12-01
+
+### Added
+- **Remote access**: an admin opens the Admin page from home or a cafe through a tunnel to the board server's own IP only, built on the official wireguard-go library (`packaging/tunnel`). On a Mac, install **AI-Worker-tunnel.pkg**; on Ubuntu, **ai-worker-tunnel_amd64.deb** or `_arm64` (Admin page, **Menu bar icon** > **Download**). On the Admin page, **Remote access** > **Add computer** (the OTP again) makes a one-time invite for one of your own paired menu bar computers, which joins by itself within a minute; **Enter remote access code** in the icon's menu is the fallback. At most 5 computers, revoked on the Admin page within a minute; every invite, join and revoke goes into the Admin log and to the Telegram chats of admins. The menu bar apps (Mac 1.4, Ubuntu 2.8) get a **Remote access** switch. The private key is made on the computer and never leaves it. Windows is not ready yet.
+- On the server, `install.sh` sets up the root service `ai-worker-wg-peers` when `wg0` exists (`wg-phone.sh`): it applies the computers the board lets in to `10.99.0.128`–`.254` only and never touches `wg0.conf`, Caddy or the peers `wg-phone.sh` added. Once in Caddy, put the whole `10.99.0.0/24` on the `not remote_ip` line of `@outside` (not `@away`) instead of single `10.99.0.x` addresses, then validate and reload (docs/INSTALL.md).
+
 ## 0.63.2 - 2026-12-01
 
 ### Added

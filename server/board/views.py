@@ -36,7 +36,8 @@ from board.devices import (
 from board.lang import tx
 from board.provinces import PROVINCES
 from board.login import SESSIONS
-from board.packages import menubar_extension, menubar_mac_dmg
+from board.packages import menubar_extension, menubar_mac_dmg, menubar_tunnel_deb, menubar_tunnel_pkg
+from board import tunnel
 from board.tgapp import SESSIONS as TG_APP_SESSIONS
 from board.security import ACCOUNT_NAME_RE, ADMIN, VIEWER, WALL
 from board.settings import (
@@ -1063,7 +1064,7 @@ def admin_data(now: float, cookie: str, month: str) -> dict:
             "usdRate": USD_RATE, "month": month, "auditLog": AUDIT_LOG.read(month), "auditChain": AUDIT_LOG.check(now), "dailySeals": AUDIT_LOG.seals(14), "mcpCalls": AUDIT_LOG.read_calls(month, 100),
             # work handed to ChatGPT, Gemini or Gemma this month: totals and the newest records, never the text
             # việc giao cho ChatGPT, Gemini hay Gemma trong tháng: số tổng và các biên bản mới nhất, không bao giờ có chữ
-            "delegations": AUDIT_LOG.read_delegations(month, 50), "delegationTotals": AUDIT_LOG.delegation_totals(month), "menubarDmg": bool(menubar_mac_dmg()),
+            "delegations": AUDIT_LOG.read_delegations(month, 50), "delegationTotals": AUDIT_LOG.delegation_totals(month), "menubarDmg": bool(menubar_mac_dmg()), "menubarTunnelPkg": bool(menubar_tunnel_pkg()), "menubarTunnelDeb": [a for a in ("amd64", "arm64") if menubar_tunnel_deb(a)], "tunnel": tunnel.admin_view(now),
             "menubarMsi": os.path.isfile(os.path.join(packages.MENUBAR_DIR, "AI-Worker.msi")), "menubarExtension": bool(menubar_extension()), "pluginMsi": packages.plugin_msi_available(),
             # asking the board from Telegram: whether it is turned on, and what the bot process last said about itself
             # hỏi bảng qua Telegram: có đang bật không, và tiến trình bot nói gì gần nhất về chính nó

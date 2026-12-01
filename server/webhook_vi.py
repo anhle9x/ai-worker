@@ -425,4 +425,18 @@ VI = {
     "invalid computer": "mã máy không hợp lệ",
     "This computer has no key to revoke": "Máy này chưa có khoá để thu hồi",
     "Only a computer sending with its own key can send from any network": "Chỉ máy đang gửi bằng khoá riêng mới được gửi từ mọi mạng",
+    # remote access (board/tunnel.py) / truy cập từ xa (board/tunnel.py)
+    "Give the computer a name": "Hãy đặt tên cho máy",
+    "Invalid request": "Yêu cầu không hợp lệ",
+    "Pick a menu bar computer you paired yourself": "Hãy chọn một máy thanh menu do chính bạn ghép",
+    "Remote access is full: revoke a computer on the Admin page first.": "Truy cập từ xa đã đủ máy: hãy thu hồi một máy trên trang Quản trị trước.",
+    "Remote access is not running on the server.": "Truy cập từ xa chưa chạy trên máy chủ.",
+    "This computer's key is already in use or malformed.": "Khoá của máy này đã được dùng hoặc sai dạng.",
+    "This invite cannot be used. Make a new one on the Admin page.": "Mã mời này không dùng được. Hãy tạo mã mới trên trang Quản trị.",
+    "Too many tries. Wait a few minutes, then try again.": "Thử quá nhiều lần. Hãy chờ vài phút rồi thử lại.",
+    "Unknown computer": "Không rõ máy nào",
+    "{by} made a remote access invite for {name}.": "{by} đã tạo mã mời truy cập từ xa cho {name}.",
+    "{name} joined remote access (invited by {by}).": "{name} đã vào truy cập từ xa ({by} mời).",
+    "{by} revoked remote access for {name}.": "{by} đã thu hồi truy cập từ xa của {name}.",
+    "Not you? Open the Admin page, Remote access.": "Không phải bạn? Mở trang Quản trị, mục Truy cập từ xa.",
 }

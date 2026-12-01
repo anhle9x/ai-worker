@@ -43,6 +43,41 @@ def set_language(code):
     return True
 tx = core.tx
 
+# Remote access (packaging/tunnel, the ai-worker-tunnel package): the service holds the key and the tunnel; this icon only asks it,
+# through /usr/bin/aiw-tunnel, which a person in the sudo group may run. Without the package none of these lines show.
+# Truy cập từ xa (packaging/tunnel, gói ai-worker-tunnel): dịch vụ giữ khoá và đường hầm; biểu tượng này chỉ hỏi nó, qua
+# /usr/bin/aiw-tunnel, mà người trong nhóm sudo được chạy. Không có gói đó thì không dòng nào hiện ra.
+TUNNEL_TOOL = "/usr/bin/aiw-tunnel"
+TUNNEL_SOCKET = "/run/ai-worker-tunnel.sock"
+
+
+def tunnel_ask(*args, body=None):
+    """One JSON line from the service, or None when it is not there or does not answer.
+    Một dòng JSON từ dịch vụ, hoặc None khi chưa cài hay không trả lời."""
+    if not (os.path.exists(TUNNEL_SOCKET) and os.access(TUNNEL_TOOL, os.X_OK)):
+        return None
+    try:
+        r = subprocess.run([TUNNEL_TOOL, *args], input=(body or "").encode(), capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    try:
+        return json.loads(r.stdout.decode().strip().splitlines()[-1]) if r.returncode == 0 else {"error": r.stderr.decode().strip().removeprefix("Error: ")}
+    except (ValueError, IndexError):
+        return None
+
+
+def join_tunnel(server, code):
+    """Joins remote access with an invite: aiw-tunnel enroll sends only the public key with it; the code goes on its input, never its command line.
+    Vào truy cập từ xa bằng mã mời: aiw-tunnel enroll chỉ gửi khoá công khai kèm mã; mã đi vào đầu vào, không bao giờ nằm trên dòng lệnh."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", code or "") or not os.access(TUNNEL_TOOL, os.X_OK):
+        core.notify(tx("Remote access"), tx("Install the ai-worker-tunnel package on this computer (Admin page), then make a new invite."))
+        return
+    r = tunnel_ask("enroll", server, body=code)
+    if r and not r.get("error"):
+        core.notify(tx("Remote access"), tx("This computer joined and remote access is on: the Admin page opens from outside the office."))
+    else:
+        core.notify(tx("Remote access"), tx((r or {}).get("error") or "The tunnel service on this computer is not responding. Install the ai-worker-tunnel package again if it keeps happening."))
+
 POLL_SECONDS = 60
 PAIR_POLL_SECONDS = 5
 NAME = core.CFG.get("name") or "AI Worker"
@@ -246,6 +281,10 @@ def look():
     except (OSError, ValueError):
         return view
     core.remind(data)
+    # an invite an admin made for this computer on /admin: the tunnel service joins with it by itself
+    # mã mời quản trị tạo cho máy này trên /admin: dịch vụ đường hầm tự dùng nó để vào
+    if isinstance(data.get("tunnelInvite"), str):
+        threading.Thread(target=join_tunnel, args=(server, data["tunnelInvite"]), daemon=True).start()
     update = update_of(data, server)
     # an update this icon will install by itself is announced when it starts, not with the "open the menu" reminder
     # bản cập nhật biểu tượng này sẽ tự cài thì được báo lúc bắt đầu, không bằng lời nhắc "mở menu"
@@ -702,11 +741,64 @@ def run_gui():
             menu.append(Gtk.SeparatorMenuItem())
             menu.append(item(tx("Open {name}", name=NAME), lambda: open_small(server)))
             menu.append(item(tx("Open board"), lambda: core.open_window(server + "/board")))
+        if state != "unset":
+            add_tunnel_items(menu, server)
         menu.append(Gtk.SeparatorMenuItem())
         menu.append(item(tx("Quit"), Gtk.main_quit))
         menu.show_all()
         ind.set_menu(menu)
         return False
+
+    def add_tunnel_items(menu, server):
+        """Remote access lines, in every state but "not set up": away from the office the board itself may not answer, and that is when
+        the tunnel is needed. Dòng truy cập từ xa, ở mọi trạng thái trừ "chưa thiết lập": ở ngoài văn phòng chính bảng có thể không
+        trả lời, và đó là lúc cần đường hầm."""
+        st = tunnel_ask("status")
+        if st is None and not os.path.exists(TUNNEL_SOCKET):
+            return
+        menu.append(Gtk.SeparatorMenuItem())
+        if st is None:
+            menu.append(item(tx("The tunnel service on this computer is not responding. Install the ai-worker-tunnel package again if it keeps happening.")))
+            return
+        if st.get("configured") is False:
+            menu.append(item(tx("Remote access: not set up")))
+            menu.append(item(tx("Enter remote access code"), lambda: enter_code(server)))
+            return
+        on = bool(st.get("on"))
+        toggle = Gtk.CheckMenuItem(label=tx("Remote access"))
+        toggle.set_active(on)
+        toggle.connect("activate", lambda _w: in_background(lambda: tunnel_switch("off" if on else "on")))
+        menu.append(toggle)
+        line = ""
+        if st.get("error"):
+            line = tx(st["error"])
+        elif on:
+            hs = st.get("handshake") or 0
+            line = tx("Connected at {t}", t=time.strftime("%H:%M", time.localtime(hs))) if time.time() - hs < 180 else tx("Connecting…")
+        if line:
+            menu.append(item(line))
+
+    def tunnel_switch(want):
+        r = tunnel_ask(want)
+        if want == "on" and r and r.get("error"):
+            core.notify(tx("Remote access"), tx(r["error"]))
+
+    def enter_code(server):
+        dialog = Gtk.Dialog(title=tx("Enter remote access code"))
+        dialog.add_buttons(tx("Cancel"), Gtk.ResponseType.CANCEL, tx("Connect"), Gtk.ResponseType.OK)
+        box = dialog.get_content_area()
+        box.set_spacing(8)
+        box.set_border_width(12)
+        box.add(Gtk.Label(label=tx("Paste the code shown on the Admin page, Remote access.")))
+        entry = Gtk.Entry()
+        entry.set_activates_default(True)
+        dialog.set_default_response(Gtk.ResponseType.OK)
+        box.add(entry)
+        dialog.show_all()
+        answer, code = dialog.run(), entry.get_text().strip()
+        dialog.destroy()
+        if answer == Gtk.ResponseType.OK and code:
+            in_background(lambda: join_tunnel(server, code))
 
     def update_now(newer):
         """The menu line or the window's Download: install it here when this icon can, else open the board's download.

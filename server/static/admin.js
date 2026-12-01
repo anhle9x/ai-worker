@@ -15,6 +15,8 @@
     'device-revoked': tx('Revoked a computer\'s key'), 'device-forgotten': tx('Let a computer enrol again'),
     'device-roaming-on': tx('Let a computer send from any network'), 'device-roaming-off': tx('Kept a computer to the office network'),
     'location-auto-join': tx('A network joined a location by itself'), 'location-auto-new': tx('A location was found by itself'), 'telegram-new-place': tx('Told admins of a network with no location'), 'device-secret-rotated': tx('Renewed the secret of the computers\' keys'), 'menubar-pair-failed': tx('Menu bar pairing failed'), 'menubar-pair-refused': tx('Menu bar pairing refused'), 'menubar-self-pair': tx('Paired a menu bar app'), 'menubar-app-update': tx('A menu bar app downloaded its update'), 'project-rate-limited': tx('Key for an AI project sent too often'), 'telegram-alert': tx('Sent an alert to Telegram'), 'telegram-alerts-on': tx('Turned alerts on for a chat'), 'telegram-alerts-off': tx('Turned alerts off for a chat'), 'telegram-rate-limited': tx('Telegram chat asked too often'), 'telegram-stop': tx('A chat stopped the bot'),
+    'tunnel-invite': tx('Made a remote access invite'), 'tunnel-invite-fetched': tx('A computer took its remote access invite'), 'tunnel-enroll': tx('A computer joined remote access'),
+    'tunnel-enroll-failed': tx('Remote access invite refused'), 'tunnel-revoke': tx('Revoked a computer\'s remote access'), 'telegram-tunnel': tx('Told admins of a remote access change'),
     'gemma-server-set': tx('Set the Gemma server'), 'gemma-server-off': tx('Turned the Gemma server off'), 'gemma-check': tx('Checked a Gemma server'),
     'account-telegram-unlink': tx('Unlink Telegram'), 'telegram-link': tx('Link Telegram'), 'telegram-unlink': tx('Unlink Telegram'), 'telegram-link-failed': tx('Telegram link failed'),
     'telegram-app-on': tx('Allowed a chat the window'), 'telegram-app-off': tx('Stopped a chat\'s window'), 'telegram-app-open': tx('Chat opened the window'), 'telegram-app-refused': tx('Window refused'), 'telegram-app-away-on': tx('Let a chat open the window from any network'), 'telegram-app-away-off': tx('Kept a chat\'s window to the office network'),
@@ -334,6 +336,66 @@
   // what the admin typed, kept while the page redraws (after Check, say) until it is saved
   // điều quản trị đã gõ, giữ lại khi trang vẽ lại (ví dụ sau khi Kiểm tra) cho tới khi được lưu
   let gemmaDraft = null
+  // Remote access (board/tunnel.py): admins' computers open /admin from any network through the server's tunnel. An invite goes to one of
+  // your own paired menu bar computers, which joins by itself within a minute; the code is shown too, to paste by hand if needed.
+  // Truy cập từ xa (board/tunnel.py): máy của quản trị mở /admin từ mọi mạng qua đường hầm của máy chủ. Mã mời gửi tới một máy thanh menu
+  // đã ghép của chính bạn, máy tự vào trong vòng một phút; mã cũng hiện ra, để dán tay khi cần.
+  function remoteSection() {
+    const r = snapshot.tunnel
+    const p = section(tx('Remote access'), tx('Open the Admin page from home or a cafe, from your own computer with the remote access package installed (Mac or Ubuntu)'))
+    if (!r.ready) p.append(o('div', 'qt-hint', tx('Not running on the server: set up the tunnel with wg-phone.sh, then run install.sh again.')))
+    if (r.devices.length) {
+      const table = o('table', 'qt-table')
+      const head = o('tr')
+      for (const c of [tx('Computer'), tx('Address'), tx('Key'), tx('Last connected'), tx('Added by'), '']) head.append(o('th', '', c))
+      table.append(head)
+      for (const d of r.devices) {
+        const row = o('tr')
+        row.append(o('td', '', d.name), o('td', 'qt-muted', d.address), o('td', 'qt-muted', d.key + '…'),
+          o('td', d.lastHandshake ? '' : 'qt-muted', d.lastHandshake ? dateTime(d.lastHandshake) : tx('Not yet')), o('td', 'qt-muted', d.by))
+        const cell = o('td', 'qt-action')
+        cell.append(button(tx('Revoke'), () => {
+          if (confirm(tx('Revoke remote access for {name}? Within a minute it can no longer open the Admin page from outside the office.', { name: d.name }))) post('/admin/tunnel-revoke', { id: d.id }, () => toast(tx('Revoked {name}', { name: d.name })))
+        }, 'qt-button critical'))
+        row.append(cell)
+        table.append(row)
+      }
+      const wrap = o('div', 'qt-scroll')
+      wrap.append(table)
+      p.append(wrap)
+    }
+    for (const i of r.invites) p.append(o('div', 'qt-hint', i.fetched ? tx('{name} received its invite and is connecting (until {time}).', { name: i.name, time: dateTime(i.expiresAt) }) : tx('Invite for {name} expires at {time}.', { name: i.name, time: dateTime(i.expiresAt) })))
+    // only menu bar computers paired by their owner; the server also checks that the owner is you
+    // chỉ máy thanh menu do chủ tự ghép; máy chủ kiểm thêm chủ máy có phải bạn không
+    const mine = snapshot.screens.filter(t => t.owner && !t.kind && !t.exitedAt)
+    if (r.ready && r.devices.length < r.max) {
+      const row = o('div', 'qt-row')
+      const pick = o('select')
+      pick.setAttribute('aria-label', tx('Computer'))
+      for (const t of mine) {
+        const opt = o('option', '', t.name)
+        opt.value = t.id
+        pick.append(opt)
+      }
+      const name = o('input')
+      name.placeholder = tx('e.g. An\'s Mac')
+      name.setAttribute('aria-label', tx('Name of the computer'))
+      name.maxLength = 40
+      row.append(pick, name, button(tx('Add computer'), () => {
+        if (!pick.value) return toast(tx('Pair the AI Worker menu bar app on that computer first'), true)
+        post('/admin/tunnel-invite', { tv: pick.value, name: name.value.trim() || pick.selectedOptions[0].textContent }, d => {
+          toast(tx('Invite made: the computer connects by itself in about a minute.'))
+          const box = o('div', 'qt-hint', tx('If it does not connect, on that computer choose Enter remote access code in the AI Worker menu and paste: {code}', { code: d.code }))
+          p.append(box)
+        })
+      }, 'qt-button primary'))
+      // nothing to pick yet: only the hint, no empty list
+      // chưa có gì để chọn: chỉ có lời nhắc, không có danh sách trống
+      p.append(mine.length ? row : o('div', 'qt-hint', tx('No menu bar app paired by you yet: install it on your computer and pair it with your own account first.')))
+    }
+    return p
+  }
+
   function gemmaSection() {
     const g = snapshot.gemmaServer || {}
     const p = section(tx('Gemma server'), tx('Computers too weak to run Gemma themselves ask the Gemma at this address; a strong computer may send it long text with no sensitive data. Each person is asked before each send.'))
@@ -1009,12 +1071,18 @@
     const pick = (name, recommended) => recommended ? tx('{file} (recommended)', { file: name }) : name
     if (snapshot.menubarDmg) mac.push([pick('AI-Worker.dmg', true), '/menubar/install-mac.dmg', 'AI-Worker.dmg'])
     mac.push([snapshot.menubarDmg ? pick('AI-Worker-mac.zip') : tx('Download for macOS'), '/menubar/install-mac.zip', 'AI-Worker-mac.zip'])
+    // remote access, a tunnel to this server (packaging/tunnel): /admin from any network, for a Mac added with wg-phone.sh --add <name> <IP> --key
+    // truy cập từ xa, một đường hầm tới máy chủ này (packaging/tunnel): /admin từ mọi mạng, cho máy Mac đã thêm bằng wg-phone.sh --add <tên> <IP> --key
+    if (snapshot.menubarTunnelPkg) mac.push([tx('{file} (remote access)', { file: 'AI-Worker-tunnel.pkg' }), '/menubar/install-mac-tunnel.pkg', 'AI-Worker-tunnel.pkg'])
     // Windows: AI Worker.msi when the server has it; the .zip (a .bat file) is the old installer, kept as a fallback
     // Windows: gói AI Worker.msi khi máy chủ có; gói .zip (file .bat) là bản cũ, để dự phòng
     if (snapshot.menubarMsi) windows.push([pick('AI-Worker.msi', true), '/menubar/install-windows.msi', 'AI-Worker.msi'])
     windows.push([snapshot.menubarMsi ? pick('AI-Worker-windows.zip') : tx('Download for Windows'), '/menubar/install-windows.zip', 'AI-Worker-windows.zip'])
-    const groups = [[tx('Download for macOS'), mac], [tx('Download for Windows'), windows],
-      [tx('Download for Ubuntu (.deb)'), [[tx('Download for Ubuntu (.deb)'), '/menubar/install-ubuntu.deb', 'ai-worker-menubar.deb']]]]
+    // Ubuntu: the icon, then remote access for each architecture the server has (packaging/tunnel/build-deb.py)
+    // Ubuntu: biểu tượng, rồi truy cập từ xa cho mỗi kiến trúc máy chủ có (packaging/tunnel/build-deb.py)
+    const ubuntu = [[tx('Download for Ubuntu (.deb)'), '/menubar/install-ubuntu.deb', 'ai-worker-menubar.deb']]
+    for (const arch of snapshot.menubarTunnelDeb || []) ubuntu.push([tx('{file} (remote access)', { file: 'ai-worker-tunnel_' + arch + '.deb' }), '/menubar/install-ubuntu-tunnel-' + arch + '.deb', 'ai-worker-tunnel_' + arch + '.deb'])
+    const groups = [[tx('Download for macOS'), mac], [tx('Download for Windows'), windows], [tx('Download for Ubuntu (.deb)'), ubuntu]]
     // the browser extension for managers, when packaging/build-extension.sh put it on the server
     // tiện ích trình duyệt cho quản lý, khi packaging/build-extension.sh đã đưa lên máy chủ
     if (snapshot.menubarExtension) groups.push(['', [[tx('Extension for Chrome, Edge'), '/menubar/extension.zip', 'AI-Worker-extension.zip']]])
@@ -1082,7 +1150,7 @@
     if (snapshot.olderHours && snapshot.olderHours.hours > 0) {
       column.append(o('div', 'qt-hint', tx('Since this server started, {hours} hours sent by {computers} computers came older than the numbers already kept and were left out: a send that arrived late, or a computer whose clock went back. The newer numbers stay, so nothing is lost. If the count keeps growing, check the clock of those computers.', { hours: snapshot.olderHours.hours, computers: snapshot.olderHours.computers })))
     }
-    column.append(accountsSection(), tvSection(), computersSection(), gemmaSection(), ...(snapshot.projectsOn ? [projectsSection()] : []), ...(snapshot.mcpCalls.length ? [mcpCallsSection()] : []), ...(snapshot.pluginMsi ? [pluginSection()] : []), menubarSection(), locationsSection(), teamSection(), sessionsSection(), ...(snapshot.blocked7d ? [blockedSection()] : []), ...((snapshot.delegations || []).length ? [delegationsSection()] : []), auditSection())
+    column.append(accountsSection(), tvSection(), computersSection(), gemmaSection(), ...(snapshot.projectsOn ? [projectsSection()] : []), ...(snapshot.mcpCalls.length ? [mcpCallsSection()] : []), ...(snapshot.pluginMsi ? [pluginSection()] : []), menubarSection(), ...(snapshot.tunnel && (snapshot.tunnel.ready || snapshot.tunnel.devices.length) ? [remoteSection()] : []), locationsSection(), teamSection(), sessionsSection(), ...(snapshot.blocked7d ? [blockedSection()] : []), ...((snapshot.delegations || []).length ? [delegationsSection()] : []), auditSection())
     root.replaceChildren(head, notice, column)
   }
 

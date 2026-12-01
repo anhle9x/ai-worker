@@ -93,7 +93,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, NamedTuple, Optional
 from urllib.parse import parse_qs, quote, urlparse
 
-from board import assets, chat, db, gemma, mcp, packages, projects, receiver, settings, tgapp
+from board import assets, chat, db, gemma, mcp, packages, projects, receiver, settings, tgapp, tunnel
 from board.assets import RELEASE_NAME_RE, STATIC_DIR, STATIC_FILES, has_3d_page
 from board.devicekeys import DEVICE_KEYS, PREFIX
 from board.devices import BOOT_ID, DEVICES, NEED_FULL, SAVED, SEND_PACE, clean_delegations, clean_payload, key_matches, person_key, refuse_constant, save_ingest, send_kind, state_loop
@@ -108,6 +108,8 @@ from board.packages import (
     menubar_deb,
     menubar_extension,
     menubar_mac_dmg,
+    menubar_tunnel_deb,
+    menubar_tunnel_pkg,
     app_package,
     menubar_msi,
     menubar_zip,
@@ -931,6 +933,43 @@ class Handler(BaseHTTPRequestHandler):
         AUDIT_LOG.write(action="telegram-stop", tv=name, id=chat_id, kind=KIND_TELEGRAM, via="window")
         self.reply(200, {"ok": True})
 
+    def post_tunnel_enroll(self, y: "RequestCtx") -> None:
+        """A computer's tunnel service spends a one-time invite from /admin: it sends its public key, gets an address and the server's lines.
+        Gone (404) while the root service wg-peers.sh is not running. Behind Caddy's office gate like the rest of the board, unless the admin
+        opened this one path for computers away from the office (docs/INSTALL.md); so it is limited per IP and answers the same to every bad invite.
+        Dịch vụ đường hầm của một máy dùng mã mời một lần từ /admin: gửi khoá công khai, nhận một địa chỉ và các dòng của máy chủ.
+        Biến mất (404) khi dịch vụ root wg-peers.sh không chạy. Nằm sau cổng văn phòng của Caddy như phần còn lại của bảng, trừ khi quản trị
+        mở riêng đường này cho máy ở ngoài văn phòng (docs/INSTALL.vi.md); nên có giới hạn theo IP và trả lời giống nhau cho mọi mã sai."""
+        ip = self.client_ip()
+        if not tunnel.ready(y.now):
+            return self.reply(404, {"error": tx("Not found")})
+        if not TUNNEL_LIMIT.allow(ip, y.now):
+            return self.reply(429, {"error": tx("Too many tries. Wait a few minutes, then try again.")})
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if not 0 < n <= 512:
+            return self.reply(413 if n else 400, {"error": tx("Invalid request")})
+        try:
+            body = json.loads(self.rfile.read(n), parse_constant=refuse_constant)
+            if not isinstance(body, dict):
+                raise ValueError("invite")
+            host = self.headers.get("Host", "").rsplit(":", 1)[0] if re.fullmatch(r"[A-Za-z0-9.-]+(:[0-9]{1,5})?", self.headers.get("Host", "")) else ""
+            board_ip = tunnel.board_ip(host)
+            if not board_ip:
+                raise ValueError("not-ready")
+            dev, lines = tunnel.enroll(body.get("code"), body.get("publicKey"), board_ip, y.now)
+        except ValueError as e:
+            why = str(e)
+            AUDIT_LOG.write(action="tunnel-enroll-failed", why=why, clientIp=ip)
+            words = {"key": tx("This computer's key is already in use or malformed."), "full": tx("Remote access is full: revoke a computer on the Admin page first."),
+                     "not-ready": tx("Remote access is not running on the server.")}
+            return self.reply(400 if why in words else 403, {"error": words.get(why, tx("This invite cannot be used. Make a new one on the Admin page."))})
+        AUDIT_LOG.write(action="tunnel-enroll", id=dev["id"], tv=dev["name"], address=dev["address"], key=dev["publicKey"][:8], invitedBy=dev["by"], clientIp=ip)
+        tunnel.tell_admins("enroll", dev["name"], dev["by"], y.now)
+        self.reply(200, lines)
+
     def mini_action(self, y: "RequestCtx") -> None:
         """Handoff, settings and unpair for a paired computer. Only the computer's own pairing is touched.
         Đổi mã, cài đặt và bỏ ghép cho máy đã ghép. Chỉ đụng tới lần ghép của chính máy đó."""
@@ -988,6 +1027,14 @@ class Handler(BaseHTTPRequestHandler):
         board_url = self.board_url_from_host()
         if not board_url:
             return self.reply(400, {"error": tx("Invalid address")})
+        # remote access for Ubuntu first: its path also ends in .deb
+        # truy cập từ xa cho Ubuntu trước: đường của nó cũng kết thúc bằng .deb
+        if "-tunnel-" in self.path and self.path.endswith(".deb"):
+            tunnel = menubar_tunnel_deb(self.path.rsplit("-", 1)[1][:-4])
+            if not tunnel:
+                return self.reply(404, {"error": tx("Not found")})
+            with open(tunnel, "rb") as f:
+                return self.reply_page(200, f.read(), content_type="application/vnd.debian.binary-package")
         if self.path.endswith(".deb"):
             return self.reply_page(200, menubar_deb(board_url), content_type="application/vnd.debian.binary-package")
         if self.path.endswith(".msi"):
@@ -1001,6 +1048,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(404, {"error": tx("Not found")})
             with open(extension, "rb") as f:
                 return self.reply_page(200, f.read(), content_type="application/zip")
+        if self.path.endswith("tunnel.pkg"):
+            tunnel = menubar_tunnel_pkg()
+            if not tunnel:
+                return self.reply(404, {"error": tx("Not found")})
+            with open(tunnel, "rb") as f:
+                return self.reply_page(200, f.read(), content_type="application/octet-stream")
         if self.path.endswith(".dmg"):
             dmg = menubar_mac_dmg()
             if not dmg:
@@ -1556,6 +1609,32 @@ class Handler(BaseHTTPRequestHandler):
                     # cho máy quay lại: ở lần gửi sau nó ghi danh lại bằng khoá chung, như một máy mới
                     DEVICE_KEYS.forget(device)
                     details = {"action": "device-forgotten", "device": device, "personName": name, "personAccount": account}
+            elif self.path == "/admin/tunnel-invite":
+                # only for a menu bar computer this admin paired themself, and only while the root service runs
+                # chỉ cho máy thanh menu do chính quản trị này ghép, và chỉ khi dịch vụ root đang chạy
+                tv_id = str(body.get("tv") or "")
+                row = TV.d.get(tv_id)
+                if not row or row.get("owner") != user or row.get("kind"):
+                    raise ValueError(tx("Pick a menu bar computer you paired yourself"))
+                if not tunnel.ready(time.time()):
+                    raise ValueError(tx("Remote access is not running on the server."))
+                try:
+                    made = tunnel.invite(tv_id, body.get("name") or row.get("name"), user, time.time())
+                except ValueError as e:
+                    raise ValueError(tx("Remote access is full: revoke a computer on the Admin page first.") if str(e) == "full" else tx("Give the computer a name")) from None
+                extra = made
+                details = {"action": "tunnel-invite", "tv": row.get("name"), "id": tv_id}
+                tunnel.tell_admins("invite", row.get("name"), user, time.time())
+            elif self.path == "/admin/tunnel-revoke":
+                dev_id = str(body.get("id") or "")
+                if not re.fullmatch(r"[0-9a-f]{12}", dev_id):
+                    raise ValueError(tx("Unknown computer"))
+                try:
+                    name = tunnel.revoke(dev_id)
+                except ValueError:
+                    raise ValueError(tx("Unknown computer")) from None
+                details = {"action": "tunnel-revoke", "tv": name, "id": dev_id}
+                tunnel.tell_admins("revoke", name, user, time.time())
             elif self.path == "/admin/device-roam":
                 device = str(body.get("device") or "")
                 if not re.fullmatch(r"device-[a-z0-9]{1,40}", device):
@@ -1886,6 +1965,9 @@ PERM_MCP_KEY = "mcp-key"
 # khoá của dự án hay ứng dụng AI trong header Authorization: chỉ được gửi số đo tới /projects/ingest
 PERM_PROJECT_KEY = "project-key"
 PROJECT_LIMIT = CallLimit(PROJECT_SENDS_PER_KEY, PROJECT_SENDS_WINDOW_SECONDS)
+# tries at /tunnel/enroll from one IP: an invite is spent on the first try, so this only slows guessing down
+# số lần thử /tunnel/enroll từ một IP: mã mời được dùng ngay lần đầu, nên giới hạn này chỉ làm chậm việc đoán
+TUNNEL_LIMIT = CallLimit(10, 600)
 # the key of the Telegram bot process, from this machine only: see Handler.from_this_machine
 # khoá của tiến trình bot Telegram, chỉ từ chính máy này: xem Handler.from_this_machine
 PERM_BOT_KEY = "bot-key"
@@ -1992,6 +2074,9 @@ GET_ROUTES = {
     "/menubar/install-windows.msi": Route(Handler.get_menubar_installer, PERM_ADMIN),
     "/plugin/install-windows.msi": Route(Handler.get_plugin_installer, PERM_ADMIN),
     "/menubar/install-mac.dmg": Route(Handler.get_menubar_installer, PERM_ADMIN),
+    "/menubar/install-mac-tunnel.pkg": Route(Handler.get_menubar_installer, PERM_ADMIN),
+    "/menubar/install-ubuntu-tunnel-amd64.deb": Route(Handler.get_menubar_installer, PERM_ADMIN),
+    "/menubar/install-ubuntu-tunnel-arm64.deb": Route(Handler.get_menubar_installer, PERM_ADMIN),
     "/menubar/extension.zip": Route(Handler.get_menubar_installer, PERM_ADMIN),
     "/menubar/install-ubuntu.deb": Route(Handler.get_menubar_installer, PERM_ADMIN),
     "/history": Route(Handler.get_history, PERM_LOGIN),
@@ -2044,6 +2129,7 @@ POST_ROUTES = {
     "/telegram/start": Route(Handler.telegram_start, PERM_NOT_WALL, origin_policy=ORIGIN_IF_PRESENT),
     "/telegram/unlink": Route(Handler.telegram_unlink, PERM_NOT_WALL, origin_policy=ORIGIN_IF_PRESENT),
     "/tv/request-code": Route(Handler.tv_pair, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
+    "/tunnel/enroll": Route(Handler.post_tunnel_enroll, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     "/tv/poll": Route(Handler.tv_pair, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     # the extension sends Origin chrome-extension://... and no cookie; a foreign web page is refused like on /tv/...
     # tiện ích gửi Origin chrome-extension://... và không có cookie; trang web lạ bị từ chối như với /tv/...
@@ -2073,6 +2159,8 @@ POST_ROUTES = {
     # let one computer send numbers and fetch updates from any network, or take that back (OFFICE_NETS)
     # cho một máy gửi số liệu và tải bản cập nhật từ mọi mạng, hoặc thôi cho (OFFICE_NETS)
     "/admin/device-roam": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
+    "/admin/tunnel-invite": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
+    "/admin/tunnel-revoke": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     # the Gemma server the staff computers are told of: setting it needs the OTP again, checking it only reads (board/gemma.py)
     # máy chủ Gemma được báo cho máy nhân viên: đặt thì phải nhập lại OTP, kiểm thì chỉ đọc (board/gemma.py)
     "/admin/gemma-server": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),

@@ -743,6 +743,9 @@ class RoutePermissions(unittest.TestCase):
         # gói .msi plugin mang mã gửi: chỉ quản trị, như các gói cài thanh menu
         "/plugin/install-windows.msi": (401, 403, 403, 200 if packages.plugin_msi("https://aiworker.example.com", settings.INGEST_KEY, "") else 404, 403),
         "/menubar/install-mac.dmg": (401, 403, 403, 404, 403),
+        "/menubar/install-mac-tunnel.pkg": (401, 403, 403, 200 if packages.menubar_tunnel_pkg() else 404, 403),
+        "/menubar/install-ubuntu-tunnel-amd64.deb": (401, 403, 403, 200 if packages.menubar_tunnel_deb("amd64") else 404, 403),
+        "/menubar/install-ubuntu-tunnel-arm64.deb": (401, 403, 403, 200 if packages.menubar_tunnel_deb("arm64") else 404, 403),
         "/menubar/extension.zip": (401, 403, 403, 200 if packages.menubar_extension() else 404, 403),
         "/menubar/install-ubuntu.deb": (401, 403, 403, 200, 403),
         "/static/mini.js": (401, 200, 200, 200, 200),
@@ -798,10 +801,11 @@ class RoutePermissions(unittest.TestCase):
     }
     POST_ADMIN = ("/locations", "/team-csv", "/team-sale", "/admin/confirm", "/admin/accounts", "/admin/sessions",
                      "/admin/tv-view", "/admin/tv-approve", "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-reload", "/admin/tv-app",
-                     "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam", "/admin/gemma-server", "/admin/gemma-check")
+                     "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam", "/admin/gemma-server", "/admin/gemma-check",
+                     "/admin/tunnel-invite", "/admin/tunnel-revoke")
     NEEDS_OTP_CONFIRM = ("/admin/accounts", "/admin/sessions", "/admin/tv-view", "/admin/tv-approve",
                         "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-app", "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam",
-                        "/admin/gemma-server")
+                        "/admin/gemma-server", "/admin/tunnel-invite", "/admin/tunnel-revoke")
 
     @classmethod
     def setUpClass(cls):
@@ -1170,6 +1174,30 @@ class RoutePermissions(unittest.TestCase):
             finally:
                 packages.MENUBAR_DIR = old
 
+    def test_menubar_tunnel_pkg_only_when_built(self):
+        # the admin tunnel .pkg: offered to admins only once packaging/tunnel/build-pkg.sh has put it in menubar/
+        # gói .pkg đường hầm quản trị: chỉ cho quản trị tải, sau khi packaging/tunnel/build-pkg.sh đặt nó vào menubar/
+        import tempfile
+        old = packages.MENUBAR_DIR
+        with tempfile.TemporaryDirectory() as d:
+            try:
+                packages.MENUBAR_DIR = d
+                self.assertEqual(self.call("GET", "/menubar/install-mac-tunnel.pkg", "tok-adm", Host="aiworker.example.com")[0], 404)
+                self.assertFalse(views.admin_data(time.time(), "", "")["menubarTunnelPkg"])
+                with open(os.path.join(d, "AI-Worker-tunnel.pkg"), "wb") as f:
+                    f.write(b"xar! pkg")
+                self.assertEqual(self.call("GET", "/menubar/install-mac-tunnel.pkg", "tok-adm", Host="aiworker.example.com"), (200, b"xar! pkg"))
+                self.assertTrue(views.admin_data(time.time(), "", "")["menubarTunnelPkg"])
+                # the Ubuntu one: never the menu bar icon's own .deb in its place
+                # gói cho Ubuntu: không bao giờ là gói .deb của biểu tượng thay vào
+                self.assertEqual(self.call("GET", "/menubar/install-ubuntu-tunnel-amd64.deb", "tok-adm", Host="aiworker.example.com")[0], 404)
+                with open(os.path.join(d, "ai-worker-tunnel_amd64.deb"), "wb") as f:
+                    f.write(b"!<arch> tunnel")
+                self.assertEqual(self.call("GET", "/menubar/install-ubuntu-tunnel-amd64.deb", "tok-adm", Host="aiworker.example.com"), (200, b"!<arch> tunnel"))
+                self.assertEqual(views.admin_data(time.time(), "", "")["menubarTunnelDeb"], ["amd64"])
+            finally:
+                packages.MENUBAR_DIR = old
+
     def test_menubar_dmg_only_when_built_next_to_the_app(self):
         import tempfile
         old = packages.MENUBAR_MAC_APP
@@ -1485,7 +1513,7 @@ class RoutePermissions(unittest.TestCase):
                                                                        "/ext/request-code", "/ext/poll", "/ext/unpair", "/telegram/start", "/telegram/unlink",
                                                                        "/mcp", "/mcp/request-code", "/mcp/poll", "/bot/telegram", "/tg/session", "/tg/unpair", "/tg/settings",
                                                                        "/projects/ingest", "/admin/project-key", "/admin/project-prices", "/admin/project-delete",
-                                                                       "/internal/rows", "/internal/ingest", "/sse/ticket"})
+                                                                       "/internal/rows", "/internal/ingest", "/sse/ticket", "/tunnel/enroll"})
 
     def test_the_live_feeds_ticket_is_not_there_while_the_receiver_is_off(self):
         # off in the tests, for every role and every origin; test_receiver.LiveTickets turns it on and pins who gets one
@@ -1524,6 +1552,141 @@ class RoutePermissions(unittest.TestCase):
             self.assertEqual(self.call("GET", "/admin/data", "tok-expired")[0], 401)
         finally:
             login.SESSIONS.sessions.pop("tok-expired", None)
+
+
+class RemoteAccess(unittest.TestCase):
+    """Remote access (board/tunnel.py): an admin's invite for their own paired computer, handed out once through /mini/state, spent once at
+    /tunnel/enroll with only a public key, written to the peers file the root service reads; nothing works while that service is not running.
+    Truy cập từ xa (board/tunnel.py): mã mời của quản trị cho máy đã ghép của chính mình, trao một lần qua /mini/state, dùng một lần ở
+    /tunnel/enroll chỉ với khoá công khai, ghi vào file peer mà dịch vụ root đọc; không gì chạy khi dịch vụ đó không chạy."""
+    SERVER_PUBLIC = "uO1GwhvggUqxAwnXmUKfet46u+Xf75chTenouIZyNE4="
+    MAC_PUBLIC = "gKjafXbB8VXBrOxm/U/eV1XppAU5lFU9WDOLN8bqa2U="
+
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        from board import tunnel
+        cls.tunnel = tunnel
+        seed()
+        stores.ACCOUNTS.d = {"accounts": {"adm": {"role": security.ADMIN, "secret": ""}, "adm2": {"role": security.ADMIN, "secret": ""}}}
+        for name in ("adm", "adm2"):
+            login.SESSIONS.sessions["tok-" + name] = (name, NOW + 3600)
+        cls.mine, cls.mine_token = stores.TV.create({"name": "Menu bar · adm", "approvedBy": "adm", "owner": "adm", "ip": IP_PUBLIC, "device": "AIWorkerApp/1 menubar"}, time.time())
+        cls.other, cls.other_token = stores.TV.create({"name": "Menu bar · adm2", "approvedBy": "adm2", "owner": "adm2", "ip": IP_PUBLIC, "device": "menubar"}, time.time())
+        cls.dir = tempfile.mkdtemp()
+        cls.old = (settings.TUNNEL_STATUS, settings.DATA_DIR, tunnel.board_ip)
+        settings.TUNNEL_STATUS, settings.DATA_DIR = os.path.join(cls.dir, "status"), cls.dir
+        tunnel.board_ip = lambda host: "203.0.113.10"
+        cls.server = w.ThreadingHTTPServer(("127.0.0.1", 0), w.Handler)
+        cls.port = cls.server.server_address[1]
+        cls.origin = "http://127.0.0.1:%d" % cls.port
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        settings.TUNNEL_STATUS, settings.DATA_DIR, cls.tunnel.board_ip = cls.old
+
+    def setUp(self):
+        security.BOT.__init__()
+        w.TUNNEL_LIMIT.__init__(10, 600)
+        self.tunnel.STORE.mutate(lambda d: d.clear())
+        self.tunnel.take_told()
+        self.running(True)
+        login.SESSIONS.confirmed_at["tok-adm"] = time.time()
+
+    def running(self, on, at=None):
+        if on:
+            with open(settings.TUNNEL_STATUS, "w") as f:
+                json.dump({"publicKey": self.SERVER_PUBLIC, "port": 51820, "at": at or time.time(), "handshakes": {self.MAC_PUBLIC: 1796113000}}, f)
+        elif os.path.exists(settings.TUNNEL_STATUS):
+            os.remove(settings.TUNNEL_STATUS)
+
+    def call(self, method, path, token=None, body=None):
+        security.BOT.__init__()
+        headers = {"Origin": "http://aiworker.example.com", "Host": "aiworker.example.com"}
+        if token:
+            headers["Cookie"] = "session=" + token
+        conn = http.client.HTTPConnection("127.0.0.1", self.port)
+        try:
+            conn.request(method, path, json.dumps(body) if body is not None else None, headers)
+            r = conn.getresponse()
+            return r.status, json.loads(r.read() or b"{}")
+        finally:
+            conn.close()
+
+    def invite(self, tv=None):
+        return self.call("POST", "/admin/tunnel-invite", "tok-adm", {"tv": tv or self.mine, "name": "An's Mac"})
+
+    def peers(self):
+        with open(os.path.join(self.dir, "tunnel", "peers")) as f:
+            return f.read()
+
+    def test_invite_enroll_revoke(self):
+        status, b = self.invite()
+        self.assertEqual(status, 200, b)
+        code = b["code"]
+        # handed to that computer once, never to another one
+        # trao cho đúng máy đó một lần, không bao giờ cho máy khác
+        self.assertNotIn("tunnelInvite", self.call("GET", "/mini/state", self.other_token)[1])
+        self.assertEqual(self.call("GET", "/mini/state", self.mine_token)[1]["tunnelInvite"], code)
+        self.assertNotIn("tunnelInvite", self.call("GET", "/mini/state", self.mine_token)[1])
+        self.assertNotIn(code, json.dumps(self.tunnel.STORE.d))
+        status, lines = self.call("POST", "/tunnel/enroll", None, {"code": code, "publicKey": self.MAC_PUBLIC})
+        self.assertEqual(status, 200, lines)
+        self.assertEqual(lines, {"address": "10.99.0.128/32", "serverKey": self.SERVER_PUBLIC, "endpoint": "203.0.113.10:51820",
+                                 "allowedIPs": "203.0.113.10/32", "keepalive": 25})
+        self.assertEqual(self.peers(), "10.99.0.128 %s\n" % self.MAC_PUBLIC)
+        # spent: the same invite again is refused, and the admin view shows the computer, never the full key
+        # đã dùng: dùng lại mã đó bị từ chối, và trang quản trị hiện máy, không bao giờ hiện cả khoá
+        self.assertEqual(self.call("POST", "/tunnel/enroll", None, {"code": code, "publicKey": self.MAC_PUBLIC})[0], 403)
+        view = views.admin_data(time.time(), "", "")["tunnel"]
+        self.assertEqual([(d["name"], d["key"], d["lastHandshake"]) for d in view["devices"]], [("An's Mac", self.MAC_PUBLIC[:8], 1796113000000)])
+        self.assertNotIn(self.MAC_PUBLIC, json.dumps(view))
+        status, b = self.call("POST", "/admin/tunnel-revoke", "tok-adm", {"id": view["devices"][0]["id"]})
+        self.assertEqual(status, 200, b)
+        self.assertEqual(self.peers(), "")
+        actions = [r.get("action") for r in stores.AUDIT_LOG.read(time.strftime("%Y-%m"))]
+        for a in ("tunnel-invite", "tunnel-invite-fetched", "tunnel-enroll", "tunnel-enroll-failed", "tunnel-revoke"):
+            self.assertIn(a, actions)
+        self.assertEqual([e["what"] for e in self.tunnel.take_told()], ["invite", "enroll", "revoke"])
+
+    def test_invite_only_for_own_menu_bar_computer_with_otp(self):
+        self.assertEqual(self.invite(self.other)[0], 400)
+        login.SESSIONS.confirmed_at.clear()
+        status, b = self.invite()
+        self.assertEqual(status, 403)
+        self.assertTrue(b.get("needsConfirm"))
+
+    def test_bad_keys_and_codes(self):
+        code = self.invite()[1]["code"]
+        for body in ({"code": code, "publicKey": self.SERVER_PUBLIC}, {"code": code, "publicKey": "short="}, {"code": code, "publicKey": self.MAC_PUBLIC[:-2] + "B="},
+                     {"code": "x" * 20, "publicKey": self.MAC_PUBLIC}, {"code": code}, ["list"]):
+            with self.subTest(body=body):
+                self.assertIn(self.call("POST", "/tunnel/enroll", None, body)[0], (400, 403))
+        # a bad key does not spend the invite / khoá sai không làm mất mã mời
+        self.assertEqual(self.call("POST", "/tunnel/enroll", None, {"code": code, "publicKey": self.MAC_PUBLIC})[0], 200)
+
+    def test_off_while_root_service_is_not_running(self):
+        code = self.invite()[1]["code"]
+        for state in (False, "stale"):
+            with self.subTest(state=state):
+                self.running(state == "stale", at=time.time() - 3600)
+                self.assertEqual(self.call("POST", "/tunnel/enroll", None, {"code": code, "publicKey": self.MAC_PUBLIC})[0], 404)
+                self.assertNotIn("tunnelInvite", self.call("GET", "/mini/state", self.mine_token)[1])
+                self.assertEqual(self.invite()[0], 400)
+
+    def test_full_and_limited(self):
+        keys = [base64.b64encode(bytes([i]) * 32).decode() for i in range(1, self.tunnel.MAX_DEVICES + 1)]
+        for k in keys:
+            code = self.invite()[1]["code"]
+            self.assertEqual(self.call("POST", "/tunnel/enroll", None, {"code": code, "publicKey": k})[0], 200)
+        self.assertEqual(len(self.peers().splitlines()), self.tunnel.MAX_DEVICES)
+        self.assertEqual(self.invite()[0], 400)
+        for _ in range(12):
+            status = self.call("POST", "/tunnel/enroll", None, {"code": "y" * 20, "publicKey": self.MAC_PUBLIC})[0]
+        self.assertEqual(status, 429)
 
 
 class ExtensionPairing(unittest.TestCase):
@@ -4310,6 +4473,8 @@ class PageMatchesServer(unittest.TestCase):
             "/admin/device-revoke": body_reads(action.split('elif self.path in ("/admin/device-revoke", "/admin/device-forget"):')[1].split("elif self.path")[0]),
             "/admin/device-forget": body_reads(action.split('elif self.path in ("/admin/device-revoke", "/admin/device-forget"):')[1].split("elif self.path")[0]),
             "/admin/device-roam": body_reads(action.split('elif self.path == "/admin/device-roam":')[1].split("elif self.path")[0]),
+            "/admin/tunnel-invite": body_reads(action.split('elif self.path == "/admin/tunnel-invite":')[1].split("elif self.path")[0]),
+            "/admin/tunnel-revoke": body_reads(action.split('elif self.path == "/admin/tunnel-revoke":')[1].split("elif self.path")[0]),
             "/admin/gemma-server": body_reads(branch("/admin/gemma-server")),
             "/admin/gemma-check": body_reads(branch("/admin/gemma-check")),
         }

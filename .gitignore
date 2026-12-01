@@ -35,6 +35,11 @@ server/menubar/AI-Worker-extension.zip
 # gói cài plugin cho máy nhân viên, lấy về bằng packaging/windows-msi/fetch-msi.sh: mỗi phiên bản một gói mới, không đưa vào git
 server/menubar/AI-Worker-Plugin.msi
 
+# the admin tunnel for macOS, built by packaging/tunnel/build-pkg.sh
+# đường hầm quản trị cho macOS, do packaging/tunnel/build-pkg.sh đóng gói
+server/menubar/AI-Worker-tunnel.pkg
+server/menubar/ai-worker-tunnel_*.deb
+
 # the location helper built by packaging/locate-mac/build-locate.sh: kept, not rebuilt, since its signature carries the permission
 # app định vị do packaging/locate-mac/build-locate.sh dựng: giữ lại, không dựng lại, vì chữ ký của nó mang quyền vị trí
 packaging/locate-mac/build/

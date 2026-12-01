@@ -17,7 +17,7 @@ say() { if [ "$AI_WORKER_LANG" = vi ]; then printf '%s\n' "$2"; else printf '%s\
 # Tiến trình: mỗi bước lớn in "[3/7] …", bước lâu cho thấy vẫn đang chạy, và dòng cuối nói rõ đã xong.
 # Chữ của một bước nằm ở dòng say ngay dưới step, để cả hai ngôn ngữ vẫn ở dòng say.
 STEP=0
-STEPS=7
+STEPS=8
 SPIN_PID=""
 BUSY_OUT=""
 step() {
@@ -449,6 +449,83 @@ elif [ -f "$BOT_UNIT" ]; then
   say "  Asking from Telegram is off: the bot's service is removed. Its token stays in $BOT_ENV; delete that file if you will not use it again." "  Hỏi bảng qua Telegram đang tắt: dịch vụ của bot đã bị gỡ. Khoá của nó vẫn nằm trong $BOT_ENV; hãy xoá file đó nếu bạn không dùng lại."
 else
   say "  Off (TELEGRAM_ASK=1 is not in $ENV): nothing to do." "  Đang tắt (không có TELEGRAM_ASK=1 trong $ENV): không có gì để làm."
+fi
+# Remote access (board/tunnel.py): when wg-phone.sh has set up wg0, a small root service applies the computers the board lets in to wg0,
+# only in 10.99.0.128 to .254, and writes the tunnel's state for the board. It keeps only CAP_NET_ADMIN (to change wg0) and
+# CAP_DAC_READ_SEARCH (to read the board's list), with no network. Without wg0 it is removed and remote access stays off on /admin.
+# Truy cập từ xa (board/tunnel.py): khi wg-phone.sh đã dựng wg0, một dịch vụ root nhỏ áp các máy mà bảng cho vào lên wg0, chỉ trong
+# 10.99.0.128 tới .254, và ghi trạng thái đường hầm cho bảng. Nó chỉ giữ CAP_NET_ADMIN (để sửa wg0) và CAP_DAC_READ_SEARCH (để đọc
+# danh sách của bảng), không có mạng. Không có wg0 thì dịch vụ bị gỡ và truy cập từ xa trên /admin vẫn tắt.
+step
+say "Setting up remote access, if the tunnel is there…" "Đang dựng truy cập từ xa, nếu có đường hầm…"
+PEERS_UNIT=/etc/systemd/system/ai-worker-wg-peers
+PEERS_BIN=/usr/local/lib/ai-worker/wg-peers.sh
+if [ -f /etc/wireguard/wg0.conf ] && command -v wg >/dev/null && [ -f wg-peers.sh ]; then
+  # out of $APP_DIR, owned by root: the board's own user can change nothing the root service runs
+  # nằm ngoài $APP_DIR, thuộc root: người dùng của bảng không sửa được gì mà dịch vụ root chạy
+  install -d -m 0755 /usr/local/lib/ai-worker
+  install -m 0755 -o root -g root wg-peers.sh "$PEERS_BIN"
+  install -d -m 0750 -o ai-worker -g ai-worker "$APP_DIR/data/tunnel"
+  cat > "$PEERS_UNIT.service" <<UNIT
+[Unit]
+Description=AI Worker remote access: apply the board's computers to wg0
+After=wg-quick@wg0.service
+Requisite=wg-quick@wg0.service
+
+[Service]
+Type=oneshot
+Environment=WG_PEERS_FILE=$APP_DIR/data/tunnel/peers WG_STATUS_DIR=/run/ai-worker-wg
+ExecStart=$PEERS_BIN
+RuntimeDirectory=ai-worker-wg
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_READ_SEARCH
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+IPAddressDeny=any
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
+UNIT
+  cat > "$PEERS_UNIT.path" <<UNIT
+[Unit]
+Description=AI Worker remote access: the board's list changed
+
+[Path]
+PathChanged=$APP_DIR/data/tunnel/peers
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  cat > "$PEERS_UNIT.timer" <<UNIT
+[Unit]
+Description=AI Worker remote access: each minute, and after wg0 starts
+
+[Timer]
+OnBootSec=30
+OnUnitActiveSec=60
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now ai-worker-wg-peers.path ai-worker-wg-peers.timer >/dev/null 2>&1
+  systemctl start ai-worker-wg-peers.service || true
+  if [ -s /run/ai-worker-wg/status ]; then
+    say "✔ Remote access is ready: the Admin page can add computers (Remote access). Caddy must let 10.99.0.0/24 in, see docs/INSTALL.md." "✔ Truy cập từ xa đã sẵn sàng: trang Quản trị thêm được máy (Truy cập từ xa). Caddy cần cho 10.99.0.0/24 vào, xem docs/INSTALL.vi.md."
+  else
+    say "✘ Remote access did not start: see 'journalctl -u ai-worker-wg-peers'" "✘ Truy cập từ xa chưa chạy: xem 'journalctl -u ai-worker-wg-peers'"
+  fi
+elif [ -f "$PEERS_UNIT.service" ]; then
+  systemctl disable --now ai-worker-wg-peers.path ai-worker-wg-peers.timer >/dev/null 2>&1 || true
+  rm -f "$PEERS_UNIT.service" "$PEERS_UNIT.path" "$PEERS_UNIT.timer" "$PEERS_BIN"
+  systemctl daemon-reload
+  say "  No wg0 any more: the remote access service is removed." "  Không còn wg0: dịch vụ truy cập từ xa đã bị gỡ."
+else
+  say "  Off (no tunnel: set one up with wg-phone.sh first)." "  Đang tắt (chưa có đường hầm: dựng bằng wg-phone.sh trước)."
 fi
 # The Go receiver, when install-receiver.sh set it up: it takes the program of this copy of server/ too. Nothing otherwise.
 # Bộ nhận Go, khi install-receiver.sh đã cài nó: nó cũng nhận file chạy của bản server/ này. Không thì không làm gì.

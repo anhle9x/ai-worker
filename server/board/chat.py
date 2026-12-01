@@ -11,7 +11,7 @@ import re
 import threading
 from datetime import datetime
 
-from board import ask, lang, settings, tgapp
+from board import ask, lang, settings, tgapp, tunnel
 from board.alerts import ALERTS, quiet
 from webhook_vi import ALERT_WORDS
 from board.lang import speaking, tx
@@ -57,6 +57,35 @@ class Strangers:
 STRANGERS = Strangers()
 
 
+def tunnel_due(now: float) -> list:
+    """Remote access changes (board/tunnel.py) told to every Telegram chat linked to an admin account, at any hour: an invite made, a
+    computer joined, a computer revoked. A taken-over admin account adding its own computer is then seen at once by the other admins.
+    Only the computer's name and who did it, never an address or a key. One row in the log for each message.
+    Thay đổi về truy cập từ xa (board/tunnel.py) báo tới mọi chat Telegram đã liên kết với tài khoản quản trị, bất kể giờ nào: tạo mã mời,
+    một máy vào, một máy bị thu hồi. Tài khoản quản trị bị chiếm mà thêm máy của mình thì các quản trị khác thấy ngay.
+    Chỉ tên máy và ai làm, không bao giờ có địa chỉ hay khoá. Mỗi tin một dòng nhật ký."""
+    events = tunnel.take_told()
+    if not events:
+        return []
+    chats = [dict(v, id=k) for k, v in TV.d.items() if v.get("kind") == KIND_TELEGRAM and v["expiresAt"] > now]
+    admins = [c for c in chats if re.fullmatch(r"[0-9]{1,20}", str(c.get("telegramId", ""))) and ACCOUNTS.role_of(ACCOUNTS.find_by_telegram(c["telegramId"]) or "") == ADMIN]
+    out = []
+    for c in admins:
+        language = c.get("notifyLang") if c.get("notifyLang") in ("en", "vi") else (lang.DEFAULT_LANG or "en")
+        with speaking(language):
+            for e in events:
+                if e["what"] == "invite":
+                    said = tx("{by} made a remote access invite for {name}.", name=e["name"], by=e["by"])
+                elif e["what"] == "enroll":
+                    said = tx("{name} joined remote access (invited by {by}).", name=e["name"], by=e["by"])
+                else:
+                    said = tx("{by} revoked remote access for {name}.", name=e["name"], by=e["by"])
+                text = "🔐 AI Worker · " + said
+                out.append({"to": int(c["telegramId"]), "text": text + " " + tx("Not you? Open the Admin page, Remote access."), "app": None})
+        AUDIT_LOG.write(action="telegram-tunnel", tv=c["name"], id=c["id"], kind=KIND_TELEGRAM, events=len(events))
+    return out
+
+
 def _say(text: str, keyboard=None, remove_keyboard: bool = False) -> dict:
     """What the bot process should send. An empty text means: send nothing.
     Thứ tiến trình bot cần gửi. Chữ rỗng nghĩa là: không gửi gì."""
@@ -76,7 +105,7 @@ def on_call(msg, now: float) -> dict:
     # mỗi vòng tiến trình bot hỏi cần đổi nút menu của chat nào: khung của bảng cho chat được quản trị cho phép, menu thường cho chat
     # bị bỏ quyền đó (board/tgapp.py)
     if isinstance(msg, dict) and msg.get("tick") is True:
-        return {"ok": True, "menus": tgapp.MENUS.changes(now), "menuText": tgapp.MENU_TEXT, "send": alerts_due(now) + seals_due(now) + places_due(now)}
+        return {"ok": True, "menus": tgapp.MENUS.changes(now), "menuText": tgapp.MENU_TEXT, "send": alerts_due(now) + seals_due(now) + places_due(now) + tunnel_due(now)}
     TELEGRAM_BOT.seen(now)
     return on_message(msg, now)
 

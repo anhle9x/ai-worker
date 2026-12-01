@@ -1,0 +1,5 @@
+#!/bin/sh
+# An older copy stops first; as it stops it removes its route and card. The config with the key is left alone.
+# Bản cũ dừng trước; khi dừng nó gỡ route và card của nó. File cấu hình có khoá giữ nguyên.  i18n-allow
+launchctl bootout system/com.ai-worker.tunnel 2>/dev/null || true
+exit 0

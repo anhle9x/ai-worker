@@ -128,6 +128,22 @@ def menubar_extension() -> str:
     return path if os.path.isfile(path) else ""
 
 
+# the admin tunnel for macOS built by packaging/tunnel/build-pkg.sh; when it is there, Admin offers it next to the menu bar app
+# đường hầm quản trị cho macOS do packaging/tunnel/build-pkg.sh đóng gói; có file đó thì trang Quản trị cho tải cạnh app thanh menu
+def menubar_tunnel_pkg() -> str:
+    """The tunnel .pkg in menubar/, or '' when there is none.
+    File .pkg đường hầm trong menubar/, hoặc '' khi không có."""
+    path = os.path.join(MENUBAR_DIR, "AI-Worker-tunnel.pkg")
+    return path if os.path.isfile(path) else ""
+
+
+def menubar_tunnel_deb(arch: str) -> str:
+    """The Ubuntu remote access .deb for amd64 or arm64 in menubar/ (packaging/tunnel/build-deb.py), or '' when there is none.
+    Gói .deb truy cập từ xa cho Ubuntu amd64 hay arm64 trong menubar/ (packaging/tunnel/build-deb.py), hoặc '' khi không có."""
+    path = os.path.join(MENUBAR_DIR, "ai-worker-tunnel_%s.deb" % arch) if arch in ("amd64", "arm64") else ""
+    return path if path and os.path.isfile(path) else ""
+
+
 def menubar_mac_dmg() -> str:
     """The .dmg build.sh made next to MENUBAR_MAC_APP, or '' when there is none.
     File .dmg build.sh tạo cạnh MENUBAR_MAC_APP, hoặc '' khi không có."""

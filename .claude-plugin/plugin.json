@@ -1,6 +1,6 @@
 {
   "name": "ai-worker",
-  "version": "0.63.2",
+  "version": "0.64.0",
   "description": "A live board of AI at work: watch Claude, Gemini, ChatGPT and Gemma work in the browser",
   "types": "./types/index.d.ts"
 }

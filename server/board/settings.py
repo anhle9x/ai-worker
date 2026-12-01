@@ -338,6 +338,11 @@ PLACE_HINT = os.environ.get("PLACE_HINT", "0").strip() == "1"
 # 1 (mặc định) báo một lần cho mỗi chat Telegram đã liên kết với tài khoản quản trị khi một mạng có từ AUTO_LOCATION_PEOPLE người trở lên
 # chưa thuộc địa điểm nào: bao nhiêu người, không bao giờ là ai hay IP. 0 là tắt.
 NEW_PLACE_ALERTS = os.environ.get("NEW_PLACE_ALERTS", "1").strip() != "0"
+# Remote access (board/tunnel.py): where the root service wg-peers.sh writes the server's public key, port and last handshakes.
+# Missing or stale, remote access is off and /tunnel/enroll answers 404.
+# Truy cập từ xa (board/tunnel.py): nơi dịch vụ root wg-peers.sh ghi khoá công khai, cổng và lần bắt tay gần nhất của máy chủ.
+# Thiếu hay đã cũ thì truy cập từ xa tắt và /tunnel/enroll trả 404.
+TUNNEL_STATUS = os.environ.get("TUNNEL_STATUS", "/run/ai-worker-wg/status")
 # The live feed of the board from the receiver (docs/RECEIVER.md, section 3): RECEIVER_LIVE_URL is the receiver's address as the boards
 # reach it (https://ingest.example.com), RECEIVER_BOARD_ORIGIN the board's own (https://aiworker.example.com), the only page the receiver lets
 # open the feed. Both, with RECEIVER=1, open POST /sse/ticket and add the receiver to the pages' connect-src; either missing, neither happens.
