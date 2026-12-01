@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.62.1 - 2026-12-01
+
+### Fixed
+- `packaging/sign-app-updates.sh` builds the Ubuntu app package with Python instead of `tar --uid`, an option only macOS's tar has: on Linux the script stopped before writing the manifest, so the release test of 0.62.0 found no signed Ubuntu update. The package is the same on macOS and Linux.
+
 ## 0.62.0 - 2026-12-01
 
 ### Added
