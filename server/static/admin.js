@@ -367,14 +367,28 @@
     for (const i of r.invites) p.append(o('div', 'qt-hint', i.fetched ? tx('{name} received its invite and is connecting (until {time}).', { name: i.name, time: dateTime(i.expiresAt) }) : tx('Invite for {name} expires at {time}.', { name: i.name, time: dateTime(i.expiresAt) })))
     // only menu bar computers paired by their owner; the server also checks that the owner is you
     // chỉ máy thanh menu do chủ tự ghép; máy chủ kiểm thêm chủ máy có phải bạn không
-    const mine = snapshot.screens.filter(t => t.owner && !t.kind && !t.exitedAt)
+    // the computer this page is open on first (same address as this request: in the office, or through the tunnel), then the newest pairing;
+    // each line says when it was paired and from where, so two rows with the same name can be told apart
+    // a menu bar computer's lastUsedAt moves at least once a day while it is in use (TvStore.touch): two days without it is a computer left behind
+    // lastUsedAt của máy thanh menu nhích ít nhất mỗi ngày một lần khi còn dùng (TvStore.touch): hai ngày không nhích là máy đã bỏ
+    // máy đang mở trang này lên đầu (cùng địa chỉ với lần gọi này: trong văn phòng, hay qua đường hầm), rồi tới lần ghép mới nhất;
+    // mỗi dòng nói ghép lúc nào và từ đâu, để hai dòng cùng tên vẫn phân biệt được
+    const here = t => !!r.viewerIp && t.lastIp === r.viewerIp
+    const mine = snapshot.screens.filter(t => t.owner && !t.kind && !t.exitedAt).sort((a, b) => here(b) - here(a) || b.createdAt - a.createdAt)
+    const joined = new Set(r.devices.map(d => d.tv))
     if (r.ready && r.devices.length < r.max) {
       const row = o('div', 'qt-row')
       const pick = o('select')
       pick.setAttribute('aria-label', tx('Computer'))
       for (const t of mine) {
-        const opt = o('option', '', t.name)
+        // the marks that tell rows apart first, since a closed list shows only the start of the line
+        // các dấu phân biệt dòng đứng trước, vì ô chọn khi đóng chỉ hiện phần đầu dòng
+        const notes = [...(here(t) ? [tx('this computer')] : []), ...(joined.has(t.id) ? [tx('already has remote access')] : []),
+          ...(Date.now() / 1000 - (t.lastUsedAt || 0) > 2 * 86400 ? [tx('not seen lately')] : []),
+          tx('paired {time}', { time: new Date(t.createdAt * 1000).toLocaleDateString(I18n.locale) }), t.lastIp]
+        const opt = o('option', '', t.name + ' — ' + notes.filter(Boolean).join(' · '))
         opt.value = t.id
+        opt.dataset.name = t.name
         pick.append(opt)
       }
       const name = o('input')
@@ -383,7 +397,7 @@
       name.maxLength = 40
       row.append(pick, name, button(tx('Add computer'), () => {
         if (!pick.value) return toast(tx('Pair the AI Worker menu bar app on that computer first'), true)
-        post('/admin/tunnel-invite', { tv: pick.value, name: name.value.trim() || pick.selectedOptions[0].textContent }, d => {
+        post('/admin/tunnel-invite', { tv: pick.value, name: name.value.trim() || pick.selectedOptions[0].dataset.name }, d => {
           toast(tx('Invite made: the computer connects by itself in about a minute.'))
           const box = o('div', 'qt-hint', tx('If it does not connect, on that computer choose Enter remote access code in the AI Worker menu and paste: {code}', { code: d.code }))
           p.append(box)

@@ -11,6 +11,7 @@
 # It pairs once like a wall screen, then every minute asks the server who is waiting and prints the icon.
 # Ghép một lần như màn hình treo tường, rồi mỗi phút hỏi máy chủ ai đang chờ và in ra biểu tượng.
 import base64
+import hashlib
 import json
 import os
 import re
@@ -101,7 +102,29 @@ def tx(text, **params):
     return found.format(**params) if params else found
 
 
-def call(server, method, path, cookie="", body=None):
+def machine_hash(server):
+    """What this computer sends when it asks for a pairing code: a hash of its hardware ID (/etc/machine-id, or the Mac's IOPlatformUUID)
+    and the server's address, so the server knows it again when it pairs again and replaces its old row. The ID itself never leaves.
+    Điều máy này gửi khi xin mã ghép: bản băm của mã phần cứng (/etc/machine-id, hoặc IOPlatformUUID của Mac) và địa chỉ máy chủ,
+    để máy chủ nhận ra nó khi ghép lại và thay dòng cũ. Bản thân mã phần cứng không bao giờ rời máy."""
+    ident = ""
+    try:
+        if MAC:
+            out = subprocess.run(["/usr/sbin/ioreg", "-rd1", "-c", "IOPlatformExpertDevice"], capture_output=True, text=True, timeout=5).stdout
+            m = re.search(r'"IOPlatformUUID" = "([^"]+)"', out)
+            ident = m.group(1) if m else ""
+        else:
+            for f in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
+                if os.path.exists(f):
+                    with open(f) as fh:
+                        ident = fh.read().strip()
+                    break
+    except (OSError, subprocess.SubprocessError):
+        ident = ""
+    return hashlib.sha256(("ai-worker-menubar\n%s\n%s" % (server, ident)).encode()).hexdigest() if ident else ""
+
+
+def call(server, method, path, cookie="", body=None, headers=None):
     """One request; returns (status, json, set-cookie). Never follows a redirect, so a session cannot leak to another host.
     Một yêu cầu; trả (mã, json, set-cookie). Không đi theo chuyển hướng, để phiên không lọt sang máy khác."""
     class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -110,7 +133,8 @@ def call(server, method, path, cookie="", body=None):
     # a POST goes with an empty body unless one is given: the pairing routes do not read one
     # POST gửi thân rỗng nếu không có gì để gửi: đường ghép mã không đọc thân
     req = urllib.request.Request(server.rstrip("/") + path, method=method, data=json.dumps(body).encode() if body is not None else (b"" if method == "POST" else None),
-                                 headers={"User-Agent": UA, "Content-Type": "application/json", **({"Cookie": cookie} if cookie else {})})
+                                 headers={"User-Agent": UA, "Content-Type": "application/json", **({"Cookie": cookie} if cookie else {}),
+                                          **{k: v for k, v in (headers or {}).items() if v}})
     opener = urllib.request.build_opener(NoRedirect)
     try:
         with opener.open(req, timeout=TIMEOUT) as r:
@@ -361,7 +385,7 @@ def pairing(server):
             show_code(pending["code"], server)
             return True
         remove(PENDING)
-    status, d, cookies = call(server, "POST", "/tv/request-code")
+    status, d, cookies = call(server, "POST", "/tv/request-code", headers={"X-Machine": machine_hash(server)})
     key = cookie_value(cookies, "tv-pending")
     if status != 200 or not key or not d.get("code"):
         print(icon_line(0, "off"))

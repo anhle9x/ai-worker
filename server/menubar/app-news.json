@@ -1,4 +1,7 @@
 [
+ {"date": "2026-12-01", "mac": "1.5", "windows": "2.4", "linux": "2.9", "notes": [
+  {"en": "Pairing this computer again replaces its old row on the board instead of leaving a second one with the same name.", "vi": "Ghép lại máy này thì thay dòng cũ của nó trên bảng, không để lại dòng thứ hai trùng tên."},
+  {"en": "Remote access turns itself off when the server has not answered for 3 minutes, so it never blocks the way to the server, and says so (Mac and Ubuntu).", "vi": "Truy cập từ xa tự tắt khi máy chủ không trả lời suốt 3 phút, để không bao giờ chặn đường tới máy chủ, và báo cho bạn biết (Mac và Ubuntu)."}]},
  {"date": "2026-12-01", "mac": "1.4", "windows": "2.3", "linux": "2.8", "notes": [
   {"en": "Remote access: a switch in the icon's menu opens the Admin page from home or a cafe, once the remote access package is installed (Mac and Ubuntu).", "vi": "Truy cập từ xa: một công tắc trong menu của biểu tượng mở được trang Quản trị khi ở nhà hay quán cà phê, sau khi cài gói truy cập từ xa (Mac và Ubuntu)."},
   {"en": "A computer an admin adds on the Admin page joins by itself within a minute.", "vi": "Máy được quản trị thêm trên trang Quản trị tự vào trong khoảng một phút."}]},

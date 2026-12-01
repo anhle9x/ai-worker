@@ -723,13 +723,16 @@ class Handler(BaseHTTPRequestHandler):
         if ACCOUNTS.role_of(account) not in (ADMIN, VIEWER):
             return self.reply(403, {"error": tx("This account cannot pair a menu bar computer")})
         try:
-            TV_PAIRING.self_approve(code, account, ip, now, TV.owned_by(account, now), same_place)
+            replaced = TV_PAIRING.self_approve(code, account, ip, now, TV.owned_by(account, now), same_place,
+                                               lambda a, m: TV.owned_row(a, m, now))
         except MenubarLimit as e:
             return self.reply(409, {"error": str(e)})
         except ValueError as e:
             AUDIT_LOG.write(action="menubar-pair-refused", actor=account, clientIp=ip)
             return self.reply(400, {"error": str(e)})
-        AUDIT_LOG.write(action="menubar-self-pair", actor=account, clientIp=ip)
+        # the same computer pairing again: its old row goes when the new one is made, and the log says which
+        # chính máy đó ghép lại: dòng cũ của nó bị bỏ khi dòng mới được tạo, và nhật ký ghi rõ dòng nào
+        AUDIT_LOG.write(action="menubar-self-pair", actor=account, clientIp=ip, **({"replaces": replaced} if replaced else {}))
         self.reply(200, {"ok": True})
 
     def get_mini_state(self, y: "RequestCtx") -> None:
@@ -1089,6 +1092,9 @@ class Handler(BaseHTTPRequestHandler):
         # quản trị đang xem có bị tính là ở ngoài văn phòng không: một địa chỉ văn phòng bị tính là ở ngoài cho thấy danh sách trong
         # OFFICE_NETS và trong Caddy lệch nhau, trước khi máy nào bị chặn vì nó
         data["computerKeys"]["viewerAway"] = self.from_away()
+        # the address this page is opened from, so the Remote access list can mark the computer the admin is on
+        # địa chỉ đang mở trang này, để danh sách Truy cập từ xa đánh dấu được máy quản trị đang dùng
+        data["tunnel"]["viewerIp"] = self.client_ip()
         self.reply(200, data)
 
     def get_history(self, y: "RequestCtx") -> None:
@@ -1353,7 +1359,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/tv/request-code", "/ext/request-code", "/mcp/request-code"):
             # only a menu bar client's code may later be approved by its owner on /mini/pair; a TV's or an extension's needs an admin
             # chỉ mã của ứng dụng thanh menu mới được chủ máy tự duyệt ở /mini/pair; mã của TV hay tiện ích cần quản trị duyệt
-            result = TV_PAIRING.request_code(key, ip, user_agent, now, kind, menubar=not extension and is_menubar_client(user_agent))
+            result = TV_PAIRING.request_code(key, ip, user_agent, now, kind, menubar=not extension and is_menubar_client(user_agent),
+                                             machine=self.headers.get("X-Machine", "").strip().lower())
             if not result:
                 AUDIT_LOG.write(action="tv-refused", **({"kind": kind} if kind else {}), clientIp=ip, device=user_agent)
                 return self.reply(429, {"error": tx("Too many screens are waiting, try again later.")})

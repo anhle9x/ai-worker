@@ -2,6 +2,15 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.64.1 - 2026-12-01
+
+### Fixed
+- A menu bar computer that paired again (after losing its session, or a reinstall) left its old row on the board for up to 30 days: two rows with the same name, and one of the account's 2 places taken. The apps (Mac 1.5, Ubuntu 2.9, Windows 2.4) now send a hash of the computer's hardware ID and the server's address when they ask for a code (`X-Machine`; the ID itself never leaves the computer), and pairing the same computer again replaces its old row; the Admin log says which (`replaces`). Self-paired rows are named with the kind of computer: **Menu bar · name · Mac**. Older apps pair as before.
+- Remote access: a tunnel with no handshake with the server for 3 minutes is turned off by the tunnel service (`packaging/tunnel` 0.3.0), since all traffic to the server's address goes into it and a tunnel the server no longer answers (its computer revoked, UDP blocked on that network) cut the computer off from the server, SSH included. The menu says when and why, with one notification; turn it on again by hand. A computer waking from sleep gets the full 3 minutes again.
+
+### Changed
+- Admin page, **Remote access**: the list of computers puts the one you are on first and marks each with **this computer**, **already has remote access**, **not seen lately**, the day it was paired and its last IP.
+
 ## 0.64.0 - 2026-12-01
 
 ### Added

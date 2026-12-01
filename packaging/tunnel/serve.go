@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -23,6 +24,33 @@ type service struct {
 	mu        sync.Mutex
 	t         *tunnel
 	lastErr   string
+	// when the running tunnel came up, or the computer woke up: the time a first handshake is waited from
+	// lúc đường hầm đang chạy được bật, hay lúc máy thức dậy: mốc để chờ lần bắt tay đầu tiên
+	upAt time.Time
+	// why and when the service turned the tunnel off by itself; cleared by the next on or off
+	// lý do và lúc dịch vụ tự tắt đường hầm; bị xoá ở lần bật hay tắt kế tiếp
+	stopped   string
+	stoppedAt int64
+}
+
+// A tunnel that has had no handshake with the server for this long is turned off by the service: all traffic to the server's address
+// goes into it, so a tunnel the server no longer answers (its peer removed, UDP blocked on this network) cuts the computer off from the
+// server altogether, SSH included. With a keepalive every 25 seconds a working tunnel renews its handshake every 2 minutes.
+// Đường hầm không bắt tay được với máy chủ lâu chừng này thì dịch vụ tự tắt: mọi lưu lượng tới địa chỉ máy chủ đều đi vào nó, nên một
+// đường hầm máy chủ không còn trả lời (peer đã bị gỡ, mạng này chặn UDP) cắt máy khỏi máy chủ hoàn toàn, kể cả SSH. Với keepalive mỗi
+// 25 giây, đường hầm còn chạy làm mới lần bắt tay mỗi 2 phút.
+// AIW_TUNNEL_NO_HANDSHAKE_SECONDS shortens it for tests/linux/test-tunnel-linux.sh; the service's own unit never sets it.
+// AIW_TUNNEL_NO_HANDSHAKE_SECONDS rút ngắn nó cho tests/linux/test-tunnel-linux.sh; unit của dịch vụ không bao giờ đặt biến này.
+var noHandshakeAfter = 3 * time.Minute
+
+// stale says whether a tunnel up since upAt, whose last handshake was at handshake (zero: none yet), has gone too long without one.
+// stale cho biết đường hầm bật từ upAt, lần bắt tay gần nhất lúc handshake (zero: chưa có), đã quá lâu không bắt tay chưa.
+func stale(now, upAt, handshake time.Time) bool {
+	since := upAt
+	if handshake.After(since) {
+		since = handshake
+	}
+	return now.Sub(since) > noHandshakeAfter
 }
 
 func serve(confPath string) error {
@@ -44,6 +72,9 @@ func serveUntil(confPath string, stop <-chan struct{}) error {
 	}
 	log.SetFlags(log.LstdFlags)
 	s := &service{confPath: confPath, statePath: filepath.Join(filepath.Dir(confPath), "state")}
+	if n, err := strconv.Atoi(os.Getenv("AIW_TUNNEL_NO_HANDSHAKE_SECONDS")); err == nil && n >= 10 {
+		noHandshakeAfter = time.Duration(n) * time.Second
+	}
 
 	l, err := listenControl()
 	if err != nil {
@@ -59,6 +90,19 @@ func serveUntil(confPath string, stop <-chan struct{}) error {
 			if b, _ := os.ReadFile(s.statePath); strings.TrimSpace(string(b)) == "on" {
 				s.bringUp()
 			}
+		}
+	}()
+
+	// every 10 seconds: a tunnel without a handshake for too long is turned off. Wall-clock time, so a gap far longer than 10 seconds
+	// means the computer slept: the wait then starts again from the wake, instead of the tunnel being dropped the moment the lid opens
+	// mỗi 10 giây: đường hầm quá lâu không bắt tay thì bị tắt. Dùng giờ đồng hồ thật, nên một khoảng cách dài hơn 10 giây nhiều nghĩa là
+	// máy vừa ngủ: khi đó mốc chờ tính lại từ lúc thức, thay vì đường hầm bị bỏ ngay lúc mở nắp máy
+	go func() {
+		last := time.Now().Round(0)
+		for range time.Tick(10 * time.Second) {
+			now := time.Now().Round(0)
+			s.watchHandshake(now, now.Sub(last) > 40*time.Second)
+			last = now
 		}
 	}()
 
@@ -101,9 +145,11 @@ func (s *service) handle(c net.Conn) {
 	switch strings.TrimSpace(line) {
 	case "on":
 		s.setState("on")
+		s.clearStopped()
 		s.bringUp()
 	case "off":
 		s.setState("off")
+		s.clearStopped()
 		s.bringDown()
 	case "status":
 	case "pubkey":
@@ -179,7 +225,41 @@ func (s *service) bringUp() {
 		return
 	}
 	s.lastErr = ""
+	s.upAt = time.Now().Round(0)
 	log.Printf("On: %s, encrypted packets leave by %s", s.t.ifname, s.t.physName())
+}
+
+func (s *service) clearStopped() {
+	s.mu.Lock()
+	s.stopped, s.stoppedAt = "", 0
+	s.mu.Unlock()
+}
+
+// watchHandshake turns the tunnel off, and keeps it off across restarts, when it has gone too long without a handshake.
+// watchHandshake tắt đường hầm, và giữ tắt qua các lần khởi động lại, khi nó quá lâu không bắt tay.
+func (s *service) watchHandshake(now time.Time, woke bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.t == nil {
+		return
+	}
+	if woke {
+		s.upAt = now
+		return
+	}
+	st := s.t.status()
+	var hs time.Time
+	if st.Handshake > 0 {
+		hs = time.Unix(st.Handshake, 0)
+	}
+	if !stale(now, s.upAt, hs) {
+		return
+	}
+	s.setState("off")
+	s.t.stop()
+	log.Printf("Off by itself: no handshake with the server for %v, route and card removed %s", noHandshakeAfter, s.t.ifname)
+	s.t = nil
+	s.stopped, s.stoppedAt = "no-handshake", now.Unix()
 }
 
 func (s *service) bringDown() {
@@ -199,7 +279,7 @@ func (s *service) status() status {
 	defer s.mu.Unlock()
 	var st status
 	if s.t == nil {
-		st = status{Error: s.lastErr}
+		st = status{Error: s.lastErr, Stopped: s.stopped, StoppedAt: s.stoppedAt}
 	} else {
 		st = s.t.status()
 	}

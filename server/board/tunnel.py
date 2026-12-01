@@ -183,7 +183,7 @@ def admin_view(now: float) -> dict:
     status = server_status(now)
     seen = status.get("handshakes") or {}
     d = STORE.d
-    devices = [{"id": k, "name": v["name"], "address": v["address"], "key": v["publicKey"][:8], "by": v["by"], "createdAt": v["createdAt"],
+    devices = [{"id": k, "name": v["name"], "address": v["address"], "key": v["publicKey"][:8], "by": v["by"], "createdAt": v["createdAt"], "tv": v.get("tv", ""),
                 "lastHandshake": int(seen.get(v["publicKey"], 0)) * 1000 or None}
                for k, v in sorted((d.get("devices") or {}).items(), key=lambda kv: kv[1]["createdAt"])]
     invites = [{"tv": i["tv"], "name": i["name"], "expiresAt": int(i["expiresAt"] * 1000), "fetched": not i.get("code")}

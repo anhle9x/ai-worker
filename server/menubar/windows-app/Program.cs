@@ -61,7 +61,7 @@ namespace AIWorker
     {
         // this app's own version: kept equal to "windows" in ../app-versions.json (a test checks it), raised when the app changes
         // số bản của app này: giữ bằng "windows" trong ../app-versions.json (có bài kiểm), nâng khi app đổi
-        public const string AppVersion = "2.3";
+        public const string AppVersion = "2.4";
         public static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
         public readonly string ConfigDir;
         public readonly string Server;
@@ -185,10 +185,31 @@ namespace AIWorker
 
         // One request; never follows a redirect, so a session cannot leak to another host
         // Một yêu cầu; không đi theo chuyển hướng, để phiên không lọt sang máy khác
-        Reply Call(string method, string path, string cookie = "")
+        // What this PC sends when it asks for a pairing code: a hash of its MachineGuid and the server's address, so the server knows it
+        // again when it pairs again (after losing its session, or a reinstall) and replaces its old row. The ID itself never leaves.
+        // Điều máy này gửi khi xin mã ghép: bản băm của MachineGuid và địa chỉ máy chủ, để máy chủ nhận ra nó khi ghép lại (sau khi mất
+        // phiên, hay cài lại) và thay dòng cũ. Bản thân mã máy không bao giờ rời máy.
+        string MachineHash()
+        {
+            try
+            {
+                using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                using (var k = hklm.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography"))
+                {
+                    var id = k == null ? "" : Convert.ToString(k.GetValue("MachineGuid") ?? "");
+                    if (id.Length == 0) return "";
+                    using (var sha = SHA256.Create())
+                        return string.Concat(sha.ComputeHash(Encoding.UTF8.GetBytes("ai-worker-menubar\n" + Server + "\n" + id)).Select(b => b.ToString("x2")));
+                }
+            }
+            catch { return ""; }
+        }
+
+        Reply Call(string method, string path, string cookie = "", string machine = "")
         {
             var req = new HttpRequestMessage(new HttpMethod(method), new Uri(Server + path));
             if (cookie.Length > 0) req.Headers.Add("Cookie", cookie);
+            if (machine.Length > 0) req.Headers.Add("X-Machine", machine);
             if (method == "POST") req.Content = new ByteArrayContent(new byte[0]);
             var res = client.SendAsync(req).GetAwaiter().GetResult();
             var body = res.Content.ReadAsStringAsync().GetAwaiter().GetResult();
@@ -370,7 +391,7 @@ namespace AIWorker
                     }
                     if (token.Length == 0)
                     {
-                        var r = Call("POST", "/tv/request-code");
+                        var r = Call("POST", "/tv/request-code", "", MachineHash());
                         var key = CookieValue(r.Cookies, "tv-pending");
                         var code = Str(r.Json, "code");
                         if (r.Status != 200 || key.Length == 0 || !Regex.IsMatch(code, @"^\d{8}$")) return new Round { State = "off", Text = T("The server refused the pairing, try again later") };

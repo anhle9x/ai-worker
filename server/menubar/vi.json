@@ -86,5 +86,7 @@
  "Too many tries. Wait a few minutes, then try again.": "Thử quá nhiều lần. Hãy chờ vài phút rồi thử lại.",
  "On the server, paste it into wg-phone.sh --add <name> <IP> --key, then copy the Address line and the [Peer] block it prints": "Trên máy chủ, dán vào lệnh wg-phone.sh --add <name> <IP> --key, rồi chép dòng Address và khối [Peer] nó in ra",
  "Install the ai-worker-tunnel package on this computer (Admin page), then make a new invite.": "Hãy cài gói ai-worker-tunnel trên máy này (tải ở trang Quản trị), rồi tạo mã mời mới.",
- "The tunnel service on this computer is not responding. Install the ai-worker-tunnel package again if it keeps happening.": "Dịch vụ đường hầm trên máy này không phản hồi. Nếu vẫn lỗi, hãy cài lại gói ai-worker-tunnel."
+ "The tunnel service on this computer is not responding. Install the ai-worker-tunnel package again if it keeps happening.": "Dịch vụ đường hầm trên máy này không phản hồi. Nếu vẫn lỗi, hãy cài lại gói ai-worker-tunnel.",
+ "Remote access turned off": "Truy cập từ xa đã tắt",
+ "Turned off by itself at {t}: the server did not answer for 3 minutes, so it was blocking the way to the server. Turn it on again when the network is back.": "Tự tắt lúc {t}: máy chủ không trả lời suốt 3 phút nên đường hầm đang chặn đường tới máy chủ. Bật lại khi mạng ổn."
 }

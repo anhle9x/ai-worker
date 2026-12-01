@@ -77,7 +77,7 @@ case "$BIN" in
     BIN="sudo -u aiwtestadmin /usr/bin/aiw-tunnel"
     check "a person outside the sudo group is refused" '! sudo -u nobody /usr/bin/aiw-tunnel status 2>/dev/null | grep -q "\"on\""'
     ;;
-  *) "$BIN" serve "$D/tunnel.conf" 2> "$D/serve.log" & SERVE=$!
+  *) AIW_TUNNEL_NO_HANDSHAKE_SECONDS=15 "$BIN" serve "$D/tunnel.conf" 2> "$D/serve.log" & SERVE=$!
      for _ in $(seq 20); do [ -S /run/ai-worker-tunnel.sock ] && break; sleep 0.2; done ;;
 esac
 PUB=$($BIN pubkey | python3 -c 'import json,sys; print(json.load(sys.stdin)["publicKey"])')
@@ -100,6 +100,25 @@ $BIN off > /dev/null
 sleep 1
 check "off: the request comes from the normal address again" '[ "$(curl -s --max-time 5 http://192.0.2.2:8080/)" = 192.0.2.1 ]'
 check "off: no rule, no table, no aiw0" '! ip -4 rule | grep -q 51871 && [ -z "$(ip -4 route show table 51871 2>/dev/null)" ] && ! ip link show aiw0 2>/dev/null'
+
+# the server forgets this computer while its tunnel is on (the peer removed): with no handshake the service turns the tunnel off by itself,
+# so the way to the server is not blocked, and says why. Only with the program itself, where the wait is cut to 15 seconds
+# máy chủ quên máy này trong lúc đường hầm đang bật (peer bị gỡ): không bắt tay được thì dịch vụ tự tắt đường hầm, để đường tới máy chủ
+# không bị chặn, và nói lý do. Chỉ thử với chính chương trình, nơi thời gian chờ được rút còn 15 giây
+if [ -z "$DEB" ]; then
+  ip netns exec $NS wg set wg0 peer "$PUB" remove
+  $BIN on > /dev/null
+  sleep 1
+  check "peer removed, just on: still on while it waits" '$BIN status | grep -q "\"on\":true"'
+  sleep 30
+  check "no handshake: the service turned it off and says why" '$BIN status | grep -q "\"on\":false" && $BIN status | grep -q "\"stopped\":\"no-handshake\""'
+  check "no handshake: the way to the server is open again" '[ "$(curl -s --max-time 5 http://192.0.2.2:8080/)" = 192.0.2.1 ] && ! ip link show aiw0 2>/dev/null'
+  check "no handshake: it stays off" '[ "$(cat "$D/state")" = off ]'
+  ip netns exec $NS wg set wg0 peer "$PUB" allowed-ips 10.99.0.130/32
+  $BIN on > /dev/null
+  sleep 2
+  check "on again by hand: through the tunnel, the reason cleared" '[ "$(curl -s --max-time 5 http://192.0.2.2:8080/)" = 10.99.0.130 ] && ! $BIN status | grep -q stopped'
+fi
 
 $BIN on > /dev/null
 sleep 1

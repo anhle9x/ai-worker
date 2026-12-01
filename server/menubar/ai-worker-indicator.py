@@ -66,6 +66,31 @@ def tunnel_ask(*args, body=None):
         return None
 
 
+TUNNEL_STOPPED_NOTIFIED = os.path.join(core.CONFIG_DIR, "tunnel-stopped-notified")
+
+
+def tunnel_stopped_line(st):
+    """The service turned the tunnel off by itself because the server stopped answering (packaging/tunnel/serve.go): say so, and when.
+    Dịch vụ tự tắt đường hầm vì máy chủ không trả lời nữa (packaging/tunnel/serve.go): nói rõ điều đó, và lúc nào."""
+    if not st or st.get("stopped") != "no-handshake" or not isinstance(st.get("stoppedAt"), (int, float)):
+        return ""
+    return tx("Turned off by itself at {t}: the server did not answer for 3 minutes, so it was blocking the way to the server. Turn it on again when the network is back.",
+              t=time.strftime("%H:%M", time.localtime(st["stoppedAt"])))
+
+
+def check_tunnel_stopped():
+    """Asked at each round: one notification for each time the service turned the tunnel off by itself.
+    Hỏi ở mỗi lượt: một thông báo cho mỗi lần dịch vụ tự tắt đường hầm."""
+    if not os.path.exists(TUNNEL_SOCKET):
+        return
+    st = tunnel_ask("status")
+    line = tunnel_stopped_line(st)
+    if not line or read_text(TUNNEL_STOPPED_NOTIFIED) == str(int(st["stoppedAt"])):
+        return
+    core.save_private(TUNNEL_STOPPED_NOTIFIED, str(int(st["stoppedAt"])))
+    core.notify(tx("Remote access turned off"), line)
+
+
 def join_tunnel(server, code):
     """Joins remote access with an invite: aiw-tunnel enroll sends only the public key with it; the code goes on its input, never its command line.
     Vào truy cập từ xa bằng mã mời: aiw-tunnel enroll chỉ gửi khoá công khai kèm mã; mã đi vào đầu vào, không bao giờ nằm trên dòng lệnh."""
@@ -106,7 +131,7 @@ def pair_step(server):
         if status == 200 and d.get("status") == "pending":
             return "pair", pending["code"]
         core.remove(core.PENDING)
-    status, d, cookies = core.call(server, "POST", "/tv/request-code")
+    status, d, cookies = core.call(server, "POST", "/tv/request-code", headers={"X-Machine": core.machine_hash(server)})
     key = core.cookie_value(cookies, "tv-pending")
     if status != 200 or not key or not re.fullmatch(r"\d{8}", str(d.get("code", ""))):
         return "off", ""
@@ -285,6 +310,7 @@ def look():
     # mã mời quản trị tạo cho máy này trên /admin: dịch vụ đường hầm tự dùng nó để vào
     if isinstance(data.get("tunnelInvite"), str):
         threading.Thread(target=join_tunnel, args=(server, data["tunnelInvite"]), daemon=True).start()
+    threading.Thread(target=check_tunnel_stopped, daemon=True).start()
     update = update_of(data, server)
     # an update this icon will install by itself is announced when it starts, not with the "open the menu" reminder
     # bản cập nhật biểu tượng này sẽ tự cài thì được báo lúc bắt đầu, không bằng lời nhắc "mở menu"
@@ -772,6 +798,8 @@ def run_gui():
         line = ""
         if st.get("error"):
             line = tx(st["error"])
+        elif not on and tunnel_stopped_line(st):
+            line = tunnel_stopped_line(st)
         elif on:
             hs = st.get("handshake") or 0
             line = tx("Connected at {t}", t=time.strftime("%H:%M", time.localtime(hs))) if time.time() - hs < 180 else tx("Connecting…")

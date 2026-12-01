@@ -979,6 +979,44 @@ class RoutePermissions(unittest.TestCase):
             login.SESSIONS.__init__()
             login.SESSIONS.sessions.update({"tok-" + n: (n, NOW + 3600) for n in ("adm", "viewer", "wall")})
 
+    def test_self_pair_again_replaces_the_same_computer(self):
+        def test(secret):
+            # a computer that lost its session pairs again: with the same hardware hash its old row goes, no second row with the same name,
+            # and it does not count against the limit; another computer of the same person keeps its row, and the name says the kind
+            # máy mất phiên rồi ghép lại: cùng bản băm phần cứng thì dòng cũ bị bỏ, không có dòng thứ hai trùng tên, và không tính vào giới hạn;
+            # máy khác của cùng người vẫn giữ dòng, và tên nói rõ loại máy
+            mac, ubuntu = "a" * 64, "b" * 64
+
+            def pair(machine, ua, step):
+                code, key = stores.TV_PAIRING.request_code("", "127.0.0.1", ua, time.time(), menubar=True, machine=machine)
+                login.SESSIONS.used_step.clear()
+                status, _ = self.self_pair("mgr", secret, code, step)
+                if status != 200:
+                    return status, None
+                return status, stores.TV.create(stores.TV_PAIRING.poll(key, time.time()), time.time())[0]
+
+            _, first = pair(mac, "AI Worker menu bar app (macOS)", 0)
+            _, other = pair(ubuntu, "AI Worker menu bar (Linux)", 0)
+            self.assertEqual(stores.TV.d[first]["name"], "Menu bar · mgr · Mac")
+            self.assertEqual(stores.TV.d[other]["name"], "Menu bar · mgr · Ubuntu")
+            # the account is full, yet the same Mac pairs again: 200, and its old row is replaced
+            # tài khoản đã đủ máy, nhưng chính chiếc Mac đó ghép lại: 200, và dòng cũ của nó bị thay
+            status, again = pair(mac, "AI Worker menu bar app (macOS)", 0)
+            self.assertEqual(status, 200)
+            self.assertNotIn(first, stores.TV.d)
+            self.assertIn(other, stores.TV.d)
+            self.assertEqual(stores.TV.owned_by("mgr", time.time()), 2)
+            self.assertTrue(any(r.get("replaces") == first for r in stores.AUDIT_LOG.read(time.strftime("%Y-%m")) if r.get("action") == "menubar-self-pair"))
+            # a third computer, or one with no hash (an older app), still meets the limit
+            # máy thứ ba, hay máy không có bản băm (app cũ), vẫn gặp giới hạn
+            self.assertEqual(pair("c" * 64, "AI Worker menu bar app (macOS)", 0)[0], 409)
+            self.assertEqual(pair("", "AI Worker menu bar app (macOS)", 0)[0], 409)
+            # a malformed hash is not kept
+            # bản băm sai dạng không được giữ
+            code, _ = stores.TV_PAIRING.request_code("", "127.0.0.1", "AI Worker menu bar (Linux)", time.time(), menubar=True, machine="X" * 64)
+            self.assertNotIn("machine", stores.TV_PAIRING.pending[code])
+        self.with_manager(test)
+
     def test_self_pair_across_two_lines_of_one_place(self):
         def test(secret):
             # an office with two Internet lines: the code was asked on one, the pairing comes on the other. Both named as one place on

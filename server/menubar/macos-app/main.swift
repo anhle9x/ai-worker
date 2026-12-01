@@ -6,6 +6,7 @@
 // Đóng gói: build.sh cạnh file này (swiftc trong Command Line Tools của Apple, không cần Xcode).
 import AppKit
 import CryptoKit
+import IOKit
 import ServiceManagement
 import UserNotifications
 import WebKit
@@ -153,10 +154,22 @@ struct Reply { let status: Int; let json: [String: Any]; let cookies: [String: S
 func callWithOrigin(_ method: String, _ path: String, cookie: String) async -> Reply? {
   await call(method, path, cookie: cookie, origin: server)
 }
-func call(_ method: String, _ path: String, cookie: String = "", origin: String = "") async -> Reply? {
+/// What this Mac sends when it asks for a pairing code: a hash of its hardware ID and the server's address, so the server knows it again
+/// when it pairs again (after losing its session, or a reinstall) and replaces its old row instead of keeping two. The ID itself never leaves.
+/// Điều máy Mac này gửi khi xin mã ghép: bản băm của mã phần cứng và địa chỉ máy chủ, để máy chủ nhận ra nó khi nó ghép lại (sau khi mất
+/// phiên, hay cài lại) và thay dòng cũ thay vì giữ hai dòng. Bản thân mã phần cứng không bao giờ rời máy.
+func machineHash() -> String {
+  let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
+  defer { IOObjectRelease(service) }
+  guard service != 0, let id = IORegistryEntryCreateCFProperty(service, "IOPlatformUUID" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String,
+        !id.isEmpty else { return "" }
+  return SHA256.hash(data: Data("ai-worker-menubar\n\(server)\n\(id)".utf8)).map { String(format: "%02x", $0) }.joined()
+}
+func call(_ method: String, _ path: String, cookie: String = "", origin: String = "", headers: [String: String] = [:]) async -> Reply? {
   guard let url = URL(string: server + path) else { return nil }
   var req = URLRequest(url: url)
   req.httpMethod = method
+  for (k, v) in headers where !v.isEmpty { req.setValue(v, forHTTPHeaderField: k) }
   // the server recognises the menu bar by these words: "menu bar" (English server) or "thanh menu" (Vietnamese server)
   // máy chủ nhận ra thanh menu qua mấy chữ này: "menu bar" (máy chủ tiếng Anh) hoặc "thanh menu" (máy chủ tiếng Việt)
   req.setValue(config?.dialect == "vi" ? "\(appName) thanh menu app (macOS)" : "\(appName) menu bar app (macOS)", forHTTPHeaderField: "User-Agent")
@@ -451,6 +464,8 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       // the service speaks English (it runs as root, with no person's language); its fixed sentences are in vi.json
       // dịch vụ nói tiếng Anh (chạy bằng root, không có ngôn ngữ của ai); các câu cố định của nó nằm trong vi.json
       line = tx(err)
+    } else if !on, let why = tunnelStoppedLine(st) {
+      line = why
     } else if on {
       let hs = st?["handshake"] as? Double ?? 0
       line = Date().timeIntervalSince1970 - hs < 180
@@ -459,6 +474,27 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     }
     if !line.isEmpty { menu.addItem(withTitle: line, action: nil, keyEquivalent: "").isEnabled = false }
     menu.addItem(.separator())
+  }
+  /// The service turned the tunnel off by itself because the server stopped answering (packaging/tunnel/serve.go): say so, and when.
+  /// Dịch vụ tự tắt đường hầm vì máy chủ không trả lời nữa (packaging/tunnel/serve.go): nói rõ điều đó, và lúc nào.
+  func tunnelStoppedLine(_ st: [String: Any]?) -> String? {
+    guard st?["stopped"] as? String == "no-handshake", let at = st?["stoppedAt"] as? Double else { return nil }
+    return tx("Turned off by itself at {t}: the server did not answer for 3 minutes, so it was blocking the way to the server. Turn it on again when the network is back.",
+              ["t": DateFormatter.localizedString(from: Date(timeIntervalSince1970: at), dateStyle: .none, timeStyle: .short)])
+  }
+  /// Asked at each round: one notification for each time the service turned the tunnel off by itself.
+  /// Hỏi ở mỗi lượt: một thông báo cho mỗi lần dịch vụ tự tắt đường hầm.
+  func checkTunnelStopped() {
+    guard FileManager.default.fileExists(atPath: tunnelSocket) else { return }
+    DispatchQueue.global().async {
+      let st = tunnelAsk("status")
+      guard let line = self.tunnelStoppedLine(st), let at = st?["stoppedAt"] as? Double else { return }
+      DispatchQueue.main.async {
+        if readFile("tunnel-stopped-notified") == String(Int(at)) { return }
+        writePrivate("tunnel-stopped-notified", String(Int(at)))
+        self.notify(tx("Remote access turned off"), line, id: "tunnel")
+      }
+    }
   }
   @objc func toggleTunnel() {
     let want = tunnelAsk("status")?["on"] as? Bool == true ? "off" : "on"
@@ -581,6 +617,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     // an invite an admin made for this computer on /admin: the tunnel service joins with it by itself
     // mã mời quản trị tạo cho máy này trên /admin: dịch vụ đường hầm tự dùng nó để vào
     if let invite = r.json["tunnelInvite"] as? String { joinTunnel(invite) }
+    checkTunnelStopped()
     let waiting = r.json[N.waiting] as? [[String: Any]] ?? []
     let notify = r.json[N.notify] as? Bool ?? true
     let minutes = r.json[N.notifyMinutes] as? Int ?? 10
@@ -633,7 +670,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       }
       removeFile("pending")
     }
-    guard let r = await call("POST", N.requestCode), r.status == 200, let code = r.json[N.code] as? String, let key = r.cookies[N.pending] else {
+    guard let r = await call("POST", N.requestCode, headers: ["X-Machine": machineHash()]), r.status == 200, let code = r.json[N.code] as? String, let key = r.cookies[N.pending] else {
       state = .off
       return draw()
     }

@@ -44,6 +44,10 @@ type status struct {
 	Rx        int64  `json:"rx"`
 	Tx        int64  `json:"tx"`
 	Error     string `json:"error,omitempty"`
+	// "no-handshake" when the service turned the tunnel off by itself (serve.go), with the time in Unix seconds
+	// "no-handshake" khi dịch vụ tự tắt đường hầm (serve.go), kèm thời điểm tính bằng giây Unix
+	Stopped   string `json:"stopped,omitempty"`
+	StoppedAt int64  `json:"stoppedAt,omitempty"`
 	// filled by the service / dịch vụ điền
 	Configured bool   `json:"configured"`
 	PublicKey  string `json:"publicKey,omitempty"`

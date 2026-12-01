@@ -357,6 +357,20 @@ def is_menubar_client(ua: str) -> bool:
     return bool(re.search(r"menu ?bar|thanh ?menu", ua or "", re.I))
 
 
+# what a menu bar client sends as X-Machine when it asks for a code: a SHA-256, in hex, of its hardware ID and this server's address,
+# so one computer is known again when it pairs again, and the hash means nothing on another server
+# điều ứng dụng thanh menu gửi trong X-Machine khi xin mã: SHA-256 dạng hex của mã phần cứng máy và địa chỉ máy chủ này,
+# để nhận ra cùng một máy khi nó ghép lại, và bản băm không có nghĩa gì trên máy chủ khác
+MACHINE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def menubar_os(ua: str) -> str:
+    """The kind of computer a menu bar client says it is, for the row's name; empty when it does not say.
+    Loại máy mà ứng dụng thanh menu tự khai, để đặt tên dòng; rỗng khi không khai."""
+    ua = ua or ""
+    return "Mac" if re.search(r"macOS", ua) else "Windows" if re.search(r"Windows", ua) else "Ubuntu" if re.search(r"Linux|Ubuntu", ua) else ""
+
+
 def is_plugin_client(ua: str) -> bool:
     """The Claude plugin names itself in its User-Agent when it asks to pair. Used only to name the pairing in /admin: it gives no extra right.
     Plugin Claude tự xưng tên trong User-Agent khi xin ghép. Chỉ dùng để gọi tên lần ghép trong /admin: không cho thêm quyền gì."""
@@ -424,7 +438,7 @@ class TvPairing:
     def _sweep(self, now: float) -> None:
         self.pending = {m: r for m, r in self.pending.items() if r["expiresAt"] > now}
 
-    def request_code(self, old_key: str, ip: str, user_agent: str, now: float, kind: str = "", menubar: bool = False):
+    def request_code(self, old_key: str, ip: str, user_agent: str, now: float, kind: str = "", menubar: bool = False, machine: str = ""):
         with self.lock:
             self._sweep(now)
             # a Telegram chat's request is left alone here: its key is a number anyone may know, and these paths are public
@@ -441,7 +455,8 @@ class TvPairing:
                     break
             key = secrets.token_urlsafe(32)
             self.pending[code] = {"keyHash": sha256_hex(key), "ip": ip, "device": user_agent, "createdAt": now, "expiresAt": now + TV_CODE_SECONDS, "name": None, "approvedBy": None,
-                                  **({"kind": kind} if kind else {}), **({"menubar": True} if menubar else {})}
+                                  **({"kind": kind} if kind else {}), **({"menubar": True} if menubar else {}),
+                                  **({"machine": machine} if menubar and MACHINE.match(machine or "") else {})}
             return code, key
 
     def request_chat(self, telegram_id: str, username: str, now: float):
@@ -500,7 +515,8 @@ class TvPairing:
                 raise ValueError(tx("The code is wrong or has expired"))
             return dict(r)
 
-    def self_approve(self, code: str, account: str, ip: str, now: float, owned: int = 0, same_place: Optional[Callable[[str, str], bool]] = None) -> None:
+    def self_approve(self, code: str, account: str, ip: str, now: float, owned: int = 0, same_place: Optional[Callable[[str, str], bool]] = None,
+                     old_row: Optional[Callable[[str, str], str]] = None) -> str:
         """A manager approves their own computer: only a menu bar client's request made from the same IP as the person approving, so nobody pairs a computer elsewhere
         and a viewer cannot approve a wall screen or a browser extension, which need an admin. owned: the account's computers already paired;
         approved requests not yet joined count too, so several codes approved at once cannot pass MENUBAR_PER_ACCOUNT.
@@ -510,7 +526,11 @@ class TvPairing:
         và người xem không duyệt được màn hình treo tường hay tiện ích trình duyệt, những thứ cần quản trị. owned: số máy tài khoản đã ghép;
         yêu cầu đã duyệt mà chưa nhận phiên cũng được tính, để duyệt cùng lúc nhiều mã không vượt được MENUBAR_PER_ACCOUNT.
         same_place(a, b): hai IP của cùng một địa điểm đã đặt ở trang Quản trị cũng tính là một, cho văn phòng có hai đường Internet
-        thay phiên nhau; IP khác thì có câu trả lời riêng, để người có mã đúng không bị báo là mã sai."""
+        thay phiên nhau; IP khác thì có câu trả lời riêng, để người có mã đúng không bị báo là mã sai.
+        old_row(account, machine): the row this same computer left when it paired before (it lost its session, was reinstalled...);
+        it is replaced, not kept beside the new one, and does not count against the limit. Returns its id, or "".
+        old_row(account, machine): dòng mà chính máy này để lại ở lần ghép trước (mất phiên, cài lại...); dòng đó bị thay chứ không nằm
+        cạnh dòng mới, và không tính vào giới hạn. Trả id của nó, hoặc ""."""
         with self.lock:
             self._sweep(now)
             r = self.pending.get(code)
@@ -518,9 +538,15 @@ class TvPairing:
                 raise ValueError(tx("The code is wrong or has expired"))
             if r["ip"] != ip and not (same_place and same_place(r["ip"], ip)):
                 raise ValueError(tx("This computer's network changed between asking for the code and pairing, as an office with two Internet lines does. Try again, or name both addresses as one place on the Admin page."))
-            if owned + sum(1 for x in self.pending.values() if x.get("owner") == account) >= MENUBAR_PER_ACCOUNT:
+            replace = old_row(account, r["machine"]) if old_row and r.get("machine") else ""
+            if owned - bool(replace) + sum(1 for x in self.pending.values() if x.get("owner") == account) >= MENUBAR_PER_ACCOUNT:
                 raise MenubarLimit(tx("This account already has {n} computers. Remove one on the Admin page first.", n=MENUBAR_PER_ACCOUNT))
-            r.update(name=tx("Menu bar · {account}", account=account), approvedBy=account, owner=account, replaceId="", expiresAt=now + TV_APPROVE_SECONDS)
+            # the kind of computer goes in the name, so a person's Mac and Ubuntu do not show as two rows with one name
+            # loại máy nằm trong tên, để Mac và Ubuntu của cùng một người không hiện thành hai dòng cùng tên
+            kind = menubar_os(r["device"])
+            name = tx("Menu bar · {account}", account=account) + (" · " + kind if kind else "")
+            r.update(name=name, approvedBy=account, owner=account, replaceId=replace, expiresAt=now + TV_APPROVE_SECONDS)
+            return replace
 
     def kind_of(self, code: str, now: float) -> str:
         """The kind of the request waiting under this code; empty for a TV or when there is no such code.
@@ -604,6 +630,7 @@ class TvStore(Store):
             d[tv_id] = {"hash": sha256_hex(token), "name": r["name"], "createdAt": int(now), "expiresAt": int(now + TV_SESSION_SECONDS), "ceilingAt": int(now + TV_CEILING_SECONDS),
                      "approvedBy": r["approvedBy"], "createdIp": r["ip"], "device": r["device"], "lastIp": r["ip"], "lastUsedAt": int(now),
                      **({"owner": r["owner"]} if r.get("owner") else {}), **({"kind": r["kind"]} if r.get("kind") else {}),
+                     **({"machine": r["machine"]} if r.get("owner") and r.get("machine") else {}),
                      # an MCP key: what it may read, and its first characters so an admin can tell which key a row is. The rest is never stored
                      # khoá MCP: nó được đọc gì, và vài ký tự đầu để quản trị biết dòng nào là khoá nào. Phần còn lại không bao giờ được lưu
                      **({"scope": MCP_SCOPE_PEOPLE if r.get("scope") == MCP_SCOPE_PEOPLE else MCP_SCOPE_TOTALS} if side in (KIND_MCP, KIND_TELEGRAM) else {}),
@@ -679,6 +706,11 @@ class TvStore(Store):
 
     def owned_by(self, account: str, now: float) -> int:
         return sum(1 for v in self.d.values() if v.get("owner") == account and v["expiresAt"] > now)
+
+    def owned_row(self, account: str, machine: str, now: float) -> str:
+        """The live row this account's computer with this hardware hash left before, or "".
+        Dòng còn hạn mà máy có bản băm phần cứng này của tài khoản này để lại trước đó, hoặc ""."""
+        return next((k for k, v in self.d.items() if machine and v.get("owner") == account and v.get("machine") == machine and v["expiresAt"] > now), "")
 
     def revoke_owner(self, account: str) -> list:
         """Remove every computer an account paired by itself (account deleted, demoted, or its sessions ended).
