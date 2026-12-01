@@ -19,7 +19,7 @@ import { DEVICE_KEY, GEMMA_BOARD_KEY, PLACE_ASKED_KEY, ROUTER_ASKED_KEY, send, t
 import { NET_TIMEOUT_MS, withTimeout, type Fetch, type Store } from './io'
 import type { ShareConfig } from './team'
 import { DESKTOP_BUNDLE_ID, DETACH_PERL, LINUX_DETACH, LINUX_FIND_SCRIPT, LINUX_RESTART_SCRIPT, RESTART_SCRIPT, WINDOWS_FIND_SCRIPT, WINDOWS_HELPER, WINDOWS_RESTART_SCRIPT, WINDOWS_CLAUDE_SCRIPT, UNIX_CLAUDE_SCRIPT, claudeCandidate, isClaudeCodeVersion, findHostApp, parseLinuxHost, parseWindowsHost, parseHash, hasSigningKeys, parseSignatureResult, parseManifest, releaseKeys, shouldOfferUpdate, type SignatureResult, type Manifest } from './update'
-import { AGY_BRAIN, IMAGE_DIR, IMAGE_SCHEMA, IMAGE_SETTLE_MS, OLLAMA_URL, GEMMA_MODEL, gemmaLabel, gemmaWorkers, gemmaTarget, gemmaFallsBack, gemmaFellBack, readGemmaMode, GEMMA_REST_MS, gemmaServerAnswer, gemmaServerArgv, readGemmaServer, PROMPT_LEVEL_SCHEMA, PROMPT_SCHEMA, WORKER_TIMEOUT_MS, imageArgv, imageTargets, newImages, safeImageName, sendingNeedsAsking, sendingRefusal, agyArgv, codexArgv, codexInput, isBatchLauncher, delegationRules, gemmaAnswer, gemmaRequest, mcpConfigured, ownTools, pickGemma } from './workers'
+import { AGY_BRAIN, IMAGE_DIR, IMAGE_SCHEMA, IMAGE_SETTLE_MS, OLLAMA_URL, GEMMA_MODEL, gemmaLabel, gemmaWorkers, gemmaTarget, gemmaFallsBack, gemmaFellBack, readGemmaMode, GEMMA_REST_MS, gemmaServerAnswer, gemmaServerArgv, readGemmaServer, PROMPT_LEVEL_SCHEMA, PROMPT_SCHEMA, WORKER_TIMEOUT_MS, imageArgv, imageTargets, newImages, safeImageName, sendingNeedsAsking, sendingRefusal, agyArgv, pickAgyModel, codexArgv, codexInput, codexUpdateDue, CODEX_UPDATE_TIMEOUT_MS, isBatchLauncher, delegationRules, gemmaAnswer, gemmaRequest, mcpConfigured, ownTools, pickGemma } from './workers'
 import type { GemmaMode, GemmaServer, OwnWorkers } from './workers'
 import { pageLanguageScript, setLang, tx } from './lang'
 import { BOARD_SCHEMA, BOARD_TOOL, boardToolDescription, boardUserAgent } from './board'
@@ -955,6 +955,16 @@ let helperModels: { chatgpt?: string; gemini?: string } = {}
 const HELPER_MODELS_KEY = 'helperModels'
 let chatgptSlot = 0
 let gemmaSlot = 0
+/** What `agy models` printed and when: read again after AGY_MODELS_MS, or at once when agy no longer knows the model picked from it. */
+/** Những gì `agy models` in ra và lúc nào: đọc lại sau AGY_MODELS_MS, hoặc ngay khi agy không còn biết mô hình đã chọn từ đó. */
+let agyModels: { listing: string; at: number } | undefined
+const AGY_MODELS_MS = 6 * 60 * 60_000
+/** When this computer last asked Codex to update itself, kept across sessions. */
+/** Lần gần nhất máy này nhờ Codex tự cập nhật, giữ qua các phiên. */
+const CODEX_UPDATED_KEY = 'codexUpdatedAt'
+/** The update under way, if any: ask_chatgpt waits for it so Codex never runs while it replaces itself. */
+/** Lần cập nhật đang chạy, nếu có: ask_chatgpt chờ nó để Codex không bao giờ chạy trong lúc tự thay chính nó. */
+let codexUpdate: Promise<void> = Promise.resolve()
 /** The server that runs Gemma for this computer when it cannot (loadConfig reads it). */
 /** Máy chủ chạy Gemma cho máy này khi nó không tự chạy được (loadConfig đọc). */
 let gemmaServer: GemmaServer | undefined
@@ -1036,6 +1046,47 @@ async function drawImage($: EngineInterface, agy: string, prompt: string, fileNa
   return { text: `${lines.join('\n')}\n\n${tx("Gemini's notes:")}\n${r.stdout.trim().slice(0, 1500)}`, isError: false }
 }
 
+/** The models agy lets this account use (`agy models`), kept AGY_MODELS_MS; empty when agy cannot list them, read again in 5 minutes. */
+/** Các mô hình agy cho tài khoản này dùng (`agy models`), giữ AGY_MODELS_MS; trống khi agy không liệt kê được, 5 phút sau đọc lại. */
+async function agyModelList($: EngineInterface, agy: string, cwd: string): Promise<string> {
+  const now = await $.clock.now()
+  if (agyModels && now - agyModels.at < AGY_MODELS_MS) return agyModels.listing
+  let listing = ''
+  try {
+    const r = await runHelper($, [agy, 'models'], { cwd, stdin: '', timeoutMs: 30_000 })
+    if (r.exitCode === 0) listing = r.stdout
+  } catch {
+    // agy did not run: it chooses its own model
+    // agy không chạy được: nó tự chọn mô hình
+  }
+  agyModels = { listing, at: listing ? now : now - AGY_MODELS_MS + 5 * 60_000 }
+  return listing
+}
+
+/**
+ * Codex's own `codex update`, at most once a day, at the start of a session: the ChatGPT model it uses by default comes with its
+ * version, so a staff computer keeps the newest without anyone typing a command. Same on macOS, Windows and Linux, since Codex knows
+ * how it was installed (the official installer or npm, both in the person's own folders: no admin password). The day is counted
+ * before it runs, so an update that fails is tried again tomorrow, not at every session. AI_WORKER_CODEX_UPDATE=0 turns it off.
+ */
+/** `codex update` của chính Codex, nhiều nhất mỗi ngày một lần, lúc phiên bắt đầu: mô hình ChatGPT mặc định đi theo phiên bản của nó, nên máy nhân viên luôn có bản mới nhất mà không ai phải gõ lệnh. Như nhau trên macOS, Windows và Linux, vì Codex biết mình được cài thế nào (bộ cài chính thức hay npm, đều trong thư mục của chính người dùng: không cần mật khẩu quản trị). Ngày được tính trước khi chạy, nên lần cập nhật hỏng sẽ thử lại vào hôm sau, không phải mỗi phiên. AI_WORKER_CODEX_UPDATE=0 để tắt. */
+async function updateCodex($: EngineInterface, findCodex: () => Promise<string | undefined>): Promise<void> {
+  if ((await $.env.get('AI_WORKER_CODEX_UPDATE').catch(() => undefined)) === '0') return
+  const now = await $.clock.now()
+  if (!codexUpdateDue(await $.store.get(CODEX_UPDATED_KEY).catch(() => undefined), now)) return
+  // looked for only once it is due, so the other sessions of the day start no program for it
+  // chỉ tìm khi đã tới hạn, để các phiên khác trong ngày không phải chạy chương trình nào cho việc này
+  const codex = await findCodex()
+  if (!codex) return
+  await $.store.set(CODEX_UPDATED_KEY, now).catch(() => undefined)
+  try {
+    await runHelper($, [codex, 'update'], { stdin: '', timeoutMs: CODEX_UPDATE_TIMEOUT_MS })
+  } catch {
+    // no network or no update: the old Codex keeps working
+    // không có mạng hay không cập nhật được: Codex cũ vẫn chạy
+  }
+}
+
 /** Runs `argv`; a Windows .cmd/.bat launcher (an npm install) needs cmd to start it. */
 /** Chạy `argv`; bộ khởi chạy .cmd/.bat của Windows (bản cài npm) cần cmd để chạy. */
 async function runHelper($: EngineInterface, argv: string[], init: { cwd?: string; stdin?: string; timeoutMs?: number } = {}) {
@@ -1099,6 +1150,29 @@ async function findGemma($: EngineInterface): Promise<OwnWorkers> {
   return gemmaWorkers(local, ranHere, gemmaServer, gemmaMode)
 }
 
+/** The folders the helpers' installers put them in, beside PATH. */
+/** Các thư mục mà bộ cài của các trợ lý đặt chúng vào, ngoài PATH. */
+function helperBins(home: string, windows: boolean): string[] {
+  return windows
+    ? [`${home}\\.local\\bin`, `${home}\\AppData\\Roaming\\npm`, `${home}\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin`]
+    : [`${home}/.local/bin`, `${home}/.local/node/bin`, `${home}/.codex/bin`, '/opt/homebrew/bin', '/usr/local/bin']
+}
+
+/**
+ * The Codex program to keep up to date: the one the plugin's own tools run, or, when ai-workers does the delegating instead
+ * (own.chatgpt is then the word 'ai-workers', or empty), the codex found on this computer, so every computer updates the same way.
+ */
+/** Chương trình Codex cần giữ mới: cái mà công cụ riêng của plugin chạy, hoặc khi ai-workers lo việc giao (own.chatgpt khi đó là chữ 'ai-workers', hay trống) thì codex tìm thấy trên máy này, để mọi máy cập nhật như nhau. */
+async function codexToUpdate($: EngineInterface, own: OwnWorkers): Promise<string | undefined> {
+  if (own.chatgpt && own.chatgpt !== 'ai-workers') return own.chatgpt
+  // without ai-workers the plugin already looked for codex and found none
+  // không có ai-workers thì plugin đã tìm codex và không thấy
+  if (!viaMcp) return undefined
+  const windows = (await $.env.get('OS')) === 'Windows_NT'
+  const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || ''
+  return findProgram($, ['codex'], helperBins(home, windows), windows)
+}
+
 async function findOwnWorkers($: EngineInterface): Promise<OwnWorkers> {
   let mcp: string[] = []
   try {
@@ -1149,10 +1223,9 @@ async function findOwnWorkers($: EngineInterface): Promise<OwnWorkers> {
     return found
   }
   const found: OwnWorkers = await findGemma($)
-  const unixBins = [`${home}/.local/bin`, `${home}/.local/node/bin`, `${home}/.codex/bin`, '/opt/homebrew/bin', '/usr/local/bin']
-  const winBins = [`${home}\\.local\\bin`, `${home}\\AppData\\Roaming\\npm`, `${home}\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin`]
-  found.chatgpt = await findProgram($, ['codex'], windows ? winBins : unixBins, windows)
-  found.gemini = await findProgram($, ['agy'], windows ? winBins : unixBins, windows)
+  const bins = helperBins(home, windows)
+  found.chatgpt = await findProgram($, ['codex'], bins, windows)
+  found.gemini = await findProgram($, ['agy'], bins, windows)
   return found
 }
 
@@ -1300,6 +1373,9 @@ async function serveOwn($: EngineInterface, name: string, args: Record<string, u
       // vài file trả lời lần lượt (các lệnh gọi có thể chồng nhau); làm trống sau khi đọc, vì plugin không xoá được file
       const out = `${work}/chatgpt-${(chatgptSlot = (chatgptSlot + 1) % 8)}.txt`
       await $.fs.write(out, '')
+      // never while Codex is replacing itself
+      // không chạy trong lúc Codex đang tự thay chính nó
+      await codexUpdate
       const r = await runHelper($, codexArgv(own.chatgpt, out, args.level), { cwd: work, stdin: codexInput(prompt), timeoutMs: WORKER_TIMEOUT_MS })
       const text = (await $.fs.read(out).catch(() => '')).trim()
       await $.fs.write(out, '').catch(() => undefined)
@@ -1325,7 +1401,16 @@ async function serveOwn($: EngineInterface, name: string, args: Record<string, u
     if (name === 'ask_gemini') {
       if (!own?.gemini) return answer(tx('Gemini (Antigravity CLI) is not installed on this computer.'), true)
       if (isBatchLauncher(own.gemini)) return answer(tx('Gemini was not started: this computer runs it through a .cmd or .bat launcher, which is not safe for this text. Ask your admin to install the standard Antigravity CLI.'), true)
-      const r = await runHelper($, agyArgv(own.gemini, prompt, args.level), { cwd: work, stdin: '', timeoutMs: WORKER_TIMEOUT_MS })
+      const agy = own.gemini
+      // the newest model this account has, at the level asked for; a model withdrawn since the list was read is tried once more
+      // with a fresh list
+      // bản mới nhất tài khoản này có, ở mức được hỏi; mô hình bị rút sau khi đọc danh sách thì thử thêm một lần với danh sách mới
+      const ask = async () => runHelper($, agyArgv(agy, prompt, pickAgyModel(await agyModelList($, agy, work), args.level)), { cwd: work, stdin: '', timeoutMs: WORKER_TIMEOUT_MS })
+      let r = await ask()
+      if (r.exitCode !== 0 && /not recognized as a known model/.test(`${r.stderr}\n${r.stdout}`)) {
+        agyModels = undefined
+        r = await ask()
+      }
       const text = r.stdout.trim()
       if (r.exitCode === 0 && text) {
         // agy does not print its model; its run log names it
@@ -2065,6 +2150,10 @@ export const register: Register = on => {
     // staff machines: the plugin's own delegation tools, one per helper installed here
     // máy nhân viên: các công cụ giao việc riêng của plugin, mỗi trợ lý cài ở đây một công cụ
     own = await findOwnWorkers($)
+    // every computer with Codex, whether the plugin or ai-workers delegates to it
+    // mọi máy có Codex, dù plugin hay ai-workers giao việc cho nó
+    const found = own
+    codexUpdate = updateCodex($, () => codexToUpdate($, found)).catch(() => undefined)
     const kept = (await $.store.get(HELPER_MODELS_KEY).catch(() => undefined)) as typeof helperModels | undefined
     if (kept && typeof kept === 'object') helperModels = { ...kept, ...helperModels }
     for (const t of viaMcp ? [] : ownTools(own)) {

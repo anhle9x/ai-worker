@@ -2,6 +2,14 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.63.2 - 2026-12-01
+
+### Added
+- On every computer with the Codex CLI, whether the plugin's own tools or an ai-workers MCP server delegate to it, the plugin runs Codex's own `codex update` at most once a day at the start of a session (macOS, Windows and Linux), so ChatGPT's default model stays the newest without anyone typing a command. `ask_chatgpt` waits for an update under way; a failed one is tried again the next day. `AI_WORKER_CODEX_UPDATE=0` turns it off.
+
+### Fixed
+- `ask_gemini` on a staff computer failed once the Antigravity CLI dropped Gemini 3.8 Flash. The plugin no longer names a model: it reads `agy models` (kept 6 hours), takes the newest family and the tier of the level, medium by default, and reads the list again when agy no longer knows the model.
+
 ## 0.63.1 - 2026-12-01
 
 ### Changed

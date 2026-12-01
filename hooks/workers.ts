@@ -56,15 +56,43 @@ export const IMAGE_EXT = /\.(png|jpe?g|webp)$/i
 /** Đôi khi agy thoát trước khi trợ lý con vẽ ảnh ghi xong file: chờ chừng này. */
 export const IMAGE_SETTLE_MS = 60_000
 
-/** Level Claude picks by difficulty: ChatGPT changes its reasoning effort, Gemini its Flash tier (the plan offers only Flash). */
-/** Mức Claude chọn theo độ khó: ChatGPT đổi mức suy luận, Gemini đổi bậc Flash (gói chỉ có Flash). */
+/** Level Claude picks by difficulty (medium when none is given): ChatGPT changes its reasoning effort, Gemini the tier of its newest model. */
+/** Mức Claude chọn theo độ khó (không nêu thì là vừa): ChatGPT đổi mức suy luận, Gemini đổi bậc của bản mới nhất. */
 export type Level = 'nhanh' | 'vua' | 'ky'
-const LEVELS: Record<Level, { codex: string; agy: string }> = {
-  nhanh: { codex: 'low', agy: 'gemini-3.8-flash-low' },
-  vua: { codex: 'medium', agy: 'gemini-3.8-flash-medium' },
-  ky: { codex: 'high', agy: 'gemini-3.8-flash-high' },
+type Tier = 'low' | 'medium' | 'high'
+const LEVELS: Record<Level, { codex: string; agy: Tier }> = {
+  nhanh: { codex: 'low', agy: 'low' },
+  vua: { codex: 'medium', agy: 'medium' },
+  ky: { codex: 'high', agy: 'high' },
 }
 export const levelOf = (v: unknown) => LEVELS[(typeof v === 'string' && v in LEVELS ? v : 'vua') as Level]
+
+/** The tier asked for first, then the nearest ones, when a model family lacks it. */
+/** Bậc được hỏi trước, rồi các bậc gần nhất, khi một họ mô hình không có bậc đó. */
+const TIER_ORDER: Record<Tier, string[]> = { low: ['low', 'medium', 'high', 'xhigh'], medium: ['medium', 'high', 'low', 'xhigh'], high: ['high', 'xhigh', 'medium', 'low'] }
+
+/**
+ * The Gemini model to ask, from what `agy models` prints ("<id>\t<label>" per line): no name is written into the plugin, so a new
+ * Gemini is used as soon as the account has it. The newest family wins (highest version number in the id; on a tie, the one agy
+ * lists first), then the level's tier or the nearest one. Empty when nothing reads: agy then uses its own default.
+ */
+/** Mô hình Gemini để hỏi, lấy từ những gì `agy models` in ra (mỗi dòng "<id>\t<nhãn>"): plugin không ghi cứng tên nào, nên Gemini mới được dùng ngay khi tài khoản có. Họ mới nhất thắng (số phiên bản cao nhất trong id; bằng nhau thì lấy họ agy liệt kê trước), rồi bậc của mức hoặc bậc gần nhất. Trống khi không đọc được gì: khi đó agy dùng mặc định của nó. */
+export function pickAgyModel(listing: string, level?: unknown): string {
+  const families = new Map<string, Set<string>>()
+  for (const line of listing.split(/\r?\n/)) {
+    const id = /^(\S+)\t/.exec(line)?.[1]
+    const m = id ? /^(.*)-(low|medium|high|xhigh)$/.exec(id) : null
+    if (!m) continue
+    if (!families.has(m[1]!)) families.set(m[1]!, new Set())
+    families.get(m[1]!)!.add(m[2]!)
+  }
+  const version = (base: string) => parseFloat(/gemini-(\d+(?:\.\d+)?)/.exec(base)?.[1] ?? '0')
+  let best = ''
+  for (const base of families.keys()) if (!best || version(base) > version(best)) best = base
+  if (!best) return ''
+  const tier = TIER_ORDER[levelOf(level).agy].find(t => families.get(best)!.has(t))
+  return `${best}-${tier}`
+}
 
 /**
  * Which helpers this machine can use: the Gemma model's tag and the program paths. `gemmaServer` is the server's name when
@@ -284,14 +312,28 @@ export function codexArgv(codex: string, outFile: string, level?: unknown): stri
 
 export const codexInput = (prompt: string) => CHATGPT_GUARD() + prompt
 
+/** Codex is asked to update itself at most this often. */
+/** Codex được nhờ tự cập nhật nhiều nhất chừng này một lần. */
+export const CODEX_UPDATE_EVERY_MS = 24 * 60 * 60_000
+/** An update that downloads longer than this is stopped; the old Codex keeps working. */
+/** Lần cập nhật tải lâu hơn chừng này thì bị dừng; Codex cũ vẫn chạy. */
+export const CODEX_UPDATE_TIMEOUT_MS = 5 * 60_000
+
+/** Whether it is time to ask Codex to update itself, from when it was last asked (a number of ms, or nothing). A date in the future (a clock set back) counts as due. */
+/** Đã tới lúc nhờ Codex tự cập nhật chưa, theo lần nhờ gần nhất (số ms, hoặc không có). Ngày ở tương lai (đồng hồ bị lùi) cũng tính là tới lúc. */
+export function codexUpdateDue(last: unknown, now: number): boolean {
+  if (typeof last !== 'number' || !Number.isFinite(last) || last > now) return true
+  return now - last >= CODEX_UPDATE_EVERY_MS
+}
+
 /** A Windows .cmd or .bat launcher: it starts through cmd, so free text must never be one of its arguments. */
 /** Bộ khởi chạy .cmd hoặc .bat của Windows: nó chạy qua cmd, nên chữ tự do không bao giờ được làm tham số của nó. */
 export const isBatchLauncher = (program: string) => /\.(cmd|bat)$/i.test(program)
 
-/** agy takes its text only as an argument, so register.tsx refuses to run it through a batch launcher. */
-/** agy chỉ nhận chữ qua tham số, nên register.tsx từ chối chạy nó qua bộ khởi chạy batch. */
-export function agyArgv(agy: string, prompt: string, level?: unknown): string[] {
-  return [agy, '-p', GEMINI_GUARD() + prompt, '--model', levelOf(level).agy]
+/** agy takes its text only as an argument, so register.tsx refuses to run it through a batch launcher. `model` comes from pickAgyModel. */
+/** agy chỉ nhận chữ qua tham số, nên register.tsx từ chối chạy nó qua bộ khởi chạy batch. `model` lấy từ pickAgyModel. */
+export function agyArgv(agy: string, prompt: string, model = ''): string[] {
+  return [agy, '-p', GEMINI_GUARD() + prompt, ...(model ? ['--model', model] : [])]
 }
 
 /** agy asked for an image: Gemini picks its own image model, so no level here. */

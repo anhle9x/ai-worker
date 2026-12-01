@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { IMAGE_SCHEMA, imageArgv, imageTargets, newImages, safeImageName, sendingNeedsAsking, sendingRefusal, agyArgv, codexArgv, codexInput, isBatchLauncher, delegationRules, gemmaAnswer, gemmaServerIn, gemmaFallsBack, gemmaFellBack, gemmaLabel, gemmaPlace, gemmaTarget, gemmaWorkers, readGemmaMode, PROMPT_WHERE_SCHEMA, gemmaRequest, gemmaServerAnswer, gemmaServerArgv, mcpConfigured, ownTools, pickGemma, readGemmaServer } from '../hooks/workers'
+import { IMAGE_SCHEMA, imageArgv, imageTargets, newImages, safeImageName, sendingNeedsAsking, sendingRefusal, agyArgv, pickAgyModel, codexArgv, codexInput, codexUpdateDue, isBatchLauncher, delegationRules, gemmaAnswer, gemmaServerIn, gemmaFallsBack, gemmaFellBack, gemmaLabel, gemmaPlace, gemmaTarget, gemmaWorkers, readGemmaMode, PROMPT_WHERE_SCHEMA, gemmaRequest, gemmaServerAnswer, gemmaServerArgv, mcpConfigured, ownTools, pickGemma, readGemmaServer } from '../hooks/workers'
 
 test('only gemma4:26b counts as Gemma on this computer, the small sizes are ignored', () => {
   const tags = (...n: string[]) => JSON.stringify({ models: n.map(name => ({ name })) })
@@ -182,8 +182,39 @@ test('Codex runs read-only and writes its last message to a file', () => {
   expect(codexInput('review').endsWith('review')).toBe(true)
   expect(a).toContain('model_reasoning_effort="medium"')
   expect(codexArgv('/x/codex', '/o', 'ky')).toContain('model_reasoning_effort="high"')
-  expect(agyArgv('/x/agy', 'p', 'nhanh').slice(-2)).toEqual(['--model', 'gemini-3.8-flash-low'])
-  expect(agyArgv('/x/agy', 'p', 'la-gi').slice(-1)[0]).toBe('gemini-3.8-flash-medium')
+  expect(agyArgv('/x/agy', 'p', 'gemini-4-hydrogen-low').slice(-2)).toEqual(['--model', 'gemini-4-hydrogen-low'])
+  // nothing read from agy models: agy chooses, no --model
+  // không đọc được gì từ agy models: agy tự chọn, không có --model
+  expect(agyArgv('/x/agy', 'p')).not.toContain('--model')
+})
+
+test('Codex is asked to update itself at most once a day', () => {
+  const day = 24 * 60 * 60_000
+  const now = 1_800_000_000_000
+  expect(codexUpdateDue(undefined, now)).toBe(true)
+  expect(codexUpdateDue('yesterday', now)).toBe(true)
+  expect(codexUpdateDue(now - day + 1, now)).toBe(false)
+  expect(codexUpdateDue(now - day, now)).toBe(true)
+  // a clock set back must not stop updates for good
+  // đồng hồ bị lùi không được làm dừng cập nhật mãi mãi
+  expect(codexUpdateDue(now + day, now)).toBe(true)
+})
+
+test('Gemini uses the newest model the account lists, at the tier of the level, medium by default', () => {
+  const now = 'Fetching available models...\ngemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\ngemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (XHigh)\ngemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)\ngemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n'
+  expect(pickAgyModel(now)).toBe('gemini-4-hydrogen-medium')
+  expect(pickAgyModel(now, 'la-gi')).toBe('gemini-4-hydrogen-medium')
+  expect(pickAgyModel(now, 'nhanh')).toBe('gemini-4-hydrogen-low')
+  expect(pickAgyModel(now, 'ky')).toBe('gemini-4-hydrogen-high')
+  // a newer family wins as soon as it is listed; one without tiers (an orchestrator) is not picked
+  // họ mới hơn thắng ngay khi được liệt kê; mô hình không có bậc (bộ điều phối) không được chọn
+  const later = 'gemini-4-hydrogen-medium\tH\ngemini-pro-orchestrator-neon\tO\ngemini-4.5-neon-low\tN\ngemini-4.5-neon-high\tN\r\n'
+  expect(pickAgyModel(later, 'ky')).toBe('gemini-4.5-neon-high')
+  // the tier asked for is missing: the nearest one
+  // không có bậc được hỏi: lấy bậc gần nhất
+  expect(pickAgyModel(later)).toBe('gemini-4.5-neon-high')
+  expect(pickAgyModel('')).toBe('')
+  expect(pickAgyModel('error: not logged in')).toBe('')
 })
 
 test('only the helpers a machine has become tools and rules', () => {
