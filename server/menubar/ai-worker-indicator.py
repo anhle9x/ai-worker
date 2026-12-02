@@ -185,11 +185,19 @@ def read_text(path):
 
 
 def can_update_itself():
-    """Installed by the .deb with its helper and the release key's public half, with pkexec and ssh-keygen there, and not turned off.
-    Được gói .deb cài kèm chương trình phụ và nửa công khai của khoá phát hành, có pkexec và ssh-keygen, và không bị tắt."""
+    """Installed by the .deb with its helper and the release key's public half, with pkexec and ssh-keygen there. Whether it may,
+    not whether it should: Update in the menu installs in place even with the automatic-update switch off (auto_update_on).
+    Được gói .deb cài kèm chương trình phụ và nửa công khai của khoá phát hành, có pkexec và ssh-keygen. Đây là làm được hay không,
+    không phải có nên làm: Update trong menu vẫn cài tại chỗ khi công tắc tự cập nhật tắt (auto_update_on)."""
     import shutil
     return (os.path.isfile(HELPER) and os.path.getsize(SIGNERS) > 20 if os.path.isfile(SIGNERS) else False) \
-        and bool(shutil.which("pkexec")) and bool(shutil.which("ssh-keygen")) and read_text(AUTO_UPDATE) != "off"
+        and bool(shutil.which("pkexec")) and bool(shutil.which("ssh-keygen"))
+
+
+def auto_update_on():
+    """The person's switch: off means the icon never installs a new version on its own, only when Update is clicked.
+    Công tắc của người dùng: tắt nghĩa là biểu tượng không bao giờ tự cài bản mới, chỉ cài khi bấm Update."""
+    return read_text(AUTO_UPDATE) != "off"
 
 
 def fetch_update(server, version, progress=lambda pct: None):
@@ -314,7 +322,7 @@ def look():
     update = update_of(data, server)
     # an update this icon will install by itself is announced when it starts, not with the "open the menu" reminder
     # bản cập nhật biểu tượng này sẽ tự cài thì được báo lúc bắt đầu, không bằng lời nhắc "mở menu"
-    if update and not (update["auto"] and can_update_itself() and read_text(UPDATE_FAILED) != update["version"]):
+    if update and not (update["auto"] and can_update_itself() and auto_update_on() and read_text(UPDATE_FAILED) != update["version"]):
         remind_update(update)
     now_ms = time.time() * 1000
     limit = data.get("notifyMinutes", 10)
@@ -859,7 +867,7 @@ def run_gui():
             # a signed update and nothing against it: start it now, quietly
             # có bản cập nhật có chữ ký và không có gì cản: bắt đầu ngay, lặng lẽ
             newer = view.get("update")
-            if newer and newer.get("auto") and not updating["text"] and read_text(UPDATE_FAILED) != newer["version"] and can_update_itself():
+            if newer and newer.get("auto") and not updating["text"] and read_text(UPDATE_FAILED) != newer["version"] and can_update_itself() and auto_update_on():
                 core.notify(tx("A new version of {name} is ready", name=NAME), tx("Updating to version {v}…", v=newer["version"]))
                 GLib.idle_add(start_update, newer["version"])
             GLib.timeout_add_seconds(PAIR_POLL_SECONDS if view["state"] == "pair" else POLL_SECONDS, tick)

@@ -241,7 +241,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
   var notified = Set<String>()
   /// A newer app on the server: its version and the download path on the board.
   /// Bản app mới hơn trên máy chủ: số bản và đường tải trên bảng.
-  var update: (version: String, path: String)?
+  var update: (version: String, path: String, signed: Bool)?
   /// When the server last answered, in seconds since 1970; 0 before the first answer.
   /// Lúc máy chủ trả lời gần nhất, tính bằng giây từ 1970; 0 trước lần trả lời đầu tiên.
   var lastChecked: Double = 0
@@ -688,9 +688,11 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     guard let mac = apps["mac"] as? [String: Any], let version = mac["version"] as? String, let path = mac["path"] as? String,
           path.range(of: "^/menubar/install-mac\\.(dmg|zip)$", options: .regularExpression) != nil,
           isNewer(version, than: config?.version ?? "") else { update = nil; return }
-    update = (version, path)
-    // the server has a signed package and this app can replace itself: update now, quietly, showing only the progress
-    // máy chủ có gói có chữ ký và app này tự thay được: cập nhật ngay, lặng lẽ, chỉ hiện tiến trình
+    update = (version, path, mac["auto"] as? Bool == true)
+    // the server has a signed package, this app can replace itself and the person left the switch on: update now, quietly,
+    // showing only the progress. The switch only decides this; Update in the menu still installs in place when it is off
+    // máy chủ có gói có chữ ký, app này tự thay được và người dùng để công tắc bật: cập nhật ngay, lặng lẽ, chỉ hiện tiến trình.
+    // Công tắc chỉ quyết việc này; công tắc tắt thì Update trong menu vẫn cài tại chỗ
     let auto = mac["auto"] as? Bool == true && canUpdateItself() && readFile("auto-update") != "off"
     if auto && updating == nil && readFile("update-failed") != version {
       notify(tx("A new version of {name} is ready", ["name": appName]), tx("Updating to version {v}…", ["v": version]), id: "update-" + version)
@@ -707,11 +709,13 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     content.body = body
     Task { try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) }
   }
-  /// The menu line: update in place when the app can, else open the board's download (an admin's browser).
-  /// Dòng trong menu: tự cập nhật khi app làm được, không thì mở chỗ tải trên bảng (trình duyệt của quản trị).
+  /// The menu line: update in place when the server has a signed package and the app can replace itself, whatever the
+  /// automatic-update switch says (the person asked for it); else open the board's download (an admin's browser).
+  /// Dòng trong menu: cài tại chỗ khi máy chủ có gói có chữ ký và app tự thay được, dù công tắc tự cập nhật đang thế nào
+  /// (chính người dùng đã bấm); không thì mở chỗ tải trên bảng (trình duyệt của quản trị).
   @objc func openUpdate() {
     guard let u = update else { return }
-    if canUpdateItself() && updating == nil {
+    if u.signed && canUpdateItself() && updating == nil {
       removeFile("update-failed")
       Task { await updateItself(to: u.version) }
     } else if let url = URL(string: server + u.path) {
@@ -727,11 +731,12 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
   var updating: String?
 
   /// The app replaces itself only from a folder it may write, not from a copy macOS runs from a hidden place (App Translocation),
-  /// and only when it carries the public key the manifest must be signed with.
+  /// and only when it carries the public key the manifest must be signed with. Whether it may, not whether it should: the
+  /// automatic-update switch is read where the app would update on its own (checkUpdate), never here.
   /// App chỉ tự thay khi nằm trong thư mục ghi được, không phải bản macOS chạy từ chỗ ẩn (App Translocation),
-  /// và chỉ khi có khoá công khai mà bản kê phải được ký bằng.
+  /// và chỉ khi có khoá công khai mà bản kê phải được ký bằng. Đây là làm được hay không, không phải có nên làm: công tắc tự
+  /// cập nhật được đọc ở chỗ app tự cập nhật (checkUpdate), không bao giờ ở đây.
   func canUpdateItself() -> Bool {
-    if readFile("auto-update") == "off" { return false }
     let path = bundle.bundleURL.path
     return !path.contains("/AppTranslocation/") && bundle.url(forResource: "update-signers", withExtension: nil) != nil
       && FileManager.default.isWritableFile(atPath: bundle.bundleURL.deletingLastPathComponent().path)

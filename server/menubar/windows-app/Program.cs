@@ -61,7 +61,7 @@ namespace AIWorker
     {
         // this app's own version: kept equal to "windows" in ../app-versions.json (a test checks it), raised when the app changes
         // số bản của app này: giữ bằng "windows" trong ../app-versions.json (có bài kiểm), nâng khi app đổi
-        public const string AppVersion = "2.4";
+        public const string AppVersion = "2.5";
         public static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
         public readonly string ConfigDir;
         public readonly string Server;
@@ -268,15 +268,24 @@ namespace AIWorker
         public string UpdateFailedFile => Path.Combine(ConfigDir, "menubar-update-failed");
         public string AutoUpdateFile => Path.Combine(ConfigDir, "menubar-auto-update");
 
-        // Installed with the release key's public half (GitHub puts it in at build time) and allowed to: an empty key file means
-        // this copy was built without one (a fork), so it only says a new version is ready
-        // Được cài kèm nửa công khai của khoá phát hành (GitHub đưa vào lúc dựng) và được phép: file khoá rỗng nghĩa là bản này
-        // dựng không có khoá (bản fork), nên chỉ báo có bản mới
+        // Installed with the release key's public half (GitHub puts it in at build time): an empty key file means this copy was
+        // built without one (a fork), so it only says a new version is ready. Whether it may, not whether it should: Update in the
+        // menu installs in place even with the automatic-update switch off, since the person asked for it (AutoUpdateOn)
+        // Được cài kèm nửa công khai của khoá phát hành (GitHub đưa vào lúc dựng): file khoá rỗng nghĩa là bản này dựng không có
+        // khoá (bản fork), nên chỉ báo có bản mới. Đây là làm được hay không, không phải có nên làm: Update trong menu vẫn cài tại
+        // chỗ khi công tắc tự cập nhật tắt, vì chính người dùng đã bấm (AutoUpdateOn)
         public bool CanUpdateItself()
         {
-            try { return new FileInfo(SignersFile).Length > 20 && File.ReadAllText(AutoUpdateFile).Trim() != "off"; }
-            catch (FileNotFoundException) { return File.Exists(SignersFile) && new FileInfo(SignersFile).Length > 20; }
+            try { return File.Exists(SignersFile) && new FileInfo(SignersFile).Length > 20; }
             catch { return false; }
+        }
+
+        // The person's switch: off means the app never installs a new version on its own, only when Update is clicked
+        // Công tắc của người dùng: tắt nghĩa là app không bao giờ tự cài bản mới, chỉ cài khi bấm Update
+        public bool AutoUpdateOn()
+        {
+            try { return File.ReadAllText(AutoUpdateFile).Trim() != "off"; }
+            catch { return true; }
         }
 
         static string SshKeygen()
@@ -656,7 +665,7 @@ namespace AIWorker
         // what the page's Settings tab shows: start at login, this app's version, when the server last answered, a newer version
         // những gì thẻ Cài đặt của trang hiện: tự chạy khi đăng nhập, số bản của app, lúc máy chủ trả lời gần nhất, bản mới hơn
         void TellState() => popup?.TellState(StartsAtLogin(), Core.AppVersion, lastChecked, last.UpdateVersion, updating ?? "",
-            File.Exists(Core.SignersFile) && new FileInfo(Core.SignersFile).Length > 20 ? (bool?)core.CanUpdateItself() : null);
+            core.CanUpdateItself() ? (bool?)core.AutoUpdateOn() : null);
         long lastChecked;
         // what the update is doing ("Downloading version 2.3… 40%"), shown in the menu and the window; null when idle
         // việc cập nhật đang làm ("Đang tải bản 2.3… 40%"), hiện trong menu và khung; null khi rảnh
@@ -765,7 +774,7 @@ namespace AIWorker
             // có file .msi có chữ ký và không có gì cản: cập nhật ngay, lặng lẽ, chỉ hiện tiến trình
             var failedBefore = "";
             try { failedBefore = File.Exists(core.UpdateFailedFile) ? File.ReadAllText(core.UpdateFailedFile).Trim() : ""; } catch { }
-            if (r.UpdateVersion.Length > 0 && r.UpdateAuto && updating == null && failedBefore != r.UpdateVersion && core.CanUpdateItself())
+            if (r.UpdateVersion.Length > 0 && r.UpdateAuto && updating == null && failedBefore != r.UpdateVersion && core.CanUpdateItself() && core.AutoUpdateOn())
             {
                 Notify(core.T("A new version of {name} is ready").Replace("{name}", "AI Worker"), core.T("Updating to version {v}…").Replace("{v}", r.UpdateVersion), "");
                 StartSelfUpdate(r.UpdateVersion);

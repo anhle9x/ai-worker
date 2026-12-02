@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.64.2 - 2026-12-02
+
+### Fixed
+- **Update** in the menu bar app's menu opened the board's download page (`/menubar/install-mac.dmg`, an admin-only path) whenever **Install updates automatically** was off, instead of installing in place: the switch was read as "this app cannot update itself". It now only stops the app from installing on its own; Update installs the signed package in place on macOS, Windows and Ubuntu. Mac 1.6, Windows 2.5, Ubuntu 2.10.
+
 ## 0.64.1 - 2026-12-01
 
 ### Fixed
