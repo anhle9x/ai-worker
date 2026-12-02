@@ -11,8 +11,10 @@
 #
 # Options, so it can run without asking: --server URL  --key KEY  --name NAME  --account EMAIL
 #   --tools codex,cursor,gemini  --skills | --no-skills
+#   bash install.sh --skills-only          copies the skills only, nothing goes to a board
 # Tuỳ chọn, để chạy không cần hỏi: --server URL  --key KEY  --name NAME  --account EMAIL
 #   --tools codex,cursor,gemini  --skills | --no-skills
+#   bash install.sh --skills-only          chỉ chép các skill, không gửi gì lên bảng
 #
 # It adds its hooks to each tool's own settings and leaves every other line of them alone; a copy of the file
 # as it was is kept next to it, ending in .ai-worker-backup.
@@ -51,6 +53,7 @@ while [ $# -gt 0 ]; do
     --tools) TOOLS="${2:-}"; shift ;;
     --skills) SKILLS=yes ;;
     --no-skills) SKILLS=no ;;
+    --skills-only) ACTION=skills ;;
     *)
       say "Unknown option: $1" "Tuỳ chọn không rõ: $1"
       exit 2
@@ -286,6 +289,41 @@ send_now() {
   return 1
 }
 
+# copy the portable skills: never over a folder this installer did not put there, and never over one the person changed
+# chép các skill dùng chung: không đè lên thư mục không do bộ cài này đặt vào, và không đè lên thư mục người dùng đã sửa
+copy_skills() {
+  [ -d "$HERE/../skills" ] || return 0
+  mkdir -p "$DIR" || return 1
+  mkdir -p "$SKILLS_DIR"
+  copied=0
+  for skill in $PORTABLE_SKILLS; do
+    [ -f "$HERE/../skills/$skill/SKILL.md" ] || continue
+    recorded=$(recorded_mark "$skill")
+    if [ -e "$SKILLS_DIR/$skill" ]; then
+      if [ -z "$recorded" ]; then
+        say "  Skill $skill: a folder with this name is already there, left as it is." "  Skill $skill: đã có thư mục cùng tên, để nguyên."
+        continue
+      fi
+      now_mark=$(skill_mark "$SKILLS_DIR/$skill")
+      # the same as the one in this package: nothing to copy, only the mark to note
+      # giống hệt bản trong gói này: không cần chép, chỉ ghi lại dấu
+      if [ "$now_mark" = "$(skill_mark "$HERE/../skills/$skill")" ]; then
+        record_skill "$skill" "$now_mark"
+        copied=$((copied + 1))
+        continue
+      fi
+      if [ "$now_mark" != "$recorded" ]; then
+        say "  Skill $skill: changed on this computer since it was installed, left as it is. To get the new one, delete that folder and run this again." "  Skill $skill: đã được sửa trên máy này từ sau khi cài, để nguyên. Muốn lấy bản mới thì xoá thư mục đó rồi chạy lại."
+        continue
+      fi
+    fi
+    rm -rf "${SKILLS_DIR:?}/$skill"
+    cp -R "$HERE/../skills/$skill" "$SKILLS_DIR/$skill" && copied=$((copied + 1))
+    record_skill "$skill" "$(skill_mark "$SKILLS_DIR/$skill")"
+  done
+  say "  $copied skills copied to $SKILLS_DIR" "  Đã chép $copied skill vào $SKILLS_DIR"
+}
+
 if [ "$ACTION" = status ]; then
   if [ ! -f "$DIR/config" ]; then
     say "The connector is not installed on this computer." "Bộ nối chưa được cài trên máy này."
@@ -343,6 +381,19 @@ if [ "$ACTION" = uninstall ]; then
       fi
     done
   done | sort -u
+  exit 0
+fi
+
+# only the skills, with no board: for a computer without a team board where Codex or Cursor is the AI Lead
+# chỉ các skill, không có bảng: cho máy không có bảng nhóm mà Codex hay Cursor là AI Lead
+if [ "$ACTION" = skills ]; then
+  copy_skills || exit 1
+  # a copy of this installer stays next to the list of skills, so --uninstall still works later
+  # một bản sao của bộ cài này nằm cạnh danh sách skill, để --uninstall vẫn chạy được về sau
+  if [ "$HERE" != "$DIR" ]; then
+    cp "$HERE/install.sh" "$HERE/merge-hooks.js" "$DIR/" 2> /dev/null
+    for f in "$HERE/../../lang.sh" "$HERE/../packaging/lang.sh"; do [ -f "$f" ] && cp "$f" "$DIR/lang.sh" && break; done
+  fi
   exit 0
 fi
 
@@ -475,36 +526,7 @@ if [ -z "$SKILLS" ] && [ -d "$HERE/../skills" ] && [ -t 0 ]; then
   reply=""; read -r -p "$Q" reply || true
   { [ "$reply" = y ] || [ "$reply" = Y ]; } && SKILLS=yes
 fi
-if [ "$SKILLS" = yes ] && [ -d "$HERE/../skills" ]; then
-  mkdir -p "$SKILLS_DIR"
-  copied=0
-  for skill in $PORTABLE_SKILLS; do
-    [ -f "$HERE/../skills/$skill/SKILL.md" ] || continue
-    recorded=$(recorded_mark "$skill")
-    if [ -e "$SKILLS_DIR/$skill" ]; then
-      if [ -z "$recorded" ]; then
-        say "  Skill $skill: a folder with this name is already there, left as it is." "  Skill $skill: đã có thư mục cùng tên, để nguyên."
-        continue
-      fi
-      now_mark=$(skill_mark "$SKILLS_DIR/$skill")
-      # the same as the one in this package: nothing to copy, only the mark to note
-      # giống hệt bản trong gói này: không cần chép, chỉ ghi lại dấu
-      if [ "$now_mark" = "$(skill_mark "$HERE/../skills/$skill")" ]; then
-        record_skill "$skill" "$now_mark"
-        copied=$((copied + 1))
-        continue
-      fi
-      if [ "$now_mark" != "$recorded" ]; then
-        say "  Skill $skill: changed on this computer since it was installed, left as it is. To get the new one, delete that folder and run this again." "  Skill $skill: đã được sửa trên máy này từ sau khi cài, để nguyên. Muốn lấy bản mới thì xoá thư mục đó rồi chạy lại."
-        continue
-      fi
-    fi
-    rm -rf "${SKILLS_DIR:?}/$skill"
-    cp -R "$HERE/../skills/$skill" "$SKILLS_DIR/$skill" && copied=$((copied + 1))
-    record_skill "$skill" "$(skill_mark "$SKILLS_DIR/$skill")"
-  done
-  say "  $copied skills copied to $SKILLS_DIR" "  Đã chép $copied skill vào $SKILLS_DIR"
-fi
+if [ "$SKILLS" = yes ]; then copy_skills; fi
 
 echo
 send_now

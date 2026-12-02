@@ -74,7 +74,7 @@ Báo cáo sử dụng cho biết nhóm đã tiêu bao nhiêu cho AI. AI Worker c
 
 Khung bên trong Telegram tới máy chủ bằng đường riêng `/tg/`; xem [docs/ARCHITECTURE.vi.md](docs/ARCHITECTURE.vi.md#khung-bảng-bên-trong-telegram-tuỳ-chọn). Những gì plugin chặn trên máy có trong [SECURITY.vi.md](SECURITY.vi.md#những-gì-plugin-chặn-trên-máy). Dự án hay ứng dụng AI do nhóm tự làm chỉ gửi số đo của chính nó, tới `/projects/ingest`, bằng khoá riêng; xem [docs/ARCHITECTURE.vi.md](docs/ARCHITECTURE.vi.md#đo-một-dự-án-hay-ứng-dụng-ai).
 
-Không có máy chủ thì plugin vẫn chạy trên từng máy với trang văn phòng riêng, nhưng không có bảng nhóm và không tự cập nhật. Thiết kế xem [docs/ARCHITECTURE.vi.md](docs/ARCHITECTURE.vi.md).
+Không có máy chủ thì plugin vẫn chạy trên từng máy với trang Phiên của tôi riêng, nhưng không có bảng nhóm và không tự cập nhật. Thiết kế xem [docs/ARCHITECTURE.vi.md](docs/ARCHITECTURE.vi.md).
 
 ## Cài nhanh
 
@@ -109,7 +109,7 @@ Lệnh in ra một địa chỉ, tên tài khoản `demo` và một mã 6 số. 
 2. Đặt Caddy phía trước để có HTTPS và danh sách IP văn phòng (mẫu: `server/aiworker.caddy`).
 3. Tạo khoá ký bản cập nhật, điền `packaging/company.json`, chạy `bash packaging/build.sh packaging/company.json`.
 
-**Mỗi nhân viên:** giải nén gói, trên Mac bấm đúp `Install AI Worker` (hoặc `INSTALL-Mac.command` nếu không có hay không mở được), trên Windows bấm đúp `INSTALL-Windows.bat`, hoặc chạy `INSTALL-Linux.sh`, gõ họ tên đầy đủ. Trong Claude Code, gõ `/office` để xem các phiên của mình.
+**Mỗi nhân viên:** giải nén gói, trên Mac bấm đúp `Install AI Worker` (hoặc `INSTALL-Mac.command` nếu không có hay không mở được), trên Windows bấm đúp `INSTALL-Windows.bat`, hoặc chạy `INSTALL-Linux.sh`, gõ họ tên đầy đủ. Trong Claude Code, gõ `/me` để xem các phiên của mình.
 
 **Quản lý:** mở địa chỉ máy chủ, đăng nhập bằng mã 6 số trong Google Authenticator, hoặc bấm **Log in with Telegram** sau khi đã liên kết Telegram (nếu máy chủ đã cài bot Telegram). Muốn có báo thì cài biểu tượng thanh menu ở trang **Quản trị**.
 

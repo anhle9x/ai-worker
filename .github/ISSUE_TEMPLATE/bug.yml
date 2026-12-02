@@ -18,7 +18,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Shown in /office, or "version" in .claude-plugin/plugin.json
+      description: Shown in /me, or "version" in .claude-plugin/plugin.json
     validations:
       required: true
   - type: input

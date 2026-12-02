@@ -1,24 +1,29 @@
 #!/bin/bash
-# Install the libraries the coding and testing skills need (macOS). It must not break the plugin install: anything missing is reported at the end.
-# Cài các thư viện mà skill viết code và kiểm thử cần (macOS). Không làm hỏng việc cài plugin: thiếu gì thì báo ở cuối.
-# Use: bash install-deps.sh <copied plugin folder>   AI_WORKER_WITH_VIDEO=y, AI_WORKER_WITH_STAGESHOW=y answer the two optional questions in advance.
-# Dùng: bash install-deps.sh <thư mục plugin đã chép>   AI_WORKER_WITH_VIDEO=y, AI_WORKER_WITH_STAGESHOW=y để trả lời sẵn hai câu hỏi tuỳ chọn.
+# The coding tools, the last part of the install (macOS and Ubuntu): Node.js, then the Playwright and Chrome DevTools MCP servers,
+# added to the AI Lead chosen: Claude Code (claude mcp add), Codex (codex mcp add) or Cursor (~/.cursor/mcp.json, merged).
+# It must not break the install: anything missing is reported at the end, and as @@note lines for the installer's last screen.
+# Công cụ lập trình, phần cuối của việc cài (macOS và Ubuntu): Node.js, rồi hai máy chủ MCP Playwright và Chrome DevTools,
+# thêm vào AI Lead đã chọn: Claude Code (claude mcp add), Codex (codex mcp add) hoặc Cursor (~/.cursor/mcp.json, gộp vào).
+# Không làm hỏng việc cài: thiếu gì thì báo ở cuối, và thành dòng @@note cho màn hình cuối của bộ cài.
+# Use: AI_WORKER_LEAD=claude|codex|cursor CLAUDE=<claude> CODEX=<codex> bash install-deps.sh
+# Dùng: AI_WORKER_LEAD=claude|codex|cursor CLAUDE=<claude> CODEX=<codex> bash install-deps.sh
+# Lines starting with @@ (@@step node|playwright|chromedevtools, @@note) are for the installer; a Terminal shows them as they are.
+# Dòng bắt đầu bằng @@ (@@step node|playwright|chromedevtools, @@note) là cho bộ cài; Terminal hiện nguyên như vậy.
+# Two extras are installed only when asked beforehand: AI_WORKER_WITH_STAGESHOW=y, AI_WORKER_WITH_VIDEO=y.
+# Hai phần thêm chỉ cài khi được yêu cầu trước: AI_WORKER_WITH_STAGESHOW=y, AI_WORKER_WITH_VIDEO=y.
 HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -f "$HERE/lang.sh" ] || { echo "lang.sh is missing next to install-deps.sh. / Thiếu lang.sh cạnh install-deps.sh."; exit 1; } # i18n-allow
 . "$HERE/lang.sh"
-PLUGIN="$1"
+LEAD="${AI_WORKER_LEAD:-claude}"
 BIN="$HOME/.local/bin"
 mkdir -p "$BIN"
 export PATH="$BIN:$HOME/.local/node/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 MISSING=()
-miss() { MISSING+=("$1"); }
+miss() { MISSING+=("$1"); echo "@@note $1"; }
 # Reviewed commits: do not take the latest, because this is third-party code that runs on staff computers
 # Commit đã rà: không lấy bản mới nhất, vì đây là mã của bên thứ ba chạy trên máy nhân viên
 VIDEO_COMMIT=43bd349a136651865ecfa6ea1cf012f6e957d304
 STAGESHOW_COMMIT=299140fafd08df55a9c234e610c3f64af3f45531
-YN_PROMPT=$(
-say "(type y = yes, Enter = no): " "(gõ y = có, Enter = không): "
-)
 
 # If the account cannot write to Homebrew, do not call it: it only shows a red error that worries the user
 # Tài khoản không có quyền ghi vào Homebrew thì đừng gọi: chỉ ra lỗi đỏ làm người dùng hoang mang
@@ -41,20 +46,22 @@ install_node() {
   # No admin rights needed: the official build goes to ~/.local/node, and the checksum published by nodejs.org is verified
   # Không cần quyền quản trị: bản chính thức vào ~/.local/node, kiểm mã băm do nodejs.org công bố
   say "Installing Node.js from nodejs.org into ~/.local/node ..." "Cài Node.js từ nodejs.org vào ~/.local/node ..."
-  case "$(uname -m)" in arm64) A=arm64 ;; *) A=x64 ;; esac
+  case "$(uname -m)" in arm64 | aarch64) A=arm64 ;; *) A=x64 ;; esac
+  case "$(uname -s)" in Darwin) OS=darwin ;; *) OS=linux ;; esac
   DIST_URL=https://nodejs.org/dist/latest-v22.x
   T=$(mktemp -d)
   curl -fsSL -m 60 "$DIST_URL/SHASUMS256.txt" -o "$T/sum" || { rm -rf "$T"; return 1; }
-  F=$(sed -n "s/.*\(node-v[0-9.]*-darwin-$A\.tar\.gz\)$/\1/p" "$T/sum" | head -1)
+  F=$(sed -n "s/.*\(node-v[0-9.]*-$OS-$A\.tar\.gz\)$/\1/p" "$T/sum" | head -1)
   [ -n "$F" ] && curl -fsSL -m 300 "$DIST_URL/$F" -o "$T/$F" || { rm -rf "$T"; return 1; }
-  if [ "$(shasum -a 256 "$T/$F" | cut -d' ' -f1)" != "$(grep "  $F\$" "$T/sum" | cut -d' ' -f1)" ]; then
+  if [ "$( (sha256sum "$T/$F" 2>/dev/null || shasum -a 256 "$T/$F") | cut -d' ' -f1)" != "$(grep "  $F\$" "$T/sum" | cut -d' ' -f1)" ]; then
     say "The Node.js download does not match its checksum, skipped." "Tải Node.js không khớp mã kiểm tra, bỏ qua."; rm -rf "$T"; return 1
   fi
   rm -rf "$HOME/.local/node"; mkdir -p "$HOME/.local/node"
   tar -xzf "$T/$F" -C "$HOME/.local/node" --strip-components=1 || { rm -rf "$T"; return 1; }
   rm -rf "$T"
   for b in node npm npx; do ln -sf "$HOME/.local/node/bin/$b" "$BIN/$b"; done
-  grep -qs '\.local/bin' "$HOME/.zprofile" || echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.zprofile"
+  PROFILE="$HOME/.zprofile"; [ "$OS" = linux ] && PROFILE="$HOME/.profile"
+  grep -qs '\.local/bin' "$PROFILE" || echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$PROFILE"
   hash -r
   node_ok
 }
@@ -62,42 +69,77 @@ install_node() {
 has_python() { python3 -c 'import sys; sys.exit(0 if sys.version_info[0]==3 else 1)' >/dev/null 2>&1; }
 
 echo
-say "== Libraries for the coding and testing skills ==" "== Thư viện cho các skill viết code và kiểm thử =="
+say "== Coding tools ==" "== Công cụ lập trình =="
+echo "@@step node"
 install_node || miss "$(
 say "Node.js: download it from https://nodejs.org, then run the installer again" "Node.js: tải tại https://nodejs.org rồi chạy lại file cài"
 )"
 if ! has_python; then
   if brew_ok; then brew install python || true; fi
   has_python || miss "$(
-say "Python 3 (for ui-ux-pro-max): run  xcode-select --install  and follow the dialog" "Python 3 (cho ui-ux-pro-max): chạy  xcode-select --install  rồi làm theo hộp thoại"
+say "Python 3 (for ui-ux-pro-max): on a Mac run  xcode-select --install, on Ubuntu  sudo apt install python3" "Python 3 (cho ui-ux-pro-max): trên Mac chạy  xcode-select --install, trên Ubuntu  sudo apt install python3"
 )"
 fi
-[ -d /Applications/"Google Chrome.app" ] || [ -d "$HOME/Applications/Google Chrome.app" ] || miss "$(
+[ -d /Applications/"Google Chrome.app" ] || [ -d "$HOME/Applications/Google Chrome.app" ] || command -v google-chrome >/dev/null 2>&1 || miss "$(
 say "Google Chrome (for the web testing skill): download it from https://www.google.com/chrome" "Google Chrome (cho skill kiểm thử web): tải tại https://www.google.com/chrome"
 )"
 
-if [ -n "$CLAUDE" ] && command -v npx >/dev/null 2>&1; then
-  say "Registering the browser control tools for the testing skills ..." "Đăng ký công cụ điều khiển trình duyệt cho skill kiểm thử ..."
-  NPX=$(command -v npx)
-  # The app does not have the Terminal PATH: name it explicitly so npx finds the Node we just checked, not an old one on the computer
-  # App không có PATH của Terminal: phải chỉ rõ để npx gặp đúng bản Node vừa kiểm, không gặp bản cũ trên máy
-  PATH_DIR="$(dirname "$NPX"):/usr/bin:/bin"
-  # Pinned to the versions tried (2026-11-04): @latest can change how it runs without notice
-  # Ghim đúng bản đã thử (04/11/2026): @latest có thể đổi cách chạy mà không báo
-  for name in playwright chrome-devtools; do "$CLAUDE" mcp remove --scope user "$name" >/dev/null 2>&1 || true; done
-  "$CLAUDE" mcp add --scope user playwright -e "PATH=$PATH_DIR" -- "$NPX" -y @playwright/mcp@0.0.84 --browser chrome >/dev/null 2>&1 || miss "$(
-say "Playwright: could not be registered, take a screenshot of this window and send it to your admin" "Playwright: không đăng ký được, chụp cửa sổ này gửi người quản trị"
+# One MCP server added to the AI Lead. $1 name, $2 the npm package with its version, the rest its own arguments.
+# Pinned to the versions tried (2026-11-04): @latest can change how it runs without notice.
+# Một máy chủ MCP thêm vào AI Lead. $1 tên, $2 gói npm kèm phiên bản, phần còn lại là tham số của nó.
+# Ghim đúng bản đã thử (04/11/2026): @latest có thể đổi cách chạy mà không báo.
+add_mcp() {
+  local name="$1" pkg="$2" npx path_dir
+  shift 2
+  npx=$(command -v npx) || return 1
+  # The Claude app and the installer window do not have the Terminal PATH: name it, so npx finds the Node just checked
+  # App Claude và cửa sổ bộ cài không có PATH của Terminal: ghi rõ, để npx gặp đúng bản Node vừa kiểm
+  path_dir="$(dirname "$npx"):/usr/bin:/bin"
+  case "$LEAD" in
+    codex)
+      [ -n "${CODEX:-}" ] || return 1
+      "$CODEX" mcp remove "$name" >/dev/null 2>&1 || true
+      "$CODEX" mcp add "$name" --env "PATH=$path_dir" -- "$npx" -y "$pkg" "$@" >/dev/null 2>&1
+      ;;
+    cursor)
+      local args="" a
+      for a in -y "$pkg" "$@"; do args="$args${args:+,}\"$a\""; done
+      mkdir -p "$HOME/.cursor"
+      if [ "$(uname -s)" = Darwin ]; then
+        /usr/bin/osascript -l JavaScript "$HERE/merge-mcp.js" "$HOME/.cursor/mcp.json" "$name" "{\"command\":\"$npx\",\"args\":[$args],\"env\":{\"PATH\":\"$path_dir\"}}" >/dev/null
+      else
+        node "$HERE/merge-mcp.js" "$HOME/.cursor/mcp.json" "$name" "{\"command\":\"$npx\",\"args\":[$args],\"env\":{\"PATH\":\"$path_dir\"}}" >/dev/null
+      fi
+      ;;
+    *)
+      [ -n "${CLAUDE:-}" ] || return 1
+      "$CLAUDE" mcp remove --scope user "$name" >/dev/null 2>&1 || true
+      "$CLAUDE" mcp add --scope user "$name" -e "PATH=$path_dir" -- "$npx" -y "$pkg" "$@" >/dev/null 2>&1
+      ;;
+  esac
+}
+case "$LEAD" in codex) LEAD_NAME=Codex ;; cursor) LEAD_NAME=Cursor ;; *) LEAD_NAME="Claude Code" ;; esac
+
+echo "@@step playwright"
+if command -v npx >/dev/null 2>&1; then
+  say "Adding MCP Playwright (web testing) to $LEAD_NAME ..." "Thêm MCP Playwright (test web) vào $LEAD_NAME ..."
+  add_mcp playwright @playwright/mcp@0.0.84 --browser chrome || miss "$(
+say "MCP Playwright: could not be added to $LEAD_NAME, take a screenshot of this window and send it to your admin" "MCP Playwright: chưa thêm được vào $LEAD_NAME, chụp cửa sổ này gửi người quản trị"
 )"
-  "$CLAUDE" mcp add --scope user chrome-devtools -e "PATH=$PATH_DIR" -- "$NPX" -y chrome-devtools-mcp@1.12.0 >/dev/null 2>&1 || miss "$(
-say "Chrome DevTools: could not be registered, take a screenshot of this window and send it to your admin" "Chrome DevTools: không đăng ký được, chụp cửa sổ này gửi người quản trị"
+fi
+echo "@@step chromedevtools"
+if command -v npx >/dev/null 2>&1; then
+  say "Adding MCP Chrome DevTools (console, network) to $LEAD_NAME ..." "Thêm MCP Chrome DevTools (xem console, mạng) vào $LEAD_NAME ..."
+  add_mcp chrome-devtools chrome-devtools-mcp@1.12.0 || miss "$(
+say "MCP Chrome DevTools: could not be added to $LEAD_NAME, take a screenshot of this window and send it to your admin" "MCP Chrome DevTools: chưa thêm được vào $LEAD_NAME, chụp cửa sổ này gửi người quản trị"
 )"
 fi
 
-echo
-say "Also install stageshow to build sample UI images and animations? It is downloaded from benjitaylor/skills and needs Node." "Cài thêm stageshow để dựng ảnh và hoạt cảnh giao diện mẫu? Tải từ benjitaylor/skills, cần Node."
-say "Note: the source code is MIT, but the app icons and logos that come with it belong to their owners; see NOTICE.md." "Lưu ý: mã nguồn MIT, nhưng biểu tượng ứng dụng và logo kèm theo thuộc chủ của chúng; xem NOTICE.md."
-answer="${AI_WORKER_WITH_STAGESHOW:-}"
-[ -n "$answer" ] || read -r -p "$YN_PROMPT" answer || true
+# stageshow (sample UI images and animations, from benjitaylor/skills): the source code is MIT, but the app icons and logos
+# that come with it belong to their owners (NOTICE.md), so it is installed only when asked for
+# stageshow (ảnh và hoạt cảnh giao diện mẫu, từ benjitaylor/skills): mã nguồn MIT, nhưng biểu tượng ứng dụng và logo
+# kèm theo thuộc chủ của chúng (NOTICE.md), nên chỉ cài khi được yêu cầu
+answer="${AI_WORKER_WITH_STAGESHOW:-n}"
 if [ "$answer" = y ] || [ "$answer" = Y ]; then
   D="$HOME/.claude/skills/stageshow"
   if [ -e "$D" ]; then
@@ -125,12 +167,11 @@ say "stageshow: could not be downloaded, run the installer again when you have i
   fi
 fi
 
-echo
-say "Also install video-shotcraft to make product videos? The download takes about 70 MB." "Cài thêm video-shotcraft để làm video sản phẩm? Tải và chiếm khoảng 70 MB."
-say "Note: the Remotion video tool has its own license and your team may have to pay; some audio files" "Lưu ý: công cụ dựng Remotion có giấy phép riêng, nhóm có thể phải trả phí; một số file âm thanh"
-say "have an unclear source. Ask your admin before using it for team videos." "chưa rõ nguồn. Hỏi người quản trị trước khi dùng cho video của nhóm."
-answer="${AI_WORKER_WITH_VIDEO:-}"
-[ -n "$answer" ] || read -r -p "$YN_PROMPT" answer || true
+# video-shotcraft (product videos, about 70 MB): the Remotion video tool has its own license and some audio files have an unclear
+# source, so it is installed only when asked for
+# video-shotcraft (video sản phẩm, khoảng 70 MB): công cụ dựng Remotion có giấy phép riêng và một số file âm thanh chưa rõ
+# nguồn, nên chỉ cài khi được yêu cầu
+answer="${AI_WORKER_WITH_VIDEO:-n}"
 if [ "$answer" = y ] || [ "$answer" = Y ]; then
   D="$HOME/.claude/skills/video-shotcraft"
   if [ -e "$D" ]; then

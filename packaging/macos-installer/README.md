@@ -4,15 +4,15 @@ Vietnamese: [README.vi.md](README.vi.md).
 
 `Install AI Worker.app` installs the AI Worker plugin on a Mac without a Terminal window. It does the same steps as `packaging/INSTALL-Mac.command`, in this order:
 
-1. **Introduction**: what will be installed; a team package also says that only usage numbers go to the team board.
-2. **Claude account**: checks the `claude` command, the Claude app and the signed-in account. Without Claude Desktop it offers to install it (`install-desktop.sh`, which checks Anthropic's signature). Not signed in: a button opens the Claude app; going on and signing in later also works.
-3. **Your name** (team package only, when `user.json` has no name yet): the full name, and the email only when Claude is not signed in.
-4. **Helper assistants**: ChatGPT (Codex CLI, ticked), Gemma (ticked; installed only on a computer strong enough, the same rule as `helpers.sh`), Gemini (not ticked).
-5. **Installation**: one line per step, with a progress bar and a **Details** log.
+1. **Introduction**: what will be installed; a team package also says that only usage numbers go to the team board. The first screen has an English / Vietnamese switch.
+2. **AI Lead**: choose Claude Code (Recommended), Codex or Cursor. A missing Lead can be installed: Claude (the official Anthropic app, signature checked), Codex (OpenAI's official installer) or Cursor (downloaded from cursor.com; the signature must be Anysphere's). Claude not signed in: **Open the Claude app**, and the app checks again by itself every few seconds; **Later** goes on.
+3. **Account** (team package, when `user.json` has no name yet): the email comes from the Lead's account, so nothing is typed. **Display name** is filled in with the full name of the computer account (never the computer name).
+4. **Helper assistants**: the list depends on the Lead. ChatGPT (Codex CLI, ticked), Gemma (ticked; installed only on a computer strong enough, the same rule as `helpers.sh`), Gemini (not ticked). With Codex or Cursor as Lead, handing jobs to helpers comes in a later version.
+5. **Installation**: one line per step, with a progress bar and a **Details** log. The last step adds the coding tools (Node.js, MCP Playwright, MCP Chrome DevTools) to the Lead, unless the team turned it off with `"devTools": false`. A team package also connects Codex and Cursor found on the Mac to the team board.
 6. **Location** (team package with `"sharing": {"locate": true}` only): installs the location app from `packaging/locate-mac/build/`, then a button opens **System Settings > Privacy & Security > Location Services** (turn it on, and Wi-Fi: it does not need to connect), and **Allow location** runs the app once (`open -W -n <app> --args <file>`) so macOS asks. The screen says whether the province was found, the permission was refused, or no place was found. It can be skipped.
-7. **Summary**: done, or the two commands to paste in the Code tab when the Mac has the Claude app but no `claude` command, or the failure with the log open. Buttons: **Sign in to ChatGPT** (runs `codex login`, which opens the browser), **Open the office page**.
+7. **Done**: the last tick is the skills line ("Skills installed, such as /make-skill, /qa-test, /draw-flow. Type / in <Lead> to see them all."), or the commands to paste in the Code tab when the Mac has the Claude app but no `claude` command, or the failure with the log open. The tick box **Open My sessions when closing** (on by default) opens the My sessions page when the window closes. For a connected Codex or Cursor, the screen says how to turn it off (`bash ~/.local/share/ai-worker/connector/install.sh --uninstall`); Codex still needs its hooks trusted once with `/hooks`.
 
-The language follows the Mac (Vietnamese or English); `AI_WORKER_LANG=en|vi` overrides it.
+The language starts as the Mac's (Vietnamese or English) and the switch on the first screen changes it; `AI_WORKER_LANG=en|vi` overrides it.
 
 ## How it is built
 
@@ -32,7 +32,7 @@ bash packaging/macos-installer/build.sh <setup-folder> <out-folder> [file.dmg]
 | File | What it does |
 |---|---|
 | `main.swift` | the window (SwiftUI), for macOS 13 or newer, Apple chip and Intel |
-| `install-steps.sh` | the steps, without questions: `probe`, `desktop`, `install`; talks to the window through `@@` lines |
+| `../install-steps.sh` (in `packaging/`) | the steps, without questions: `probe`, `desktop`, `cursor`, `codex`, `claude-code`, `install`; talks to the window through `@@` lines; the Terminal installers share it |
 | `vi.json` | the Vietnamese text of the window, keyed by the English text |
 | `build.sh` | compiles, puts the plugin inside the app, signs, makes the `.dmg` |
 
@@ -56,7 +56,7 @@ With an Apple Developer ID, set `SIGN_IDENTITY` before `packaging/build.sh` to s
 bash tests/macos-installer/test-install-steps.sh
 ```
 
-It runs `install-steps.sh` with a fake `claude` command and a throwaway HOME: a team install, a second install, a missing name, a failed plugin install, a Mac without the `claude` command, and the location app with the switch on and off. The window itself is checked by hand: build the package on a Mac, open the app, go through every screen.
+It runs `packaging/install-steps.sh` with fake `claude`, `codex` and Cursor setups and a throwaway HOME: Claude, Codex and Cursor as the Lead, a team install, a second install, a missing name, a failed plugin install, a Mac without the `claude` command, and the location app with the switch on and off. The window itself is checked by hand: build the package on a Mac, open the app, go through every screen.
 
 ## Not here yet
 

@@ -93,6 +93,10 @@ def deb(arch: str, version: str) -> str:
     launcher = b"#!/bin/sh\nexec /" + LIB.encode() + b"/aiw-tunnel \"$@\"\n"
     files = [(LIB + "/aiw-tunnel", program, 0o755), ("usr/bin/aiw-tunnel", launcher, 0o755),
              ("lib/systemd/system/%s.service" % NAME, UNIT.encode(), 0o644)]
+    # the licenses of the Go libraries built into the program, where Debian keeps a package's copyright notices
+    # giấy phép của các thư viện Go dựng vào chương trình, ở chỗ Debian giữ thông báo bản quyền của một gói
+    with open(os.path.join(HERE, "LICENSES.txt"), "rb") as f:
+        files.append(("usr/share/doc/%s/copyright" % NAME, f.read(), 0o644))
     control = ("Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: AI Worker <noreply@localhost>\nSection: net\nPriority: optional\n"
                "Depends: iproute2, systemd\nInstalled-Size: %d\nDescription: AI Worker remote access\n"
                " Opens the AI Worker Admin page from outside the office through a tunnel to the board server only,\n"

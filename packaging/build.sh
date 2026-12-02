@@ -51,20 +51,21 @@ cp "$ROOT/packaging/INSTALL-Mac.command" "$ROOT/packaging/INSTALL-Windows.bat" "
 # Gỡ trên Windows: UNINSTALL-Windows.bat hỏi lại, rồi chạy đúng uninstall.cmd của AI-Worker-Plugin.msi
 cp "$ROOT/packaging/UNINSTALL-Windows.bat" "$PKG/"
 cp "$ROOT/packaging/windows-msi/uninstall.cmd" "$SETUP/"
-# For Codex, Cursor and Gemini CLI: these start the connector's installer, which sits in the plugin folder (connectors/)
-# Cho Codex, Cursor và Gemini CLI: các file này chạy bộ cài của bộ nối, nằm trong thư mục plugin (connectors/)
-cp "$ROOT/packaging/INSTALL-Other-Tools-Mac.command" "$ROOT/packaging/INSTALL-Other-Tools-Windows.bat" "$ROOT/packaging/INSTALL-Other-Tools-Linux.sh" "$PKG/"
-chmod +x "$PKG/INSTALL-Other-Tools-Mac.command" "$PKG/INSTALL-Other-Tools-Linux.sh" "$SETUP/ai-worker/connectors/install.sh" "$SETUP/ai-worker/connectors/ai-worker-hook.sh"
+# Codex, Cursor and Gemini CLI go through the connector (connectors/ in the plugin folder): the installers run it for the AI Lead
+# and for the tools found on the computer, so the package has no installer of its own for them
+# Codex, Cursor và Gemini CLI đi qua bộ nối (connectors/ trong thư mục plugin): các bộ cài chạy nó cho AI Lead và cho các công cụ
+# tìm thấy trên máy, nên gói không có bộ cài riêng cho chúng
+chmod +x "$SETUP/ai-worker/connectors/install.sh" "$SETUP/ai-worker/connectors/ai-worker-hook.sh"
 cp "$ROOT/packaging/ask-name.ps1" \
+  "$ROOT/packaging/ask-install.sh" "$ROOT/packaging/install-steps.sh" "$ROOT/packaging/install-cursor.sh" "$ROOT/packaging/merge-mcp.js" \
   "$ROOT/packaging/lang.sh" "$ROOT/packaging/lang.ps1" \
   "$ROOT/packaging/install-desktop.sh" "$ROOT/packaging/install-desktop.ps1" \
-  "$ROOT/packaging/helpers.sh" "$ROOT/packaging/helpers.ps1" \
+  "$ROOT/packaging/helpers.sh" "$ROOT/packaging/helpers.ps1" "$ROOT/packaging/after-install.ps1" \
   "$ROOT/packaging/check-network.sh" "$ROOT/packaging/check-network.ps1" "$SETUP/"
-# For people who write code: the tools the coding and testing skills need. They sit in setup/, out of the staff's way
-# Cho người viết code: các công cụ mà skill viết code và kiểm thử cần. Chúng nằm trong setup/, không vướng nhân viên
-cp "$ROOT/packaging/INSTALL-DevTools-Mac.command" "$ROOT/packaging/INSTALL-DevTools-Windows.bat" \
-  "$ROOT/packaging/install-deps.sh" "$ROOT/packaging/install-deps.ps1" "$SETUP/"
-chmod +x "$PKG/INSTALL-Mac.command" "$PKG/INSTALL-Linux.sh" "$SETUP/INSTALL-DevTools-Mac.command"
+# The coding tools (Node.js and two MCP servers for the AI Lead): the last step of every install, unless company.json says "devTools": false
+# Công cụ lập trình (Node.js và hai máy chủ MCP cho AI Lead): bước cuối của mọi lần cài, trừ khi company.json ghi "devTools": false
+cp "$ROOT/packaging/install-deps.sh" "$ROOT/packaging/install-deps.ps1" "$SETUP/"
+chmod +x "$PKG/INSTALL-Mac.command" "$PKG/INSTALL-Linux.sh" "$SETUP/ask-install.sh" "$SETUP/install-steps.sh"
 
 if [ -n "$1" ]; then
   python3 -c '
@@ -106,10 +107,10 @@ if c.get("viewCode"): sys.exit(13)
 fi
 # Windows needs CRLF for .bat files
 # Windows cần CRLF cho file .bat
-perl -pi -e 's/\r?\n/\r\n/' "$PKG/INSTALL-Windows.bat" "$PKG/UNINSTALL-Windows.bat" "$SETUP/uninstall.cmd" "$PKG/INSTALL-Other-Tools-Windows.bat" "$SETUP/INSTALL-DevTools-Windows.bat" "$SETUP/install-deps.ps1" "$SETUP/ask-name.ps1" "$SETUP/install-desktop.ps1" "$SETUP/helpers.ps1" "$SETUP/lang.ps1" "$SETUP/check-network.ps1"
+perl -pi -e 's/\r?\n/\r\n/' "$PKG/INSTALL-Windows.bat" "$PKG/UNINSTALL-Windows.bat" "$SETUP/uninstall.cmd" "$SETUP/install-deps.ps1" "$SETUP/ask-name.ps1" "$SETUP/install-desktop.ps1" "$SETUP/helpers.ps1" "$SETUP/after-install.ps1" "$SETUP/lang.ps1" "$SETUP/check-network.ps1"
 # PowerShell 5 (built into Windows) reads Vietnamese in a .ps1 correctly only when the file has a UTF-8 BOM
 # PowerShell 5 (có sẵn trên Windows) chỉ đọc đúng tiếng Việt trong .ps1 khi file có BOM UTF-8
-for f in ask-name install-desktop helpers lang check-network install-deps; do
+for f in ask-name install-desktop helpers after-install lang check-network install-deps; do
   printf '\357\273\277' | cat - "$SETUP/$f.ps1" > "$SETUP/$f.tmp" && mv "$SETUP/$f.tmp" "$SETUP/$f.ps1"
 done
 
@@ -122,6 +123,10 @@ if [ "$(uname -s)" = Darwin ] && command -v swiftc >/dev/null 2>&1 && [ -z "${AI
 else
   say "Note: the Mac installer app is built only on a Mac with swiftc; this package has INSTALL-Mac.command only" "Lưu ý: app cài cho Mac chỉ dựng trên máy Mac có swiftc; gói này chỉ có INSTALL-Mac.command" >&2
 fi
+
+# The Ubuntu installer as one .deb in dist/: the same setup/ folder in /opt/ai-worker, with the menu entry "Finish AI Worker setup"
+# Bộ cài Ubuntu dạng một file .deb trong dist/: cùng thư mục setup/ đặt trong /opt/ai-worker, kèm mục menu "Finish AI Worker setup"
+python3 "$ROOT/packaging/build-plugin-deb.py" "$SETUP" "$PKG/INSTALL-Linux.sh" "$OUT_DIR/$NAME-$VERSION${SUFFIX:-}-Ubuntu.deb" >&2 || exit 1
 
 ZIP="$OUT_DIR/$NAME-$VERSION${SUFFIX:-}.zip"
 rm -f "$ZIP"

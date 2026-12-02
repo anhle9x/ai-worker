@@ -10,7 +10,7 @@ Việc cài máy chủ và đóng gói file cài là việc của người quả
 
 | Bạn là | Bạn dùng | Đọc phần |
 |---|---|---|
-| **Nhân viên** làm việc với Claude | Plugin trên máy mình: trang văn phòng, khung bên cạnh, thanh cập nhật | [1. Nhân viên](#1-nhân-viên) |
+| **Nhân viên** làm việc với Claude | Plugin trên máy mình: trang Phiên của tôi, khung bên cạnh, thanh cập nhật | [1. Nhân viên](#1-nhân-viên) |
 | **Quản lý** theo dõi đội | Bảng nhóm trên trình duyệt, biểu tượng thanh menu hoặc tiện ích trình duyệt | [2. Quản lý](#2-quản-lý) |
 | **Quản trị** bảng nhóm | Trang Quản trị: tài khoản, thiết bị và khoá đã ghép, địa điểm, gói Team | [3. Quản trị](#3-quản-trị) |
 
@@ -27,16 +27,17 @@ Một số từ dùng trong hướng dẫn:
 
 ### 1.1 Cài đặt
 
-Người quản trị gửi bạn một file zip. Bên trong có `GUIDE.vi.txt`; tóm tắt:
+Người quản trị gửi bạn một file cài cho hệ điều hành của bạn: `.dmg` (Mac), `.msi` (Windows) hoặc `.deb` (Ubuntu), hoặc một file zip có `GUIDE.vi.txt` bên trong. Tóm tắt:
 
-1. Giải nén vào thư mục bất kỳ.
-2. Trên Mac, bấm đúp **Install AI Worker** (cũng được gửi riêng dạng file `.dmg`); `INSTALL-Mac.command` làm đúng việc đó trong Terminal nếu không có bộ cài hay bộ cài không mở được. Trên Windows, bấm đúp `INSTALL-Windows.bat`. Trên Ubuntu, mở Terminal ở thư mục đó và gõ `bash INSTALL-Linux.sh`.
+1. Mở file cài. Trên Mac, mở **Install AI Worker** từ file `.dmg` (hoặc từ file zip đã giải nén): một cửa sổ dẫn bạn đi tiếp. Trên Windows, mở file `.msi`, ở màn hình cuối bấm **Finish** (sau này: menu Start, **Finish AI Worker setup**); một cửa sổ console chạy phần cài. Trên Ubuntu, gõ `sudo apt install ./<tên file>.deb` trong Terminal thì phần cài mở ngay (mở bằng App Center: bấm **Finish AI Worker setup** trong menu ứng dụng). Với file zip, bạn cũng có thể chạy `INSTALL-Mac.command`, `INSTALL-Windows.bat` hoặc `bash INSTALL-Linux.sh` trong terminal.
+2. Trên Windows và Ubuntu, chọn ngôn ngữ trước (Mac: nút chuyển ở màn hình đầu).
    - Lần đầu, máy Mac có thể chặn file. Mở **System Settings > Privacy & Security**, kéo xuống dòng báo file bị chặn, bấm **Open Anyway**, rồi bấm đúp file lần nữa. (Từ macOS 15, chuột phải > Open không còn cho qua.) Gói của nhóm có thể hiện thêm màn hình **Vị trí**: cho phép, hoặc bỏ qua nếu bạn muốn.
-3. Gói cho nhóm sẽ hỏi họ tên. Gõ đúng tên đồng nghiệp vẫn gọi bạn.
-4. Bộ cài hỏi có cài các trợ lý phụ không. Đồng ý với trợ lý nhóm đang dùng; bỏ qua hết cũng được.
-5. Khi cửa sổ báo **Xong** (bộ cài trên Mac: **Đã cài xong AI Worker**), bấm Enter, rồi thoát hẳn app Claude và mở lại. Trên Windows, đóng cửa sổ chỉ làm app ẩn đi: bấm chuột phải vào biểu tượng Claude cạnh đồng hồ rồi chọn **Exit**.
+3. **Chọn AI Lead:** Claude Code (khuyến nghị), Codex hoặc Cursor. Máy chưa có thì bộ cài cài giúp. Nếu Claude chưa đăng nhập, bấm **Mở app Claude**; bạn đăng nhập xong là bộ cài tự nhận ra.
+4. **Tài khoản:** email lấy từ tài khoản của Lead nên không phải gõ gì. **Tên hiển thị** được điền sẵn bằng tên của bạn trên máy; sửa thành tên đồng nghiệp vẫn gọi bạn.
+5. Bộ cài hỏi có cài các trợ lý phụ không (danh sách tuỳ Lead; với Codex hoặc Cursor làm Lead, giao việc cho trợ lý sẽ có ở bản sau). Đồng ý với trợ lý nhóm đang dùng; bỏ qua hết cũng được. Công cụ viết code (Node.js, Playwright và Chrome DevTools cho Lead của bạn) mặc định được thêm ở bước cuối.
+6. Khi cửa sổ báo **Hoàn tất**, hãy đóng nó; trang Phiên của tôi mở ra nếu ô **Mở trang Phiên của tôi khi đóng** còn được tick (trong terminal thì trả lời câu hỏi). Rồi thoát hẳn app Claude và mở lại. Trên Windows, đóng cửa sổ chỉ làm app ẩn đi: bấm chuột phải vào biểu tượng Claude cạnh đồng hồ rồi chọn **Exit**.
 
-**Đúng là:** trong phiên mới, gõ `/office` thì trình duyệt mở một trang có phiên của bạn.
+**Đúng là:** trong phiên mới, gõ `/me` thì trình duyệt mở một trang có phiên của bạn. Nếu Lead là Codex hay Cursor, màn hình Hoàn tất chỉ cách bắt đầu; Codex hay Cursor có trên máy thì cũng hiện trên bảng nhóm, và màn hình đó nói cách tắt.
 
 Cài xong có thể xoá thư mục vừa giải nén: plugin đã được chép vào thư mục người dùng.
 
@@ -46,8 +47,8 @@ Gõ trong ô chat của thẻ Code:
 
 | Lệnh | Tác dụng |
 |---|---|
-| `/office` | Mở trang văn phòng của máy này trên trình duyệt |
-| `/office-pane` | Mở văn phòng trong khung bên cạnh ô chat |
+| `/me` | Mở trang Phiên của tôi của máy này trên trình duyệt |
+| `/me-pane` | Mở Phiên của tôi trong khung bên cạnh ô chat. `/office` và `/office-pane` tạm thời vẫn chạy, là tên cũ |
 | `/update` | Kiểm tra bản mới trên máy chủ của nhóm và cài |
 | `/ai-worker:help` | Liệt kê những gì plugin có trên máy này: lệnh, skill, trợ lý phụ |
 | `/ai-worker:board` | Cho quản lý: ghép máy này với bảng nhóm, để Claude trả lời được câu hỏi về cả đội (xem 2.5) |
@@ -65,7 +66,7 @@ Gõ trong ô chat của thẻ Code:
 
 Plugin tự thêm các công cụ của nó (các trợ lý phụ, và bảng nhóm khi đã ghép): Claude Code liệt kê chúng dưới tên `ai-worker`, và không có máy chủ MCP riêng nào để cài thêm.
 
-### 1.3 Trang văn phòng (`/office`)
+### 1.3 Trang Phiên của tôi (`/me`)
 
 Trang chỉ hiện các phiên trên **máy của bạn**:
 
@@ -93,7 +94,7 @@ Claude giao việc phụ cho các trợ lý theo quy định của nhóm:
 | **ChatGPT** | Xem lại code, tìm lỗi | Không bao giờ nhận tên người, tài liệu nội bộ, số liệu hay mật khẩu |
 | **Gemini** | Tra cứu web, tạo ảnh | Như ChatGPT |
 
-Trước khi gửi gì sang ChatGPT hay Gemini, Claude hỏi bạn, trừ khi đã có một quy tắc quyền cho phép sẵn trợ lý đó. Chế độ quyền không hỏi gì thì không được tính là quy tắc như vậy: bạn vẫn được hỏi, vì chữ sẽ rời khỏi máy bạn. Trợ lý nào chưa cài thì bàn của trợ lý đó bị ẩn trong văn phòng. Chữ có thứ trông như khoá, token hay mật khẩu (khoá AWS hay GitHub, khoá riêng, mật khẩu trong chuỗi kết nối hay trong một dòng `.env`, và tương tự) thì hoàn toàn không được gửi, dù có quy tắc hay chế độ nào: Claude được báo đã thấy gì và ở dòng nào, không kèm giá trị, để bỏ nó ra rồi gửi lại.
+Trước khi gửi gì sang ChatGPT hay Gemini, Claude hỏi bạn, trừ khi đã có một quy tắc quyền cho phép sẵn trợ lý đó. Chế độ quyền không hỏi gì thì không được tính là quy tắc như vậy: bạn vẫn được hỏi, vì chữ sẽ rời khỏi máy bạn. Trợ lý nào chưa cài thì bàn của trợ lý đó bị ẩn trong Phiên của tôi. Chữ có thứ trông như khoá, token hay mật khẩu (khoá AWS hay GitHub, khoá riêng, mật khẩu trong chuỗi kết nối hay trong một dòng `.env`, và tương tự) thì hoàn toàn không được gửi, dù có quy tắc hay chế độ nào: Claude được báo đã thấy gì và ở dòng nào, không kèm giá trị, để bỏ nó ra rồi gửi lại.
 
 Trước khi Claude chạy `git commit`, các dòng commit thêm vào cũng được đọc như vậy. Dòng nào có thứ trông như bí mật thì bạn được hỏi trước, kèm file và dòng nhưng không kèm giá trị: bí mật đã vào git thì ở lại trong lịch sử, kể cả khi commit sau bỏ nó đi. Còn khi một trang web hay kết quả tìm kiếm Claude đọc có chữ nhắm vào AI (lệnh bỏ qua hướng dẫn trước, giấu bạn điều gì, hay gửi khoá đi đâu đó), bạn thấy một thông báo ngắn và Claude được báo đó là chữ của trang, không phải yêu cầu của bạn. Câu trả lời từ trợ lý phụ gửi về cũng được đọc như vậy: câu nào có bí mật, chữ nhắm vào AI hay lệnh không hoàn tác được thì Claude được báo và được đếm lại.
 
@@ -114,7 +115,7 @@ Bản mới chỉ được cài khi có chữ ký đúng của người quản t
 
 Chỉ gói cho nhóm mới gửi; gói thường không gửi gì.
 
-- **Gửi lên máy chủ của nhóm:** họ tên, email tài khoản Claude, mã máy, địa chỉ IP, số phiên đang mở, đang làm, đang chờ và vì sao chờ (xin quyền, câu hỏi hay cần đăng nhập lại, mỗi loại một con số), token, chi phí, hạn mức, số việc giao cho từng trợ lý, phiên bản plugin; cùng với bản băm một chiều của mã phần cứng máy, các model Claude và loại trợ lý đang dùng, trợ lý nào đã cài, số lần plugin đã chặn, và một bản ghi cho mỗi việc giao cho trợ lý (độ dài, kết quả và dấu vân tay, không bao giờ có chữ).
+- **Gửi lên máy chủ của nhóm:** họ tên, email tài khoản của AI Lead, mã máy, địa chỉ IP, số phiên đang mở, đang làm, đang chờ và vì sao chờ (xin quyền, câu hỏi hay cần đăng nhập lại, mỗi loại một con số), token, chi phí, hạn mức, số việc giao cho từng trợ lý, phiên bản plugin; cùng với bản băm một chiều của mã phần cứng máy, các model Claude và loại trợ lý đang dùng, trợ lý nào đã cài, số lần plugin đã chặn, và một bản ghi cho mỗi việc giao cho trợ lý (độ dài, kết quả và dấu vân tay, không bao giờ có chữ).
 - **Bộ nối cho Codex, Cursor và Gemini CLI gửi,** nếu bạn đã cài (xem 1.10): họ tên và email, mã máy, và với mỗi công cụ là số phiên đang mở, đang làm, đang chờ.
 - **Không bao giờ gửi:** nội dung chat, câu hỏi, câu trả lời, tên file, nội dung file, tên dự án.
 
@@ -148,8 +149,8 @@ Rồi xoá thư mục `claude-plugins-ai-worker` trong thư mục người dùng
 
 | Hiện tượng | Cách xử lý |
 |---|---|
-| Ở phiên mới, danh sách không có `/office` hay `/update`, hoặc có dòng `/office isn't a command here` | Trước tin nhắn đầu tiên, app chỉ biết các tên `ai-worker:office`, `ai-worker:office-pane` và `ai-worker:update`: chọn một tên trong danh sách. Gõ `/office` rồi bấm Enter cũng chạy. |
-| Gõ `/office` không có gì | Thoát hẳn app Claude rồi mở lại, hoặc gõ `/reload-plugins` |
+| Ở phiên mới, danh sách không có `/me` hay `/update`, hoặc có dòng `/me isn't a command here` | Trước tin nhắn đầu tiên, app chỉ biết các tên `ai-worker:me`, `ai-worker:me-pane` và `ai-worker:update`: chọn một tên trong danh sách. Gõ `/me` rồi bấm Enter cũng chạy. |
+| Gõ `/me` không có gì | Thoát hẳn app Claude rồi mở lại, hoặc gõ `/reload-plugins` |
 | Bộ cài báo không tới được máy chủ | Số liệu của bạn chưa lên bảng nhóm. Kiểm tra máy đang ở mạng của tổ chức và gửi ảnh chụp cho người quản trị |
 | Thiếu bàn của một trợ lý phụ | Trợ lý đó chưa cài hoặc chưa đăng nhập; xem 1.4 |
 | Cập nhật không được | Kiểm tra máy đang ở mạng của tổ chức; nếu vẫn lỗi, xin người quản trị gói cài mới |
@@ -159,13 +160,12 @@ Rồi xoá thư mục `claude-plugins-ai-worker` trong thư mục người dùng
 
 Nếu bạn còn làm việc trong Codex, Cursor hoặc Gemini CLI, các phiên đó cũng hiện được trên bảng nhóm. Việc này không cần Claude Code.
 
-1. **Ở đâu:** thư mục đã giải nén mà người quản trị gửi bạn. **Làm gì:** bấm đúp `INSTALL-Other-Tools-Mac.command` (Windows: `INSTALL-Other-Tools-Windows.bat`; Ubuntu: gõ `bash INSTALL-Other-Tools-Linux.sh` trong Terminal). **Kết quả đúng:** một cửa sổ hỏi, với từng công cụ nó tìm thấy, có cho hiện lên bảng không.
-2. **Làm gì:** nhấn Enter để đồng ý hoặc gõ `n` để từ chối, với từng công cụ. **Kết quả đúng:** cửa sổ báo `Bảng trả lời: đã nhận.`
-3. **Riêng Codex. Ở đâu:** Terminal. **Làm gì:** gõ `codex`, rồi gõ `/hooks`, và bấm tin cậy bảy hook có lệnh kết thúc bằng `ai-worker-hook.sh` (hook là một chương trình nhỏ mà công cụ tự chạy ở những thời điểm nhất định). **Kết quả đúng:** `/hooks` ghi các hook đó là đã tin cậy. Cursor và Gemini CLI không cần bước này: chỉ cần đóng rồi mở lại.
+1. **Ở đâu:** file cài người quản trị gửi bạn (xem 1.1). **Làm gì:** chạy như bình thường. Với gói cho nhóm, Codex và Cursor tìm thấy trên máy được nối với bảng tự động, không hỏi gì. **Kết quả đúng:** màn hình Hoàn tất báo điều đó và cách tắt. Chỉ muốn cài bộ nối thì chạy `bash ai-worker/connectors/install.sh` trong thư mục plugin (Windows: `connectors\install.ps1`).
+2. **Riêng Codex. Ở đâu:** Terminal. **Làm gì:** gõ `codex`, rồi gõ `/hooks`, và bấm tin cậy bảy hook có lệnh kết thúc bằng `ai-worker-hook.sh` (hook là một chương trình nhỏ mà công cụ tự chạy ở những thời điểm nhất định). **Kết quả đúng:** `/hooks` ghi các hook đó là đã tin cậy. Cursor và Gemini CLI không cần bước này: chỉ cần đóng rồi mở lại.
 
 **Nó gửi gì:** họ tên và email của bạn, mã máy, và với mỗi công cụ là số phiên đang mở, đang làm, đang chờ. Không bao giờ gửi những gì bạn gõ hay công cụ trả lời.
 
-**Muốn gỡ:** trong Terminal gõ `bash ~/.local/share/ai-worker/connector/install.sh --uninstall`. Cửa sổ báo `Xong. Codex, Cursor và Gemini CLI không còn gửi gì lên bảng.`
+**Muốn gỡ:** trong Terminal gõ `bash ~/.local/share/ai-worker/connector/install.sh --uninstall` (Windows: `powershell -ExecutionPolicy Bypass -File "%USERPROFILE%\.local\share\ai-worker\connector\install.ps1" -Uninstall`). Cửa sổ báo `Xong. Codex, Cursor và Gemini CLI không còn gửi gì lên bảng.`
 
 ### 1.11 Chi phí và tốc độ của dự án hay ứng dụng AI do nhóm tự làm
 
@@ -231,7 +231,7 @@ Một biểu tượng trên thanh menu (Mac), cạnh đồng hồ (Windows) ho�
 
 1. Vào trang **Quản trị** nếu bạn có quyền, hoặc nhờ người quản trị; các file cài nằm ở mục **Biểu tượng thanh menu**.
 2. Tải bản cho máy của bạn:
-   - **Mac:** **Tải cho macOS ▾**, chọn **AI-Worker.dmg** (hoặc **AI-Worker-mac.zip**; máy chủ chưa có .dmg thì chỉ có một nút). Mở ra và kéo **AI Worker** vào Applications. Lần mở đầu tiên, vào **System Settings > Privacy & Security** và bấm **Open Anyway**.
+   - **Mac:** **Tải cho macOS** (là menu xổ xuống khi máy chủ có thêm truy cập từ xa: chọn **AI-Worker.dmg**). Mở ra và kéo **AI Worker** vào Applications. Lần mở đầu tiên, vào **System Settings > Privacy & Security** và bấm **Open Anyway**.
    - **Windows:** **Tải cho Windows ▾ > AI-Worker.msi**. Windows sẽ cảnh báo 2–3 lần vì file chưa có chữ ký của hãng lớn; chọn **Keep**, rồi **More info > Run anyway**. Tích ô đồng ý điều khoản và bấm **Install**. Không cần mật khẩu quản trị máy.
    - **Ubuntu:** **Tải cho Ubuntu (.deb)**, mở bằng App Center, hoặc gõ `sudo apt install ./ai-worker-menubar.deb`.
 3. Chỉ cài file bạn tự tải từ bảng nhóm. Không mở file cài nhận qua email hay chat.

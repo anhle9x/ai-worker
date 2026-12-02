@@ -12,7 +12,7 @@ Installing and removing it: [docs/INSTALL.md](../docs/INSTALL.md#codex-cursor-an
 |---|---|
 | `ai-worker-hook.sh` | The hook on macOS and Linux. Needs sh, awk, sed, grep and curl or wget |
 | `ai-worker-hook.ps1` | The same hook on Windows, in PowerShell |
-| `install.sh`, `install.ps1` | Ask which tools to show, add the hooks to each tool's settings, remove them with `--uninstall` |
+| `install.sh`, `install.ps1` | Ask which tools to show, add the hooks to each tool's settings, remove them with `--uninstall`. `--skills-only` (Windows `-SkillsOnly`) copies only the skills, for a computer with no team board. The staff installers run this by themselves, with no question, for Codex and Cursor found on the computer (team package) |
 | `merge-hooks.js` | Adds or removes our hooks in a JSON settings file without touching the rest. Runs with `osascript` on macOS, Node elsewhere; `install.ps1` does the same in PowerShell |
 
 Tests: `python3 tests/connectors/test_connectors.py`.

@@ -12,7 +12,7 @@ Cách cài và gỡ: [docs/INSTALL.vi.md](../docs/INSTALL.vi.md#codex-cursor-và
 |---|---|
 | `ai-worker-hook.sh` | Hook trên macOS và Linux. Cần sh, awk, sed, grep và curl hoặc wget |
 | `ai-worker-hook.ps1` | Cùng hook đó trên Windows, viết bằng PowerShell |
-| `install.sh`, `install.ps1` | Hỏi cho công cụ nào hiện lên bảng, thêm hook vào cấu hình của từng công cụ, gỡ bằng `--uninstall` |
+| `install.sh`, `install.ps1` | Hỏi cho công cụ nào hiện lên bảng, thêm hook vào cấu hình của từng công cụ, gỡ bằng `--uninstall`. `--skills-only` (Windows `-SkillsOnly`) chỉ chép skill, cho máy không có bảng nhóm. Bộ cài cho nhân viên tự chạy file này, không hỏi gì, cho Codex và Cursor có trên máy (gói cho nhóm) |
 | `merge-hooks.js` | Thêm hoặc gỡ hook của ta trong một file cấu hình JSON mà không đụng phần còn lại. Chạy bằng `osascript` trên macOS, Node ở nơi khác; `install.ps1` tự làm việc này bằng PowerShell |
 
 Test: `python3 tests/connectors/test_connectors.py`.

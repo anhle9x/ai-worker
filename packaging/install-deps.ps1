@@ -1,6 +1,12 @@
-# Install the libraries the coding and testing skills need (Windows). Anything missing is reported at the end; it does not break the plugin install.
-# Cài các thư viện mà skill viết code và kiểm thử cần (Windows). Thiếu gì thì báo ở cuối, không làm hỏng việc cài plugin.
-param([string]$Plugin, [string]$Claude)
+# The coding tools, the last part of the install on Windows: Node.js, then the Playwright and Chrome DevTools MCP servers, added to the
+# AI Lead chosen: Claude Code (claude mcp add), Codex (codex mcp add) or Cursor (%USERPROFILE%\.cursor\mcp.json, merged).
+# Anything missing is reported at the end; it does not break the install. Python and Chrome are only checked, not installed.
+# Công cụ lập trình, phần cuối của việc cài trên Windows: Node.js, rồi hai máy chủ MCP Playwright và Chrome DevTools, thêm vào
+# AI Lead đã chọn: Claude Code (claude mcp add), Codex (codex mcp add) hoặc Cursor (%USERPROFILE%\.cursor\mcp.json, gộp vào).
+# Thiếu gì thì báo ở cuối, không làm hỏng việc cài. Python và Chrome chỉ được kiểm, không cài.
+# Two extras are installed only when asked beforehand: AI_WORKER_WITH_STAGESHOW=y, AI_WORKER_WITH_VIDEO=y.
+# Hai phần thêm chỉ cài khi được yêu cầu trước: AI_WORKER_WITH_STAGESHOW=y, AI_WORKER_WITH_VIDEO=y.
+param([string]$Plugin, [string]$Claude, [string]$Lead = 'claude', [string]$Codex = '')
 $ErrorActionPreference = 'Continue'
 $langFile = Join-Path $PSScriptRoot 'lang.ps1'
 if (-not (Test-Path $langFile)) { Write-Host 'lang.ps1 is missing next to install-deps.ps1. / Thiếu lang.ps1 cạnh install-deps.ps1.'; exit 1 } # i18n-allow
@@ -10,8 +16,6 @@ $missing = @()
 # Commit đã rà: không lấy bản mới nhất, vì đây là mã của bên thứ ba chạy trên máy nhân viên
 $videoCommit = '43bd349a136651865ecfa6ea1cf012f6e957d304'
 $stageshowCommit = '299140fafd08df55a9c234e610c3f64af3f45531'
-$ynPrompt = (
-  Say-Text -AsString '(type y = yes, Enter = no)' '(gõ y = có, Enter = không)')
 function Refresh-Path { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + "$env:USERPROFILE\.local\bin" }
 function Has($name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
 function Node-Ok {
@@ -28,7 +32,7 @@ function Install-Package($package) {
   return $true
 }
 Write-Host ''
-Say-Text '== Libraries for the coding and testing skills ==' '== Thư viện cho các skill viết code và kiểm thử =='
+Say-Text '== Coding tools ==' '== Công cụ lập trình =='
 if (-not (Node-Ok)) {
   Say-Text 'Installing Node.js ...' 'Cài Node.js ...'
   $null = Install-Package 'OpenJS.NodeJS.LTS'
@@ -40,36 +44,63 @@ if (-not (Node-Ok)) {
 $hasPy = $false
 foreach ($p in @('python', 'py')) { if (Has $p) { & $p --version *> $null; if ($LASTEXITCODE -eq 0) { $hasPy = $true } } }
 if (-not $hasPy) {
-  Say-Text 'Installing Python ...' 'Cài Python ...'
-  $null = Install-Package 'Python.Python.3.12'
-  foreach ($p in @('python', 'py')) { if (Has $p) { & $p --version *> $null; if ($LASTEXITCODE -eq 0) { $hasPy = $true } } }
-  if (-not $hasPy) {
-    $missing += (
-      Say-Text -AsString 'Python 3 (for ui-ux-pro-max): download it from https://www.python.org' 'Python 3 (cho ui-ux-pro-max): tải tại https://www.python.org')
-  }
+  $missing += (
+    Say-Text -AsString 'Python 3 (for ui-ux-pro-max): download it from https://www.python.org' 'Python 3 (cho ui-ux-pro-max): tải tại https://www.python.org')
 }
 $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe")
 if (-not ($chrome | Where-Object { Test-Path $_ })) {
-  Say-Text 'Installing Google Chrome ...' 'Cài Google Chrome ...'
-  $null = Install-Package 'Google.Chrome'
-  if (-not ($chrome | Where-Object { Test-Path $_ })) {
-    $missing += (
-      Say-Text -AsString 'Google Chrome (for the web testing skill): download it from https://www.google.com/chrome' 'Google Chrome (cho skill kiểm thử web): tải tại https://www.google.com/chrome')
+  $missing += (
+    Say-Text -AsString 'Google Chrome (for the web testing skill): download it from https://www.google.com/chrome' 'Google Chrome (cho skill kiểm thử web): tải tại https://www.google.com/chrome')
+}
+# One MCP server added to the AI Lead. Pinned to the versions tried (2026-11-04): @latest can change how it runs without notice.
+# Một máy chủ MCP thêm vào AI Lead. Ghim đúng bản đã thử (04/11/2026): @latest có thể đổi cách chạy mà không báo.
+$leadName = @{ codex = 'Codex'; cursor = 'Cursor' }[$Lead]
+if (-not $leadName) { $leadName = 'Claude Code' }
+function Add-Mcp([string]$name, [string[]]$npxArgs) {
+  switch ($Lead) {
+    'codex' {
+      if (-not $Codex) { return $false }
+      & cmd /d /c "`"$Codex`" mcp remove $name" *> $null
+      & cmd /d /c "`"$Codex`" mcp add $name -- cmd /c npx -y $($npxArgs -join ' ')" *> $null
+      return $LASTEXITCODE -eq 0
+    }
+    'cursor' {
+      # merged into mcp.json: a server of the same name already there stays as it is, it may be the person's own
+      # gộp vào mcp.json: máy chủ cùng tên đã có thì giữ nguyên, có thể là của chính người dùng
+      $file = Join-Path $env:USERPROFILE '.cursor\mcp.json'
+      try {
+        New-Item -ItemType Directory -Force -Path (Split-Path $file) | Out-Null
+        $data = [pscustomobject]@{}
+        if ((Test-Path $file) -and ([IO.File]::ReadAllText($file).Trim())) { $data = [IO.File]::ReadAllText($file) | ConvertFrom-Json }
+        if (-not $data.mcpServers) { $data | Add-Member -NotePropertyName mcpServers -NotePropertyValue ([pscustomobject]@{}) -Force }
+        if (-not $data.mcpServers.$name) {
+          $data.mcpServers | Add-Member -NotePropertyName $name -NotePropertyValue ([pscustomobject]@{ command = 'cmd'; args = @('/c', 'npx', '-y') + $npxArgs })
+          [IO.File]::WriteAllText($file, ($data | ConvertTo-Json -Depth 20), (New-Object Text.UTF8Encoding $false))
+        }
+        return $true
+      } catch { return $false }
+    }
+    default {
+      if (-not $Claude) { return $false }
+      & cmd /d /c "`"$Claude`" mcp remove --scope user $name" *> $null
+      & cmd /d /c "`"$Claude`" mcp add --scope user $name -- cmd /c npx -y $($npxArgs -join ' ')" *> $null
+      return $LASTEXITCODE -eq 0
+    }
   }
 }
-if ($Claude -and (Has npx)) {
-  Say-Text 'Registering the browser control tools for the testing skills ...' 'Đăng ký công cụ điều khiển trình duyệt cho skill kiểm thử ...'
-  # Pinned to the versions tried (2026-11-04): @latest can change how it runs without notice
-  # Ghim đúng bản đã thử (04/11/2026): @latest có thể đổi cách chạy mà không báo
-  foreach ($name in @('playwright', 'chrome-devtools')) { & cmd /d /c "`"$Claude`" mcp remove --scope user $name" *> $null }
-  & cmd /d /c "`"$Claude`" mcp add --scope user playwright -- cmd /c npx -y @playwright/mcp@0.0.84 --browser chrome" *> $null
-  & cmd /d /c "`"$Claude`" mcp add --scope user chrome-devtools -- cmd /c npx -y chrome-devtools-mcp@1.12.0" *> $null
+if (Has npx) {
+  Say-Text "Adding MCP Playwright (web testing) to $leadName ..." "Thêm MCP Playwright (test web) vào $leadName ..."
+  if (-not (Add-Mcp 'playwright' @('@playwright/mcp@0.0.84', '--browser', 'chrome'))) {
+    $missing += (Say-Text -AsString "MCP Playwright: could not be added to $leadName" "MCP Playwright: chưa thêm được vào $leadName") # i18n-allow
+  }
+  Say-Text "Adding MCP Chrome DevTools (console, network) to $leadName ..." "Thêm MCP Chrome DevTools (xem console, mạng) vào $leadName ..."
+  if (-not (Add-Mcp 'chrome-devtools' @('chrome-devtools-mcp@1.12.0'))) {
+    $missing += (Say-Text -AsString "MCP Chrome DevTools: could not be added to $leadName" "MCP Chrome DevTools: chưa thêm được vào $leadName") # i18n-allow
+  }
 }
-Write-Host ''
-Say-Text 'Also install stageshow to build sample UI images and animations? It is downloaded from benjitaylor/skills and needs Node.' 'Cài thêm stageshow để dựng ảnh và hoạt cảnh giao diện mẫu? Tải từ benjitaylor/skills, cần Node.'
-Say-Text 'Note: the source code is MIT, but the app icons and logos that come with it belong to their owners; see NOTICE.md.' 'Lưu ý: mã nguồn MIT, nhưng biểu tượng ứng dụng và logo kèm theo thuộc chủ của chúng; xem NOTICE.md.'
+# stageshow (sample UI images and animations): MIT code, but the app icons and logos with it belong to their owners (NOTICE.md); only when asked
+# stageshow (ảnh và hoạt cảnh giao diện mẫu): mã MIT, nhưng biểu tượng ứng dụng và logo kèm theo thuộc chủ của chúng (NOTICE.md); chỉ khi được yêu cầu
 $reply = $env:AI_WORKER_WITH_STAGESHOW
-if (-not $reply) { $reply = Read-Host $ynPrompt }
 if ($reply -eq 'y' -or $reply -eq 'Y') {
   $d = "$env:USERPROFILE\.claude\skills\stageshow"
   if (Test-Path $d) {
@@ -102,12 +133,9 @@ if ($reply -eq 'y' -or $reply -eq 'Y') {
   }
 }
 
-Write-Host ''
-Say-Text 'Also install video-shotcraft to make product videos? The download takes about 70 MB.' 'Cài thêm video-shotcraft để làm video sản phẩm? Tải và chiếm khoảng 70 MB.'
-Say-Text 'Note: the Remotion video tool has its own license and your team may have to pay; some audio files' 'Lưu ý: công cụ dựng Remotion có giấy phép riêng, nhóm có thể phải trả phí; một số file âm thanh'
-Say-Text 'have an unclear source. Ask your admin before using it for team videos.' 'chưa rõ nguồn. Hỏi người quản trị trước khi dùng cho video của nhóm.'
+# video-shotcraft (product videos, about 70 MB): the Remotion tool has its own license and some audio files have an unclear source; only when asked
+# video-shotcraft (video sản phẩm, khoảng 70 MB): công cụ Remotion có giấy phép riêng và một số file âm thanh chưa rõ nguồn; chỉ khi được yêu cầu
 $reply = $env:AI_WORKER_WITH_VIDEO
-if (-not $reply) { $reply = Read-Host $ynPrompt }
 if ($reply -eq 'y' -or $reply -eq 'Y') {
   $d = "$env:USERPROFILE\.claude\skills\video-shotcraft"
   if (Test-Path $d) {

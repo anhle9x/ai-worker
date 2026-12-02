@@ -56,6 +56,14 @@ function Run([string]$name, [hashtable]$opts) {
   if ($opts.HasCmd) { $path = "$fake;$path" }
   # A stand-in for winget that exits with the given code
   # Bản giả của winget, thoát với mã được chỉ định
+  # a fake codex command, for Codex as the AI Lead
+  # lệnh codex giả, cho Codex làm AI Lead
+  if ($opts.Codex) {
+    $codexDir = Join-Path $root "codex-$name"
+    New-Item -ItemType Directory -Force -Path $codexDir | Out-Null
+    Set-Content -Encoding ascii -Path (Join-Path $codexDir 'codex.cmd') -Value "@echo [codex] %*>> `"%USERPROFILE%\commands.log`"`r`n@exit /b 0"
+    $path = "$codexDir;$path"
+  }
   if ($null -ne $opts.Winget) {
     $wingetDir = Join-Path $root "winget-$name"
     New-Item -ItemType Directory -Force -Path $wingetDir | Out-Null
@@ -70,6 +78,9 @@ function Run([string]$name, [hashtable]$opts) {
   # never open a browser on the test machine
   # không mở trình duyệt trên máy chạy thử
   $env:AI_WORKER_NO_OPEN = '1'
+  # the coding tools would download Node with winget: left out here
+  # công cụ lập trình sẽ tải Node bằng winget: ở đây bỏ qua
+  $env:AI_WORKER_DEVTOOLS = 'n'
   if (-not $opts.Helpers) { $env:AI_WORKER_SKIP_HELPERS = '1' } else { Remove-Item Env:AI_WORKER_SKIP_HELPERS -ErrorAction SilentlyContinue }
   try {
     # Each case gets 4 minutes at most: if it hangs (waiting for a key), cut it and print where it waits
@@ -106,88 +117,99 @@ function Check($result, [string]$label, [scriptblock]$cond) {
 }
 
 Write-Host '== W1 normal package, already signed in'
-$k = Run 'w1' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Answers = @() }
+$k = Run 'w1' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Answers = @('') }
 Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
 Check $k 'calls plugin install' { param($k) $k.Cmds -match 'plugin install ai-worker@ai-worker' }
-Check $k 'asks nothing (no name saved, no answers ran out)' { param($k) -not ($k.User | ConvertFrom-Json).name -and $k.Out -notmatch 'out of answers' }
+Check $k 'asks only the AI Lead (no name saved, no answers ran out)' { param($k) -not ($k.User | ConvertFrom-Json).name -and $k.Out -notmatch 'out of answers' }
 Check $k 'says it is signed in' { param($k) $k.Out -match 'Claude is signed in: lan@example.com' }
 Check $k 'saves the language en' { param($k) ($k.User | ConvertFrom-Json).language -eq 'en' }
+Check $k 'saves the Lead, Claude Code' { param($k) ($k.User | ConvertFrom-Json).lead -eq 'claude' }
+Check $k 'says to type /me' { param($k) $k.Out -match 'type /me' }
 
 Write-Host '== W2 company package, signed in, Vietnamese name'
-$k = Run 'w2' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Company = $true; Answers = @('Nguyễn Thị Lan') } # i18n-allow
+$k = Run 'w2' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Company = $true; Answers = @('1', 'Nguyễn Thị Lan') } # i18n-allow
 Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
 Check $k 'saves the name with accents, the detected email and the language' { param($k) ($k.User | ConvertFrom-Json).name -eq 'Nguyễn Thị Lan' -and ($k.User | ConvertFrom-Json).account -eq 'lan@example.com' -and ($k.User | ConvertFrom-Json).language -eq 'en' } # i18n-allow
 
-Write-Host '== W3 company package, not signed in, no app, declines the browser, types an email'
-$k = Run 'w3' @{ HasCmd = $true; Company = $true; Answers = @('n', 'Minh', 'minh@example.com') }
+Write-Host '== W3 company package, not signed in, no app, declines the browser: no email is asked, it comes with the sign-in'
+$k = Run 'w3' @{ HasCmd = $true; Company = $true; Answers = @('1', 'n', 'Minh') }
 Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
 Check $k 'does not call auth login' { param($k) $k.Cmds -notmatch 'auth login' }
-Check $k 'saves the typed email' { param($k) ($k.User | ConvertFrom-Json).account -eq 'minh@example.com' }
+Check $k 'says the email is picked up later' { param($k) $k.Out -match 'picked up by itself when you sign in' }
+Check $k 'saves the name and an empty email' { param($k) ($k.User | ConvertFrom-Json).name -eq 'Minh' -and ($k.User | ConvertFrom-Json).account -eq '' }
 
-Write-Host '== W4 company package, not signed in, types a wrong email then skips'
-$k = Run 'w4' @{ HasCmd = $true; Company = $true; Answers = @('n', 'Tuan', 'sai-email', '') }
+Write-Host '== W4 company package: Enter keeps the display name offered, the name of the Windows account'
+$k = Run 'w4' @{ HasCmd = $true; LoggedIn = 'tuan@example.com'; Company = $true; Answers = @('1', '') }
 Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
-Check $k 'warns about the wrong email format' { param($k) $k.Out -match 'does not look right' }
-Check $k 'saves an empty email' { param($k) ($k.User | ConvertFrom-Json).account -eq '' }
+Check $k 'offers a display name' { param($k) $k.Out -match 'Display name \[.+\]' }
+Check $k 'saves the name offered' { param($k) [bool]($k.User | ConvertFrom-Json).name }
 
 Write-Host '== W5 Claude is not installed at all, the user declines the install'
-$k = Run 'w5' @{ Answers = @('n') }
+$k = Run 'w5' @{ Answers = @('', 'n') }
 Check $k 'exit 1' { param($k) $k.ExitCode -eq 1 }
 Check $k 'tells the user to download Claude Desktop' { param($k) $k.Out -match 'Claude is not installed on this computer' }
 
 Write-Host '== W5b no Claude, agrees, winget installs it'
-$k = Run 'w5b' @{ Winget = 0; Answers = @('') }
+$k = Run 'w5b' @{ Winget = 0; Answers = @('', '') }
 Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
 Check $k 'calls winget for the Anthropic package' { param($k) (Get-Content (Join-Path $root 'winget-w5b\args.txt') -Raw) -match 'install --id Anthropic\.Claude --exact' }
 Check $k 'tells the user to sign in and run again' { param($k) $k.Out -match 'Claude Desktop is installed' }
 Write-Host '== W5c no Claude, agrees, winget fails'
-$k = Run 'w5c' @{ Winget = 5; Answers = @('y') }
+$k = Run 'w5c' @{ Winget = 5; Answers = @('', 'y') }
 Check $k 'exit 1' { param($k) $k.ExitCode -eq 1 }
 Check $k 'falls back to the download link' { param($k) $k.Out -match 'claude\.com/download' }
 Write-Host '== W5d no Claude, agrees, no winget'
-$k = Run 'w5d' @{ Answers = @('y') }
+$k = Run 'w5d' @{ Answers = @('', 'y') }
 Check $k 'exit 1' { param($k) $k.ExitCode -eq 1 }
 Check $k 'says winget is missing' { param($k) $k.Out -match 'no winget' }
 Write-Host '== W5e the package id still exists at Microsoft'
 $real = (Get-Command winget -ErrorAction SilentlyContinue).Source
 if ($real) { $show = & $real show --id Anthropic.Claude --exact --accept-source-agreements 2>&1 | Out-String; Write-Host ($show.Substring(0, [Math]::Min(300, $show.Length))); if ($show -match 'Anthropic') { Write-Host '  PASS  winget knows Anthropic.Claude' } else { Write-Host '  FAIL  winget does not know Anthropic.Claude'; $errors++ } } else { Write-Host '  SKIP  this runner has no winget' }
 Write-Host '== W6 app but no claude command: copies the commands to paste'
-$k = Run 'w6' @{ HasApp = $true; Answers = @('') }
+$k = Run 'w6' @{ HasApp = $true; Answers = @('1', '') }
 Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
 Check $k 'explains how to paste the command' { param($k) $k.Out -match 'Command copied' }
 Check $k 'copied the plugin into the user folder' { param($k) Test-Path (Join-Path $k.Home 'claude-plugins-ai-worker\ai-worker\.claude-plugin\plugin.json') }
 
 Write-Host '== W6b the Claude app from the Microsoft Store (MSIX), no claude command yet: seen as installed, copies the commands to paste'
-$k = Run 'w6b' @{ MsixApp = $true; Answers = @('') }
+$k = Run 'w6b' @{ MsixApp = $true; Answers = @('1', '') }
 Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
 Check $k 'does not say Claude is missing' { param($k) $k.Out -notmatch 'not on this computer|not installed on this computer' }
 Check $k 'explains how to paste the command' { param($k) $k.Out -match 'Command copied' }
 Check $k 'copied the plugin into the user folder' { param($k) Test-Path (Join-Path $k.Home 'claude-plugins-ai-worker\ai-worker\.claude-plugin\plugin.json') }
 
 Write-Host '== W6c Store app, the claude command says not signed in (the sign-in lives in the app): the email comes from .claude.json'
-$k = Run 'w6c' @{ MsixApp = $true; HasCmd = $true; DotClaudeEmail = 'lan@example.com'; Company = $true; Answers = @('Lan') }
+$k = Run 'w6c' @{ MsixApp = $true; HasCmd = $true; DotClaudeEmail = 'lan@example.com'; Company = $true; Answers = @('1', 'Lan') }
 Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
 Check $k 'says it is signed in, without offering the browser' { param($k) $k.Out -match 'Claude is signed in: lan@example.com' -and $k.Out -notmatch 'Open the browser to sign in' }
 Check $k 'saves the email and the name' { param($k) ($k.User | ConvertFrom-Json).account -eq 'lan@example.com' -and ($k.User | ConvertFrom-Json).name -eq 'Lan' }
 
 Write-Host '== W7 reinstall when a name already exists'
-$k = Run 'w7' @{ HasCmd = $true; LoggedIn = 'cu@example.com'; Company = $true; HasUser = $true; Answers = @() }
+$k = Run 'w7' @{ HasCmd = $true; LoggedIn = 'cu@example.com'; Company = $true; HasUser = $true; Answers = @('1') }
 Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
 Check $k 'keeps the old name' { param($k) ($k.User | ConvertFrom-Json).name -eq 'Cu' }
 Check $k 'adds the language and keeps the account' { param($k) ($k.User | ConvertFrom-Json).language -eq 'en' -and ($k.User | ConvertFrom-Json).account -eq 'cu@example.com' }
 
 Write-Host '== W8 helper AI assistants: real Codex install, declines Codex sign-in, declines Gemma, no Gemini'
-$k = Run 'w8' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Helpers = $true; Answers = @('n', 'n', '') }
+$k = Run 'w8' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Helpers = $true; Answers = @('1', 'n', 'n', '') }
 Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
 Check $k 'Codex is installed' { param($k) $k.Out -match 'ChatGPT \(Codex\): needs sign-in|ChatGPT \(Codex\): installed' }
 Check $k 'Gemma: offers one size or gives the reason' { param($k) $k.Out -match 'install version gemma4:|Gemma: not installed' }
 Check $k 'Gemini is not installed' { param($k) $k.Out -match 'Gemini: not installed' }
 
 Write-Host '== W9 Vietnamese: AI_WORKER_LANG=vi shows Vietnamese and saves vi'
-$k = Run 'w9' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Lang = 'vi'; Answers = @() }
+$k = Run 'w9' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Lang = 'vi'; Answers = @('1') }
 Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
 Check $k 'prints the Vietnamese sign-in line' { param($k) $k.Out -match 'Claude đã đăng nhập: lan@example.com' } # i18n-allow
 Check $k 'saves the language vi' { param($k) ($k.User | ConvertFrom-Json).language -eq 'vi' }
+
+Write-Host '== W11 Codex as the AI Lead, no team board: the skills go to .agents\skills, the plugin still goes into Claude Code'
+$k = Run 'w11' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Codex = $true; Answers = @('2') }
+Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
+Check $k 'saves the Lead, Codex' { param($k) ($k.User | ConvertFrom-Json).lead -eq 'codex' }
+Check $k 'copies the skills for Codex' { param($k) Test-Path (Join-Path $k.Home '.agents\skills\qa-test\SKILL.md') }
+Check $k 'the plugin still goes into Claude Code' { param($k) $k.Cmds -match 'plugin install ai-worker@ai-worker' }
+Check $k 'says to open Codex' { param($k) $k.Out -match 'Open Codex as usual' }
 
 # UNINSTALL-Windows.bat on a computer set up by case $name: $answer is typed at "Remove it? (y/N)"
 # UNINSTALL-Windows.bat trên máy đã cài ở tình huống $name: $answer là câu gõ vào "Remove it? (y/N)"
@@ -215,7 +237,7 @@ function Remove-Case([string]$name, [string]$answer) {
 }
 
 Write-Host '== W10 UNINSTALL-Windows.bat: answering no changes nothing, answering y removes the plugin and keeps user.json'
-$null = Run 'w10' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Company = $true; Answers = @('Lan') }
+$null = Run 'w10' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Company = $true; Answers = @('1', 'Lan') }
 $k = Remove-Case 'w10' ''
 Check $k 'no: exit 0' { param($k) $k.ExitCode -eq 0 }
 Check $k 'no: the plugin folder stays' { param($k) Test-Path (Join-Path $k.Home 'claude-plugins-ai-worker\ai-worker\.claude-plugin\plugin.json') }

@@ -160,7 +160,7 @@ flowchart TD
 | Thư mục | Chứa |
 |---|---|
 | `hooks/` | Plugin. `register.tsx` nối với app Claude; các file khác là logic thuần, hoặc nhận vào/ra qua tham số (`hooks/io.ts`: kho và mạng), như `hooks/send.ts` |
-| `web/` | Trang mở bằng `/office` trên máy |
+| `web/` | Trang mở bằng `/me` trên máy |
 | `server/` | Webhook, các trang trong `static/`, test, file cài |
 | `server/menubar/` | Biểu tượng thanh menu cho quản lý: app cho macOS, app cho Windows (`windows-app/`, C#, cài từ file .msi; script khay PowerShell giữ làm dự phòng), chương trình AppIndicator trong gói .deb cho Ubuntu (script Argos vẫn dùng được) |
 | `extensions/manager/` | Tiện ích trình duyệt cho quản lý (Chrome, Edge), cài tay |

@@ -18,9 +18,11 @@ trap 'rm -rf "$BUILD"' EXIT
 # postinstall chép file dịch vụ vào /Library/LaunchDaemons
 ROOT="$BUILD/root"
 mkdir -p "$ROOT"
-cp dist/aiw-tunnel uninstall.sh pkg/com.ai-worker.tunnel.plist "$ROOT/"
+# LICENSES.txt: the licenses of the Go libraries built into aiw-tunnel (wireguard-go and golang.org/x), which must travel with it
+# LICENSES.txt: giấy phép của các thư viện Go dựng vào aiw-tunnel (wireguard-go và golang.org/x), bắt buộc đi kèm chương trình
+cp dist/aiw-tunnel uninstall.sh pkg/com.ai-worker.tunnel.plist LICENSES.txt "$ROOT/"
 chmod 755 "$ROOT" "$ROOT/aiw-tunnel" "$ROOT/uninstall.sh"
-chmod 644 "$ROOT/com.ai-worker.tunnel.plist"
+chmod 644 "$ROOT/com.ai-worker.tunnel.plist" "$ROOT/LICENSES.txt"
 OUT="dist/AI-Worker-tunnel-$VERSION.pkg"
 # the component package, then the installer around it with its title and its pages
 # gói thành phần, rồi trình cài bao quanh với tiêu đề và các trang của nó

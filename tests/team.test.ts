@@ -497,7 +497,7 @@ test('the help is a short list: commands, skills in plain words in two groups, a
   ])
   expect(all).not.toContain('…')
   for (const part of [
-    '- /office — open the office page in your browser',
+    '- /me — open My sessions, the page of your sessions, in your browser',
     '- /update — install the newest version',
     '- /ai-worker:help — show this list',
     // a skill the plugin ships is told in plain words, another one by its own description

@@ -2,6 +2,23 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.65.0 - 2026-12-02
+
+### Added
+- Staff get one installer per system: the Mac `.dmg`, the Windows `.msi` and, new, an Ubuntu `.deb` (`dist/AI-Worker-<version>[-company]-Ubuntu.deb`, made by `packaging/build.sh`). The `.deb` puts the installer in `/opt/ai-worker` and adds **Finish AI Worker setup** to the app menu, which runs the setup in a Terminal as the signed-in person, as the `.msi` does on Windows.
+- The installers start with **Choose the AI Lead**: Claude Code (recommended), Codex or Cursor. A missing one can be installed from there (Claude and Cursor on a Mac after checking the maker's signature, Codex with OpenAI's installer). With Codex or Cursor as the Lead, the connector adds its hooks and copies the skills to `~/.agents/skills`; without a team board only the skills (`connectors/install.sh --skills-only`, `install.ps1 -SkillsOnly`). The helper list follows the Lead (**Helpers for Lead X**); a Lead other than Claude Code handing work to them comes later.
+- The coding tools are the last step of every install, with no question: Node.js, MCP Playwright and MCP Chrome DevTools, added to the Lead (`claude mcp add`, `codex mcp add`, or merged into `~/.cursor/mcp.json`). `"devTools": false` in `company.json` leaves them out. Codex and Cursor found on the computer show on the team board without a question; the last screen says so and how to turn it off.
+- The Mac installer has an English / Vietnamese switch on its first screen; the Windows and Ubuntu installers ask for the language first, English by default.
+
+### Changed
+- `/office` is now `/me` and `/office-pane` is now `/me-pane`; the page is called **My sessions** ("on this computer"). The old names still work for two more releases and say the new name.
+- The installers ask for the **Account** (the email now comes from the Lead's account, nothing to type) and a **Display name** filled in with the full name of the computer's account. The last screen, **Done**, ends with the skills line and has **Open My sessions when closing** instead of opening the page in the middle of the install.
+- `INSTALL-DevTools-*` and `INSTALL-Other-Tools-*` are gone from the package: the installers do both. stageshow and video-shotcraft are installed only when `AI_WORKER_WITH_STAGESHOW=y` or `AI_WORKER_WITH_VIDEO=y` is set before running `setup/install-deps.sh`.
+- The Admin page offers one installer per system for the menu bar app: **Download for macOS** gives the .dmg and **Download for Windows** the .msi when the server has them. The old .zip installers show only on a server without them; their download paths still work. A system with remote access too keeps its drop-down, the app first.
+
+### Fixed
+- The remote access packages (`AI-Worker-tunnel.pkg`, `ai-worker-tunnel_*.deb`, aiw-tunnel 0.3.1) now carry the licenses of the Go libraries built into them (wireguard-go, wintun, golang.org/x), as their MIT and BSD licenses require: `packaging/tunnel/LICENSES.txt`, also listed in `THIRD-PARTY.md`. The program itself is unchanged.
+
 ## 0.64.3 - 2026-12-02
 
 ### Changed

@@ -158,11 +158,11 @@ Automatic tests use fake servers and fake browsers. Before a release that touche
 
 | Part | Machine | Check | Correct result |
 |---|---|---|---|
-| Plugin install | A real Mac and a real Windows PC | Run the installer, open Claude Code, type `/office` | The office page opens; the computer appears on the team board within 5 minutes |
+| Plugin install | A real Mac and a real Windows PC | Run the installer, open Claude Code, type `/me` | The My sessions page opens; the computer appears on the team board within 5 minutes |
 | Mac installer with a window | A real Mac | Build the package on a Mac, open **Install AI Worker**, go through every screen, with `"locate": true` the **Location** screen too | It ends on **AI Worker is installed**; the location app asks macOS once |
 | Location app | A real Mac with Wi-Fi on | Allow the permission once, then refuse it on another Mac | The Admin page offers the province; a refused Mac sends no province and nothing breaks |
 | Speaking instead of typing | A real Mac and a real Windows PC with a microphone | Type `/ai-worker:voice`, follow the steps, then dictate a Vietnamese sentence in the message box | The settings page opens; the sentence appears in Vietnamese with its accents |
-| Update | A computer on the previous version | Wait for or force the update check, click **Update**, restart the app | The new version number shows in `/office` |
+| Update | A computer on the previous version | Wait for or force the update check, click **Update**, restart the app | The new version number shows in `/me` |
 | Login with OTP | A real phone with Google or Microsoft Authenticator | Scan the QR on `/admin`, log in | Logged in; a wrong code 5 times locks for 15 minutes |
 | Login with Telegram | A real Telegram account and the bot of the server | On `/telegram` enter the code and press the button, log out, press **Log in with Telegram** on the login page | Back on the team board without typing the name or code |
 | Ask from Telegram | A real Telegram account and a bot made for this with @BotFather | Press **Start** in the bot, approve the code on `/admin` for each person, tap the buttons, type a question, try to forward an answer, send `/stop` | Answers with names in the language of the message; Telegram refuses to forward; after `/stop` the bot says the chat is not connected |

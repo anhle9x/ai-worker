@@ -30,7 +30,8 @@ ask_yes() {
 }
 
 echo
-say "== Helper AI assistants for Claude ==" "== Nhân viên AI phụ cho Claude =="
+case "${AI_WORKER_LEAD:-claude}" in codex) LEAD_NAME=Codex ;; cursor) LEAD_NAME=Cursor ;; *) LEAD_NAME="Claude Code" ;; esac
+say "== Helpers for Lead $LEAD_NAME ==" "== Trợ lý cho Lead $LEAD_NAME =="
 
 # ---- ChatGPT (Codex CLI): installed by default ----
 # ---- ChatGPT (Codex CLI): mặc định cài ----

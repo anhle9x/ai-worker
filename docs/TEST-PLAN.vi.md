@@ -158,11 +158,11 @@ Test tự động dùng máy chủ giả và trình duyệt giả. Trước khi 
 
 | Phần | Máy | Kiểm | Kết quả đúng |
 |---|---|---|---|
-| Cài plugin | Một máy Mac thật và một máy Windows thật | Chạy file cài, mở Claude Code, gõ `/office` | Trang văn phòng mở; máy hiện trên bảng nhóm trong vòng 5 phút |
+| Cài plugin | Một máy Mac thật và một máy Windows thật | Chạy file cài, mở Claude Code, gõ `/me` | Trang Phiên của tôi mở; máy hiện trên bảng nhóm trong vòng 5 phút |
 | Bộ cài có cửa sổ cho Mac | Một máy Mac thật | Dựng gói trên Mac, mở **Install AI Worker**, đi qua mọi màn hình, khi có `"locate": true` thì cả màn hình **Vị trí** | Kết thúc ở **Đã cài xong AI Worker**; app định vị hỏi macOS một lần |
 | App định vị | Một máy Mac thật đang bật Wi-Fi | Cho phép quyền một lần, rồi từ chối trên một máy Mac khác | Trang Quản trị gợi ý tỉnh; máy đã từ chối không gửi tỉnh và không có gì hỏng |
 | Nói thay vì gõ | Một máy Mac thật và một máy Windows thật có micro | Gõ `/ai-worker:voice`, làm theo các bước, rồi đọc một câu tiếng Việt trong ô soạn tin | Trang cài đặt mở ra; câu đó hiện bằng tiếng Việt có dấu |
-| Cập nhật | Máy đang ở bản trước | Chờ hoặc ép kiểm bản mới, bấm **Cập nhật**, mở lại app | Số phiên bản mới hiện trong `/office` |
+| Cập nhật | Máy đang ở bản trước | Chờ hoặc ép kiểm bản mới, bấm **Cập nhật**, mở lại app | Số phiên bản mới hiện trong `/me` |
 | Đăng nhập OTP | Điện thoại thật có Google hoặc Microsoft Authenticator | Quét mã QR trên `/admin`, đăng nhập | Vào được; nhập sai 5 lần thì bị khoá 15 phút |
 | Đăng nhập Telegram | Tài khoản Telegram thật và bot của máy chủ | Ở `/telegram` nhập mã rồi bấm nút, đăng xuất, bấm **Log in with Telegram** ở trang đăng nhập | Vào thẳng bảng nhóm, không gõ tên hay mã |
 | Hỏi bảng qua Telegram | Tài khoản Telegram thật và một bot tạo riêng cho việc này bằng @BotFather | Bấm **Start** trong bot, duyệt mã ở `/admin` cho đọc từng người, bấm các nút, gõ một câu hỏi, thử chuyển tiếp một câu trả lời, gửi `/stop` | Câu trả lời có tên người, theo ngôn ngữ của tin nhắn; Telegram không cho chuyển tiếp; sau `/stop` bot báo chat chưa nối với bảng |

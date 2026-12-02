@@ -160,7 +160,7 @@ flowchart TD
 | Folder | Holds |
 |---|---|
 | `hooks/` | The plugin. `register.tsx` connects to the Claude app; the other files are pure logic, or take their input and output as parameters (`hooks/io.ts`: the store and the network), as `hooks/send.ts` does |
-| `web/` | The page opened by `/office` on the computer |
+| `web/` | The page opened by `/me` on the computer |
 | `server/` | The webhook, its pages in `static/`, its tests, the installer |
 | `server/menubar/` | The menu bar icon for managers: an app for macOS, an app for Windows (`windows-app/`, C#, installed from an .msi; the PowerShell tray script stays as the fallback), an AppIndicator program in a .deb for Ubuntu (the Argos script still works) |
 | `extensions/manager/` | The browser extension for managers (Chrome, Edge), installed by hand |

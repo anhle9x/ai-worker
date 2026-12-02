@@ -1,12 +1,13 @@
 // "Install AI Worker": the Mac installer with a window, in place of INSTALL-Mac.command in a Terminal.
 // "Install AI Worker": bộ cài có cửa sổ cho Mac, thay cho INSTALL-Mac.command trong Terminal.
-// It asks the questions here (Claude sign-in, full name, helper assistants), then runs setup/install-steps.sh inside the app,
-// which does the same steps as INSTALL-Mac.command. The plugin sits in the app, because macOS runs a downloaded app from a random folder.
-// App hỏi ở đây (đăng nhập Claude, họ tên, nhân viên AI phụ), rồi chạy setup/install-steps.sh trong app,
-// file đó làm đúng các bước của INSTALL-Mac.command. Plugin nằm trong app, vì macOS chạy app tải về từ một thư mục ngẫu nhiên.
+// It asks the questions here (the AI Lead, the account and display name, the helper assistants), then runs setup/install-steps.sh
+// inside the app, the same steps INSTALL-Mac.command runs. The plugin sits in the app, because macOS runs a downloaded app from a random folder.
+// App hỏi ở đây (AI Lead, tài khoản và tên hiển thị, trợ lý AI phụ), rồi chạy setup/install-steps.sh trong app,
+// đúng các bước INSTALL-Mac.command chạy. Plugin nằm trong app, vì macOS chạy app tải về từ một thư mục ngẫu nhiên.
 // Build: build.sh next to this file (swiftc from Apple's Command Line Tools, no Xcode needed).
 // Đóng gói: build.sh cạnh file này (swiftc trong Command Line Tools của Apple, không cần Xcode).
 import AppKit
+import Combine
 import SwiftUI
 
 // MARK: language
@@ -15,18 +16,20 @@ import SwiftUI
 let bundle = Bundle.main
 let setupDir = bundle.resourceURL!.appendingPathComponent("setup")
 /// AI_WORKER_LANG wins (en or vi), else the Mac's own language, else English: the same rule as INSTALL-Mac.command.
+/// The English / Tiếng Việt switch on the first screen changes it; the install writes it into user.json, so the plugin speaks it too.
 /// AI_WORKER_LANG thắng (en hoặc vi), không có thì theo ngôn ngữ của máy Mac, không nữa thì tiếng Anh: cùng quy tắc với INSTALL-Mac.command.
-let language: String = {
+/// Công tắc English / Tiếng Việt ở màn đầu đổi được nó; việc cài ghi nó vào user.json, nên plugin cũng nói ngôn ngữ đó.
+var language: String = {
   let env = ProcessInfo.processInfo.environment["AI_WORKER_LANG"] ?? ""
   let pick = env.isEmpty ? (Locale.preferredLanguages.first ?? "") : env
   return pick.hasPrefix("vi") ? "vi" : "en"
 }()
 let vietnamese: [String: String] = {
-  guard language == "vi", let url = bundle.url(forResource: "vi", withExtension: "json"), let data = try? Data(contentsOf: url) else { return [:] }
+  guard let url = bundle.url(forResource: "vi", withExtension: "json"), let data = try? Data(contentsOf: url) else { return [:] }
   return (try? JSONSerialization.jsonObject(with: data)) as? [String: String] ?? [:]
 }()
 func tx(_ text: String, _ params: [String: String] = [:]) -> String {
-  var out = vietnamese[text] ?? text
+  var out = language == "vi" ? vietnamese[text] ?? text : text
   for (k, v) in params { out = out.replacingOccurrences(of: "{\(k)}", with: v) }
   return out
 }
@@ -83,57 +86,105 @@ func runSteps(_ command: String, env extra: [String: String] = [:], line: @escap
 // MARK: state
 // MARK: trạng thái
 
-enum Page: Hashable { case welcome, claude, name, helpers, install, locate, done }
+/// The AI the person talks to and gives work to; it hands side jobs to the helper assistants.
+/// AI mà người dùng trò chuyện và giao việc; nó chia việc phụ cho các trợ lý.
+enum Lead: String { case claude, codex, cursor
+  var name: String {
+    switch self {
+    case .claude: return "Claude Code"
+    case .codex: return "Codex"
+    case .cursor: return "Cursor"
+    }
+  }
+  /// The account the Lead signs in with
+  /// Tài khoản mà Lead dùng để đăng nhập
+  var service: String {
+    switch self {
+    case .claude: return "Claude"
+    case .codex: return "ChatGPT"
+    case .cursor: return "Cursor"
+    }
+  }
+}
+enum Page: Hashable { case welcome, lead, account, helpers, install, locate, done }
 enum StepState { case waiting, running, done }
 enum Outcome { case ok, manual, failed }
+enum SignIn { case idle, waiting, ok, failed }
 
 struct Step: Identifiable {
   let id: String
   var state: StepState
-  var label: String {
+}
+
+/// A helper assistant: its key for install-steps.sh, its name and what it does
+/// Một trợ lý: khoá của nó cho install-steps.sh, tên và việc nó làm
+struct Helper: Identifiable {
+  let id: String
+  var name: String {
     switch id {
-    case "name": return tx("Save your name and language")
-    case "copy": return tx("Copy the plugin")
-    case "network": return tx("Check the connection to the team server")
-    case "register": return tx("Register the plugin with Claude Code")
-    case "helpers": return tx("Install the helper AI assistants")
-    case "page": return tx("Prepare the office page")
-    case "locate": return tx("Install the location app")
-    default: return id
+    case "codex": return tx("ChatGPT (Codex)")
+    case "claude": return "Claude Code"
+    case "gemma": return tx("Gemma (runs on this computer)")
+    default: return tx("Gemini (Antigravity)")
+    }
+  }
+  var detail: String {
+    switch id {
+    case "codex": return tx("Reviews code and finds bugs. You sign in to ChatGPT at the last step.")
+    case "claude": return tx("Writes and fixes long code, challenges plans.")
+    case "gemma": return tx("Handles sensitive data, which never leaves this computer. About 17 GB, downloaded in the background.")
+    default: return tx("Web research, with your own Google account.")
     }
   }
 }
 
 final class Installer: ObservableObject {
   @Published var page: Page = .welcome
+  @Published var lang = language { didSet { language = lang; NSApp.windows.first?.title = tx("Install AI Worker") } }
   // what probe found
   // những gì probe tìm thấy
   @Published var probed = false
   @Published var claude = ""
   @Published var hasApp = false
   @Published var account = ""
+  @Published var codex = ""
+  @Published var codexIn = false
+  @Published var codexAccount = ""
+  @Published var cursor = false
+  @Published var cursorAccount = ""
+  @Published var fullName = ""
+  @Published var login = ""
   @Published var askName = false
   @Published var hasName = false
+  @Published var board = false
+  @Published var devTools = true
   @Published var skipHelpers = false
   @Published var wantsLocate = false
   // the answers
   // các câu trả lời
+  @Published var lead: Lead = .claude
   @Published var name = ""
-  @Published var email = ""
-  @Published var codex = true
-  @Published var gemma = true
-  @Published var gemini = false
+  @Published var help: [String: Bool] = ["codex": true, "claude": true, "gemma": true, "gemini": false]
+  // a tool being installed from the AI Lead screen: its log, and why it did not install
+  // công cụ đang được cài từ màn AI Lead: nhật ký của nó, và lý do chưa cài được
+  @Published var busy = false
+  @Published var sideLog = ""
+  @Published var sideFailed = ""
+  @Published var claudeOpened = false
   // the install
   // việc cài
-  @Published var busy = false
+  @Published var installing = false
   @Published var steps: [Step] = []
   @Published var log = ""
   @Published var notes: [String] = []
   @Published var manual: [String] = []
   @Published var outcome: Outcome?
   @Published var codexCommand = ""
-  @Published var codexState = ""
+  @Published var codexSignIn: SignIn = .idle
   @Published var officePage = ""
+  @Published var openPage = true
+  @Published var skills = 0
+  @Published var boardNames = ""
   @Published var locatePath = ""
   /// "ok", "denied" or "none" once the location app has answered, empty before
   /// "ok", "denied" hoặc "none" khi app định vị đã trả lời, để trống trước đó
@@ -146,47 +197,129 @@ final class Installer: ObservableObject {
   }
 
   var pages: [Page] {
-    var out: [Page] = [.welcome, .claude]
-    if askName && !hasName { out.append(.name) }
+    var out: [Page] = [.welcome, .lead]
+    if askName && !hasName { out.append(.account) }
     if !skipHelpers { out.append(.helpers) }
     out.append(.install)
     if wantsLocate { out.append(.locate) }
     out.append(.done)
     return out
   }
-  var signedIn: Bool { !account.isEmpty }
-  var noClaude: Bool { probed && claude.isEmpty && !hasApp }
-  var emailOK: Bool {
-    let e = email.trimmingCharacters(in: .whitespaces)
-    return e.isEmpty || e.range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#, options: .regularExpression) != nil
+  var claudeHere: Bool { !claude.isEmpty || hasApp }
+  var claudeSignedIn: Bool { !account.isEmpty }
+  /// Whether the chosen Lead is on this computer: without it, the install cannot go on
+  /// Lead đã chọn có trên máy chưa: chưa có thì chưa cài tiếp được
+  var leadHere: Bool {
+    switch lead {
+    case .claude: return claudeHere
+    case .codex: return !codex.isEmpty
+    case .cursor: return cursor
+    }
   }
-  var nameOK: Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && emailOK }
+  /// The email of the Lead's account, empty when the Lead is not signed in
+  /// Email tài khoản của Lead, rỗng khi Lead chưa đăng nhập
+  var leadAccount: String {
+    switch lead {
+    case .claude: return account
+    case .codex: return codexIn ? codexAccount : ""
+    case .cursor: return cursorAccount
+    }
+  }
+  /// The helpers offered for this Lead: never the Lead itself
+  /// Các trợ lý cho Lead này: không bao giờ có chính Lead
+  var helpers: [Helper] {
+    switch lead {
+    case .claude: return ["codex", "gemma", "gemini"].map(Helper.init)
+    case .codex: return ["claude", "gemma", "gemini"].map(Helper.init)
+    case .cursor: return ["claude", "codex", "gemma", "gemini"].map(Helper.init)
+    }
+  }
+  var chosenHelpers: String {
+    let names = helpers.filter { help[$0.id] == true }.map(\.name)
+    return names.isEmpty ? tx("none chosen") : names.joined(separator: ", ")
+  }
+  /// Codex and Cursor on this computer that are not the Lead, and Claude Code when it is not: shown on the board (the same rule as install-steps.sh)
+  /// Codex và Cursor có trên máy mà không phải Lead, và Claude Code khi nó không phải Lead: hiện lên bảng (cùng quy tắc với install-steps.sh)
+  var others: String {
+    guard board else { return "" }
+    var out: [String] = []
+    if lead != .claude && !claude.isEmpty { out.append("Claude Code") }
+    if lead != .codex && !codex.isEmpty { out.append("Codex") }
+    if lead != .cursor && cursor { out.append("Cursor") }
+    return out.joined(separator: ", ")
+  }
+  /// The display name needs a second look: empty, or only the login name of the computer (an.nguyen)
+  /// Tên hiển thị cần xem lại: trống, hoặc chỉ là tên đăng nhập của máy (an.nguyen)
+  var nameNeedsLook: Bool {
+    let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    return n.isEmpty || n == login || !n.contains(" ")
+  }
+  var nameOK: Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-  func probe() {
-    busy = true
+  /// Looks at the computer again. Quiet: the screen does not show it is checking (the AI Lead screen does this every few seconds).
+  /// Xem lại máy. Quiet: màn hình không hiện đang kiểm (màn AI Lead làm việc này vài giây một lần).
+  func probe(quiet: Bool = false) {
+    if !quiet { busy = true }
     var found: [String: String] = [:]
     runSteps("probe", line: { l in
       if let eq = l.firstIndex(of: "=") { found[String(l[..<eq])] = String(l[l.index(after: eq)...]) }
     }, done: { _ in
+      let first = !self.probed
       self.claude = found["claude"] ?? ""
       self.hasApp = found["app"] == "1"
       self.account = found["account"] ?? ""
+      self.codex = found["codex"] ?? ""
+      self.codexIn = found["codexin"] == "1"
+      self.codexAccount = found["codexaccount"] ?? ""
+      self.cursor = found["cursor"] == "1"
+      self.cursorAccount = found["cursoraccount"] ?? ""
+      self.fullName = found["fullname"] ?? ""
+      self.login = found["login"] ?? ""
       self.askName = found["askname"] == "1"
       self.hasName = found["hasname"] == "1"
+      self.board = found["board"] == "1"
+      self.devTools = found["devtools"] != "0"
       self.skipHelpers = found["skiphelpers"] == "1"
       self.wantsLocate = found["locate"] == "1"
+      if first {
+        // the full name of the computer's account, never the computer's name; the person can change it
+        // tên đầy đủ của tài khoản máy, không bao giờ là tên máy tính; người dùng sửa được
+        self.name = self.fullName.isEmpty ? self.login : self.fullName
+        self.help["claude"] = self.claudeHere
+      }
       self.probed = true
-      self.busy = false
+      if !quiet { self.busy = false }
     })
   }
 
-  func installDesktop() {
+  /// Installs a missing Lead from the AI Lead screen: "desktop" (Claude), "codex" or "cursor".
+  /// Cài một Lead còn thiếu từ màn AI Lead: "desktop" (Claude), "codex" hoặc "cursor".
+  func installTool(_ command: String) {
     busy = true
-    log = ""
-    runSteps("desktop", line: { self.log += $0 + "\n" }, done: { _ in
+    sideLog = ""
+    sideFailed = ""
+    runSteps(command, line: { self.sideLog += $0 + "\n" }, done: { status in
       self.busy = false
+      if status != 0 { self.sideFailed = command }
       self.probe()
     })
+  }
+
+  func openClaude() {
+    claudeOpened = true
+    if hasApp {
+      _ = try? Process.run(URL(fileURLWithPath: "/usr/bin/open"), arguments: ["-a", "Claude"])
+    } else if !claude.isEmpty {
+      // only the claude command: it signs in through the browser
+      // chỉ có lệnh claude: nó đăng nhập qua trình duyệt
+      let p = Process()
+      p.executableURL = URL(fileURLWithPath: claude)
+      p.arguments = ["auth", "login", "--claudeai"]
+      p.standardInput = FileHandle.nullDevice
+      p.standardOutput = FileHandle.nullDevice
+      p.standardError = FileHandle.nullDevice
+      try? p.run()
+    }
   }
 
   func next() {
@@ -200,20 +333,20 @@ final class Installer: ObservableObject {
   }
 
   func install() {
-    busy = true
+    installing = true
     log = ""
     steps = []
     notes = []
     manual = []
-    let yn = { (b: Bool) in b ? "y" : "n" }
-    let env = ["AI_WORKER_NAME": name, "AI_WORKER_ACCOUNT": email.trimmingCharacters(in: .whitespaces),
-               "AI_WORKER_CODEX": yn(codex), "AI_WORKER_GEMMA": yn(gemma), "AI_WORKER_GEMINI": yn(gemini)]
+    outcome = nil
+    let yn = { (b: Bool?) in b == true ? "y" : "n" }
+    let env = ["AI_WORKER_LEAD": lead.rawValue, "AI_WORKER_NAME": name.trimmingCharacters(in: .whitespacesAndNewlines),
+               "AI_WORKER_CODEX": lead == .codex ? "n" : yn(help["codex"]), "AI_WORKER_GEMMA": yn(help["gemma"]),
+               "AI_WORKER_GEMINI": yn(help["gemini"]), "AI_WORKER_DEVTOOLS": devTools ? "y" : "n"]
     runSteps("install", env: env, line: { self.take($0) }, done: { status in
       for i in self.steps.indices where self.steps[i].state == .running { self.steps[i].state = status == 0 ? .done : .waiting }
       if self.outcome == nil { self.outcome = .failed }
-      self.busy = false
-      self.page = self.outcome != .failed && !self.locatePath.isEmpty ? .locate : .done
-      if self.outcome == .ok, !self.officePage.isEmpty { NSWorkspace.shared.open(URL(fileURLWithPath: self.officePage)) }
+      self.installing = false
     })
   }
 
@@ -234,8 +367,26 @@ final class Installer: ObservableObject {
     case "codex-login": codexCommand = value
     case "page": officePage = value
     case "locate": locatePath = value
+    case "skills": skills = Int(value) ?? 0
+    case "board": boardNames = value
     case "done": outcome = value == "ok" ? .ok : value == "manual" ? .manual : .failed
     default: log += line + "\n"
+    }
+  }
+
+  /// What a step is called on the Installing screen; nil for the quick ones that are not shown (name, copy, network).
+  /// Tên một bước trên màn Đang cài; nil với các bước nhanh không hiện (tên, chép, mạng).
+  func label(_ s: Step) -> String? {
+    switch s.id {
+    case "lead": return tx("AI Worker for {lead}", ["lead": lead.name])
+    case "skills": return tx("Skills")
+    case "helpers": return tx("Helper assistants: {names}", ["names": chosenHelpers])
+    case "board": return tx("Show {tools} on the team board", ["tools": others])
+    case "node": return tx("Node.js (for the coding tools)")
+    case "playwright": return tx("MCP Playwright (web testing)")
+    case "chromedevtools": return tx("MCP Chrome DevTools (console, network)")
+    case "locate": return tx("Install the location app")
+    default: return nil
     }
   }
 
@@ -276,7 +427,7 @@ final class Installer: ObservableObject {
   /// Đăng nhập ChatGPT sau khi cài: codex login mở trình duyệt rồi chờ ở đó, nên chạy riêng.
   func codexLogin() {
     guard !codexCommand.isEmpty else { return }
-    codexState = tx("Waiting for you to sign in in the browser…")
+    codexSignIn = .waiting
     let p = Process()
     p.executableURL = URL(fileURLWithPath: codexCommand)
     p.arguments = ["login"]
@@ -284,11 +435,102 @@ final class Installer: ObservableObject {
     p.standardOutput = FileHandle.nullDevice
     p.standardError = FileHandle.nullDevice
     p.terminationHandler = { proc in
-      DispatchQueue.main.async {
-        self.codexState = proc.terminationStatus == 0 ? tx("ChatGPT is signed in.") : tx("Sign-in not finished. You can try again.")
-      }
+      DispatchQueue.main.async { self.codexSignIn = proc.terminationStatus == 0 ? .ok : .failed }
     }
-    do { try p.run() } catch { codexState = tx("Sign-in not finished. You can try again.") }
+    do { try p.run() } catch { codexSignIn = .failed }
+  }
+
+  /// Closing from the last screen: the My sessions page opens now, when its box is ticked, instead of in the middle of the install.
+  /// Đóng từ màn hình cuối: trang Phiên của tôi mở lúc này, khi ô của nó được tích, thay vì mở giữa lúc cài.
+  func finish() {
+    if page == .done && outcome == .ok && openPage && !officePage.isEmpty {
+      NSWorkspace.shared.open(URL(fileURLWithPath: officePage))
+    }
+  }
+}
+
+// MARK: small pieces
+// MARK: các mảnh nhỏ
+
+/// A small rounded label next to a name: "Recommended", "signed in", "not installed".
+/// Nhãn bo tròn nhỏ cạnh một cái tên: "Khuyến nghị", "đã đăng nhập", "chưa cài".
+struct Tag: View {
+  let text: String
+  var color: Color = .secondary
+  var body: some View {
+    Text(text).font(.system(size: 11)).padding(.horizontal, 7).padding(.vertical, 1)
+      .foregroundColor(color).background(Capsule().fill(color.opacity(0.13)))
+  }
+}
+
+/// One choice drawn as a card: a radio button or a tick box, the name with its tags, one line under it.
+/// Một lựa chọn vẽ thành thẻ: nút tròn hoặc ô tích, tên kèm nhãn, một dòng bên dưới.
+struct Choice: View {
+  let selected: Bool
+  var radio = true
+  let title: String
+  var tags: [Tag] = []
+  let detail: String
+  let action: () -> Void
+  var body: some View {
+    Button(action: action) {
+      HStack(alignment: .top, spacing: 10) {
+        Image(systemName: radio ? (selected ? "largecircle.fill.circle" : "circle") : (selected ? "checkmark.square.fill" : "square"))
+          .foregroundColor(selected ? .accentColor : .secondary).font(.system(size: 15)).padding(.top, 1)
+        VStack(alignment: .leading, spacing: 2) {
+          HStack(spacing: 6) {
+            Text(title).fontWeight(.medium)
+            ForEach(Array(tags.enumerated()), id: \.offset) { _, t in t }
+          }
+          Text(detail).foregroundColor(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
+        }
+        Spacer(minLength: 0)
+      }
+      .padding(10)
+      .contentShape(Rectangle())
+      .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color.accentColor.opacity(0.07) : Color.clear))
+      .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? Color.accentColor : Color.secondary.opacity(0.3)))
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+/// A yellow box with what is missing and the buttons that fix it.
+/// Hộp vàng nói thứ còn thiếu và các nút để xử lý.
+struct Note<Buttons: View>: View {
+  let text: String
+  @ViewBuilder let buttons: Buttons
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text(text).fixedSize(horizontal: false, vertical: true)
+      HStack { buttons }
+    }
+    .padding(12)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.12)))
+    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.orange.opacity(0.4)))
+  }
+}
+
+/// One line of the Installing and Done screens: a tick, a spinner, an empty circle or a warning, then the text.
+/// Một dòng của màn Đang cài và Hoàn tất: dấu tích, vòng quay, vòng trống hoặc dấu cảnh báo, rồi tới chữ.
+struct Row: View {
+  enum Mark { case done, running, waiting, warn }
+  let mark: Mark
+  let text: String
+  var body: some View {
+    HStack(alignment: .top, spacing: 8) {
+      Group {
+        switch mark {
+        case .done: Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
+        case .running: ProgressView().controlSize(.small)
+        case .waiting: Image(systemName: "circle").foregroundColor(.secondary)
+        case .warn: Image(systemName: "exclamationmark.circle.fill").foregroundColor(.orange)
+        }
+      }
+      .frame(width: 18)
+      Text(text).foregroundColor(mark == .waiting ? .secondary : .primary).fixedSize(horizontal: false, vertical: true)
+    }
   }
 }
 
@@ -300,18 +542,18 @@ struct Sidebar: View {
   func title(_ p: Page) -> String {
     switch p {
     case .welcome: return tx("Introduction")
-    case .claude: return tx("Claude account")
-    case .name: return tx("Your name")
+    case .lead: return tx("AI Lead")
+    case .account: return tx("Account")
     case .helpers: return tx("Helper assistants")
     case .install: return tx("Installation")
     case .locate: return tx("Location")
-    case .done: return tx("Summary")
+    case .done: return tx("Done")
     }
   }
   /// The same left column as the Windows installers (server/menubar/windows-app/draw-installer-images.swift): a dark gradient with a large
-  /// faint G running off the left edge, the app's name and a short line, then the steps. It stays dark in light mode too.
+  /// faint G running off the left edge, the app's name, then the steps. It stays dark in light mode too.
   /// Cùng cột trái với bộ cài Windows (server/menubar/windows-app/draw-installer-images.swift): nền tối chuyển màu có chữ G lớn chìm
-  /// tràn ra mép trái, tên app và một dòng ngắn, rồi tới các bước. Cột luôn tối, kể cả khi máy dùng giao diện sáng.
+  /// tràn ra mép trái, tên app, rồi tới các bước. Cột luôn tối, kể cả khi máy dùng giao diện sáng.
   var body: some View {
     let pages = m.pages
     let current = pages.firstIndex(of: m.page) ?? 0
@@ -326,8 +568,7 @@ struct Sidebar: View {
         }
       VStack(alignment: .leading, spacing: 10) {
         Text("AI Worker").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
-        Text(tx("FOR CLAUDE CODE")).font(.system(size: 10, weight: .medium)).kerning(1.6).foregroundColor(.white.opacity(0.55))
-          .padding(.bottom, 22)
+          .padding(.bottom, 26)
         ForEach(Array(pages.enumerated()), id: \.offset) { i, p in
           HStack(spacing: 8) {
             Circle().fill(i == current ? Color.accentColor : .white.opacity(i < current ? 0.55 : 0.2))
@@ -352,19 +593,22 @@ struct Sidebar: View {
 struct Welcome: View {
   @ObservedObject var m: Installer
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      Text(tx("Welcome to the AI Worker installer")).font(.title2).bold()
-      Text(tx("AI Worker is a plugin for Claude Code: it shows your sessions and what AI costs, turns your team's procedures (SOPs) into skills, and keeps AI from leaking your passwords."))
-      Text(tx("This installer will:"))
-      VStack(alignment: .leading, spacing: 4) {
-        Text("• " + tx("check that Claude is installed and signed in"))
-        if m.askName && !m.hasName { Text("• " + tx("ask for your full name")) }
-        Text("• " + tx("copy the plugin and register it with Claude Code"))
-        if !m.skipHelpers { Text("• " + tx("install the helper AI assistants you choose")) }
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(alignment: .top) {
+        Text(tx("Install AI Worker")).font(.title2).bold()
+        Spacer()
+        Picker("", selection: $m.lang) {
+          Text("English").tag("en")
+          Text("Tiếng Việt").tag("vi") // i18n-allow
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
       }
-      if m.askName {
-        Text(tx("This package sends usage numbers (sessions, tokens, cost; NOT chat content or file names) to the team board."))
-          .foregroundColor(.secondary)
+      Text(tx("AI Worker helps the whole team use AI with less mess: see who is doing what and what it costs, hand side jobs to other AI assistants, and keep AI from leaking passwords or secret keys."))
+        .fixedSize(horizontal: false, vertical: true)
+      Text(tx("It takes about 5 minutes. You only confirm a few things; the installer does the rest."))
+      if m.board {
+        Text(tx("Only numbers (sessions, tokens, cost) go to the team board. No chat content, no file names."))
+          .foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
       }
       Spacer()
       Text(tx("Version {v}", ["v": version])).font(.footnote).foregroundColor(.secondary)
@@ -372,93 +616,135 @@ struct Welcome: View {
   }
 }
 
-struct ClaudeCheck: View {
+struct LeadPage: View {
+  @ObservedObject var m: Installer
+  // while Claude is chosen but not signed in, look again every few seconds: no Check again button
+  // khi chọn Claude mà chưa đăng nhập, xem lại vài giây một lần: không có nút Kiểm tra lại
+  let timer = Timer.publish(every: 3, on: .main, in: .common).autoconnect()
+  func claudeTag() -> Tag {
+    if m.claudeSignedIn { return Tag(text: tx("signed in"), color: .green) }
+    return m.claudeHere ? Tag(text: tx("not signed in"), color: .orange) : Tag(text: tx("not installed"))
+  }
+  func installedTag(_ here: Bool) -> Tag { here ? Tag(text: tx("installed"), color: .green) : Tag(text: tx("not installed")) }
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Text(tx("Choose the AI Lead")).font(.title2).bold()
+      Text(tx("The AI Lead is where you chat and give work. It hands side jobs to the helper assistants you choose at the next step. The installer has already looked for these tools on this computer."))
+        .foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+      if !m.probed {
+        HStack { ProgressView().controlSize(.small); Text(tx("Looking for AI tools on this computer…")) }
+      } else {
+        Choice(selected: m.lead == .claude, title: "Claude Code", tags: [Tag(text: tx("Recommended"), color: .green), claudeTag()],
+               detail: tx("The best Lead: writes good code, keeps going on long jobs without getting lost, needs fewer fixes.")) { m.lead = .claude; m.sideFailed = "" }
+        Choice(selected: m.lead == .codex, title: "Codex", tags: [installedTag(!m.codex.isEmpty)],
+               detail: tx("Uses your ChatGPT account.")) { m.lead = .codex; m.sideFailed = "" }
+        Choice(selected: m.lead == .cursor, title: "Cursor", tags: [m.busy && m.lead == .cursor ? Tag(text: tx("installing…"), color: .orange) : installedTag(m.cursor)],
+               detail: tx("A code editor with AI, uses your Cursor account.")) { m.lead = .cursor; m.sideFailed = "" }
+        missing
+        if !m.sideLog.isEmpty && (m.busy || !m.sideFailed.isEmpty) { LogView(text: m.sideLog) }
+      }
+      Spacer(minLength: 0)
+    }
+    .onReceive(timer) { _ in
+      if m.page == .lead && m.lead == .claude && m.claudeHere && !m.claudeSignedIn && !m.busy { m.probe(quiet: true) }
+    }
+  }
+  /// What the chosen Lead still needs, with the buttons that do it
+  /// Lead đã chọn còn thiếu gì, kèm các nút để làm
+  @ViewBuilder var missing: some View {
+    switch m.lead {
+    case .claude:
+      if !m.claudeHere {
+        Note(text: tx("Claude is not on this computer. The installer downloads Anthropic's official app and checks its signature before installing it.")) {
+          if m.busy { ProgressView().controlSize(.small); Text(tx("Downloading and installing Claude…")) }
+          else { Button(tx("Install Claude")) { m.installTool("desktop") } }
+        }
+      } else if !m.claudeSignedIn {
+        Note(text: m.hasApp ? tx("Claude is on this computer but not signed in. Open the Claude app and sign in; the installer notices by itself.")
+                            : tx("Claude Code is on this computer but not signed in. Sign in in the browser; the installer notices by itself.")) {
+          Button(m.hasApp ? tx("Open the Claude app") : tx("Sign in to Claude")) { m.openClaude() }
+          Button(tx("Later")) { m.next() }
+          if m.claudeOpened { ProgressView().controlSize(.small); Text(tx("Waiting for you to sign in…")).foregroundColor(.secondary) }
+        }
+      }
+    case .codex:
+      if m.codex.isEmpty {
+        Note(text: tx("Codex is not on this computer. The installer uses OpenAI's official installer.")) {
+          if m.busy { ProgressView().controlSize(.small); Text(tx("Installing Codex…")) }
+          else { Button(tx("Install Codex")) { m.installTool("codex") } }
+        }
+      }
+    case .cursor:
+      if !m.cursor {
+        Note(text: m.sideFailed == "cursor" ? tx("Cursor could not be installed from here. Download it from cursor.com, install it, then come back: the installer notices it.")
+                                            : tx("Cursor is not on this computer. The installer downloads the official app from cursor.com and checks its signature before installing it.")) {
+          if m.busy { ProgressView().controlSize(.small); Text(tx("Downloading and installing Cursor…")) }
+          else {
+            if m.sideFailed != "cursor" { Button(tx("Install Cursor")) { m.installTool("cursor") } }
+            Button(tx("Cursor download page")) { NSWorkspace.shared.open(URL(string: "https://cursor.com/download")!) }
+            if m.sideFailed == "cursor" { Button(tx("Look again")) { m.probe() } }
+          }
+        }
+      }
+    }
+  }
+}
+
+struct AccountPage: View {
   @ObservedObject var m: Installer
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      Text(tx("Claude account")).font(.title2).bold()
-      if !m.probed || m.busy {
-        HStack { ProgressView().controlSize(.small); Text(tx("Checking Claude on this computer…")) }
-        if !m.log.isEmpty { LogView(text: m.log) }
-      } else if m.noClaude {
-        Label(tx("Claude Desktop is not on this computer. It is needed to use this plugin."), systemImage: "exclamationmark.triangle.fill")
-          .foregroundColor(.orange)
-        Text(tx("Install it from Anthropic: the installer downloads the official app and checks it is signed by Anthropic. Installing means you accept Anthropic's terms."))
-        HStack {
-          Button(tx("Install Claude Desktop")) { m.installDesktop() }.keyboardShortcut(.defaultAction)
-          Button(tx("Download page")) { NSWorkspace.shared.open(URL(string: "https://claude.com/download")!) }
-        }
-        if !m.log.isEmpty { LogView(text: m.log) }
-      } else if m.signedIn {
-        Label(tx("Claude is signed in: {email}", ["email": m.account]), systemImage: "checkmark.circle.fill").foregroundColor(.green)
-      } else {
-        Label(tx("Claude does not look signed in on this computer."), systemImage: "person.crop.circle.badge.questionmark")
-        if m.hasApp {
-          Text(tx("In the Claude app: sign in with the account your team gave you, then click the Code tab once (so the app downloads Claude Code to this computer)."))
-          HStack {
-            Button(tx("Open the Claude app")) { _ = try? Process.run(URL(fileURLWithPath: "/usr/bin/open"), arguments: ["-a", "Claude"]) }
-            Button(tx("Check again")) { m.probe() }
+      Text(tx("Account")).font(.title2).bold()
+      Text(tx("Your {service} account on this computer, and the name shown on the team board.", ["service": m.lead.service])).foregroundColor(.secondary)
+      HStack(alignment: .top, spacing: 10) {
+        if m.leadAccount.isEmpty {
+          Image(systemName: "exclamationmark.circle.fill").foregroundColor(.orange)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(tx("{service} account", ["service": m.lead.service])).foregroundColor(.secondary).font(.callout)
+            Text(tx("Picked up by itself when you sign in to {service}; nothing to type.", ["service": m.lead.service]))
           }
         } else {
-          Text(tx("Later, open Terminal and type: claude auth login"))
-          Button(tx("Check again")) { m.probe() }
+          Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(tx("{service} account", ["service": m.lead.service])).foregroundColor(.secondary).font(.callout)
+            Text(m.leadAccount).fontWeight(.medium)
+          }
         }
-        Text(tx("You can also go on now and sign in later: the office picks up the account by itself.")).foregroundColor(.secondary)
+        Spacer(minLength: 0)
+      }
+      .padding(10)
+      .frame(maxWidth: 380, alignment: .leading)
+      .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.1)))
+      VStack(alignment: .leading, spacing: 4) {
+        Text(tx("Display name")).font(.callout).foregroundColor(.secondary)
+        TextField("", text: $m.name).textFieldStyle(.roundedBorder).frame(maxWidth: 380)
+          .overlay(RoundedRectangle(cornerRadius: 6).stroke(m.nameNeedsLook ? Color.orange : Color.clear, lineWidth: 2))
+        if m.nameNeedsLook {
+          Text(tx("Check this name: write your full name, as your team knows you.")).font(.footnote).foregroundColor(.orange)
+        }
       }
       Spacer()
     }
   }
 }
 
-struct NameForm: View {
+struct HelpersPage: View {
   @ObservedObject var m: Installer
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      Text(tx("Your name")).font(.title2).bold()
-      Text(tx("The team board shows your sessions under this name."))
-      TextField(tx("Full name"), text: $m.name).textFieldStyle(.roundedBorder).frame(maxWidth: 340)
-      if !m.signedIn {
-        Text(tx("Could not get the email of your Claude account. Signing in later is fine: the office will pick it up."))
-          .foregroundColor(.secondary)
-        TextField(tx("Claude account email (optional)"), text: $m.email).textFieldStyle(.roundedBorder).frame(maxWidth: 340)
-        if !m.emailOK {
-          Text(tx("That email does not look right (e.g. name@example.com).")).foregroundColor(.red).font(.footnote)
-        }
+    VStack(alignment: .leading, spacing: 10) {
+      Text(tx("Helpers for Lead {lead}", ["lead": m.lead.name])).font(.title2).bold()
+      Text(tx("{lead} is the Lead: it keeps the main work and hands side jobs to the helpers you tick.", ["lead": m.lead.name])).foregroundColor(.secondary)
+      ForEach(m.helpers) { h in
+        Choice(selected: m.help[h.id] == true, radio: false, title: h.name,
+               tags: h.id == "claude" ? [m.claudeSignedIn ? Tag(text: tx("ready"), color: .green) : Tag(text: tx("needs sign-in"), color: .orange)] : [],
+               detail: h.detail) { m.help[h.id] = !(m.help[h.id] ?? false) }
       }
-      Text(tx("You can edit it later at: {path}", ["path": "~/.local/share/ai-worker/user.json"])).font(.footnote).foregroundColor(.secondary)
-      Spacer()
+      if m.lead != .claude {
+        Text(tx("Handing jobs from {lead} to these helpers comes in a later version; the installer sets them up now.", ["lead": m.lead.name]))
+          .font(.footnote).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+      }
+      Spacer(minLength: 0)
     }
-  }
-}
-
-struct Helpers: View {
-  @ObservedObject var m: Installer
-  var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      Text(tx("Helper AI assistants")).font(.title2).bold()
-      Text(tx("Claude can hand side jobs to these assistants. Each one is installed with its official installer."))
-      Toggle(isOn: $m.codex) {
-        VStack(alignment: .leading) {
-          Text(tx("ChatGPT (Codex CLI)")).bold()
-          Text(tx("Reviews code and finds bugs. Needs your team's ChatGPT account: you sign in at the end.")).foregroundColor(.secondary)
-        }
-      }
-      Toggle(isOn: $m.gemma) {
-        VStack(alignment: .leading) {
-          Text(tx("Gemma (runs on this computer)")).bold()
-          Text(tx("Handles sensitive data without it leaving this computer. Only on a Mac with an Apple chip, 32 GB RAM and 25 GB free; about 17 GB downloaded in the background."))
-            .foregroundColor(.secondary)
-        }
-      }
-      Toggle(isOn: $m.gemini) {
-        VStack(alignment: .leading) {
-          Text(tx("Gemini (Antigravity CLI)")).bold()
-          Text(tx("Free, signed in with your own Google account, used only for web research.")).foregroundColor(.secondary)
-        }
-      }
-      Spacer()
-    }
-    .toggleStyle(.checkbox)
   }
 }
 
@@ -466,25 +752,18 @@ struct InstallProgress: View {
   @ObservedObject var m: Installer
   @State private var showLog = false
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Text(tx("Installing AI Worker")).font(.title2).bold()
-      let finished = m.steps.filter { $0.state == .done }.count
-      ProgressView(value: Double(finished), total: Double(max(m.steps.count, 1)))
-      ForEach(m.steps) { s in
-        HStack(spacing: 8) {
-          switch s.state {
-          case .done: Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
-          case .running: ProgressView().controlSize(.small)
-          case .waiting: Image(systemName: "circle").foregroundColor(.secondary)
-          }
-          Text(s.label).foregroundColor(s.state == .waiting ? .secondary : .primary)
-        }
+    VStack(alignment: .leading, spacing: 10) {
+      Text(m.installing ? tx("Installing") : tx("Installed")).font(.title2).bold()
+      let shown = m.steps.filter { m.label($0) != nil }
+      ProgressView(value: Double(shown.filter { $0.state == .done }.count), total: Double(max(shown.count, 1)))
+      ForEach(shown) { s in
+        Row(mark: s.state == .done ? .done : s.state == .running ? .running : .waiting, text: m.label(s) ?? "")
       }
-      if m.steps.contains(where: { $0.id == "helpers" && $0.state == .running }) {
-        Text(tx("The helper assistants may take a few minutes to download.")).font(.footnote).foregroundColor(.secondary)
+      if m.steps.contains(where: { $0.id == "node" }) {
+        Text(tx("The coding tools run last: on a slow network everything above is done first.")).font(.footnote).foregroundColor(.secondary)
       }
       Details(text: m.log, open: $showLog)
-      Spacer()
+      Spacer(minLength: 0)
     }
   }
 }
@@ -531,49 +810,91 @@ struct Locate: View {
 struct Summary: View {
   @ObservedObject var m: Installer
   @State private var showLog = false
+  var skillLine: String {
+    m.lead == .claude
+      ? tx("Skills installed, such as /make-skill (make a skill from your SOP), /qa-test (web testing), /draw-flow (diagrams). Type / in {lead} to see them all.", ["lead": m.lead.name])
+      : tx("Skills installed, such as /qa-test (web testing), /draw-flow (diagrams). Type / in {lead} to see them all.", ["lead": m.lead.name])
+  }
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      switch m.outcome {
-      case .ok:
-        Label(tx("AI Worker is installed"), systemImage: "checkmark.seal.fill").font(.title2.bold()).foregroundColor(.green)
-        Text(tx("Open (or reopen) Claude Code (the Code tab in the Claude app), then type /office to see the office."))
-        Text(tx("If it is already open: type /reload-plugins.")).foregroundColor(.secondary)
-      case .manual:
-        Label(tx("One more step in the Claude app"), systemImage: "hand.point.right.fill").font(.title2.bold())
-        Text(tx("This computer has the Claude app but the 'claude' command was not found. Open the Claude app > Code tab (start a new session if needed), then paste these commands into the chat box one at a time, pressing Enter after each:"))
-        ForEach(Array(m.manual.enumerated()), id: \.offset) { i, cmd in
-          HStack {
-            Text("\(i + 1).")
-            Text(cmd).font(.system(.body, design: .monospaced)).textSelection(.enabled)
-            Spacer()
-            Button(tx("Copy")) {
-              NSPasteboard.general.clearContents()
-              NSPasteboard.general.setString(cmd, forType: .string)
+    ScrollView {
+      VStack(alignment: .leading, spacing: 9) {
+        switch m.outcome {
+        case .manual:
+          Text(tx("One more step in the Claude app")).font(.title2).bold()
+          Text(tx("This computer has the Claude app but the 'claude' command was not found. Open the Claude app > Code tab (start a new session if needed), then paste these commands into the chat box one at a time, pressing Enter after each:"))
+            .fixedSize(horizontal: false, vertical: true)
+          ForEach(Array(m.manual.enumerated()), id: \.offset) { i, cmd in
+            HStack {
+              Text("\(i + 1).")
+              Text(cmd).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+              Spacer()
+              Button(tx("Copy")) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(cmd, forType: .string)
+              }
             }
           }
+          Text(tx("Then type /reload-plugins, then /me.")).foregroundColor(.secondary)
+        case .ok:
+          Text(tx("Done")).font(.title2).bold()
+          Row(mark: .done, text: tx("AI Worker for {lead}", ["lead": m.lead.name]))
+          if !m.skipHelpers { Row(mark: .done, text: tx("Helper assistants: {names}", ["names": m.chosenHelpers])) }
+          if m.devTools && m.steps.contains(where: { $0.id == "node" }) {
+            Row(mark: .done, text: tx("Coding tools: Node.js, MCP Playwright, MCP Chrome DevTools"))
+          }
+          if !m.boardNames.isEmpty {
+            Row(mark: .done, text: tx("{tools} now show on the team board (session counts only)", ["tools": m.boardNames]))
+            if m.boardNames.contains("Codex") || m.boardNames.contains("Cursor") {
+              Text(tx("To stop it: bash ~/.local/share/ai-worker/connector/install.sh --uninstall")).font(.footnote).foregroundColor(.secondary)
+                .textSelection(.enabled).padding(.leading, 26)
+            }
+          }
+          if m.skills > 0 { Row(mark: .done, text: skillLine) }
+          if m.lead == .cursor && m.cursorAccount.isEmpty { Row(mark: .warn, text: tx("Sign in to Cursor when you open it the first time")) }
+          if !m.claudeSignedIn && (m.lead == .claude || m.help["claude"] == true) {
+            Row(mark: .warn, text: tx("Sign in to Claude when you have a moment; AI Worker picks it up by itself"))
+          }
+          Group {
+            if m.lead == .claude {
+              Text(tx("Open Claude Code (the Code tab in the Claude app) and type /me to see your sessions. If it is already open, type /reload-plugins first."))
+            } else {
+              Text(m.board ? tx("Open {lead} as usual; your sessions show on the team board by themselves.", ["lead": m.lead.name])
+                           : tx("Open {lead} as usual.", ["lead": m.lead.name]))
+            }
+          }
+          .padding(.top, 6).fixedSize(horizontal: false, vertical: true)
+        default:
+          Label(tx("The install did not succeed"), systemImage: "xmark.octagon.fill").font(.title2.bold()).foregroundColor(.red)
+          Text(tx("Take a screenshot of this window, with the details open, and send it to your admin."))
         }
-        Text(tx("Then type /reload-plugins, then /office.")).foregroundColor(.secondary)
-      default:
-        Label(tx("The install did not succeed"), systemImage: "xmark.octagon.fill").font(.title2.bold()).foregroundColor(.red)
-        Text(tx("Take a screenshot of this window, with the details open, and send it to your admin."))
+        ForEach(m.notes, id: \.self) { n in Row(mark: .warn, text: n) }
+        if !m.codexCommand.isEmpty { chatGPT.padding(.top, 4) }
+        Details(text: m.log, open: $showLog)
       }
-      ForEach(m.notes, id: \.self) { n in
-        Label(n, systemImage: "exclamationmark.triangle").foregroundColor(.orange)
-      }
-      if !m.codexCommand.isEmpty {
-        HStack {
-          Button(tx("Sign in to ChatGPT")) { m.codexLogin() }
-          Text(m.codexState.isEmpty ? tx("Use your team's ChatGPT account (ask your admin if you do not have one).") : m.codexState)
-            .foregroundColor(.secondary)
-        }
-      }
-      if !m.officePage.isEmpty {
-        Button(tx("Open the office page")) { NSWorkspace.shared.open(URL(fileURLWithPath: m.officePage)) }
-      }
-      Details(text: m.log, open: $showLog)
-      Spacer()
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
     .onAppear { showLog = m.outcome == .failed }
+  }
+  @ViewBuilder var chatGPT: some View {
+    switch m.codexSignIn {
+    case .ok:
+      Row(mark: .done, text: tx("ChatGPT is signed in."))
+    case .waiting:
+      HStack(alignment: .top, spacing: 8) {
+        ProgressView().controlSize(.small)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(tx("Waiting for you to sign in in the browser…"))
+          Text(tx("The browser has opened OpenAI's sign-in page. Sign in to ChatGPT there, then come back here.")).font(.footnote).foregroundColor(.secondary)
+        }
+      }
+    default:
+      VStack(alignment: .leading, spacing: 4) {
+        Button(tx("Sign in to ChatGPT")) { m.codexLogin() }
+        if m.codexSignIn == .failed {
+          Text(tx("Sign-in not finished. You can try again, or later: open Terminal and type codex login.")).font(.footnote).foregroundColor(.secondary)
+        }
+      }
+    }
   }
 }
 
@@ -606,7 +927,7 @@ struct LogView: View {
           .frame(maxWidth: .infinity, alignment: .leading).padding(6)
         Color.clear.frame(height: 1).id("end")
       }
-      .frame(height: 140)
+      .frame(height: 120)
       .background(Color(nsColor: .textBackgroundColor))
       .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.3)))
       .onChange(of: text) { _ in proxy.scrollTo("end") }
@@ -618,8 +939,9 @@ struct Root: View {
   @ObservedObject var m: Installer
   var canContinue: Bool {
     switch m.page {
-    case .claude: return m.probed && !m.busy && !m.noClaude
-    case .name: return m.nameOK
+    case .lead: return m.probed && !m.busy && m.leadHere
+    case .account: return m.nameOK
+    case .install: return !m.installing
     case .locate: return !m.locating
     default: return !m.busy
     }
@@ -632,9 +954,9 @@ struct Root: View {
         Group {
           switch m.page {
           case .welcome: Welcome(m: m)
-          case .claude: ClaudeCheck(m: m)
-          case .name: NameForm(m: m)
-          case .helpers: Helpers(m: m)
+          case .lead: LeadPage(m: m)
+          case .account: AccountPage(m: m)
+          case .helpers: HelpersPage(m: m)
           case .install: InstallProgress(m: m)
           case .locate: Locate(m: m)
           case .done: Summary(m: m)
@@ -644,22 +966,31 @@ struct Root: View {
         .padding(24)
         Divider()
         HStack {
-          Spacer()
           if m.page == .done {
-            Button(tx("Close")) { NSApp.terminate(nil) }.keyboardShortcut(.defaultAction)
+            if m.outcome == .ok && !m.officePage.isEmpty {
+              Toggle(tx("Open My sessions when closing"), isOn: $m.openPage).toggleStyle(.checkbox)
+            }
+            Spacer()
+            Button(tx("Close")) { m.finish(); NSApp.terminate(nil) }.keyboardShortcut(.defaultAction)
+          } else if m.page == .install {
+            Spacer()
+            Button(tx("Continue")) { m.page = m.outcome != .failed && !m.locatePath.isEmpty ? .locate : .done }
+              .keyboardShortcut(.defaultAction).disabled(!canContinue)
           } else if m.page == .locate {
+            Spacer()
             Button(tx("Continue")) { m.page = .done }.keyboardShortcut(.defaultAction).disabled(!canContinue)
-          } else if m.page != .install {
+          } else {
+            Spacer()
             if m.page != .welcome { Button(tx("Go Back")) { m.back() }.disabled(m.busy) }
             let last = m.pages.firstIndex(of: m.page).map { m.pages[$0 + 1] == .install } ?? false
-            Button(last ? tx("Install") : tx("Continue")) { m.next() }
+            Button(m.page == .welcome ? tx("Start") : last ? tx("Install") : tx("Continue")) { m.next() }
               .keyboardShortcut(.defaultAction).disabled(!canContinue)
           }
         }
         .padding(14)
       }
     }
-    .frame(width: 720, height: 500)
+    .frame(width: 760, height: 560)
     .onAppear { m.probe() }
   }
 }
@@ -671,7 +1002,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   let model = Installer()
   var window: NSWindow!
   func applicationDidFinishLaunching(_ notification: Notification) {
-    window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 500), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+    window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 560), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
     window.title = tx("Install AI Worker")
     // the app's icon next to the title, like a document window: the window points at the app itself, with the app's icon on that button
     // biểu tượng của app cạnh tiêu đề, như cửa sổ tài liệu: cửa sổ trỏ tới chính app, nút đó mang biểu tượng của app
@@ -684,10 +1015,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     NSApp.activate(ignoringOtherApps: true)
   }
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-  /// Closing the window in the middle of the install would leave a half-copied plugin: ask first.
-  /// Đóng cửa sổ giữa lúc cài sẽ để lại plugin chép dở: hỏi trước.
+  /// Closing the window in the middle of the install would leave a half-copied plugin: ask first. From the last screen it closes like Close.
+  /// Đóng cửa sổ giữa lúc cài sẽ để lại plugin chép dở: hỏi trước. Từ màn hình cuối thì đóng như nút Đóng.
   func windowShouldClose(_ sender: NSWindow) -> Bool {
-    guard model.page == .install && model.busy else { return true }
+    if model.page == .done { model.finish(); return true }
+    guard model.page == .install && model.installing else { return true }
     let alert = NSAlert()
     alert.messageText = tx("The install is still running. Quit anyway?")
     alert.addButton(withTitle: tx("Keep installing"))

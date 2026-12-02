@@ -1075,23 +1075,22 @@
   function menubarSection() {
     const p = section(tx('Menu bar icon'), tx('For managers: who is waiting for an answer, without opening the board'))
     const row = o('div', 'qt-row')
-    // one button per system; a system with two kinds of file gets a drop-down, the recommended file first
-    // mỗi hệ điều hành một nút; hệ có hai kiểu file thì thành menu xổ xuống, file nên dùng đứng đầu
+    // one button per system with its one installer; a system that also has remote access gets a drop-down, the app first.
+    // The old .zip installers are offered only on a server that has no .dmg or .msi (the routes stay for older servers' links)
+    // mỗi hệ điều hành một nút với đúng một bộ cài; hệ có thêm truy cập từ xa thì thành menu xổ xuống, app đứng đầu.
+    // Bộ cài .zip cũ chỉ hiện khi máy chủ không có .dmg hay .msi (đường tải vẫn giữ cho liên kết của máy chủ cũ)
     const mac = [], windows = []
-    // the built macOS app also comes as a disk image when the server has one: drag it into Applications
-    // app macOS đã đóng gói có thêm bản ổ đĩa ảo khi máy chủ có: kéo vào Applications
-    // in a drop-down each entry is the file's own name, the recommended one marked
-    // trong menu xổ, mỗi dòng là chính tên file, file nên dùng có ghi chú
-    const pick = (name, recommended) => recommended ? tx('{file} (recommended)', { file: name }) : name
-    if (snapshot.menubarDmg) mac.push([pick('AI-Worker.dmg', true), '/menubar/install-mac.dmg', 'AI-Worker.dmg'])
-    mac.push([snapshot.menubarDmg ? pick('AI-Worker-mac.zip') : tx('Download for macOS'), '/menubar/install-mac.zip', 'AI-Worker-mac.zip'])
+    // the built macOS app as a disk image when the server has one (drag it into Applications), else the .zip
+    // app macOS đã đóng gói dạng ổ đĩa ảo khi máy chủ có (kéo vào Applications), không thì gói .zip
+    if (snapshot.menubarDmg) mac.push(['AI-Worker.dmg', '/menubar/install-mac.dmg', 'AI-Worker.dmg'])
+    else mac.push(['AI-Worker-mac.zip', '/menubar/install-mac.zip', 'AI-Worker-mac.zip'])
     // remote access, a tunnel to this server (packaging/tunnel): /admin from any network, for a Mac added with wg-phone.sh --add <name> <IP> --key
     // truy cập từ xa, một đường hầm tới máy chủ này (packaging/tunnel): /admin từ mọi mạng, cho máy Mac đã thêm bằng wg-phone.sh --add <tên> <IP> --key
     if (snapshot.menubarTunnelPkg) mac.push([tx('{file} (remote access)', { file: 'AI-Worker-tunnel.pkg' }), '/menubar/install-mac-tunnel.pkg', 'AI-Worker-tunnel.pkg'])
-    // Windows: AI Worker.msi when the server has it; the .zip (a .bat file) is the old installer, kept as a fallback
-    // Windows: gói AI Worker.msi khi máy chủ có; gói .zip (file .bat) là bản cũ, để dự phòng
-    if (snapshot.menubarMsi) windows.push([pick('AI-Worker.msi', true), '/menubar/install-windows.msi', 'AI-Worker.msi'])
-    windows.push([snapshot.menubarMsi ? pick('AI-Worker-windows.zip') : tx('Download for Windows'), '/menubar/install-windows.zip', 'AI-Worker-windows.zip'])
+    // Windows: AI Worker.msi when the server has it; only without it the old .zip (a .bat file)
+    // Windows: gói AI Worker.msi khi máy chủ có; chỉ khi không có mới dùng gói .zip cũ (file .bat)
+    if (snapshot.menubarMsi) windows.push(['AI-Worker.msi', '/menubar/install-windows.msi', 'AI-Worker.msi'])
+    else windows.push(['AI-Worker-windows.zip', '/menubar/install-windows.zip', 'AI-Worker-windows.zip'])
     // Ubuntu: the icon, then remote access for each architecture the server has (packaging/tunnel/build-deb.py)
     // Ubuntu: biểu tượng, rồi truy cập từ xa cho mỗi kiến trúc máy chủ có (packaging/tunnel/build-deb.py)
     const ubuntu = [[tx('Download for Ubuntu (.deb)'), '/menubar/install-ubuntu.deb', 'ai-worker-menubar.deb']]
@@ -1107,7 +1106,9 @@
       return link
     }
     for (const [title, list] of groups) {
-      if (list.length === 1) { row.append(fileLink('qt-button', list[0])); continue }
+      // a single file is a plain button named after its system ("Download for macOS"), not after the file
+      // một file duy nhất là nút thường mang tên hệ điều hành ("Tải cho macOS"), không phải tên file
+      if (list.length === 1) { row.append(fileLink('qt-button', [title || list[0][0], list[0][1], list[0][2]])); continue }
       const menu = o('details', 'qt-menu')
       menu.append(o('summary', 'qt-button', title + ' ▾'))
       const box = o('div', 'qt-menu-list')

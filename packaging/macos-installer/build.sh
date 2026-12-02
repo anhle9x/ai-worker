@@ -29,11 +29,10 @@ lipo -create "$BUILD/app-arm64" "$BUILD/app-x86_64" -output "$APP/Contents/MacOS
 # The plugin and only the Mac helper files go in the app, before signing: macOS runs a downloaded app from a random read-only folder, so it cannot use the setup/ next to it
 # Plugin và chỉ các file phụ cho Mac vào app, trước khi ký: macOS chạy app tải về từ một thư mục ngẫu nhiên chỉ đọc, nên app không dùng được setup/ bên cạnh
 cp -R "$SETUP/.claude-plugin" "$SETUP/ai-worker" "$APP/Contents/Resources/setup/"
-for f in lang.sh helpers.sh check-network.sh install-desktop.sh ASK-NAME; do
+for f in lang.sh install-steps.sh helpers.sh install-deps.sh merge-mcp.js check-network.sh install-desktop.sh install-cursor.sh ASK-NAME; do
   [ -f "$SETUP/$f" ] && cp "$SETUP/$f" "$APP/Contents/Resources/setup/"
 done
 [ -d "$SETUP/locate" ] && ditto "$SETUP/locate" "$APP/Contents/Resources/setup/locate"
-cp "$HERE/install-steps.sh" "$APP/Contents/Resources/setup/"
 cp "$HERE/vi.json" "$APP/Contents/Resources/vi.json"
 
 # the app's icon: the same outline G as the menu bar app

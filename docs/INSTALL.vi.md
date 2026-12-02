@@ -43,12 +43,14 @@ Khi chạm giới hạn, máy mới bị từ chối (`507 device limit reached`
    ```bash
    bash packaging/build.sh packaging/company.json
    ```
-   Được `dist/AI-Worker-<phiên bản>-company.zip`. Đóng gói trên máy Mac có Command Line Tools của Apple (`xcode-select --install`) thì có thêm bộ cài có cửa sổ cho Mac: `Install AI Worker.app` ở ngoài cùng file zip, và riêng app đó dạng `dist/AI-Worker-<phiên bản>-company-Mac.dmg`. Đóng gói ở máy khác thì zip chỉ có `INSTALL-Mac.command`. Cách app chạy, chữ ký và những gì nhân viên thấy lần đầu: [packaging/macos-installer/README.vi.md](../packaging/macos-installer/README.vi.md).
+   Được `dist/AI-Worker-<phiên bản>-company.zip`. Đóng gói trên máy Mac có Command Line Tools của Apple (`xcode-select --install`) thì có thêm bộ cài có cửa sổ cho Mac: `Install AI Worker.app` ở ngoài cùng file zip, và riêng app đó dạng `dist/AI-Worker-<phiên bản>-company-Mac.dmg`. Đóng gói ở máy khác thì zip chỉ có `INSTALL-Mac.command`. Cùng lệnh đó còn làm `dist/AI-Worker-<phiên bản>-company-Ubuntu.deb` (bộ cài nằm ở `/opt/ai-worker`, có mục "Finish AI Worker setup" trong menu ứng dụng). Cách app trên Mac chạy, chữ ký và những gì nhân viên thấy lần đầu: [packaging/macos-installer/README.vi.md](../packaging/macos-installer/README.vi.md).
+
+   Bộ cài cho nhân viên mặc định còn cài công cụ viết code (Node.js, MCP Playwright, MCP Chrome DevTools) vào AI Lead đã chọn, ở bước cuối. Nhóm không muốn thì đặt `"devTools": false` ở cấp ngoài cùng của `packaging/company.json` trước khi đóng gói.
 
    Muốn bảng nhận ra IP mới của một văn phòng kể cả khi không ai cùng chuyển (đường mạng đổi IP lúc nửa đêm), đặt `ROUTER_MARK=1` trong `ai-worker.env` của máy chủ rồi chạy lại `install.sh`, sau khi đã báo nhân viên (dòng trong ngoặc vuông ở `docs/employee-notice.vi.md`); máy có plugin từ 0.57.0 làm theo ngay từ lần gửi sau, không cần gói mới. `"routerMark": true` trong `"sharing"` làm điều tương tự từ gói, cho máy chủ cũ hơn. Khi đó mỗi máy gửi 6 ký tự lấy từ bản băm một chiều của MAC router; bảng học một router khi từ hai người trở lên đã gửi nó từ mạng đã gắn của một văn phòng trong hai ngày. Mặc định tắt.
    Muốn bảng tự đặt văn phòng mới, thêm `"locate": true` trong `"sharing"` trước khi đóng gói (khi đó bộ cài Mac cài một app nhỏ tên AI Worker, mở Location Services và để macOS hỏi một lần), và đặt `PLACE_HINT=1` trên máy chủ. Máy Mac khi đó chỉ gửi tên tỉnh đang ở, không bao giờ gửi toạ độ; từ hai người trở lên ở cùng một mạng mới trong cùng một tỉnh thì tạo một địa điểm mang tên tỉnh, đánh dấu "tự đặt". Cần bật Wi-Fi (không cần kết nối): máy Mac cắm dây mà tắt Wi-Fi thì không biết mình ở đâu. Dựng app một lần bằng `bash packaging/locate-mac/build-locate.sh` và giữ `packaging/locate-mac/build/`: app dựng lại là app mới với macOS và mọi máy Mac bị hỏi lại. Đây là dữ liệu cá nhân về nơi nhân viên đang ở: hãy báo họ trước.
-5. **Nhân viên cài.** Giải nén, bấm đúp `Install AI Worker` (Mac; hoặc gửi file `.dmg`), `INSTALL-Windows.bat`, hoặc `INSTALL-Mac.command` trên Mac khi gói không có app (trên Linux chạy `bash INSTALL-Linux.sh`), nhập họ tên. Gói có mã gửi nên chỉ phát trong nhóm.
-   Trên Windows còn có một file cài duy nhất, `AI-Worker-Plugin.msi`, do máy chủ điền sẵn địa chỉ và mã gửi của nó: xem [Gói cài plugin cho Windows (.msi)](#gói-cài-plugin-cho-windows-msi).
+5. **Nhân viên cài.** Mỗi hệ điều hành một file cài: Mac gửi file `.dmg`, nhân viên mở `Install AI Worker` (một cửa sổ); Windows dùng file `.msi` ([bên dưới](#gói-cài-plugin-cho-windows-msi)); Ubuntu dùng file `.deb` (gõ `sudo apt install ./AI-Worker-<phiên bản>-company-Ubuntu.deb` trong Terminal thì phần cài mở ngay; mở bằng App Center thì bấm **Finish AI Worker setup** trong menu ứng dụng). Giải nén gói rồi chạy trong Terminal cũng được: `INSTALL-Mac.command`, `INSTALL-Windows.bat`, `bash INSTALL-Linux.sh`. Lựa chọn đầu tiên là **AI Lead**: Claude Code (khuyến nghị), Codex hoặc Cursor; cái nào chưa có thì cài ngay trong bộ cài. Email lấy từ tài khoản của Lead nên không phải gõ gì; tên hiển thị điền sẵn bằng họ tên đầy đủ của tài khoản máy và sửa được. Gói có mã gửi nên chỉ phát trong nhóm.
+   `apt remove ai-worker` gỡ bộ cài; plugin trong thư mục người dùng vẫn còn.
 6. **Xem bảng.** Mở bảng trên trình duyệt: `https://<domain của bảng>` sau proxy HTTPS (ví dụ `https://aiworker.example.com`). Webhook chỉ nghe trong máy chủ, nên chưa dựng proxy thì chưa có địa chỉ nào để mở. Đăng nhập bằng mã OTP. Trang `/board` có cột Plugin cho biết máy nào chưa lên bản mới nhất.
 7. **Cài thêm bộ nhận Go** (tuỳ chọn; chỉ khi có hàng chục nghìn máy, xem [Chọn cách cài theo quy mô](#chọn-cách-cài-theo-quy-mô)). Một văn phòng bỏ qua bước này.
    - **Chuẩn bị:** một IP thứ hai cho máy chủ, hoặc một cổng khác trên cùng IP như 8443; một bản ghi DNS cho tên miền con của bộ nhận (ví dụ `ingest.example.com`) khi nó có tên riêng; một chứng chỉ TLS cho tên đó đặt dưới `/etc`, tài khoản `ai-worker` đọc được; cổng đã mở ở tường lửa. Trên máy giữ repo chạy `sh packaging/build-receiver.sh`, rồi chép lại `server/` lên máy chủ (không có Go thì lấy ba file ở trang Releases của dự án trên GitHub, đặt vào `server/receiver-bin/`).
@@ -62,8 +64,8 @@ Khi chạm giới hạn, máy mới bị từ chối (`507 device limit reached`
 
 ## Lệnh trên máy nhân viên
 
-- `/office`: mở bảng điều khiển các phiên trên máy.
-- `/office-pane`: mở bản 2D cạnh khung chat.
+- `/me`: mở bảng điều khiển các phiên trên máy.
+- `/me-pane`: mở bản 2D cạnh khung chat. `/office` và `/office-pane` tạm thời vẫn chạy, là tên cũ.
 - `/update`: kiểm tra và cài bản mới.
 - `/ai-worker:board`: số liệu của cả nhóm lấy từ bảng, ngay trong khung chat.
 - `/ai-worker:voice`: mở phần cài đặt đọc chính tả của máy và chỉ các bước.
@@ -73,15 +75,11 @@ Khi chạm giới hạn, máy mới bị từ chối (`507 device limit reached`
 
 Người làm việc trong Codex, Cursor hoặc Gemini CLI cũng hiện được trên cùng bảng, dù máy có Claude Code hay không. Việc này do một bộ nối nhỏ (`connectors/`) đảm nhận: một hook mà từng công cụ tự chạy khi mở phiên, khi gửi câu hỏi, khi công cụ xin duyệt, khi kết thúc lượt và khi đóng phiên.
 
-**Cài trên một máy.** Trong gói cho nhóm đã giải nén:
-
-- macOS: bấm đúp `INSTALL-Other-Tools-Mac.command`.
-- Ubuntu: mở Terminal trong thư mục đã giải nén rồi gõ `bash INSTALL-Other-Tools-Linux.sh`.
-- Windows: bấm đúp `INSTALL-Other-Tools-Windows.bat`.
+**Cài trên một máy.** Bộ cài cho nhân viên tự làm việc này: Codex và Cursor tìm thấy trên máy được nối với bảng khi dùng gói cho nhóm, không hỏi gì (màn hình Hoàn tất có báo, kèm cách tắt). Chọn Codex hoặc Cursor làm AI Lead thì bộ cài còn chép các skill dùng chung vào `~/.agents/skills`. Chỉ muốn cài bộ nối, chạy từ thư mục plugin: `bash ai-worker/connectors/install.sh` (Windows: `connectors\install.ps1`). Không có bảng nhóm thì `--skills-only` (Windows `-SkillsOnly`) chỉ chép skill.
 
 Nếu dùng bản sao của kho mã này thay cho gói: `bash connectors/install.sh --server https://aiworker.example.com` (Windows: `powershell -ExecutionPolicy Bypass -File connectors\install.ps1 -Server https://aiworker.example.com`); bộ cài sẽ hỏi khoá gửi.
 
-Bộ cài hỏi về từng công cụ nó tìm thấy trên máy. Nó thêm hook của mình vào cấu hình của chính công cụ đó (`~/.codex/hooks.json` hoặc `config.toml`, `~/.cursor/hooks.json`, `~/.gemini/settings.json`) và để nguyên mọi thứ khác trong đó; một bản sao của file như lúc trước được giữ ngay bên cạnh, tên kết thúc bằng `.ai-worker-backup`. File cấu hình nào nó không đọc được như JSON thuần thì không bị sửa: bộ cài in ra các hook để bạn tự thêm. Nó dùng đúng tên và email mà plugin đã có trên máy, nên một người vẫn là một dòng trên bảng. Khi được yêu cầu, nó chép thêm 23 skill của plugin vào `~/.agents/skills/`, thư mục mà cả ba công cụ đều đọc; `make-skill`, `improve-codebase-architecture` và `session-retro` dựa vào Claude Code nên không được chép. Skill nào bạn đã sửa sau khi được chép thì là của bạn: lần chạy sau không thay nó và `--uninstall` không gỡ nó, và bộ cài có báo. Muốn lấy lại bản của gói thì xoá thư mục của skill đó rồi chạy lại bộ cài.
+Bộ cài của bộ nối hỏi về từng công cụ nó tìm thấy trên máy (bộ cài cho nhân viên trả lời giúp). Nó thêm hook của mình vào cấu hình của chính công cụ đó (`~/.codex/hooks.json` hoặc `config.toml`, `~/.cursor/hooks.json`, `~/.gemini/settings.json`) và để nguyên mọi thứ khác trong đó; một bản sao của file như lúc trước được giữ ngay bên cạnh, tên kết thúc bằng `.ai-worker-backup`. File cấu hình nào nó không đọc được như JSON thuần thì không bị sửa: bộ cài in ra các hook để bạn tự thêm. Nó dùng đúng tên và email mà plugin đã có trên máy, nên một người vẫn là một dòng trên bảng. Khi được yêu cầu, nó chép thêm các skill dùng chung của plugin vào `~/.agents/skills/`, thư mục mà cả ba công cụ đều đọc; `make-skill`, `improve-codebase-architecture` và `session-retro` dựa vào Claude Code nên không được chép. Skill nào bạn đã sửa sau khi được chép thì là của bạn: lần chạy sau không thay nó và `--uninstall` không gỡ nó, và bộ cài có báo. Muốn lấy lại bản của gói thì xoá thư mục của skill đó rồi chạy lại bộ cài.
 
 **Codex hỏi một lần.** Codex chỉ chạy hook sau khi chủ máy đã xem qua: mở Codex, gõ `/hooks`, rồi bấm tin cậy bảy hook có lệnh kết thúc bằng `ai-worker-hook.sh`. Cursor và Gemini CLI nhận hook ở lần mở kế tiếp.
 
@@ -276,7 +274,7 @@ Thay cho gói zip, máy nhân viên Windows có thể cài từ một file duy n
    Kết quả đúng: `Fetched AI-Worker-Plugin.msi ...`, và file nằm trong `server/menubar/` (không đưa vào git). Chép `server/` lên máy chủ và chạy `install.sh` như thường lệ. File mang plugin của phiên bản lúc dựng: lấy lại sau mỗi lần phát hành.
 2. **Phát hành một lần** bằng `packaging/release.sh` trước khi phát file: máy chủ lấy khoá ký bản cập nhật từ bản phát hành mới nhất. Chưa phát hành thì plugin vẫn cài được nhưng không tự cập nhật bằng `/update`.
 3. **Tải:** trang Quản trị, mục **Plugin cho máy nhân viên (Windows)**, nút **Tải AI-Worker-Plugin.msi**. Mục này chỉ hiện khi máy chủ có file. Lần tải nào cũng được ghi vào nhật ký Quản trị ("Tải gói cài plugin cho nhân viên"). File có mã gửi, như gói zip cho nhóm: chỉ phát trong nhóm.
-4. **Trên máy nhân viên:** mở file và bấm **Install**. Nếu Windows báo "Windows protected your PC" (file chưa được ký), bấm **More info**, rồi **Run anyway**. Để nguyên ô **Finish the setup now** và bấm **Finish**: một cửa sổ làm đúng các bước của `INSTALL-Windows.bat` (Claude đã đăng nhập, họ tên, đăng ký plugin với Claude Code). Kết quả đúng: cửa sổ kết thúc bằng "Xong. Mở (hoặc mở lại) Claude Code, rồi gõ /office". Chạy lại cửa sổ này được từ menu Start, **Finish AI Worker setup**, ví dụ sau khi cài im lặng (`msiexec /i AI-Worker-Plugin.msi /qn`, không có màn hình cuối).
+4. **Trên máy nhân viên:** mở file và bấm **Install**. Nếu Windows báo "Windows protected your PC" (file chưa được ký), bấm **More info**, rồi **Run anyway**. Để nguyên ô **Finish the setup now** và bấm **Finish**: một cửa sổ console chạy `INSTALL-Windows.bat` (ngôn ngữ, AI Lead, tài khoản, trợ lý, cài đặt). Kết quả đúng: cửa sổ kết thúc bằng thông báo Hoàn tất và mở được trang Phiên của tôi. Chạy lại cửa sổ này được từ menu Start, **Finish AI Worker setup**, ví dụ sau khi cài im lặng (`msiexec /i AI-Worker-Plugin.msi /qn`, không có màn hình cuối).
 5. **Cập nhật** vẫn bằng `/update`. Cài `.msi` mới hơn đè lên bản cũ thì plugin vẫn giữ nguyên; chạy lại bước cài không bao giờ đưa về plugin cũ hơn bản `/update` đã cài.
 6. **Gỡ cài:** Settings > Apps > **AI Worker plugin** > Uninstall. Việc gỡ bỏ đăng ký plugin khỏi Claude Code và xoá thư mục plugin cùng `company.json`; dữ liệu riêng của người dùng trong `%USERPROFILE%\.local\share\ai-worker` được giữ.
 
@@ -286,7 +284,7 @@ Cần nhớ: file chưa được ký, và để nguyên cách này thì không k
 
 Quản lý thấy ngay trên thanh menu có bao nhiêu người đang chờ trả lời, không cần mở bảng: app riêng trên macOS, app cạnh đồng hồ trên Windows (cài từ file .msi, không cần quyền quản trị), biểu tượng trên thanh trên cùng của Ubuntu (gói .deb). Bấm vào là mở khung nhỏ có Đang chờ, Đang làm, Hạn mức, Chi phí hôm nay và Cài đặt. Chi tiết: [docs/menu-bar-spec.vi.md](menu-bar-spec.vi.md).
 
-- **Tải về:** trang Quản trị, mục "Biểu tượng thanh menu": "Tải cho macOS ▾" (.dmg khi máy chủ có app đã dựng, và .zip), "Tải cho Windows ▾" (.msi, và file cài PowerShell cũ "AI-Worker-windows.zip"), "Tải cho Ubuntu (.deb)". Chưa đặt `MENUBAR_MAC_APP` thì "Tải cho macOS" phát gói cài dựa trên SwiftBar, không phải app.
+- **Tải về:** trang Quản trị, mục "Biểu tượng thanh menu": "Tải cho macOS" (.dmg khi máy chủ có app đã dựng, không thì .zip; thành menu xổ xuống có AI-Worker-tunnel.pkg khi có truy cập từ xa), "Tải cho Windows" (.msi khi máy chủ có, không thì file cài PowerShell cũ "AI-Worker-windows.zip"), "Tải cho Ubuntu (.deb)". Các file .zip cũ chỉ hiện khi máy chủ không có .dmg hay .msi. Chưa đặt `MENUBAR_MAC_APP` thì "Tải cho macOS" phát gói cài dựa trên SwiftBar, không phải app.
 - **Ubuntu:** mở file .deb bằng App Center, hoặc `sudo apt install ./ai-worker-menubar.deb`; apt tự cài thư viện AppIndicator, biểu tượng tự chạy mỗi lần đăng nhập, `sudo apt remove ai-worker-menubar` là gỡ.
 - **Ghép máy:** quản lý bấm biểu tượng rồi nhập tài khoản và mã 6 số của chính mình; mỗi tài khoản ghép tối đa 2 máy. Quản lý chưa có tài khoản thì đọc mã trên biểu tượng cho quản trị nhập ở mục Thiết bị và khoá đã ghép.
 - **App macOS được dựng một lần cho mỗi nhóm** trên một máy Mac có Command Line Tools của Apple, rồi máy chủ phát app đó:
@@ -482,9 +480,9 @@ Máy nhân viên hỏi máy chủ tối đa 4 giờ một lần, thất bại th
 
 Chỉ gói cho nhóm mới gửi; gói thường không gửi gì. Số liệu lên máy chủ của nhóm, không gửi cho bên ngoài.
 
-**Có gửi:** họ tên, email tài khoản Claude và email nhập lúc cài, mã máy ngẫu nhiên, dấu máy (mã phần cứng đã băm một chiều, để nhận ra cùng máy khi cài lại plugin, không hiện trên bảng), IP nội bộ, số phiên mở, đang làm, chờ trả lời, mô hình đang dùng, hạn mức tài khoản Claude, token và chi phí theo giờ, số việc giao cho từng trợ lý, tên loại trợ lý phụ đang chạy, trợ lý có trên máy, phiên bản plugin, mỗi giờ plugin đã chặn hay hỏi lại bao nhiêu lần (chỉ số đếm, không có nội dung), và, chỉ nơi đã bật, dấu router (6 ký tự hex của bản băm có muối từ MAC router; `ROUTER_MARK=1` hoặc `"routerMark": true`) và tỉnh mà máy Mac có app định vị đang ở (`PLACE_HINT=1`, không bao giờ là toạ độ). Máy chủ tự ghi thêm IP công cộng của máy gửi, và nhớ các IP nội bộ mỗi máy đã dùng trong 30 ngày. Máy chủ cộng chi phí, token và số việc thành một con số tổng cho mỗi người mỗi ngày và giữ các tổng đó tối đa 13 tháng.
+**Có gửi:** họ tên, email tài khoản của AI Lead (Claude, Codex hoặc Cursor), mã máy ngẫu nhiên, dấu máy (mã phần cứng đã băm một chiều, để nhận ra cùng máy khi cài lại plugin, không hiện trên bảng), IP nội bộ, số phiên mở, đang làm, chờ trả lời, mô hình đang dùng, hạn mức tài khoản Claude, token và chi phí theo giờ, số việc giao cho từng trợ lý, tên loại trợ lý phụ đang chạy, trợ lý có trên máy, phiên bản plugin, mỗi giờ plugin đã chặn hay hỏi lại bao nhiêu lần (chỉ số đếm, không có nội dung), và, chỉ nơi đã bật, dấu router (6 ký tự hex của bản băm có muối từ MAC router; `ROUTER_MARK=1` hoặc `"routerMark": true`) và tỉnh mà máy Mac có app định vị đang ở (`PLACE_HINT=1`, không bao giờ là toạ độ). Máy chủ tự ghi thêm IP công cộng của máy gửi, và nhớ các IP nội bộ mỗi máy đã dùng trong 30 ngày. Máy chủ cộng chi phí, token và số việc thành một con số tổng cho mỗi người mỗi ngày và giữ các tổng đó tối đa 13 tháng.
 
-**Bộ nối cho Codex, Cursor và Gemini CLI gửi:** họ tên và email gõ lúc cài, một mã máy ngẫu nhiên, thời điểm, và với mỗi công cụ là số phiên đang mở, đang làm và đang chờ. Máy chủ tự ghi IP công cộng của máy gửi. Ngoài ra không gửi gì khác. Trên máy, `~/.local/share/ai-worker/connector/` chứa khoá gửi (file chỉ tài khoản đó đọc được), mỗi phiên đang mở một dòng kèm mã phiên của chính công cụ, và báo cáo gần nhất. Mỗi công cụ đưa cho hook sự kiện của nó, trong đó có câu hỏi hoặc câu trả lời; hook đọc mã phiên và việc câu cuối có kết thúc bằng dấu hỏi hay không, và không giữ lại câu hỏi lẫn câu trả lời.
+**Bộ nối cho Codex, Cursor và Gemini CLI gửi:** họ tên và email bộ cài đã lưu, một mã máy ngẫu nhiên, thời điểm, và với mỗi công cụ là số phiên đang mở, đang làm và đang chờ. Máy chủ tự ghi IP công cộng của máy gửi. Ngoài ra không gửi gì khác. Trên máy, `~/.local/share/ai-worker/connector/` chứa khoá gửi (file chỉ tài khoản đó đọc được), mỗi phiên đang mở một dòng kèm mã phiên của chính công cụ, và báo cáo gần nhất. Mỗi công cụ đưa cho hook sự kiện của nó, trong đó có câu hỏi hoặc câu trả lời; hook đọc mã phiên và việc câu cuối có kết thúc bằng dấu hỏi hay không, và không giữ lại câu hỏi lẫn câu trả lời.
 
 **Không gửi:** nội dung chat, câu hỏi, câu trả lời, tiêu đề chat, tên file, nội dung file, tên thư mục dự án, mô tả việc giao trợ lý.
 
@@ -498,9 +496,9 @@ Tắt gửi trên một máy: thêm `"sharing": { "enabled": false }` vào `~/.l
 
 Sản phẩm có tiếng Anh và tiếng Việt.
 
-- **Các trang** (trang văn phòng trên máy, bảng nhóm, trang quản trị): mỗi trang có nút chuyển EN / VI ở trên cùng, lựa chọn được nhớ trong trình duyệt. Lần đầu, trang theo ngôn ngữ của trình duyệt.
+- **Các trang** (trang Phiên của tôi trên máy, bảng nhóm, trang quản trị): mỗi trang có nút chuyển EN / VI ở trên cùng, lựa chọn được nhớ trong trình duyệt. Lần đầu, trang theo ngôn ngữ của trình duyệt.
 - **Plugin:** file cài ghi trường `language` (`"en"` hoặc `"vi"`) vào `~/.local/share/ai-worker/user.json`, plugin đọc trường này. Có thể sửa tay trường đó. Biến môi trường `AI_WORKER_LANG` (`en` hoặc `vi`) thắng giá trị trong file.
-- **File cài:** `AI_WORKER_LANG=en` hoặc `vi` để ép ngôn ngữ; không đặt thì file cài theo ngôn ngữ của máy (trên Mac hỏi macOS, trên Windows lấy ngôn ngữ Windows), không có nữa thì tiếng Anh.
+- **File cài:** `AI_WORKER_LANG=en` hoặc `vi` để ép ngôn ngữ. App trên Mac có nút chuyển English / Tiếng Việt ở màn hình đầu, ban đầu theo ngôn ngữ của Mac. Bộ cài Windows và Ubuntu hỏi "Language / Ngôn ngữ" trước tiên (mặc định tiếng Anh).
 - **Máy chủ:** ngôn ngữ của mỗi trang là lựa chọn của người xem trước; `DEFAULT_LANG` (`en` hoặc `vi`) trong `/etc/ai-worker.env` đặt ngôn ngữ cho người chưa chọn, không đặt thì theo ngôn ngữ trình duyệt, rồi tiếng Anh.
 
 ## Tuỳ chỉnh và chi phí
@@ -509,7 +507,7 @@ Sản phẩm có tiếng Anh và tiếng Việt.
 
 Chi phí là con số Claude Code tính theo bảng giá API. Dùng gói thuê bao thì đây là chi phí quy đổi để so sánh, không phải số tiền bị trừ thật.
 
-Không có Gemini, ChatGPT hay Gemma thì plugin vẫn chạy với mình Claude. File cài hỏi cài trợ lý nào. Gemma chỉ được cài trên máy chạy nổi `gemma4:26b` (xem "Gemma trên máy chủ").
+Không có Gemini, ChatGPT hay Gemma thì plugin vẫn chạy với mình Claude. File cài hỏi cài trợ lý nào (danh sách tuỳ AI Lead; với Codex hoặc Cursor làm Lead, giao việc cho trợ lý sẽ có ở bản sau). Gemma chỉ được cài trên máy chạy nổi `gemma4:26b` (xem "Gemma trên máy chủ").
 
 Không có máy chủ nhưng có ổ dùng chung: bỏ `webhook`, ghi `folders` là đường dẫn ổ đã gắn. Cách này không có trang quản trị và không tự cập nhật.
 

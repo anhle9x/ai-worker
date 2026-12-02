@@ -166,7 +166,6 @@ window.I18n.add({
   'Download for macOS': 'Tải cho macOS',
   'Extension for Chrome, Edge': 'Tiện ích Chrome, Edge',
   'Chrome, Edge: unzip somewhere it will stay (for example Documents), open chrome://extensions (edge://extensions), turn on Developer mode, click Load unpacked and pick the AI-Worker-extension folder. Click the icon, enter this board\'s address and read the 8-digit code to an admin, who approves it in Paired devices and keys above.': 'Chrome, Edge: giải nén vào chỗ cố định (ví dụ Documents), mở chrome://extensions (edge://extensions), bật Developer mode, bấm Load unpacked rồi chọn thư mục AI-Worker-extension. Bấm biểu tượng, nhập địa chỉ bảng này và đọc mã 8 số cho quản trị duyệt ở mục Thiết bị và khoá đã ghép phía trên.',
-  '{file} (recommended)': '{file} (Khuyến nghị)',
   '{file} (remote access)': '{file} (truy cập từ xa)',
   'Remote access': 'Truy cập từ xa',
   'Open the Admin page from home or a cafe, from your own computer with the remote access package installed (Mac or Ubuntu)': 'Mở trang Quản trị khi ở nhà hay quán cà phê, từ máy của chính bạn đã cài gói truy cập từ xa (Mac hoặc Ubuntu)',

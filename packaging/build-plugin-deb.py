@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+# Builds the Ubuntu installer of the AI Worker plugin, one .deb, from the setup/ folder packaging/build.sh makes, with the standard library
+# only. Usage: python3 build-plugin-deb.py <setup folder> <INSTALL-Linux.sh> <out.deb>
+# The package puts the installer in /opt/ai-worker (apt installs it for the whole computer, with the computer's password) and adds the
+# menu entry "Finish AI Worker setup". That entry runs INSTALL-Linux.sh in a Terminal as the person signed in, because the plugin goes
+# into their own home folder, like "Finish AI Worker setup" of the Windows .msi. apt remove takes the installer away; the plugin in the
+# home folder stays, as it does on Windows.
+# Dựng bộ cài Ubuntu của plugin AI Worker, một file .deb, từ thư mục setup/ mà packaging/build.sh tạo, chỉ bằng thư viện chuẩn.
+# Cách dùng: python3 build-plugin-deb.py <thư mục setup> <INSTALL-Linux.sh> <file.deb>
+# Gói đặt bộ cài vào /opt/ai-worker (apt cài cho cả máy, bằng mật khẩu máy) và thêm mục menu "Finish AI Worker setup". Mục đó chạy
+# INSTALL-Linux.sh trong Terminal bằng tài khoản đang đăng nhập, vì plugin nằm trong thư mục nhà của người đó, giống "Finish AI Worker
+# setup" của gói .msi trên Windows. apt remove gỡ bộ cài; plugin trong thư mục nhà vẫn ở lại, như trên Windows.
+import hashlib
+import io
+import json
+import os
+import sys
+import tarfile
+
+NAME = "ai-worker"
+OPT = "opt/" + NAME
+MTIME = 1767225600
+# The Windows installer files next to the plugin stay out: the .deb is for Ubuntu only. The plugin itself goes in whole.
+# Các file cài Windows cạnh plugin để ngoài: gói .deb chỉ cho Ubuntu. Bản thân plugin vào nguyên vẹn.
+SKIP_SUFFIXES = (".ps1", ".cmd", ".bat")
+
+# The Vietnamese name of the menu entry, as escapes: only dictionaries and comments hold Vietnamese text in code (tests/check-i18n.py)
+# Tên tiếng Việt của mục menu, viết bằng mã thoát: trong mã chỉ từ điển và chú thích mới chứa chữ tiếng Việt (tests/check-i18n.py)
+VI_NAME = "Ho\u00e0n t\u1ea5t c\u00e0i AI Worker"
+VI_COMMENT = "Ch\u1ecdn AI Lead v\u00e0 tr\u1ee3 l\u00fd, r\u1ed3i c\u00e0i AI Worker cho t\u00e0i kho\u1ea3n c\u1ee7a b\u1ea1n"
+DESKTOP = """[Desktop Entry]
+Type=Application
+Name=Finish AI Worker setup
+Name[vi]=%s
+Comment=Choose your AI Lead and helpers, then install AI Worker for your account
+Comment[vi]=%s
+Exec=bash /%s/INSTALL-Linux.sh
+Icon=/%s/icon.png
+Terminal=true
+Categories=Development;Utility;
+""" % (VI_NAME, VI_COMMENT, OPT, OPT)
+
+# apt runs this as root. Installed from a Terminal with sudo, it opens the finish window for the person who typed it, as that person;
+# installed from App Center there is no such person to find, and the menu entry is there instead.
+# apt chạy file này bằng root. Cài từ Terminal bằng sudo thì nó mở cửa sổ hoàn tất cho đúng người đã gõ lệnh, bằng tài khoản của họ;
+# cài từ App Center thì không tìm ra người đó, và mục menu nằm sẵn ở đó.
+POSTINST = """#!/bin/sh
+set -e
+command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q /usr/share/applications || true
+if [ "$1" = configure ] && [ -n "${SUDO_UID:-}" ] && [ "$SUDO_UID" != 0 ] && [ -S "/run/user/$SUDO_UID/bus" ]; then
+  user=$(getent passwd "$SUDO_UID" | cut -d: -f1)
+  [ -n "$user" ] && runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$SUDO_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$SUDO_UID/bus" \\
+    DISPLAY="${DISPLAY:-:0}" gio launch /usr/share/applications/ai-worker-setup.desktop >/dev/null 2>&1 &
+fi
+exit 0
+"""
+
+
+def tar_gz(entries: list) -> bytes:
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz", format=tarfile.GNU_FORMAT) as tar:
+        made = set()
+        for path, data, mode in entries:
+            parts = path.split("/")[:-1]
+            for i in range(1, len(parts) + 1):
+                d = "/".join(parts[:i])
+                if d and d not in made:
+                    made.add(d)
+                    info = tarfile.TarInfo("./" + d)
+                    info.type, info.mode, info.mtime = tarfile.DIRTYPE, 0o755, MTIME
+                    tar.addfile(info)
+            info = tarfile.TarInfo("./" + path)
+            info.size, info.mode, info.mtime = len(data), mode, MTIME
+            tar.addfile(info, io.BytesIO(data))
+    return out.getvalue()
+
+
+def files_of(setup: str, installer: str, icon: str) -> list:
+    """Every file of the installer as (path in the package, bytes, mode): setup/ under /opt/ai-worker/setup, the menu entry, the icon.
+    Mọi file của bộ cài dạng (đường dẫn trong gói, nội dung, quyền): setup/ vào /opt/ai-worker/setup, mục menu, biểu tượng."""
+    out = []
+    with open(installer, "rb") as f:
+        out.append((OPT + "/INSTALL-Linux.sh", f.read(), 0o755))
+    for root, dirs, names in os.walk(setup):
+        dirs.sort()
+        for n in sorted(names):
+            if (root == setup and n.endswith(SKIP_SUFFIXES)) or n == ".DS_Store":
+                continue
+            full = os.path.join(root, n)
+            if os.path.islink(full):
+                continue
+            rel = os.path.relpath(full, setup).replace(os.sep, "/")
+            with open(full, "rb") as f:
+                data = f.read()
+            executable = n.endswith(".sh") or os.access(full, os.X_OK)
+            # company.json holds the board's send code: readable by everyone on the computer, as the plugin copy in a home folder is to its owner
+            # company.json chứa mã gửi của bảng: ai trên máy cũng đọc được, như bản plugin trong thư mục nhà đọc được với chủ của nó
+            out.append((OPT + "/setup/" + rel, data, 0o755 if executable else 0o644))
+    out.append(("usr/share/applications/ai-worker-setup.desktop", DESKTOP.encode(), 0o644))
+    if icon and os.path.isfile(icon):
+        with open(icon, "rb") as f:
+            out.append((OPT + "/icon.png", f.read(), 0o644))
+    return out
+
+
+def build(setup: str, installer: str, out_path: str, icon: str = "") -> str:
+    with open(os.path.join(setup, "ai-worker", ".claude-plugin", "plugin.json")) as f:
+        version = json.load(f)["version"]
+    files = files_of(setup, installer, icon)
+    control = ("Package: %s\nVersion: %s\nArchitecture: all\nMaintainer: AI Worker <noreply@localhost>\nSection: devel\nPriority: optional\n"
+               "Depends: bash, curl, perl, xdg-utils\nInstalled-Size: %d\nDescription: AI Worker installer\n"
+               " Installs AI Worker for Claude Code, Codex or Cursor in the home folder of the person signed in:\n"
+               " open \"Finish AI Worker setup\" from the app menu after installing this package.\n"
+               ) % (NAME, version, max(1, sum(len(d) for _, d, _ in files) // 1024))
+    md5 = "".join("%s  %s\n" % (hashlib.md5(d).hexdigest(), p) for p, d, _ in files)
+    members = [("debian-binary", b"2.0\n"),
+               ("control.tar.gz", tar_gz([("control", control.encode(), 0o644), ("md5sums", md5.encode(), 0o644),
+                                          ("postinst", POSTINST.encode(), 0o755)])),
+               ("data.tar.gz", tar_gz(files))]
+    with open(out_path, "wb") as out:
+        out.write(b"!<arch>\n")
+        for name, data in members:
+            out.write(("%-16s%-12d%-6d%-6d%-8s%-10d`\n" % (name, MTIME, 0, 0, "100644", len(data))).encode())
+            out.write(data + (b"\n" if len(data) % 2 else b""))
+    return out_path
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4:
+        sys.exit("usage: build-plugin-deb.py <setup folder> <INSTALL-Linux.sh> <out.deb>")
+    here = os.path.dirname(os.path.abspath(__file__))
+    print(build(sys.argv[1], sys.argv[2], sys.argv[3], os.path.join(here, "..", "server", "menubar", "icons", "app-icon.png")))

@@ -10,6 +10,11 @@ AI Worker's own code is under the MIT License in [LICENSE](LICENSE). These parts
 | qrcode-generator 2.0.4 | `server/static/qrcode.js` | Kazuhiko Arase | MIT, stated in the file |
 | Microsoft.Web.WebView2 1.0.4314.35 (WebView2 SDK) | `server/menubar/webview2/` | Microsoft | BSD-style, `server/menubar/webview2/LICENSE.txt` |
 | Natural Earth boundaries | `server/static/land.json` | Natural Earth | Public domain |
+| wireguard-go (`golang.zx2c4.com/wireguard`), unchanged | built into `aiw-tunnel` (`packaging/tunnel`, remote access) | WireGuard LLC | MIT, `packaging/tunnel/LICENSES.txt` |
+| wintun Go binding (`golang.zx2c4.com/wintun`) | built into `aiw-tunnel` for Windows | WireGuard LLC | MIT, `packaging/tunnel/LICENSES.txt` |
+| `golang.org/x/crypto`, `golang.org/x/net`, `golang.org/x/sys` | built into `aiw-tunnel` | The Go Authors | BSD-3-Clause, `packaging/tunnel/LICENSES.txt` |
+
+The tunnel packages (`AI-Worker-tunnel.pkg`, `ai-worker-tunnel_*.deb`) carry `LICENSES.txt` with them. "WireGuard" is a registered trademark of Jason A. Donenfeld; AI Worker does not use the name for its own program and is not made or endorsed by the WireGuard project.
 
 ## Skills in the plugin
 
@@ -35,8 +40,8 @@ AI Worker's own code is under the MIT License in [LICENSE](LICENSE). These parts
 
 ## Optional download, not included
 
-`stageshow` (benjitaylor/skills) is not in this repository. The tools installer (`setup/INSTALL-DevTools-*`) offers to download it at a pinned commit. Its code is MIT, but its app icons are not covered by that license, so check them before you use or redistribute them.
+`stageshow` (benjitaylor/skills) is not in this repository. It is downloaded at a pinned commit only when `AI_WORKER_WITH_STAGESHOW=y` is set before `setup/install-deps.sh` runs. Its code is MIT, but its app icons are not covered by that license, so check them before you use or redistribute them.
 
-`video-shotcraft` (Vincentwei1021/video-shotcraft) is not in this repository either. The tools installer (`setup/INSTALL-DevTools-*`) offers to download it at a pinned commit. Its code is under the Apache License 2.0 (`LICENSE` in its repository). It uses Remotion, which has its own license and may require a paid company license, and some of its audio files have an unclear source.
+`video-shotcraft` (Vincentwei1021/video-shotcraft) is not in this repository either. It is downloaded at a pinned commit only when `AI_WORKER_WITH_VIDEO=y` is set before `setup/install-deps.sh` runs. Its code is under the Apache License 2.0 (`LICENSE` in its repository). It uses Remotion, which has its own license and may require a paid company license, and some of its audio files have an unclear source.
 
 SwiftBar (swiftbar/SwiftBar) is not in this repository. When the server has no built macOS app (`MENUBAR_MAC_APP` not set), "Download for macOS" gives `server/menubar/install-mac.command`, which installs SwiftBar from Homebrew or its official GitHub release. SwiftBar is under the MIT License (`LICENSE` in its repository).

@@ -74,7 +74,7 @@ Usage reports tell you what the team spent on AI. AI Worker tells you **who need
 
 The window inside Telegram reaches the server on its own path, `/tg/`; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-boards-window-inside-telegram-optional). What the plugin stops on the computer is in [SECURITY.md](SECURITY.md#what-the-plugin-stops-on-the-computer). An AI project or application your team built sends only its own counts, to `/projects/ingest`, with a key of its own; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#measuring-an-ai-project-or-application).
 
-Without a server the plugin still runs on each computer, with its own office page, but there is no team board and no self-update. The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Without a server the plugin still runs on each computer, with its own My sessions page, but there is no team board and no self-update. The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Quick start
 
@@ -109,7 +109,7 @@ It prints an address, the account name `demo` and a 6-digit code. Open the addre
 2. Put Caddy in front for HTTPS and your office IP list (template: `server/aiworker.caddy`).
 3. Make the update signing keys, fill in `packaging/company.json`, run `bash packaging/build.sh packaging/company.json`.
 
-**Each employee:** unzip the package, double-click `Install AI Worker` on a Mac (or `INSTALL-Mac.command` if it is not there or will not open), `INSTALL-Windows.bat` on Windows, or run `INSTALL-Linux.sh`, type your full name. In Claude Code, type `/office` to see your own sessions.
+**Each employee:** unzip the package, double-click `Install AI Worker` on a Mac (or `INSTALL-Mac.command` if it is not there or will not open), `INSTALL-Windows.bat` on Windows, or run `INSTALL-Linux.sh`, type your full name. In Claude Code, type `/me` to see your own sessions.
 
 **Managers:** open the server address, sign in with the 6-digit code from Google Authenticator, or press **Log in with Telegram** once Telegram is linked (when the server has a Telegram bot set up). Install the menu bar icon from the **Admin** page if you want alerts.
 

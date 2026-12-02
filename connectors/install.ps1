@@ -9,14 +9,16 @@
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Status       cho biết đã cài gì và lần gần nhất bảng trả lời gì
 #
 # Options, so it can run without asking: -Server URL  -Key KEY  -Name NAME  -Account EMAIL  -Tools codex,cursor,gemini  -Skills | -NoSkills
+# -SkillsOnly copies the skills only, nothing goes to a board
 # Tuỳ chọn, để chạy không cần hỏi: -Server URL  -Key KEY  -Name NAME  -Account EMAIL  -Tools codex,cursor,gemini  -Skills | -NoSkills
+# -SkillsOnly chỉ chép các skill, không gửi gì lên bảng
 #
 # It adds its hooks to each tool's own settings and leaves every other line of them alone; a copy of the file
 # as it was is kept next to it, ending in .ai-worker-backup.
 # Nó thêm hook của mình vào cấu hình của từng công cụ và để nguyên mọi dòng khác; một bản sao của file
 # như lúc trước được giữ ngay bên cạnh, tên kết thúc bằng .ai-worker-backup.
 param([string]$Server = '', [string]$Key = '', [string]$Name = '', [string]$Account = '', [string]$Tools = '',
-  [switch]$Skills, [switch]$NoSkills, [switch]$Uninstall, [switch]$Status)
+  [switch]$Skills, [switch]$NoSkills, [switch]$SkillsOnly, [switch]$Uninstall, [switch]$Status)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -32,6 +34,7 @@ $UserHome = $env:USERPROFILE
 $Dir = if ($env:AI_WORKER_CONNECTOR_DIR) { $env:AI_WORKER_CONNECTOR_DIR } else { Join-Path $UserHome '.local\share\ai-worker\connector' }
 $Hook = Join-Path $Dir 'ai-worker-hook.ps1'
 $SkillsDir = Join-Path $UserHome '.agents\skills'
+$SkillsSource = Join-Path $Here '..\skills'
 # skills that work in any of these tools; two more lean on Claude Code and stay out
 # các skill chạy được trong mọi công cụ này; còn hai skill dựa vào Claude Code nên không chép
 $PortableSkills = 'ai-cost-report browser-testing-with-devtools ce-noslop codebase-design commit-trail diagnosing-bugs domain-modeling draw-flow grilling handoff interview-me keep-lesson lesson-generator meeting-notes qa-site qa-test security-audit tdd ui-ux-pro-max write-paper write-patent write-spec wtf'
@@ -369,6 +372,46 @@ if ($Status) {
   exit 0
 }
 
+# copy the portable skills: never over a folder this installer did not put there, and never over one the person changed
+# chép các skill dùng chung: không đè lên thư mục không do bộ cài này đặt vào, và không đè lên thư mục người dùng đã sửa
+function Copy-Skills {
+  if (-not (Test-Path -LiteralPath $SkillsSource)) { return }
+  New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+  New-Item -ItemType Directory -Force -Path $SkillsDir | Out-Null
+  $listFile = Join-Path $Dir 'skills-installed'
+  $mine = Read-Skill-List $listFile
+  $copied = 0
+  foreach ($skill in ($PortableSkills -split ' ')) {
+    $source = Join-Path $SkillsSource $skill
+    if (-not (Test-Path -LiteralPath (Join-Path $source 'SKILL.md'))) { continue }
+    $target = Join-Path $SkillsDir $skill
+    if (Test-Path -LiteralPath $target) {
+      if (-not $mine.Contains($skill)) {
+        Say-Text "  Skill ${skill}: a folder with this name is already there, left as it is." "  Skill ${skill}: đã có thư mục cùng tên, để nguyên."
+        continue
+      }
+      $nowMark = Skill-Mark $target
+      # the same as the one in this package: nothing to copy, only the mark to note
+      # giống hệt bản trong gói này: không cần chép, chỉ ghi lại dấu
+      if ($nowMark -eq (Skill-Mark $source)) {
+        $mine[$skill] = $nowMark
+        $copied++
+        continue
+      }
+      if ($nowMark -ne $mine[$skill]) {
+        Say-Text "  Skill ${skill}: changed on this computer since it was installed, left as it is. To get the new one, delete that folder and run this again." "  Skill ${skill}: đã được sửa trên máy này từ sau khi cài, để nguyên. Muốn lấy bản mới thì xoá thư mục đó rồi chạy lại."
+        continue
+      }
+      Remove-Item -LiteralPath $target -Recurse -Force
+    }
+    Copy-Item -LiteralPath $source -Destination $target -Recurse -Force
+    $copied++
+    $mine[$skill] = Skill-Mark $target
+  }
+  Write-Text $listFile ((@($mine.Keys | ForEach-Object { "$_ $($mine[$_])" }) -join "`n") + "`n")
+  Say-Text "  $copied skills copied to $SkillsDir" "  Đã chép $copied skill vào $SkillsDir"
+}
+
 if ($Uninstall) {
   Say-Text '== Removing the AI Worker connector ==' '== Gỡ bộ nối AI Worker =='
   foreach ($tool in @('codex', 'cursor', 'gemini')) { Remove-Tool $tool }
@@ -405,6 +448,16 @@ if ($Uninstall) {
       Say-Text "A copy of your settings from before the install is still at $f; delete it when you no longer need it." "Bản sao cấu hình của bạn từ trước khi cài vẫn còn ở $f; xoá đi khi không cần nữa."
     }
   }
+  exit 0
+}
+
+# only the skills, with no board: for a computer without a team board where Codex or Cursor is the AI Lead
+# chỉ các skill, không có bảng: cho máy không có bảng nhóm mà Codex hay Cursor là AI Lead
+if ($SkillsOnly) {
+  Copy-Skills
+  # a copy of this installer stays next to the list of skills, so -Uninstall still works later
+  # một bản sao của bộ cài này nằm cạnh danh sách skill, để -Uninstall vẫn chạy được về sau
+  if ($Here -ne $Dir) { Copy-Item -LiteralPath (Join-Path $Here 'install.ps1') -Destination $Dir -Force -ErrorAction SilentlyContinue }
   exit 0
 }
 
@@ -518,48 +571,13 @@ foreach ($tool in @('codex', 'cursor', 'gemini')) {
 
 # the skills: only when asked for, never over a folder this installer did not put there, and never over one the person changed
 # các skill: chỉ khi được yêu cầu, không bao giờ đè lên thư mục không do bộ cài này đặt vào, và không đè lên thư mục người dùng đã sửa
-$SkillsSource = Join-Path $Here '..\skills'
 $WantSkills = [bool]$Skills
 if (-not $Skills -and -not $NoSkills -and (Test-Path -LiteralPath $SkillsSource) -and -not [Console]::IsInputRedirected) {
   $reply = Ask (
     Say-Text -AsString "Also copy the AI Worker skills to $SkillsDir, where Codex, Cursor and Gemini CLI read skills? (type y = yes, Enter = no)" "Chép thêm các skill của AI Worker vào $SkillsDir, nơi Codex, Cursor và Gemini CLI đọc skill? (gõ y = có, Enter = không)")
   $WantSkills = ($reply.Trim().ToLower() -eq 'y')
 }
-if ($WantSkills -and (Test-Path -LiteralPath $SkillsSource)) {
-  New-Item -ItemType Directory -Force -Path $SkillsDir | Out-Null
-  $listFile = Join-Path $Dir 'skills-installed'
-  $mine = Read-Skill-List $listFile
-  $copied = 0
-  foreach ($skill in ($PortableSkills -split ' ')) {
-    $source = Join-Path $SkillsSource $skill
-    if (-not (Test-Path -LiteralPath (Join-Path $source 'SKILL.md'))) { continue }
-    $target = Join-Path $SkillsDir $skill
-    if (Test-Path -LiteralPath $target) {
-      if (-not $mine.Contains($skill)) {
-        Say-Text "  Skill ${skill}: a folder with this name is already there, left as it is." "  Skill ${skill}: đã có thư mục cùng tên, để nguyên."
-        continue
-      }
-      $nowMark = Skill-Mark $target
-      # the same as the one in this package: nothing to copy, only the mark to note
-      # giống hệt bản trong gói này: không cần chép, chỉ ghi lại dấu
-      if ($nowMark -eq (Skill-Mark $source)) {
-        $mine[$skill] = $nowMark
-        $copied++
-        continue
-      }
-      if ($nowMark -ne $mine[$skill]) {
-        Say-Text "  Skill ${skill}: changed on this computer since it was installed, left as it is. To get the new one, delete that folder and run this again." "  Skill ${skill}: đã được sửa trên máy này từ sau khi cài, để nguyên. Muốn lấy bản mới thì xoá thư mục đó rồi chạy lại."
-        continue
-      }
-      Remove-Item -LiteralPath $target -Recurse -Force
-    }
-    Copy-Item -LiteralPath $source -Destination $target -Recurse -Force
-    $copied++
-    $mine[$skill] = Skill-Mark $target
-  }
-  Write-Text $listFile ((@($mine.Keys | ForEach-Object { "$_ $($mine[$_])" }) -join "`n") + "`n")
-  Say-Text "  $copied skills copied to $SkillsDir" "  Đã chép $copied skill vào $SkillsDir"
-}
+if ($WantSkills) { Copy-Skills }
 
 Write-Host ''
 Send-Now

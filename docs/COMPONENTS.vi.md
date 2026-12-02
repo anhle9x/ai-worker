@@ -8,7 +8,7 @@ Mọi phần của AI Worker: chạy ở đâu, cần gì, phiên bản nào đ�
 
 | Phần | Chạy trên | Ngôn ngữ | Phiên bản |
 |---|---|---|---|
-| Plugin (hook, `/office`, skill) | Máy nhân viên, bên trong Claude Code | TypeScript | `version` trong `.claude-plugin/plugin.json` (hiện 0.64.3) |
+| Plugin (hook, `/me`, skill) | Máy nhân viên, bên trong Claude Code | TypeScript | `version` trong `.claude-plugin/plugin.json` (hiện 0.65.0) |
 | Máy chủ bảng nhóm (webhook) | Máy chủ Linux | Python, chỉ thư viện chuẩn; dữ liệu trong SQLite | Theo bản phát hành của plugin |
 | Trang bảng (sơ đồ xem kiểu Mặc định, 2.5D hay 3D, và bản đồ văn phòng kiểu 2D, 2.5D hay quả địa cầu 3D) | Trình duyệt | JavaScript, three.js cho sơ đồ 3D và bản đồ 2.5D, 3D | Theo bản phát hành của plugin |
 | Biểu tượng thanh menu | macOS, Windows, Ubuntu | Python (SwiftBar trên Mac, Ubuntu), app Swift (`macos-app/`), PowerShell và C# (Windows) | Máy chủ dựng cho mỗi lần tải |
@@ -19,7 +19,7 @@ Mọi phần của AI Worker: chạy ở đâu, cần gì, phiên bản nào đ�
 | Bộ đo cho dự án hay ứng dụng AI (`skills/ai-cost-report/meter/`), tuỳ chọn | Bên trong dự án nhóm tự làm, trên máy chạy dự án | Python 3.8+ (chỉ thư viện chuẩn) và Node 18+ (không cần gói), kèm kiểu TypeScript; mỗi ngôn ngữ C#, Go, Java, Rust, C hay C++ một file; thêm một file cho app dựng bằng LangChain hay LangGraph (Python và Node); ngôn ngữ khác theo định dạng dòng | Theo bản phát hành của plugin; chép tay vào dự án |
 | Bảng giá cho các báo cáo đó (`skills/ai-cost-report/prices.json`, chép sang `server/board/prices.json`) | Skill và máy chủ đọc | JSON, giá đọc từ trang giá của từng hãng kèm ngày | Theo bản phát hành của plugin |
 | Bộ nối cho Codex, Cursor và Gemini CLI (`connectors/`) | Máy nhân viên, dưới dạng hook trong từng công cụ | sh và PowerShell; bộ cài của nó còn dùng `osascript` hoặc Node để gộp JSON | Nằm trong gói cài; cập nhật bằng cách chạy lại bộ cài của nó |
-| File cài | macOS, Windows, Linux | Bash, PowerShell; trên Mac thêm `Install AI Worker.app` (Swift, `packaging/macos-installer/`) và, khi có `"locate": true`, app định vị (`packaging/locate-mac/`, dựng một lần và giữ nguyên như đã dựng) | Nằm trong gói cài |
+| File cài | macOS, Windows, Linux | Bash, PowerShell; các bước dùng chung ở `packaging/install-steps.sh`; mỗi hệ điều hành một file cài cho nhân viên: `.dmg` có `Install AI Worker.app` (Swift, `packaging/macos-installer/`), `.msi` (dòng dưới) và `.deb` cho Ubuntu (`packaging/build.sh`, `packaging/build-plugin-deb.py`); và, khi có `"locate": true`, app định vị (`packaging/locate-mac/`, dựng một lần và giữ nguyên như đã dựng) | Nằm trong gói cài |
 | Gói cài plugin cho Windows (`AI-Worker-Plugin.msi`, `packaging/windows-msi/`), trang Quản trị phát | Máy nhân viên dùng Windows | WiX 5.0.2 bọc file zip của gói và file cài `.bat` của nó; dựng trên GitHub (job `plugin-msi`) | Theo bản phát hành của plugin; lấy về bằng `packaging/windows-msi/fetch-msi.sh` sau mỗi lần phát hành |
 
 ## 2. Mỗi máy cần gì
@@ -27,9 +27,9 @@ Mọi phần của AI Worker: chạy ở đâu, cần gì, phiên bản nào đ�
 | Máy | Cần | Ai cài |
 |---|---|---|
 | Máy chủ | Linux có systemd, Python 3.8 trở lên kèm module `sqlite3` có sẵn, Caddy hoặc nginx cho HTTPS | Người quản trị cài tay; sau đó chạy `server/install.sh` |
-| Máy nhân viên | Claude Code (app máy tính hoặc CLI), một tài khoản Claude | Nhân viên |
+| Máy nhân viên | Một AI Lead: Claude Code (app máy tính hoặc CLI, với tài khoản Claude), Codex hoặc Cursor; bộ cài cài giúp cái còn thiếu | Nhân viên, hoặc bộ cài |
 | Máy nhân viên, trợ lý phụ tuỳ chọn | Ollama với một model Gemma, Codex CLI (ChatGPT), Antigravity CLI `agy` (Gemini) | File cài hỏi trước khi cài |
-| Công cụ cho các skill viết code, kiểm thử | Node 20.19 trở lên, Python, Chrome, ffmpeg | `setup/INSTALL-DevTools-*` trong gói (`winget` trên Windows, Homebrew trên Mac) |
+| Công cụ cho các skill viết code, kiểm thử | Node.js 20.19 trở lên, MCP Playwright, MCP Chrome DevTools; Python, Chrome, ffmpeg khi thiếu | Bước cuối của bộ cài cho nhân viên (`setup/install-deps.sh`, `install-deps.ps1`; `winget` trên Windows, Homebrew trên Mac); tắt bằng `"devTools": false` |
 | Thanh menu Ubuntu | `python3`, `python3-gi`, `python3-gi-cairo`, GTK 3, AyatanaAppIndicator3 (hoặc AppIndicator3), WebKit2 4.1 (hoặc 4.0) | `apt`, theo phần phụ thuộc của gói `.deb` |
 | Thanh menu macOS khi chưa có app dựng sẵn | SwiftBar | `install-mac.command`, từ Homebrew hoặc bản phát hành trên GitHub |
 | Thanh menu Windows | WebView2 runtime (có sẵn trong Windows 10 và 11) | Windows |
@@ -43,7 +43,7 @@ Mọi phần của AI Worker: chạy ở đâu, cần gì, phiên bản nào đ�
 | qrcode-generator | 2.0.4 | `server/static/qrcode.js` |
 | Microsoft WebView2 SDK | 1.0.4314.35 | `server/menubar/webview2/` |
 | Ranh giới Natural Earth | | `server/static/land.json` |
-| `stageshow`, `video-shotcraft` (tải tuỳ chọn) | Ghim theo commit | File cài |
+| `stageshow`, `video-shotcraft` (tải tuỳ chọn) | Ghim theo commit | `install-deps`, chỉ khi đặt `AI_WORKER_WITH_STAGESHOW=y` hoặc `AI_WORKER_WITH_VIDEO=y` |
 
 ## 4. Công cụ kiểm code
 

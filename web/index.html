@@ -236,7 +236,7 @@
   <header class="card topbar">
     <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
     <span class="status-pill" id="status-pill"><b></b><span id="summary"></span></span>
-    <div class="title"><div id="sign">AI Worker</div><small>DASHBOARD FOR THIS COMPUTER</small></div>
+    <div class="title"><div id="sign">AI Worker</div><small>MY SESSIONS · ON THIS COMPUTER</small></div>
     <div class="right">
       <a class="btn" id="team-link" target="_blank" rel="noopener" hidden>▸ Team board</a>
       <span id="lang-slot"></span>
@@ -370,7 +370,7 @@
   /* The markup above is English; this fills in the language in use. */
   /* Phần HTML ở trên là tiếng Anh; đoạn này điền ngôn ngữ đang dùng. */
   const STATIC_TEXT = [
-    ['.title small', tx('DASHBOARD FOR THIS COMPUTER')],
+    ['.title small', tx('MY SESSIONS · ON THIS COMPUTER')],
     ['#team-link', '▸ ' + tx('Team board')],
     ['[data-screen="overview"]', tx('Overview')],
     ['.tab [data-screen="cost"]', tx('Cost')],
@@ -446,7 +446,7 @@
   }
   for (const [selector, name, text] of STATIC_ATTR) document.querySelectorAll(selector).forEach(n => n.setAttribute(name, text))
   $('lang-slot').replaceChildren(I18n.switcher())
-  document.title = 'AI Worker'
+  document.title = tx('My sessions · AI Worker')
   const p2 = n => String(n).padStart(2, '0')
   const hourText = ms => { const d = new Date(ms); return `${p2(d.getHours())}:${p2(d.getMinutes())}` }
   const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString()
@@ -1305,7 +1305,7 @@
     const box = $('context-warning')
     box.hidden = !hot.length
     if (hot.length) box.textContent = `${day ? tx('⚠ Context almost full, start a new session') : tx('Context getting full')}: ${hot.map(id => `${store[id].name || tx('Session')} ${store[id].context.percent}%`).join(', ')}`
-    document.title = day ? tx('⚠ Context almost full · AI Worker') : 'AI Worker'
+    document.title = day ? tx('⚠ Context almost full · AI Worker') : tx('My sessions · AI Worker')
   }
   function drawShareError() {
     const f = window.__aiWorkerShare, nowMs = Date.now(), box = $('share-error')

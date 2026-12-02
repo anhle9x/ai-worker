@@ -2084,12 +2084,24 @@ async function checkRepoConfig($: EngineInterface, root: string): Promise<void> 
   }
 }
 
-/** /office: the office page in the browser, or the side panel when no browser opens. */
-/** /office: trang văn phòng trong trình duyệt, hoặc khung bên cạnh khi không mở được trình duyệt. */
-async function runOffice($: EngineInterface): Promise<{ text: string }> {
+/** /me: the My sessions page in the browser, or the side panel when no browser opens. */
+/** /me: trang Phiên của tôi trong trình duyệt, hoặc khung bên cạnh khi không mở được trình duyệt. */
+async function runMe($: EngineInterface): Promise<{ text: string }> {
   if (await openWeb($)) return { text: tx('Opened {title} in the browser.', { title: BRAND.title }) }
   await $.ui.open({ id: PANE, title: BRAND.title })
   return { text: tx('Could not open the browser; opened {title} in the side panel.', { title: BRAND.title }) }
+}
+
+// The old names /office and /office-pane still work, with a line saying the new name. Kept for two releases, then taken out with commands/office.md and office-pane.md.
+// Tên cũ /office và /office-pane vẫn chạy, kèm một dòng nói tên mới. Giữ thêm hai bản, rồi bỏ cùng commands/office.md và office-pane.md.
+async function runOldMe($: EngineInterface): Promise<{ text: string }> {
+  const { text } = await runMe($)
+  return { text: `${text}\n${tx('{old} is now {new}.', { old: '/office', new: '/me' })}` }
+}
+
+async function runOldMePane($: EngineInterface): Promise<{ text: string }> {
+  const { text } = await runMePane($)
+  return { text: `${text}\n${tx('{old} is now {new}.', { old: '/office-pane', new: '/me-pane' })}` }
 }
 
 /** /update: checks for a new version, installs it and says what happened. */
@@ -2104,9 +2116,9 @@ async function runUpdate($: EngineInterface): Promise<{ text: string }> {
   }
 }
 
-/** /office-pane: the office page in a panel next to the chat. */
-/** /office-pane: trang văn phòng trong một khung cạnh cuộc trò chuyện. */
-async function runOfficePane($: EngineInterface): Promise<{ text: string }> {
+/** /me-pane: the My sessions page in a panel next to the chat. */
+/** /me-pane: trang Phiên của tôi trong một khung cạnh cuộc trò chuyện. */
+async function runMePane($: EngineInterface): Promise<{ text: string }> {
   await $.ui.open({ id: PANE, title: BRAND.title })
   return { text: tx('Opened {title}.', { title: BRAND.title }) }
 }
@@ -2116,8 +2128,10 @@ export const register: Register = on => {
     // installWeb reads the language from user.json and config.js, so the commands below are described in it
     // installWeb đọc ngôn ngữ từ user.json và config.js, nên các lệnh bên dưới được mô tả bằng ngôn ngữ đó
     await installWeb($)
-    await $.command.register({ name: 'office', description: tx('Open the office page of the sessions on this computer in the browser') })
-    await $.command.register({ name: 'office-pane', description: tx('Open the office page in a panel next to the chat') })
+    await $.command.register({ name: 'me', description: tx('Open My sessions, the page of your sessions on this computer, in the browser') })
+    await $.command.register({ name: 'me-pane', description: tx('Open My sessions in a panel next to the chat') })
+    await $.command.register({ name: 'office', description: tx('Old name of /me') })
+    await $.command.register({ name: 'office-pane', description: tx('Old name of /me-pane') })
     await $.command.register({ name: 'update', description: tx('Check for and install a new version of the plugin from the team server') })
     await $.command.register({ name: 'board', description: tx('For managers: pair this computer with the team board, so Claude can answer questions about the team') })
     try {
@@ -2258,12 +2272,16 @@ export const register: Register = on => {
   // (commands/<name>.md, listed as ai-worker:<name>), which the app shows before any session has started
   // mỗi lệnh trả lời hai tên: tên trần, đăng ký khi một phiên bắt đầu, và tên của file
   // (commands/<name>.md, hiện là ai-worker:<name>), cái app liệt kê trước khi có phiên nào bắt đầu
-  on('command.run', { command: 'office' }, $ => runOffice($))
-  on('command.run', { command: 'ai-worker:office' }, $ => runOffice($))
+  on('command.run', { command: 'me' }, $ => runMe($))
+  on('command.run', { command: 'ai-worker:me' }, $ => runMe($))
+  on('command.run', { command: 'office' }, $ => runOldMe($))
+  on('command.run', { command: 'ai-worker:office' }, $ => runOldMe($))
   on('command.run', { command: 'update' }, $ => runUpdate($))
   on('command.run', { command: 'ai-worker:update' }, $ => runUpdate($))
-  on('command.run', { command: 'office-pane' }, $ => runOfficePane($))
-  on('command.run', { command: 'ai-worker:office-pane' }, $ => runOfficePane($))
+  on('command.run', { command: 'me-pane' }, $ => runMePane($))
+  on('command.run', { command: 'ai-worker:me-pane' }, $ => runMePane($))
+  on('command.run', { command: 'office-pane' }, $ => runOldMePane($))
+  on('command.run', { command: 'ai-worker:office-pane' }, $ => runOldMePane($))
   // no short name: /help is Claude Code's own
   // không có tên ngắn: /help là của chính Claude Code
   on('command.run', { command: 'ai-worker:help' }, $ => runHelp($))

@@ -1,5 +1,5 @@
-# The sign-in and ask-the-name step of the Windows installer (called by INSTALL-Windows.bat).
-# Bước đăng nhập và hỏi họ tên của file cài Windows (INSTALL-Windows.bat gọi).
+# The questions of the Windows installer (called by INSTALL-Windows.bat): the AI Lead, the Claude sign-in, the display name.
+# Các câu hỏi của file cài Windows (INSTALL-Windows.bat gọi): AI Lead, đăng nhập Claude, tên hiển thị.
 # It receives its input through environment variables (empty parameters are easily dropped by PowerShell 5):
 # Nhận qua biến môi trường (tham số rỗng dễ bị PowerShell 5 bỏ mất):
 #   AI_WORKER_CLAUDE         the claude command that was found (empty if none)
@@ -12,6 +12,8 @@
 #   AI_WORKER_SETTINGS_FILE  user.json luôn được ghi trường language
 #   AI_WORKER_CMD_OUT        file to report back the claude command found after the app is opened (the app downloads it when the Code tab opens)
 #   AI_WORKER_CMD_OUT        file để báo lại lệnh claude tìm thấy sau khi mở app (app tải về khi mở tab Code)
+#   AI_WORKER_LEAD_OUT       file to report back the AI Lead chosen: claude, codex or cursor
+#   AI_WORKER_LEAD_OUT       file để báo lại AI Lead đã chọn: claude, codex hoặc cursor
 # PowerShell reads Vietnamese typed in; cmd may not.
 # PowerShell đọc được tiếng Việt gõ vào; cmd thì không chắc.
 $Claude = [string]$env:AI_WORKER_CLAUDE
@@ -19,6 +21,7 @@ $HasApp = [string]$env:AI_WORKER_HAS_APP
 $UserFile = [string]$env:AI_WORKER_USER_FILE
 $SettingsFile = [string]$env:AI_WORKER_SETTINGS_FILE
 $CmdOut = [string]$env:AI_WORKER_CMD_OUT
+$LeadOut = [string]$env:AI_WORKER_LEAD_OUT
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $langFile = Join-Path $PSScriptRoot 'lang.ps1'
@@ -76,8 +79,8 @@ function Signed-In-Email {
   return ''
 }
 
-# Save the language in user.json (the plugin reads it); other fields stay as they are
-# Ghi ngôn ngữ vào user.json (plugin đọc trường này); các trường khác giữ nguyên
+# Save the language and the AI Lead in user.json (the plugin reads them); other fields stay as they are
+# Ghi ngôn ngữ và AI Lead vào user.json (plugin đọc các trường này); các trường khác giữ nguyên
 function Save-Language {
   if (-not $SettingsFile) { return }
   try {
@@ -87,14 +90,99 @@ function Save-Language {
       $data = [IO.File]::ReadAllText($SettingsFile) | ConvertFrom-Json
     }
     $data | Add-Member -NotePropertyName language -NotePropertyValue $env:AI_WORKER_LANG -Force
+    if ($script:lead) { $data | Add-Member -NotePropertyName lead -NotePropertyValue $script:lead -Force }
     [IO.File]::WriteAllText($SettingsFile, ($data | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false))
   } catch { }
 }
 
-# Sign in: we cannot sign in to the Claude app for the user, so open the app, let them sign in, then wait for confirmation
-# Đăng nhập: không đăng nhập hộ được app Claude, nên mở app cho nhân viên tự đăng nhập rồi chờ xác nhận
+# Codex: the command, and the email of the ChatGPT account, read from the id token in auth.json (codex login status does not print it)
+# Codex: lệnh, và email tài khoản ChatGPT, đọc từ token định danh trong auth.json (codex login status không in ra)
+function Find-Codex {
+  $c = Get-Command codex -ErrorAction SilentlyContinue
+  if ($c) { return $c.Source }
+  foreach ($d in @((Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin'), (Join-Path $env:APPDATA 'npm'))) {
+    foreach ($n in @('codex.exe', 'codex.cmd')) { if (Test-Path (Join-Path $d $n)) { return (Join-Path $d $n) } }
+  }
+  return ''
+}
+function Codex-Email {
+  try {
+    $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+    $token = ([IO.File]::ReadAllText((Join-Path $codexHome 'auth.json')) | ConvertFrom-Json).tokens.id_token
+    $part = $token.Split('.')[1].Replace('-', '+').Replace('_', '/')
+    while ($part.Length % 4) { $part += '=' }
+    return ([string]([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($part)) | ConvertFrom-Json).email).ToLower()
+  } catch { return '' }
+}
+function Has-Cursor {
+  if (Get-Command cursor -ErrorAction SilentlyContinue) { return $true }
+  return (Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\cursor\Cursor.exe')) -or ($env:ProgramFiles -and (Test-Path (Join-Path $env:ProgramFiles 'Cursor\Cursor.exe')))
+}
+# The full name of this Windows account (the display name of a domain account), never the computer's name ("DESKTOP-..."); '' when none
+# Tên đầy đủ của tài khoản Windows này (tên hiển thị của tài khoản domain), không bao giờ là tên máy ("DESKTOP-..."); '' khi không có
+function Full-Name {
+  try {
+    Add-Type -AssemblyName System.DirectoryServices.AccountManagement
+    $n = [string][System.DirectoryServices.AccountManagement.UserPrincipal]::Current.DisplayName
+    if ($n.Trim()) { return $n.Trim() }
+  } catch { }
+  try {
+    $n = [string]([adsi]"WinNT://$env:USERDOMAIN/$env:USERNAME,user").FullName
+    if ($n.Trim()) { return $n.Trim() }
+  } catch { }
+  return ''
+}
+function State([bool]$here) { if ($here) { return (Say-Text -AsString 'installed' 'đã cài') } else { return (Say-Text -AsString 'not installed' 'chưa cài') } } # i18n-allow
+
+# ---- the AI Lead: where the person chats and gives work; it hands side jobs to the helpers ----
+# ---- AI Lead: nơi người dùng trò chuyện và giao việc; nó chia việc phụ cho các trợ lý ----
+$codexHere = [bool](Find-Codex)
+$claudeState = if (Signed-In-Email) { Say-Text -AsString 'signed in' 'đã đăng nhập' } elseif ($Claude -or $HasApp -eq '1') { Say-Text -AsString 'not signed in' 'chưa đăng nhập' } else { Say-Text -AsString 'not installed' 'chưa cài' } # i18n-allow
+$lead = ''
+$tries = 0
+while (-not $lead) {
+  $tries++
+  # Cursor still missing after three tries: Claude Code, the recommended one
+  # ba lần vẫn chưa có Cursor: Claude Code, Lead được khuyến nghị
+  if ($tries -gt 3) { $lead = 'claude'; break }
+  Write-Host ''
+  Say-Text "Found on this computer: Claude Code ($claudeState), Codex ($(State $codexHere)), Cursor ($(State (Has-Cursor)))" "Đã dò trên máy: Claude Code ($claudeState), Codex ($(State $codexHere)), Cursor ($(State (Has-Cursor)))"
+  Say-Text 'Choose the AI Lead (where you chat and give work; it hands side jobs to the helpers):' 'Chọn AI Lead (nơi bạn trò chuyện và giao việc; nó chia việc phụ cho các trợ lý):'
+  Say-Text '  1) Claude Code (recommended)' '  1) Claude Code (khuyến nghị)'
+  Write-Host '  2) Codex'
+  Write-Host '  3) Cursor'
+  $pick = ([string](Ask (Say-Text -AsString 'Choose [1]' 'Chọn [1]'))).Trim() # i18n-allow
+  switch ($pick) {
+    '2' {
+      # a missing Codex is installed with OpenAI's official installer at the helpers step (helpers.ps1)
+      # Codex còn thiếu được cài bằng bộ cài chính thức của OpenAI ở bước trợ lý (helpers.ps1)
+      if (-not $codexHere) { Say-Text 'Codex is not on this computer yet: the installer adds it with OpenAI''s official installer.' 'Máy chưa có Codex: bộ cài sẽ thêm nó bằng bộ cài chính thức của OpenAI.' } # i18n-allow
+      $lead = 'codex'
+    }
+    '3' {
+      if (-not (Has-Cursor)) {
+        Say-Text 'Cursor is not on this computer. Download it at https://cursor.com/download and install it.' 'Máy chưa có Cursor. Tải tại https://cursor.com/download rồi cài.'
+        if (-not $env:AI_WORKER_NO_OPEN) { try { Start-Process 'https://cursor.com/download' } catch { } }
+        [void](Ask (Say-Text -AsString 'When it is installed, press Enter to look again' 'Cài xong thì nhấn Enter để kiểm lại')) # i18n-allow
+      }
+      if (Has-Cursor) { $lead = 'cursor' }
+    }
+    default { $lead = 'claude' }
+  }
+}
+if ($LeadOut) { [IO.File]::WriteAllText($LeadOut, $lead, (New-Object Text.UTF8Encoding $false)) }
+# Claude chosen but not on this computer: INSTALL-Windows.bat offers to install it, so nothing more to ask here
+# Chọn Claude mà máy chưa có: INSTALL-Windows.bat đề nghị cài, nên ở đây không hỏi gì thêm
+if ($lead -eq 'claude' -and -not $Claude -and $HasApp -ne '1') { exit 0 }
+
+# Sign in (Claude as the Lead): we cannot sign in to the Claude app for the user, so open the app, let them sign in, then wait for confirmation
+# Đăng nhập (Claude làm Lead): không đăng nhập hộ được app Claude, nên mở app cho nhân viên tự đăng nhập rồi chờ xác nhận
 $account = Signed-In-Email
-if ($account) {
+if ($lead -ne 'claude') {
+  # the email comes from the Lead's account
+  # email lấy từ tài khoản của Lead
+  if ($lead -eq 'codex') { $account = Codex-Email } else { $account = '' }
+} elseif ($account) {
   Say-Text "Claude is signed in: $account" "Claude đã đăng nhập: $account"
 } elseif ($HasApp -eq '1') {
   Write-Host ''
@@ -106,7 +194,7 @@ if ($account) {
     if (Test-Path 'Registry::HKEY_CLASSES_ROOT\claude') { Start-Process explorer.exe 'claude://' }
     elseif (Test-Path $exe) { Start-Process explorer.exe $exe }
   } catch { }
-  Say-Text 'In the Claude app: if you see the sign-in screen, sign in with the account your team gave you,' 'Trong app Claude: nếu thấy màn hình đăng nhập thì đăng nhập bằng tài khoản nhóm cấp cho bạn,'
+  Say-Text 'In the Claude app: if you see the sign-in screen, sign in,' 'Trong app Claude: nếu thấy màn hình đăng nhập thì đăng nhập,'
   Say-Text 'then click the Code tab once (so the app downloads Claude Code to this computer).' 'rồi bấm sang tab Code một lần (để app tải phần Claude Code về máy).'
   [void](Ask (
     Say-Text -AsString 'When done, press Enter here to continue installing' 'Xong thì nhấn Enter ở đây để cài tiếp'))
@@ -143,24 +231,23 @@ if ($UserFile -and (Test-Path $UserFile)) {
 if (-not $UserFile -or $hasName) { Save-Language; exit 0 }
 
 Write-Host ''
-Say-Text 'This package sends usage numbers (sessions, tokens, cost; NOT chat content or file names)' 'Gói này gửi số liệu sử dụng (số phiên, token, chi phí; KHÔNG có nội dung chat hay tên file)'
-Say-Text 'to the team board.' 'lên bảng nhóm.'
+Say-Text 'Only numbers (sessions, tokens, cost) go to the team board. No chat content, no file names.' 'Chỉ gửi số liệu (số phiên, token, chi phí) lên bảng nhóm. Không gửi nội dung trò chuyện, không gửi tên file.'
+$service = @{ claude = 'Claude'; codex = 'ChatGPT'; cursor = 'Cursor' }[$lead]
+if ($account) { Say-Text "$service account: $account" "Tài khoản ${service}: $account" } # i18n-allow
+else { Say-Text "$service account: picked up by itself when you sign in to $service" "Tài khoản ${service}: tự lấy khi bạn đăng nhập $service" } # i18n-allow
+# The display name: the full name of this Windows account, Enter keeps it; never the computer's name
+# Tên hiển thị: tên đầy đủ của tài khoản Windows này, Enter là giữ; không bao giờ là tên máy
+$default = Full-Name
+if (-not $default) { $default = [string]$env:USERNAME }
 $name = ''
+$asked = 0
 while (-not $name.Trim()) {
-  $name = (Ask (
-    Say-Text -AsString 'Your full name' 'Họ tên của bạn'))
+  $asked++
+  if ($asked -gt 5) { exit 1 }
+  if ($default) { $name = [string](Ask (Say-Text -AsString "Display name [$default]" "Tên hiển thị [$default]")) } else { $name = [string](Ask (Say-Text -AsString 'Display name' 'Tên hiển thị')) } # i18n-allow
+  if (-not $name.Trim()) { $name = $default }
 }
 $name = (($name -replace '[\x00-\x1f]', ' ') -replace '["\\]', '').Trim()
-
-if (-not $account) {
-  Say-Text 'Could not get the email of your Claude account. Signing in later is fine: the office will pick it up.' 'Chưa lấy được email tài khoản Claude. Đăng nhập sau cũng được: văn phòng sẽ tự nhận.'
-  while ($true) {
-    $account = ((Ask (
-      Say-Text -AsString 'Claude account email (Enter to skip)' 'Email tài khoản Claude (Enter để bỏ qua)')) -replace '[\s"\\]', '').ToLower()
-    if (-not $account -or $account -match '^[^@]+@[^@]+\.[^@]+$') { break }
-    Say-Text 'That email does not look right (e.g. name@example.com). Type it again or press Enter to skip.' 'Email chưa đúng dạng (vd: ten@example.com), nhập lại hoặc Enter để bỏ qua.'
-  }
-}
 
 New-Item -ItemType Directory -Force -Path (Split-Path $UserFile) | Out-Null
 $json = @{ name = $name; account = $account } | ConvertTo-Json -Compress

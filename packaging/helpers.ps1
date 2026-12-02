@@ -65,7 +65,9 @@ function Reload-Path {
 }
 
 Write-Host ''
-Say-Text '== Helper AI assistants for Claude ==' '== Nhân viên AI phụ cho Claude =='
+$leadName = @{ codex = 'Codex'; cursor = 'Cursor' }[[string]$env:AI_WORKER_LEAD]
+if (-not $leadName) { $leadName = 'Claude Code' }
+Say-Text "== Helpers for Lead $leadName ==" "== Trợ lý cho Lead $leadName =="
 
 # ---- ChatGPT (Codex CLI): installed by default ----
 # ---- ChatGPT (Codex CLI): mặc định cài ----

@@ -4,15 +4,15 @@ English: [README.md](README.md).
 
 `Install AI Worker.app` cài plugin AI Worker trên Mac mà không cần cửa sổ Terminal. App làm đúng các bước của `packaging/INSTALL-Mac.command`, theo thứ tự:
 
-1. **Giới thiệu**: sẽ cài những gì; gói cho nhóm còn ghi rõ chỉ số liệu sử dụng được gửi lên bảng nhóm.
-2. **Tài khoản Claude**: kiểm lệnh `claude`, app Claude và tài khoản đang đăng nhập. Chưa có Claude Desktop thì đề nghị cài (`install-desktop.sh`, có kiểm chữ ký của Anthropic). Chưa đăng nhập: có nút mở app Claude; đi tiếp rồi đăng nhập sau cũng được.
-3. **Họ tên** (chỉ gói cho nhóm, khi `user.json` chưa có tên): họ tên đầy đủ, và email chỉ khi Claude chưa đăng nhập.
-4. **Nhân viên phụ**: ChatGPT (Codex CLI, đánh dấu sẵn), Gemma (đánh dấu sẵn; chỉ cài trên máy đủ mạnh, cùng quy tắc với `helpers.sh`), Gemini (không đánh dấu).
-5. **Cài đặt**: mỗi bước một dòng, có thanh tiến trình và nhật ký **Chi tiết**.
+1. **Giới thiệu**: sẽ cài những gì; gói cho nhóm còn ghi rõ chỉ số liệu sử dụng được gửi lên bảng nhóm. Màn hình đầu có nút chuyển English / Tiếng Việt.
+2. **AI Lead**: chọn Claude Code (Khuyến nghị), Codex hoặc Cursor. Lead còn thiếu thì cài được: Claude (app chính thức của Anthropic, có kiểm chữ ký), Codex (bộ cài chính thức của OpenAI) hoặc Cursor (tải từ cursor.com; chữ ký phải là của Anysphere). Claude chưa đăng nhập: bấm **Mở app Claude**, app tự kiểm lại sau mỗi vài giây; **Để sau** thì đi tiếp.
+3. **Tài khoản** (gói cho nhóm, khi `user.json` chưa có tên): email lấy từ tài khoản của Lead nên không phải gõ. **Tên hiển thị** được điền sẵn bằng họ tên đầy đủ của tài khoản máy (không bao giờ là tên máy).
+4. **Trợ lý phụ**: danh sách tuỳ Lead. ChatGPT (Codex CLI, đánh dấu sẵn), Gemma (đánh dấu sẵn; chỉ cài trên máy đủ mạnh, cùng quy tắc với `helpers.sh`), Gemini (không đánh dấu). Với Codex hoặc Cursor làm Lead, giao việc cho trợ lý sẽ có ở bản sau.
+5. **Cài đặt**: mỗi bước một dòng, có thanh tiến trình và nhật ký **Chi tiết**. Bước cuối thêm công cụ viết code (Node.js, MCP Playwright, MCP Chrome DevTools) vào Lead, trừ khi nhóm đã tắt bằng `"devTools": false`. Gói cho nhóm còn nối Codex và Cursor có trên máy Mac với bảng nhóm.
 6. **Vị trí** (chỉ gói cho nhóm có `"sharing": {"locate": true}`): cài app định vị lấy từ `packaging/locate-mac/build/`, rồi một nút mở **System Settings > Privacy & Security > Location Services** (bật nó, và bật Wi-Fi: không cần kết nối), và nút **Cho phép định vị** chạy app một lần (`open -W -n <app> --args <file>`) để macOS hỏi. Màn hình báo đã tìm được tỉnh, bị từ chối, hay chưa tìm được vị trí. Có thể bỏ qua.
-7. **Tóm tắt**: xong; hoặc hai lệnh để dán vào tab Code khi máy có app Claude mà không có lệnh `claude`; hoặc báo lỗi kèm nhật ký mở sẵn. Các nút: **Đăng nhập ChatGPT** (chạy `codex login`, lệnh này mở trình duyệt), **Mở trang văn phòng**.
+7. **Hoàn tất**: dòng tick cuối là dòng skill ("Đã cài skill, ví dụ /make-skill, /qa-test, /draw-flow. Gõ / trong <Lead> để xem hết."); hoặc các lệnh để dán vào tab Code khi máy có app Claude mà không có lệnh `claude`; hoặc báo lỗi kèm nhật ký mở sẵn. Ô **Mở trang Phiên của tôi khi đóng** (bật sẵn) mở trang Phiên của tôi khi cửa sổ đóng. Với Codex hay Cursor đã nối, màn hình nói cách tắt (`bash ~/.local/share/ai-worker/connector/install.sh --uninstall`); Codex vẫn cần tin cậy hook một lần bằng `/hooks`.
 
-Ngôn ngữ theo máy Mac (tiếng Việt hoặc tiếng Anh); `AI_WORKER_LANG=en|vi` thắng ngôn ngữ của máy.
+Ngôn ngữ ban đầu theo máy Mac (tiếng Việt hoặc tiếng Anh) và nút chuyển ở màn hình đầu đổi được; `AI_WORKER_LANG=en|vi` thắng ngôn ngữ của máy.
 
 ## Đóng gói
 
@@ -32,7 +32,7 @@ bash packaging/macos-installer/build.sh <thư-mục-setup> <thư-mục-ra> [file
 | File | Làm gì |
 |---|---|
 | `main.swift` | cửa sổ (SwiftUI), cho macOS 13 trở lên, chip Apple và Intel |
-| `install-steps.sh` | các bước, không hỏi gì: `probe`, `desktop`, `install`; báo cho cửa sổ bằng các dòng `@@` |
+| `../install-steps.sh` (trong `packaging/`) | các bước, không hỏi gì: `probe`, `desktop`, `cursor`, `codex`, `claude-code`, `install`; báo cho cửa sổ bằng các dòng `@@`; các bộ cài Terminal dùng chung |
 | `vi.json` | chữ tiếng Việt của cửa sổ, khoá là chữ tiếng Anh |
 | `build.sh` | biên dịch, đưa plugin vào trong app, ký, tạo file `.dmg` |
 
@@ -56,7 +56,7 @@ Có Apple Developer ID thì đặt `SIGN_IDENTITY` trước khi chạy `packagin
 bash tests/macos-installer/test-install-steps.sh
 ```
 
-Bộ kiểm chạy `install-steps.sh` với lệnh `claude` giả và một HOME dùng xong bỏ: cài gói cho nhóm, cài lần hai, thiếu họ tên, cài plugin hỏng, máy không có lệnh `claude`, và app định vị khi công tắc bật và tắt. Còn cửa sổ thì kiểm bằng tay: đóng gói trên Mac, mở app, đi qua từng màn hình.
+Bộ kiểm chạy `packaging/install-steps.sh` với `claude`, `codex` và Cursor giả cùng một HOME dùng xong bỏ: Claude, Codex và Cursor làm Lead, cài gói cho nhóm, cài lần hai, thiếu họ tên, cài plugin hỏng, máy không có lệnh `claude`, và app định vị khi công tắc bật và tắt. Còn cửa sổ thì kiểm bằng tay: đóng gói trên Mac, mở app, đi qua từng màn hình.
 
 ## Chưa có
 

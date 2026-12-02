@@ -10,7 +10,7 @@ Setting up the server and building the install package is the admin's work, cove
 
 | You are | You use | Read |
 |---|---|---|
-| **Staff member** working with Claude | The plugin on your own computer: the office page, the side pane, the update bar | [1. Staff](#1-staff) |
+| **Staff member** working with Claude | The plugin on your own computer: the My sessions page, the side pane, the update bar | [1. Staff](#1-staff) |
 | **Manager** following the team | The team board in the browser, the menu bar icon or the browser extension | [2. Managers](#2-managers) |
 | **Admin** of the board | The Admin page: accounts, paired devices and keys, locations, Team plan | [3. Admins](#3-admins) |
 
@@ -27,16 +27,17 @@ Words used in this guide:
 
 ### 1.1 Install
 
-Your admin gives you a zip file. Read `GUIDE.txt` inside it; in short:
+Your admin gives you one installer for your system: a `.dmg` (Mac), an `.msi` (Windows) or a `.deb` (Ubuntu), or a zip with `GUIDE.txt` inside. In short:
 
-1. Unzip it into any folder.
-2. On a Mac, double-click **Install AI Worker** (also sent alone as a `.dmg`); `INSTALL-Mac.command` does the same in Terminal if the installer is not there or will not open. On Windows, double-click `INSTALL-Windows.bat`. On Ubuntu, open Terminal in that folder and type `bash INSTALL-Linux.sh`.
+1. Open the installer. On a Mac, open **Install AI Worker** from the `.dmg` (or from the unzipped zip): a window guides you. On Windows, open the `.msi`, then on its last screen click **Finish** (later: Start menu, **Finish AI Worker setup**); a console window runs the setup. On Ubuntu, type `sudo apt install ./<file>.deb` in Terminal and the setup opens (from App Center: **Finish AI Worker setup** in the app menu). With the zip you can also run `INSTALL-Mac.command`, `INSTALL-Windows.bat` or `bash INSTALL-Linux.sh` in a terminal.
+2. On Windows and Ubuntu, pick the language first (Mac: the switch on the first screen).
    - The first time, a Mac may block the file. Open **System Settings > Privacy & Security**, scroll down to the line about the blocked file, click **Open Anyway**, then double-click the file again. (Since macOS 15, right-click > Open no longer lets it through.) A team package may also show a **Location** screen: allow it, or skip it if you prefer.
-3. A team package asks for your full name. Type it the way colleagues know you.
-4. The installer offers the helper assistants. Say yes to the ones your team uses; you can skip them all.
-5. When the window says **Done** (the Mac installer: **AI Worker is installed**), press Enter, then quit the Claude app completely and open it again. On Windows, closing the window only hides the app: right-click the Claude icon next to the clock and choose **Exit**.
+3. **Choose the AI Lead:** Claude Code (recommended), Codex or Cursor. If it is not on your computer, the installer can install it. If Claude is not signed in, click **Open the Claude app**; the installer notices by itself when you have signed in.
+4. **Account:** your email comes from the Lead's account, so there is nothing to type. **Display name** is filled in with your name on the computer; change it to the way colleagues know you.
+5. The installer offers the helper assistants (the list depends on the Lead; with Codex or Cursor as Lead, handing jobs to helpers comes later). Say yes to the ones your team uses; you can skip them all. The coding tools (Node.js, Playwright and Chrome DevTools for your Lead) are added at the end by default.
+6. When the window says **Done**, close it; the My sessions page opens if the box **Open My sessions when closing** is ticked (in a terminal, answer the question). Then quit the Claude app completely and open it again. On Windows, closing the window only hides the app: right-click the Claude icon next to the clock and choose **Exit**.
 
-**Correct result:** in a new session, typing `/office` opens a page in your browser with your session on it.
+**Correct result:** in a new session, typing `/me` opens a page in your browser with your session on it. With Codex or Cursor as the Lead, the Done screen tells you how to start; if Codex or Cursor are on your computer, they also show on the team board, and the screen says how to turn that off.
 
 You may delete the unzipped folder afterwards: the plugin is copied into your user folder.
 
@@ -46,8 +47,8 @@ Type these in the chat box of the Code tab:
 
 | Command | What it does |
 |---|---|
-| `/office` | Opens the office page for this computer in your browser |
-| `/office-pane` | Opens the office next to the chat |
+| `/me` | Opens the My sessions page for this computer in your browser |
+| `/me-pane` | Opens My sessions next to the chat. `/office` and `/office-pane` still work for now as the old names |
 | `/update` | Checks the team server for a new version and installs it |
 | `/ai-worker:help` | Lists what the plugin gives on this computer: commands, skills, helper assistants |
 | `/ai-worker:board` | For managers: pairs this computer with the team board, so Claude can answer questions about the team (see 2.5) |
@@ -65,7 +66,7 @@ Type these in the chat box of the Code tab:
 
 The plugin adds its own tools (the helper assistants, and the board once paired) by itself: Claude Code lists them under `ai-worker`, and there is no separate MCP server to install.
 
-### 1.3 The office page (`/office`)
+### 1.3 The My sessions page (`/me`)
 
 It shows only the sessions on **your** computer:
 
@@ -93,7 +94,7 @@ Claude hands side jobs to the helper assistants following your team's rules:
 | **ChatGPT** | Code review, finding bugs | Never receives names, internal documents, figures or passwords |
 | **Gemini** | Web research, images | Same as ChatGPT |
 
-Before sending anything to ChatGPT or Gemini, Claude asks you, unless a permission rule already allows that assistant. A permission mode that asks nothing does not count as such a rule: you are still asked, because the text leaves your computer. Text that holds what looks like a key, a token or a password (an AWS or GitHub key, a private key, a password in a connection string or in a `.env` line, and the like) is not sent at all, whatever the rule or the mode: Claude is told what was found and on which line, without the value, so it can take it out and send again. A desk for an assistant that is not installed is hidden in the office.
+Before sending anything to ChatGPT or Gemini, Claude asks you, unless a permission rule already allows that assistant. A permission mode that asks nothing does not count as such a rule: you are still asked, because the text leaves your computer. Text that holds what looks like a key, a token or a password (an AWS or GitHub key, a private key, a password in a connection string or in a `.env` line, and the like) is not sent at all, whatever the rule or the mode: Claude is told what was found and on which line, without the value, so it can take it out and send again. A desk for an assistant that is not installed is hidden in My sessions.
 
 Before Claude runs `git commit`, the lines the commit adds are read the same way. If one holds what looks like a secret, you are asked first, with the file and the line but not the value: once a secret is in git it stays in the history, even if a later commit takes it out. And when a web page or a search result Claude reads holds text aimed at an AI (an order to ignore earlier instructions, to hide something from you, or to send keys somewhere), you see a short notice and Claude is told it is the page's text, not your request. Answers that come back from a helper are read the same way: one that holds a secret, text aimed at an AI or a command that cannot be undone is flagged to Claude and counted.
 
@@ -114,7 +115,7 @@ A version is installed only when it carries the admin's signature. Your computer
 
 Only a team package sends anything; a normal package sends nothing.
 
-- **Sent to the team server:** your name, your Claude account email, a computer ID, IP addresses, how many sessions are open, working or waiting and why they wait (a permission, a question or a new sign-in, as a count each), tokens, cost, quota, how many tasks went to each assistant, the plugin version; also a one-way hash of the computer's hardware ID, the Claude models and kinds of helper in use, which assistants are installed, counts of what the plugin stopped, and one record per task given to a helper (its lengths, outcome and a fingerprint, never the text).
+- **Sent to the team server:** your name, your AI Lead account email, a computer ID, IP addresses, how many sessions are open, working or waiting and why they wait (a permission, a question or a new sign-in, as a count each), tokens, cost, quota, how many tasks went to each assistant, the plugin version; also a one-way hash of the computer's hardware ID, the Claude models and kinds of helper in use, which assistants are installed, counts of what the plugin stopped, and one record per task given to a helper (its lengths, outcome and a fingerprint, never the text).
 - **Sent by the connector for Codex, Cursor and Gemini CLI,** if you installed it (see 1.10): your name and email, a computer ID, and for each tool how many sessions are open, working or waiting.
 - **Never sent:** chat content, questions, answers, file names, file contents, project names.
 
@@ -148,8 +149,8 @@ Then delete the `claude-plugins-ai-worker` folder in your user folder.
 
 | What you see | What to do |
 |---|---|
-| In a new session the list shows no `/office` or `/update`, or a line says `/office isn't a command here` | Before your first message the app only knows the names `ai-worker:office`, `ai-worker:office-pane` and `ai-worker:update`: pick one from the list. Typing `/office` and pressing Enter also works. |
-| `/office` does nothing | Quit the Claude app completely and open it again, or type `/reload-plugins` |
+| In a new session the list shows no `/me` or `/update`, or a line says `/me isn't a command here` | Before your first message the app only knows the names `ai-worker:me`, `ai-worker:me-pane` and `ai-worker:update`: pick one from the list. Typing `/me` and pressing Enter also works. |
+| `/me` does nothing | Quit the Claude app completely and open it again, or type `/reload-plugins` |
 | The installer says the server cannot be reached | Your numbers are not on the board yet. Check you are on your organisation's network and send a screenshot to your admin |
 | A helper assistant's desk is missing | It is not installed or not signed in; see 1.4 |
 | The update fails | Make sure you are on your organisation's network; otherwise ask your admin for the new install package |
@@ -159,13 +160,12 @@ Then delete the `claude-plugins-ai-worker` folder in your user folder.
 
 If you also work in Codex, Cursor or Gemini CLI, those sessions can show on the team board too. You do not need Claude Code for this.
 
-1. **Where:** the unzipped folder your admin gave you. **Do:** double-click `INSTALL-Other-Tools-Mac.command` (Windows: `INSTALL-Other-Tools-Windows.bat`; Ubuntu: type `bash INSTALL-Other-Tools-Linux.sh` in Terminal). **Right result:** a window asks, for each tool it finds, whether to show it on the board.
-2. **Do:** press Enter for yes or type `n` for no, for each tool. **Right result:** the window says `The board answered: received.`
-3. **Codex only. Where:** Terminal. **Do:** type `codex`, then `/hooks`, and trust the seven hooks whose command ends in `ai-worker-hook.sh` (a hook is a small program the tool runs by itself at certain moments). **Right result:** `/hooks` lists them as trusted. Cursor and Gemini CLI need no such step: close and reopen them.
+1. **Where:** the installer your admin gave you (see 1.1). **Do:** run it as usual. With a team package, Codex and Cursor found on your computer are connected to the board by themselves, with no question. **Right result:** the Done screen says so and how to turn it off. To connect only the connector, run `bash ai-worker/connectors/install.sh` in the plugin folder (Windows: `connectors\install.ps1`).
+2. **Codex only. Where:** Terminal. **Do:** type `codex`, then `/hooks`, and trust the seven hooks whose command ends in `ai-worker-hook.sh` (a hook is a small program the tool runs by itself at certain moments). **Right result:** `/hooks` lists them as trusted. Cursor and Gemini CLI need no such step: close and reopen them.
 
 **What it sends:** your name and email, a computer ID, and for each tool how many sessions are open, working or waiting. Never what you type or what the tool answers.
 
-**To remove it:** in Terminal type `bash ~/.local/share/ai-worker/connector/install.sh --uninstall`. The window says `Done. Codex, Cursor and Gemini CLI no longer send anything to the board.`
+**To remove it:** in Terminal type `bash ~/.local/share/ai-worker/connector/install.sh --uninstall` (Windows: `powershell -ExecutionPolicy Bypass -File "%USERPROFILE%\.local\share\ai-worker\connector\install.ps1" -Uninstall`). The window says `Done. Codex, Cursor and Gemini CLI no longer send anything to the board.`
 
 ### 1.11 Cost and speed of an AI project or application your team built
 
@@ -231,7 +231,7 @@ An icon in the menu bar (Mac), next to the clock (Windows) or in the top bar (Ub
 
 1. On the board, open the **Admin** page if you have one, or ask an admin; the installers are in the **Menu bar icon** section.
 2. Download the one for your computer:
-   - **Mac:** **Download for macOS ▾**, then **AI-Worker.dmg** (or **AI-Worker-mac.zip**; without a .dmg on the server it is a single button). Open it and move **AI Worker** to Applications. The first time you open it, go to **System Settings > Privacy & Security** and click **Open Anyway**.
+   - **Mac:** **Download for macOS** (a drop-down when the server also has remote access: pick **AI-Worker.dmg**). Open it and move **AI Worker** to Applications. The first time you open it, go to **System Settings > Privacy & Security** and click **Open Anyway**.
    - **Windows:** **Download for Windows ▾ > AI-Worker.msi**. Windows warns 2 to 3 times because the file has no big-brand signature; choose **Keep**, then **More info > Run anyway**. Tick the licence box and click **Install**. No admin password is needed.
    - **Ubuntu:** **Download for Ubuntu (.deb)**, open it with App Center, or type `sudo apt install ./ai-worker-menubar.deb`.
 3. Only install a file you downloaded yourself from the board. Never open an installer sent by email or chat.

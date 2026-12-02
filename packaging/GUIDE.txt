@@ -6,27 +6,37 @@ Vietnamese: see GUIDE.vi.txt in the same folder.
 A plugin for Claude Code: see your sessions and what AI costs, turn your team's procedures (SOPs) into skills, keep AI from leaking your passwords.
 
 WHAT YOU NEED FIRST
-- The Claude app (Claude Desktop, download at https://claude.com/download), signed in, and with the Code tab opened at least once.
-  Or Claude Code used with the `claude` command in Terminal. If you have neither, the installer will tell you.
+- An AI Lead: Claude Code (recommended), Codex or Cursor. For Claude: the Claude app (https://claude.com/download), signed in,
+  with the Code tab opened at least once, or the `claude` command in Terminal. If your Lead is missing, the installer can install it.
 
 INSTALL
-1. Unzip the zip file into any folder.
-2. Double-click:
-   - macOS:   Install AI Worker  (an installer with a window: it asks your name and which helper assistants to add,
-              shows each step, and ends with what to do next. Also sent on its own as AI-Worker-<version>[-company]-Mac.dmg.)
+Your admin gives you one installer for your system (a .dmg, an .msi or a .deb) or this zip.
+1. Open the installer. From the zip: unzip it into any folder first.
+2. Run it:
+   - macOS:   Install AI Worker  (an installer with a window: you choose the AI Lead, check your display name and pick
+              the helper assistants, it shows each step and ends with what to do next. Also sent on its own as
+              AI-Worker-<version>[-company]-Mac.dmg.)
               The first time, macOS blocks it ("Apple could not verify..."): click Done, open System Settings >
               Privacy & Security, scroll down, click Open Anyway next to "Install AI Worker", then confirm.
               INSTALL-Mac.command does the same in a Terminal window, if the installer cannot open or is not in
               the package (a package built on Linux has only INSTALL-Mac.command).
-   - Windows: INSTALL-Windows.bat
-   - Ubuntu:  open Terminal in the unzipped folder and type: bash INSTALL-Linux.sh
-              (Ubuntu usually does not run .sh files on double-click.)
-              For /office to open the browser by itself you need xdg-utils (Ubuntu desktop has it).
+   - Windows: AI-Worker-Plugin.msi (on its last screen click Finish; later: Start menu, "Finish AI Worker setup"),
+              or INSTALL-Windows.bat from the zip. A console window asks the questions.
+   - Ubuntu:  the .deb: in Terminal type  sudo apt install ./AI-Worker-<version>-Ubuntu.deb  and the setup opens
+              (from App Center: "Finish AI Worker setup" in the app menu). "sudo apt remove ai-worker" removes the
+              installer; the plugin in your home folder stays. From the zip: open Terminal in the unzipped folder
+              and type: bash INSTALL-Linux.sh  (Ubuntu usually does not run .sh files on double-click.)
+              For /me to open the browser by itself you need xdg-utils (Ubuntu desktop has it).
    The setup folder holds the plugin and the installer's helper files: no need to open it, keep it next to the INSTALL files.
-3. Wait for the window to say "Done" (the Mac installer: "AI Worker is installed"), then close it.
+   The installer asks, in order: language (Windows and Ubuntu; the Mac app has a switch on its first screen), the AI Lead,
+   your account (the email comes from the Lead's account; "Display name" is filled in with your name on the computer:
+   press Enter or change it), the helper assistants (the list depends on the Lead), then it installs. The coding tools
+   (Node.js, MCP Playwright, MCP Chrome DevTools) are added to your Lead at the end, with no question.
+3. Wait for the window to say "Done", then close it. If "Open My sessions when closing" is ticked (on a terminal:
+   answer the question), the My sessions page opens.
 4. Reopen Claude Code (or type /reload-plugins if it is open), then type:
-   /office         opens the control panel in your browser
-   /office-pane   opens the 2D view next to the chat
+   /me         opens the control panel in your browser
+   /me-pane   opens the 2D view next to the chat
    /ai-worker:help   lists what the plugin gives on this computer: commands, skills, helper assistants
    /ai-worker:board  for managers: pairs with the team board, so Claude can answer questions about the team
    /ai-worker:voice  speak instead of typing, in Vietnamese too: opens this computer's dictation settings and shows the steps
@@ -35,23 +45,23 @@ The plugin is copied into the claude-plugins-ai-worker folder inside your user f
 so it is fine to delete the unzipped folder after installing.
 
 LANGUAGE
-The installer and the plugin use English or Vietnamese. The installer picks the language of your computer
-(English if it is not Vietnamese) and saves it in user.json (see below). To force one, set AI_WORKER_LANG
-to en or vi before running the installer. Pages in the browser have an EN / VI switch at the top.
+The installer and the plugin use English or Vietnamese. The Mac app has an English / Vietnamese switch on its first screen (it starts in the Mac's language); the Windows and
+Ubuntu installers ask for the language first (default English). The choice is saved in user.json (see below).
+To skip the question, set AI_WORKER_LANG to en or vi before running the installer. Pages in the browser have an EN / VI switch at the top.
 
 OPTION 2: INSTALL INSIDE THE APP
 The installer does this by itself when the computer has the Claude app but no claude command: it copies each
 command for you and you only paste it into the Code tab. Follow these steps by hand only when the installer cannot run.
 1. Move the unzipped folder into your user folder and KEEP IT THERE
-   (the plugin reads straight from this folder; delete it and the office stops working).
+   (the plugin reads straight from this folder; delete it and the plugin stops working).
    Example macOS: /Users/<name>/AI-Worker
           Windows: C:\Users\<name>\AI-Worker
 2. In the Claude Code chat box, type these one after the other (use your real path):
    /plugin marketplace add /Users/<name>/AI-Worker
    /plugin install ai-worker@ai-worker
-3. Type /reload-plugins, then /office.
+3. Type /reload-plugins, then /me.
 
-HELPER AI ASSISTANTS (the installer does this after installing the office)
+HELPER AI ASSISTANTS (the installer does this after installing the plugin)
 - ChatGPT (Codex CLI): installed by default. Sign in with the team's ChatGPT account (ask your admin).
   To do it later, open Terminal / PowerShell and type: codex login
 - Gemma (runs on this computer, data stays here): installed only on a computer strong enough for the 26b version
@@ -63,7 +73,7 @@ HELPER AI ASSISTANTS (the installer does this after installing the office)
   web research, nothing from your team is sent. First time: type agy in Terminal / PowerShell to sign in.
 Claude hands side jobs to these assistants following your team's rules: sensitive data goes only to Gemma;
 ChatGPT and Gemini never receive people's names, internal documents, figures or passwords.
-The desk of an assistant that is not installed is hidden from the office.
+The desk of an assistant that is not installed is hidden from My sessions.
 
 CHANGE NAMES, SIGNS, TURN ASSISTANTS ON/OFF
 Edit this file (created after you open your first Claude Code session):
@@ -71,12 +81,12 @@ Edit this file (created after you open your first Claude Code session):
    Windows: %USERPROFILE%\.local\share\ai-worker\config.js
 Dollar-to-dong exchange rate: the "usdRate" entry (default 26000); it is used only when the display is Vietnamese.
 Details of each entry: see ai-worker/docs/INSTALL.md in this package.
-Without Gemini/ChatGPT/Gemma the office still works fully with Claude; set that assistant to false.
+Without Gemini/ChatGPT/Gemma the plugin still works fully with Claude; set that assistant to false.
 
 TEAM BOARD
-If the package has an ASK-NAME file (a team package), the installer asks for your full name. The email of your
-Claude account is taken from the account that is signed in (it asks only when Claude is not signed in on the
-computer, and you can skip it), and if you change Claude account later, the team board follows.
+If the package has an ASK-NAME file (a team package), the installer shows your display name, filled in with your name on the computer (never the computer's name);
+change it if colleagues know you by another name. The email is taken from your Lead's account, so there is nothing to type,
+and if you change account later, the team board follows.
 The computer sends usage numbers (sessions, tokens, cost, the kinds of helper assistants running; NOT chat content,
 task descriptions or file names) to the team server. You do not have to do anything else. Edit the name/email later in:
    ~/.local/share/ai-worker/user.json   (Windows: %USERPROFILE%\.local\share\ai-worker\user.json)
@@ -100,7 +110,7 @@ your admin, because this computer's numbers are not on the team board yet.
 The team board only counts sessions that run on computers with the plugin installed. Claude on phones, the web and the
 cloud is counted separately from the Team plan report; personal accounts (Pro, Max, Ultra) are not in that report.
 
-WHAT THE OFFICE PAGE SHOWS (/office)
+WHAT THE MY SESSIONS PAGE SHOWS (/me)
 - Only your own sessions on this computer: a map of sessions linked to Claude and the 3 assistants, which session is
   working or waiting for you. Click a session to see its plan, how many % of the context is used, and the cost.
 - The Cost button: cost today, 7 days, an 8-day chart. The Activity button: what was done in the open sessions.
@@ -111,15 +121,12 @@ WHAT THE OFFICE PAGE SHOWS (/office)
   (sessions, tokens, cost, quota, plugin version, the kinds of helper assistants running), not what you asked.
 
 CODEX, CURSOR AND GEMINI CLI ON THE TEAM BOARD (team package only)
-If you work in Codex, Cursor or Gemini CLI, those sessions can show on the team board too. Claude Code is not needed for this.
-1. Double-click:
-   - macOS:   INSTALL-Other-Tools-Mac.command
-   - Windows: INSTALL-Other-Tools-Windows.bat
-   - Ubuntu:  open Terminal in the unzipped folder and type: bash INSTALL-Other-Tools-Linux.sh
-2. The window asks about each tool it finds on this computer: press Enter for yes, type n for no.
-   The right result is the line "The board answered: received."
-3. Codex only: open Terminal, type codex, then /hooks, and trust the seven hooks whose command ends in ai-worker-hook.sh.
-   Cursor and Gemini CLI: close and reopen them.
+Codex and Cursor found on this computer are connected to the team board by the installer itself, with no question; the
+Done screen says so and how to turn it off. If you pick Codex or Cursor as your AI Lead, the installer also copies the
+shared skills to ~/.agents/skills. Claude Code is not needed for this.
+To run only the connector, from the plugin folder: bash ai-worker/connectors/install.sh  (Windows: connectors\install.ps1).
+Codex only: open Terminal, type codex, then /hooks, and trust the seven hooks whose command ends in ai-worker-hook.sh.
+Cursor and Gemini CLI: close and reopen them.
 What is sent: your name and email, a computer ID, and for each tool how many sessions are open, working or waiting.
 Never sent: what you type, what the tool answers, file names, folders or project names.
 To remove it, in Terminal: bash ~/.local/share/ai-worker/connector/install.sh --uninstall
@@ -138,7 +145,7 @@ then delete the claude-plugins-ai-worker folder (or the folder you kept in Optio
 
 DATA
 All data stays on this computer. The content of delegated tasks is not stored; secret files (.env, keys) are recorded by name only.
-The cost shown in the office is calculated at API prices; on a subscription plan it is a converted figure, not money charged.
-Sessions closed for more than 7 days are removed from the office automatically (only the display file, the conversation is untouched).
+The cost shown in My sessions is calculated at API prices; on a subscription plan it is a converted figure, not money charged.
+Sessions closed for more than 7 days are removed from My sessions automatically (only the display file, the conversation is untouched).
 
 Problems: take a screenshot of the installer window and send it to your admin.
