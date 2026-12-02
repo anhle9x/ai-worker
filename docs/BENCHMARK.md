@@ -163,6 +163,16 @@ The Python server was not rewritten. The measurements above show where the time 
 
 The signal to change was a sustained need above about 500 sends a second that more processes cannot meet, and even then only the part that takes sends, held to shared test data that proves it cleans exactly as the Python one does. That part now exists, and it is optional: the receiver in `receiver/` ([RECEIVER.md](RECEIVER.md)), written in Go for a single file to install, checked against Python by the shared sample in `tests/contract/ingest-v2/`. Python stays the record and still takes every send itself in an office.
 
+## Why SQLite, not PostgreSQL
+
+The board keeps its data in SQLite, in WAL mode (readers do not wait for the writer), with one connection that every write goes through in turn (`server/board/db.py`). It stays that way, for three reasons:
+
+- **The database is not where the time goes.** The measurements above put the limit in the HTTP layer of one Python process. When there are many computers, the Go receiver takes their sends, answers at once and hands Python one batch at a time, written in one transaction ([RECEIVER.md](RECEIVER.md)), so SQLite sees a few large writes instead of many small ones.
+- **PostgreSQL alone would not let the server grow sideways.** The server also keeps state in memory (each computer's cleaned record, login sessions, one lock per computer), so two servers side by side would need that redesigned first, whatever the database. The way to grow that exists is the split above: the receiver in front, Python behind, talking over HTTP with numbered batches that are never written twice. The two run on one machine today; moving the receiver to a machine of its own is planned as a change of DNS but has not been tried.
+- **It keeps the server small to run.** Python comes with SQLite, so `install.sh` is one command with nothing else to install, and a backup is a copy of a file ([OPERATIONS.md](OPERATIONS.md)). PostgreSQL adds a service to install, secure, back up and upgrade, a library from outside the standard library, and a second database every release has to be tested on.
+
+What would change this: an organisation that must keep its data in a central database, or needs two servers in front of one database. If that is you, open an issue with your size and your requirement.
+
 ## What is next
 
 1. **Measure on Linux**: done with the Go receiver ([On Linux, with the Go receiver](#on-linux-with-the-go-receiver)); through Caddy with TLS too (2026-11-25).

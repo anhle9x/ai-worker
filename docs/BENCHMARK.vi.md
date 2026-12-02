@@ -163,6 +163,16 @@ Máy chủ Python không bị viết lại. Các số đo ở trên cho thấy t
 
 Dấu hiệu để đổi là nhu cầu kéo dài trên khoảng 500 lần gửi mỗi giây mà thêm tiến trình cũng không đáp ứng được, và kể cả khi đó cũng chỉ viết lại phần nhận số, đối chiếu với bộ dữ liệu thử chung để chứng minh nó làm sạch đúng y như bản Python. Phần đó nay đã có, và là tuỳ chọn: bộ nhận trong `receiver/` ([RECEIVER.vi.md](RECEIVER.vi.md)), viết bằng Go để cài chỉ là một file, đối chiếu với Python bằng bộ mẫu chung trong `tests/contract/ingest-v2/`. Python vẫn là bản gốc và ở một văn phòng vẫn tự nhận mọi lần gửi.
 
+## Vì sao dùng SQLite, không dùng PostgreSQL
+
+Bảng nhóm lưu dữ liệu bằng SQLite, chế độ WAL (đọc không phải chờ ghi), với một kết nối mà mọi lần ghi lần lượt đi qua (`server/board/db.py`). Cách này được giữ, vì ba lẽ:
+
+- **Thời gian không mất ở cơ sở dữ liệu.** Các số đo ở trên cho thấy giới hạn nằm ở tầng HTTP của một tiến trình Python. Khi có nhiều máy, bộ nhận Go nhận các lần gửi, trả lời ngay rồi chuyển cho Python từng lô, ghi trong một giao dịch ([RECEIVER.vi.md](RECEIVER.vi.md)), nên SQLite chỉ thấy vài lần ghi lớn thay cho rất nhiều lần ghi nhỏ.
+- **Chỉ đổi sang PostgreSQL thì máy chủ vẫn chưa chạy song song được.** Máy chủ còn giữ trạng thái trong bộ nhớ (bản ghi đã làm sạch của từng máy, phiên đăng nhập, một khoá cho mỗi máy), nên muốn hai máy chủ chạy cạnh nhau thì phải thiết kế lại phần đó trước, dù dùng cơ sở dữ liệu nào. Cách mở rộng đã có là tách hai tầng như trên: bộ nhận phía trước, Python phía sau, nói chuyện qua HTTP bằng các lô có đánh số và không bao giờ ghi hai lần. Hiện hai tầng chạy chung một máy; chuyển bộ nhận sang máy riêng đã tính sẵn là chỉ cần đổi DNS nhưng chưa chạy thử.
+- **Máy chủ vẫn gọn để vận hành.** Python có sẵn SQLite, nên `install.sh` là một lệnh, không cài thêm gì, và sao lưu là chép một file ([OPERATIONS.vi.md](OPERATIONS.vi.md)). PostgreSQL thêm một dịch vụ phải cài, bảo vệ, sao lưu và nâng cấp, một thư viện ngoài thư viện chuẩn, và một cơ sở dữ liệu thứ hai mà bản phát hành nào cũng phải kiểm thử.
+
+Điều sẽ làm đổi ý: một tổ chức buộc phải giữ dữ liệu trong cơ sở dữ liệu tập trung, hoặc cần hai máy chủ đứng trước một cơ sở dữ liệu. Nếu bạn ở trường hợp đó, hãy mở issue ghi quy mô và yêu cầu của bạn.
+
 ## Việc tiếp theo
 
 1. **Đo trên Linux**: đã đo với bộ nhận Go ([Trên Linux, có bộ nhận Go](#trên-linux-có-bộ-nhận-go)); cả khi đi qua Caddy có TLS (25/11/2026).
