@@ -2,6 +2,13 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.65.1 - 2026-12-02
+
+### Fixed
+- The Windows installer, on a computer without Claude, went on to the commands to paste in the Claude app instead of offering to install Claude: part of `INSTALL-Windows.bat` was written twice in 0.65.0. It now offers the install again.
+- On Windows the coding tools step stopped when the `claude` or `codex` command was missing, because an empty value was passed to `install-deps.ps1`. It now leaves the empty value out.
+- The location app is again set up wherever the team package carries it, as before 0.65.0.
+
 ## 0.65.0 - 2026-12-02
 
 ### Added

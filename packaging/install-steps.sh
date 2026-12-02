@@ -43,7 +43,7 @@ COMPANY=ai-worker/web/company.json
 LOCATE_SRC=$(ls -d locate/*.app 2>/dev/null | head -1)
 LOCATE_DEST="$HOME/Library/Application Support/AI Worker/$(basename "${LOCATE_SRC:-none}")"
 WANTS_LOCATE=""
-if [ "$OS" = mac ] && [ -n "$LOCATE_SRC" ] && grep -q '"locate"[[:space:]]*:[[:space:]]*true' "$COMPANY" 2>/dev/null; then WANTS_LOCATE=1; fi
+if [ -n "$LOCATE_SRC" ] && grep -q '"locate"[[:space:]]*:[[:space:]]*true' "$COMPANY" 2>/dev/null; then WANTS_LOCATE=1; fi
 # An app opened from Finder or a menu has a short PATH: add the places claude, codex, Node and Homebrew install to
 # App mở từ Finder hay từ menu có PATH ngắn: thêm các chỗ claude, codex, Node và Homebrew cài vào
 export PATH="$HOME/.local/bin:$HOME/.claude/local:$HOME/.local/node/bin:$HOME/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"

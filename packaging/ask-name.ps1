@@ -171,9 +171,9 @@ while (-not $lead) {
   }
 }
 if ($LeadOut) { [IO.File]::WriteAllText($LeadOut, $lead, (New-Object Text.UTF8Encoding $false)) }
-# Claude chosen but not on this computer: INSTALL-Windows.bat offers to install it, so nothing more to ask here
-# Chọn Claude mà máy chưa có: INSTALL-Windows.bat đề nghị cài, nên ở đây không hỏi gì thêm
-if ($lead -eq 'claude' -and -not $Claude -and $HasApp -ne '1') { exit 0 }
+# Claude chosen but not on this computer: INSTALL-Windows.bat offers to install it (exit code 4), so nothing more to ask here
+# Chọn Claude mà máy chưa có: INSTALL-Windows.bat đề nghị cài (mã thoát 4), nên ở đây không hỏi gì thêm
+if ($lead -eq 'claude' -and -not $Claude -and $HasApp -ne '1') { exit 4 }
 
 # Sign in (Claude as the Lead): we cannot sign in to the Claude app for the user, so open the app, let them sign in, then wait for confirmation
 # Đăng nhập (Claude làm Lead): không đăng nhập hộ được app Claude, nên mở app cho nhân viên tự đăng nhập rồi chờ xác nhận

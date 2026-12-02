@@ -101,7 +101,12 @@ if ($board -and (($lead -eq 'codex') -or ($others -contains 'codex'))) {
 $devTools = $env:AI_WORKER_DEVTOOLS -ne 'n' -and $company -notmatch '"devTools"\s*:\s*false'
 $deps = Join-Path $PSScriptRoot 'install-deps.ps1'
 if ($devTools -and (Test-Path $deps)) {
-  & powershell -NoProfile -ExecutionPolicy Bypass -File $deps -Plugin $pluginDir -Claude $claude -Lead $lead -Codex $codex
+  # an empty value is left out: PowerShell 5 drops an empty argument, and the parameter before it is then missing its value
+  # giá trị rỗng thì bỏ ra: PowerShell 5 bỏ mất tham số rỗng, và tham số đứng trước nó thiếu giá trị
+  $depsArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $deps, '-Plugin', $pluginDir, '-Lead', $lead)
+  if ($claude) { $depsArgs += @('-Claude', $claude) }
+  if ($codex) { $depsArgs += @('-Codex', $codex) }
+  & powershell @depsArgs
 }
 
 # ---- done ----

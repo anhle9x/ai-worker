@@ -69,7 +69,7 @@ function Setup([string]$name, [string[]]$answers) {
   $answersFile = Join-Path $root "answers-$name.txt"
   [IO.File]::WriteAllText($answersFile, ((@($answers) | ForEach-Object { "$_`r`n" }) -join ''), (New-Object Text.UTF8Encoding $false))
   $saved = @{}
-  $envMap = @{ AI_WORKER_LANG = 'en'; AI_WORKER_ANSWERS_FILE = $answersFile; AI_WORKER_NO_OPEN = '1'; AI_WORKER_SKIP_HELPERS = '1'; Path = "$fake;$env:Path" }
+  $envMap = @{ AI_WORKER_LANG = 'en'; AI_WORKER_ANSWERS_FILE = $answersFile; AI_WORKER_NO_OPEN = '1'; AI_WORKER_SKIP_HELPERS = '1'; AI_WORKER_DEVTOOLS = 'n'; Path = "$fake;$env:Path" }
   foreach ($k in $envMap.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $envMap[$k]) }
   try {
     $outFile = Join-Path $root "out-$name.txt"
@@ -94,7 +94,7 @@ Check 'the Start menu entry is there' { Test-Path $shortcut }
 Check 'nothing is written into the plugin folder yet' { -not (Test-Path $pluginDir) }
 
 Write-Host '== M2 the setup window: signed in, types a Vietnamese name'
-$r = Setup 'm2' @('Nguyễn Thị Lan') # i18n-allow
+$r = Setup 'm2' @('1', 'Nguyễn Thị Lan') # i18n-allow
 Check 'exit 0' { $r.ExitCode -eq 0 } $r.Out
 Check 'registers the plugin with Claude Code' { (Get-Content -Raw $log) -match 'plugin install ai-worker@ai-worker' } $r.Out
 Check 'company.json holds the server address and the send code' { $c = Company; $c.sharing.enabled -and $c.sharing.webhook -eq 'https://aiworker.example.com' -and $c.sharing.ingestKey -eq 'TESTSENDKEY234567' }
@@ -106,7 +106,7 @@ Check 'the work folder is gone' { -not (Get-ChildItem $env:TEMP -Directory -Filt
 Write-Host '== M3 after /update, running the setup again keeps the newer plugin and the company settings'
 $manifest = Join-Path $pluginDir 'ai-worker\.claude-plugin\plugin.json'
 (Get-Content -Raw $manifest) -replace '"version": *"[^"]*"', '"version": "99.0.0"' | Set-Content -NoNewline -Encoding utf8 $manifest
-$r = Setup 'm3' @()
+$r = Setup 'm3' @('1')
 Check 'exit 0' { $r.ExitCode -eq 0 } $r.Out
 Check 'says it keeps the newer plugin' { $r.Out -match 'newer than this installer' } $r.Out
 Check 'the plugin is still 99.0.0' { (Version) -eq '99.0.0' }
@@ -146,7 +146,7 @@ Check 'deletes the plugin folder' { -not (Test-Path $pluginDir) }
 Write-Host '== M8 the copy nobody filled is a personal install (for the public repository)'
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $env:USERPROFILE '.local\share\ai-worker')
 Check 'msiexec exits 0' { (Install (Resolve-Path $Msi)) -eq 0 }
-$r = Setup 'm8' @()
+$r = Setup 'm8' @('1')
 Check 'exit 0' { $r.ExitCode -eq 0 } $r.Out
 Check 'no company.json' { (Test-Path (Join-Path $pluginDir 'ai-worker\.claude-plugin\plugin.json')) -and -not (Test-Path (Join-Path $pluginDir 'ai-worker\web\company.json')) }
 Check 'no name asked' { -not (UserFile).name -and $r.Out -notmatch 'out of answers' } $r.Out
