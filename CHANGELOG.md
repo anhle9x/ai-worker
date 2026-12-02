@@ -2,6 +2,14 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.65.2 - 2026-12-02
+
+### Changed
+- `/me` and `/me-pane` answer with the page's name, **My sessions**, instead of the office name set for the board.
+
+### Fixed
+- On the Mac installer's first screen, switching English / Vietnamese left the ring of the default button (**Start**) at its old size, beside the button. The button bar is drawn again for each language.
+
 ## 0.65.1 - 2026-12-02
 
 ### Fixed

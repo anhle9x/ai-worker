@@ -988,6 +988,9 @@ struct Root: View {
           }
         }
         .padding(14)
+        // switching the language changes the buttons' width: draw the bar again, so the default button's ring follows the new size
+        // đổi ngôn ngữ làm đổi độ rộng các nút: vẽ lại cả thanh, để viền sáng của nút mặc định theo đúng kích cỡ mới
+        .id(m.lang)
       }
     }
     .frame(width: 760, height: 560)

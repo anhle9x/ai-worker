@@ -2087,9 +2087,9 @@ async function checkRepoConfig($: EngineInterface, root: string): Promise<void> 
 /** /me: the My sessions page in the browser, or the side panel when no browser opens. */
 /** /me: trang Phiên của tôi trong trình duyệt, hoặc khung bên cạnh khi không mở được trình duyệt. */
 async function runMe($: EngineInterface): Promise<{ text: string }> {
-  if (await openWeb($)) return { text: tx('Opened {title} in the browser.', { title: BRAND.title }) }
+  if (await openWeb($)) return { text: tx('Opened My sessions in the browser.') }
   await $.ui.open({ id: PANE, title: BRAND.title })
-  return { text: tx('Could not open the browser; opened {title} in the side panel.', { title: BRAND.title }) }
+  return { text: tx('Could not open the browser; opened My sessions in the side panel.') }
 }
 
 // The old names /office and /office-pane still work, with a line saying the new name. Kept for two releases, then taken out with commands/office.md and office-pane.md.
@@ -2120,7 +2120,7 @@ async function runUpdate($: EngineInterface): Promise<{ text: string }> {
 /** /me-pane: trang Phiên của tôi trong một khung cạnh cuộc trò chuyện. */
 async function runMePane($: EngineInterface): Promise<{ text: string }> {
   await $.ui.open({ id: PANE, title: BRAND.title })
-  return { text: tx('Opened {title}.', { title: BRAND.title }) }
+  return { text: tx('Opened My sessions next to the chat.') }
 }
 
 export const register: Register = on => {
