@@ -251,7 +251,7 @@ Trong **Cài đặt** có thể bật tắt thông báo và chọn chờ bao lâ
 
 **Tự cập nhật:** khi bảng có bản cập nhật có chữ ký, app tự cập nhật: một thông báo, rồi "Đang tải bản … 40%" và "Đang cài…" trong menu và trong Cài đặt, rồi tự mở lại ở bản mới (Ubuntu hỏi mật khẩu máy). Có trục trặc thì app nói lý do và giữ bản cũ. Tắt **Tự động cài bản mới** trong Cài đặt nếu muốn chỉ cập nhật khi mình chọn.
 
-**Trong Cài đặt,** dòng **Phiên bản app** cho biết số bản của app và lúc nó hỏi bảng gần nhất; **Kiểm tra bản mới** hỏi ngay, **Có gì mới** mở danh sách thay đổi. Khi có bản mới, dòng đó báo luôn, kèm nút **Tải về** làm đúng như dòng trong menu.
+**Trong Cài đặt,** dòng **Phiên bản app** cho biết số bản của app và lúc nó hỏi bảng gần nhất; **Kiểm tra bản mới** hỏi ngay, **Lịch sử phiên bản** mở danh sách thay đổi. Khi có bản mới, dòng đó báo luôn, kèm nút **Tải về** làm đúng như dòng trong menu.
 
 **Kết quả đúng:** dòng **Cập nhật lên bản …** không còn trong menu. Biểu tượng cài trước khi có tính năng này không bao giờ hiện dòng đó: cập nhật tay một lần theo cách trên.
 

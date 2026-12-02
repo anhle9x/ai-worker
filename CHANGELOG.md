@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.64.3 - 2026-12-02
+
+### Changed
+- The button beside **Check for updates** in the menu bar window's Settings is called **Version history**, like the card it opens and the button on the up-to-date card, not "What's new".
+
 ## 0.64.2 - 2026-12-02
 
 ### Fixed

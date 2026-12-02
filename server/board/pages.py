@@ -727,7 +727,7 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
             .replace("__L_cost__", html.escape(tx("Cost"))).replace("__L_settings__", html.escape(tx("Settings")))
             .replace("__NEWS__", html.escape(news, quote=True))
             .replace("__L_appver__", html.escape(tx("App version"))).replace("__L_download__", html.escape(tx("Download")))
-            .replace("__L_check__", html.escape(tx("Check for updates"))).replace("__L_auto__", html.escape(tx("Install updates automatically"))).replace("__L_news__", html.escape(tx("What's new")))).encode()
+            .replace("__L_check__", html.escape(tx("Check for updates"))).replace("__L_auto__", html.escape(tx("Install updates automatically"))).replace("__L_news__", html.escape(tx("Version history")))).encode()
 
 
 # EN / VI switch for the two public pages, which do not load i18n.js. Both pages run this from their own script (the CSP forbids inline scripts).
