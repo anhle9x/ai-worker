@@ -144,6 +144,15 @@ def menubar_tunnel_deb(arch: str) -> str:
     return path if path and os.path.isfile(path) else ""
 
 
+def menubar_mac_pkg() -> str:
+    """The installer with the menu bar app and remote access together (packaging/tunnel/build-pkg.sh puts it next to MENUBAR_MAC_APP),
+    or '' when there is none. Admins and managers install it in one go; staff computers never get it.
+    Bộ cài gồm cả app thanh menu lẫn truy cập từ xa (packaging/tunnel/build-pkg.sh đặt cạnh MENUBAR_MAC_APP), hoặc '' khi không có.
+    Quản trị và quản lý cài một lần là xong; máy nhân viên không bao giờ nhận gói này."""
+    pkg = re.sub(r"\.zip$", ".pkg", MENUBAR_MAC_APP) if MENUBAR_MAC_APP.endswith(".zip") else ""
+    return pkg if pkg and os.path.isfile(pkg) else ""
+
+
 def menubar_mac_dmg() -> str:
     """The .dmg build.sh made next to MENUBAR_MAC_APP, or '' when there is none.
     File .dmg build.sh tạo cạnh MENUBAR_MAC_APP, hoặc '' khi không có."""
@@ -352,13 +361,58 @@ def menubar_updates() -> dict:
     return out
 
 
-def menubar_deb(board_url: str) -> bytes:
+def _deb_members(path: str) -> dict:
+    """The members of a .deb (an ar archive) by name: debian-binary, control.tar.gz, data.tar.gz.
+    Các thành phần của một file .deb (kho ar) theo tên: debian-binary, control.tar.gz, data.tar.gz."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    if not raw.startswith(b"!<arch>\n"):
+        raise ValueError("not a .deb")
+    out, at = {}, 8
+    while at + 60 <= len(raw):
+        head = raw[at:at + 60]
+        name, size = head[:16].decode().strip().rstrip("/"), int(head[48:58].decode().strip())
+        out[name] = raw[at + 60:at + 60 + size]
+        at += 60 + size + (size % 2)
+    return out
+
+
+def _tar_files(data: bytes) -> list:
+    """The regular files of a .tar.gz as (path without ./, bytes, mode).
+    Các file thường trong một .tar.gz dạng (đường dẫn bỏ ./, nội dung, quyền)."""
+    out = []
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        for m in tar.getmembers():
+            if m.isfile():
+                out.append((m.name[2:] if m.name.startswith("./") else m.name, tar.extractfile(m).read(), m.mode & 0o777))
+    return out
+
+
+def menubar_deb(board_url: str, arch: str = "") -> bytes:
     """The Ubuntu menu bar icon as a .deb, with this server's address written in: apt installs the AppIndicator libraries it needs,
     the icon starts at login for every user, and apt remove takes it away. Built here with the standard library, so no Linux build machine.
+    With arch (amd64 or arm64) it carries remote access too, taken from that architecture's tunnel package in menubar/: the installer for
+    admins and managers, one package that replaces a separate ai-worker-tunnel. A ValueError when that tunnel package is missing.
     Biểu tượng thanh menu Ubuntu dạng .deb, đã ghi sẵn địa chỉ máy chủ này: apt tự cài thư viện AppIndicator cần thiết,
-    biểu tượng tự chạy khi đăng nhập cho mọi người dùng, apt remove là gỡ. Đóng gói ngay tại đây bằng thư viện chuẩn, không cần máy Linux để dựng."""
+    biểu tượng tự chạy khi đăng nhập cho mọi người dùng, apt remove là gỡ. Đóng gói ngay tại đây bằng thư viện chuẩn, không cần máy Linux để dựng.
+    Có arch (amd64 hay arm64) thì gói mang luôn truy cập từ xa, lấy từ gói đường hầm của kiến trúc đó trong menubar/: bộ cài cho quản trị
+    và quản lý, một gói thay cho gói ai-worker-tunnel riêng. ValueError khi thiếu gói đường hầm đó."""
     lib = "usr/lib/" + MENUBAR_DEB_NAME
     files: list = []
+    scripts: list = []
+    tunnel_depends = ""
+    if arch:
+        tunnel_path = menubar_tunnel_deb(arch)
+        if not tunnel_path:
+            raise ValueError("no tunnel package for " + arch)
+        tunnel = _deb_members(tunnel_path)
+        files.extend(_tar_files(tunnel["data.tar.gz"]))
+        for name, data, _mode in _tar_files(tunnel["control.tar.gz"]):
+            if name in ("postinst", "prerm", "postrm"):
+                scripts.append((name, data, 0o755))
+            elif name == "control":
+                m = re.search(r"^Depends: (.+)$", data.decode(), re.M)
+                tunnel_depends = ", " + m.group(1) if m else ""
 
     def add(path: str, data: bytes, mode: int = 0o644) -> None:
         files.append((path, data, mode))
@@ -397,13 +451,19 @@ def menubar_deb(board_url: str) -> bytes:
                "Icon=%s\nTerminal=false\nCategories=Office;\n" % (MENUBAR_DEB_NAME, MENUBAR_DEB_NAME))
     add("usr/share/applications/%s.desktop" % MENUBAR_DEB_NAME, desktop.encode())
     add("etc/xdg/autostart/%s.desktop" % MENUBAR_DEB_NAME, (desktop + "X-GNOME-Autostart-enabled=true\n").encode())
+    # with remote access the package replaces a separate ai-worker-tunnel already on the computer, files and service included
+    # có truy cập từ xa thì gói thay cho gói ai-worker-tunnel riêng đã có trên máy, cả file lẫn dịch vụ
+    with_tunnel = ("Conflicts: ai-worker-tunnel\nReplaces: ai-worker-tunnel\nProvides: ai-worker-tunnel\n" if arch else "")
     control = (
-        "Package: %s\nVersion: %s\nArchitecture: all\nMaintainer: AI Worker <noreply@localhost>\nSection: utils\nPriority: optional\n"
-        "Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-ayatanaappindicator3-0.1 | gir1.2-appindicator3-0.1, gir1.2-webkit2-4.1 | gir1.2-webkit2-4.0, openssh-client, pkexec | policykit-1\n"
-        "Recommends: libnotify-bin, google-chrome-stable | chromium | chromium-browser, wl-clipboard | xclip\n"
-        "Installed-Size: %d\nDescription: AI Worker menu bar icon for managers\n"
+        "Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: AI Worker <noreply@localhost>\nSection: utils\nPriority: optional\n"
+        "Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-ayatanaappindicator3-0.1 | gir1.2-appindicator3-0.1, gir1.2-webkit2-4.1 | gir1.2-webkit2-4.0, openssh-client, pkexec | policykit-1%s\n"
+        "Recommends: libnotify-bin, google-chrome-stable | chromium | chromium-browser, wl-clipboard | xclip\n%s"
+        "Installed-Size: %d\nDescription: AI Worker menu bar icon for admins and managers\n"
         " Shows in the top bar how many people are waiting for an answer, from the board at %s.\n"
-    ) % (MENUBAR_DEB_NAME, MENUBAR_DEB_VERSION, max(1, sum(len(d) for _, d, _ in files) // 1024), board_url.rstrip("/"))
+    ) % (MENUBAR_DEB_NAME, MENUBAR_DEB_VERSION, arch or "all", tunnel_depends, with_tunnel, max(1, sum(len(d) for _, d, _ in files) // 1024),
+         board_url.rstrip("/"))
+    if arch:
+        control += " It also carries remote access to the board server, switched off until an admin adds this computer.\n"
     md5 = "".join("%s  %s\n" % (hashlib.md5(d).hexdigest(), p) for p, d, _ in files)
 
     def tar_gz(entries: list) -> bytes:
@@ -425,7 +485,7 @@ def menubar_deb(board_url: str) -> bytes:
         return out.getvalue()
 
     members = [("debian-binary", b"2.0\n"),
-               ("control.tar.gz", tar_gz([("control", control.encode(), 0o644), ("md5sums", md5.encode(), 0o644)])),
+               ("control.tar.gz", tar_gz([("control", control.encode(), 0o644), ("md5sums", md5.encode(), 0o644)] + scripts)),
                ("data.tar.gz", tar_gz(files))]
     out = io.BytesIO()
     out.write(b"!<arch>\n")

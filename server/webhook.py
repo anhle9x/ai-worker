@@ -1038,6 +1038,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(404, {"error": tx("Not found")})
             with open(tunnel, "rb") as f:
                 return self.reply_page(200, f.read(), content_type="application/vnd.debian.binary-package")
+        # the icon with remote access for one architecture: the installer for admins and managers
+        # biểu tượng kèm truy cập từ xa cho một kiến trúc: bộ cài cho quản trị và quản lý
+        arch = re.fullmatch(r"/menubar/install-ubuntu-(amd64|arm64)\.deb", self.path)
+        if arch:
+            if not menubar_tunnel_deb(arch.group(1)):
+                return self.reply(404, {"error": tx("Not found")})
+            return self.reply_page(200, menubar_deb(board_url, arch.group(1)), content_type="application/vnd.debian.binary-package")
         if self.path.endswith(".deb"):
             return self.reply_page(200, menubar_deb(board_url), content_type="application/vnd.debian.binary-package")
         if self.path.endswith(".msi"):
@@ -1051,6 +1058,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(404, {"error": tx("Not found")})
             with open(extension, "rb") as f:
                 return self.reply_page(200, f.read(), content_type="application/zip")
+        # the menu bar app and remote access in one installer, for admins and managers
+        # app thanh menu và truy cập từ xa trong một bộ cài, cho quản trị và quản lý
+        if self.path.endswith("install-mac.pkg"):
+            both = packages.menubar_mac_pkg()
+            if not both:
+                return self.reply(404, {"error": tx("Not found")})
+            with open(both, "rb") as f:
+                return self.reply_page(200, f.read(), content_type="application/octet-stream")
         if self.path.endswith("tunnel.pkg"):
             tunnel = menubar_tunnel_pkg()
             if not tunnel:
@@ -1642,12 +1657,12 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/admin/plugin-policy":
                 details = pluginpolicy.set_policy(body, user, time.time())
             elif self.path == "/admin/tunnel-invite":
-                # only for a menu bar computer this admin paired themself, and only while the root service runs
-                # chỉ cho máy thanh menu do chính quản trị này ghép, và chỉ khi dịch vụ root đang chạy
+                # for a menu bar computer paired by its owner, an admin or a manager (never a TV screen), and only while the root service runs
+                # cho máy thanh menu do chủ của nó ghép, quản trị hay quản lý (không bao giờ là màn hình TV), và chỉ khi dịch vụ root đang chạy
                 tv_id = str(body.get("tv") or "")
                 row = TV.d.get(tv_id)
-                if not row or row.get("owner") != user or row.get("kind"):
-                    raise ValueError(tx("Pick a menu bar computer you paired yourself"))
+                if not row or not row.get("owner") or row.get("kind") or row.get("exitedAt"):
+                    raise ValueError(tx("Pick a paired menu bar computer"))
                 if not tunnel.ready(time.time()):
                     raise ValueError(tx("Remote access is not running on the server."))
                 try:
@@ -1997,9 +2012,11 @@ PERM_MCP_KEY = "mcp-key"
 # khoá của dự án hay ứng dụng AI trong header Authorization: chỉ được gửi số đo tới /projects/ingest
 PERM_PROJECT_KEY = "project-key"
 PROJECT_LIMIT = CallLimit(PROJECT_SENDS_PER_KEY, PROJECT_SENDS_WINDOW_SECONDS)
-# tries at /tunnel/enroll from one IP: an invite is spent on the first try, so this only slows guessing down
-# số lần thử /tunnel/enroll từ một IP: mã mời được dùng ngay lần đầu, nên giới hạn này chỉ làm chậm việc đoán
-TUNNEL_LIMIT = CallLimit(10, 600)
+# tries at /tunnel/enroll from one IP: an invite is spent on the first try, so this only slows guessing down; room for every computer
+# the tunnel takes (they share the office's one IP) plus a few slips
+# số lần thử /tunnel/enroll từ một IP: mã mời được dùng ngay lần đầu, nên giới hạn này chỉ làm chậm việc đoán; đủ chỗ cho mọi máy
+# đường hầm nhận (chúng dùng chung một IP của văn phòng) cộng vài lần nhầm
+TUNNEL_LIMIT = CallLimit(tunnel.MAX_DEVICES + 4, 600)
 # the key of the Telegram bot process, from this machine only: see Handler.from_this_machine
 # khoá của tiến trình bot Telegram, chỉ từ chính máy này: xem Handler.from_this_machine
 PERM_BOT_KEY = "bot-key"
@@ -2106,6 +2123,9 @@ GET_ROUTES = {
     "/menubar/install-windows.msi": Route(Handler.get_menubar_installer, PERM_ADMIN),
     "/plugin/install-windows.msi": Route(Handler.get_plugin_installer, PERM_ADMIN),
     "/menubar/install-mac.dmg": Route(Handler.get_menubar_installer, PERM_ADMIN),
+    "/menubar/install-mac.pkg": Route(Handler.get_menubar_installer, PERM_ADMIN),
+    "/menubar/install-ubuntu-amd64.deb": Route(Handler.get_menubar_installer, PERM_ADMIN),
+    "/menubar/install-ubuntu-arm64.deb": Route(Handler.get_menubar_installer, PERM_ADMIN),
     "/menubar/install-mac-tunnel.pkg": Route(Handler.get_menubar_installer, PERM_ADMIN),
     "/menubar/install-ubuntu-tunnel-amd64.deb": Route(Handler.get_menubar_installer, PERM_ADMIN),
     "/menubar/install-ubuntu-tunnel-arm64.deb": Route(Handler.get_menubar_installer, PERM_ADMIN),

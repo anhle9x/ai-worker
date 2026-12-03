@@ -27,7 +27,7 @@ NET = "10.99.0."
 FIRST, LAST = 128, 254
 # at most this many computers through invites; wg-peers.sh holds its own ceiling and does not trust this one
 # tối đa bấy nhiêu máy qua mã mời; wg-peers.sh giữ trần riêng của nó, không tin con số này
-MAX_DEVICES = 5
+MAX_DEVICES = 16
 INVITE_SECONDS = 15 * 60
 # the status is written each minute by the timer: older than this, the root service is taken as not running
 # trạng thái được bộ hẹn giờ ghi mỗi phút: cũ hơn mức này thì coi như dịch vụ root không chạy

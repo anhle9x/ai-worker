@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.66.2 - 2026-12-03
+
+### Changed
+- The menu bar installer for admins and managers now carries remote access, switched off until an admin adds the computer: **Download for macOS** gives one AI-Worker.pkg (the app and the tunnel service, built by `packaging/tunnel/build-pkg.sh` next to the app's .dmg), and **Download for Ubuntu** one `ai-worker-menubar_<amd64|arm64>.deb` that replaces a separate `ai-worker-tunnel` package and keeps its key. The separate tunnel downloads are offered only on a server without them. Staff installers stay without a tunnel.
+- Remote access can be given to any paired menu bar computer, a manager's too, not only to the admin's own; a manager reaches the board through it, the Admin page stays for admins. At most 16 computers instead of 5.
+
 ## 0.66.1 - 2026-12-03
 
 ### Changed

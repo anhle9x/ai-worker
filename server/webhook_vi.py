@@ -433,7 +433,7 @@ VI = {
     # remote access (board/tunnel.py) / truy cập từ xa (board/tunnel.py)
     "Give the computer a name": "Hãy đặt tên cho máy",
     "Invalid request": "Yêu cầu không hợp lệ",
-    "Pick a menu bar computer you paired yourself": "Hãy chọn một máy thanh menu do chính bạn ghép",
+    "Pick a paired menu bar computer": "Hãy chọn một máy thanh menu đã ghép",
     "Remote access is full: revoke a computer on the Admin page first.": "Truy cập từ xa đã đủ máy: hãy thu hồi một máy trên trang Quản trị trước.",
     "Remote access is not running on the server.": "Truy cập từ xa chưa chạy trên máy chủ.",
     "This computer's key is already in use or malformed.": "Khoá của máy này đã được dùng hoặc sai dạng.",

@@ -755,6 +755,9 @@ class RoutePermissions(unittest.TestCase):
         "/plugin/install-windows.msi": (401, 403, 403, 200 if packages.plugin_msi("https://aiworker.example.com", settings.INGEST_KEY, "") else 404, 403),
         "/menubar/install-mac.dmg": (401, 403, 403, 404, 403),
         "/menubar/install-mac-tunnel.pkg": (401, 403, 403, 200 if packages.menubar_tunnel_pkg() else 404, 403),
+        "/menubar/install-mac.pkg": (401, 403, 403, 200 if packages.menubar_mac_pkg() else 404, 403),
+        "/menubar/install-ubuntu-amd64.deb": (401, 403, 403, 200 if packages.menubar_tunnel_deb("amd64") else 404, 403),
+        "/menubar/install-ubuntu-arm64.deb": (401, 403, 403, 200 if packages.menubar_tunnel_deb("arm64") else 404, 403),
         "/menubar/install-ubuntu-tunnel-amd64.deb": (401, 403, 403, 200 if packages.menubar_tunnel_deb("amd64") else 404, 403),
         "/menubar/install-ubuntu-tunnel-arm64.deb": (401, 403, 403, 200 if packages.menubar_tunnel_deb("arm64") else 404, 403),
         "/menubar/extension.zip": (401, 403, 403, 200 if packages.menubar_extension() else 404, 403),
@@ -1639,7 +1642,7 @@ class RemoteAccess(unittest.TestCase):
 
     def setUp(self):
         security.BOT.__init__()
-        w.TUNNEL_LIMIT.__init__(10, 600)
+        w.TUNNEL_LIMIT.__init__(self.tunnel.MAX_DEVICES + 4, 600)
         self.tunnel.STORE.mutate(lambda d: d.clear())
         self.tunnel.take_told()
         self.running(True)
@@ -1701,8 +1704,14 @@ class RemoteAccess(unittest.TestCase):
             self.assertIn(a, actions)
         self.assertEqual([e["what"] for e in self.tunnel.take_told()], ["invite", "enroll", "revoke"])
 
-    def test_invite_only_for_own_menu_bar_computer_with_otp(self):
-        self.assertEqual(self.invite(self.other)[0], 400)
+    def test_invite_for_any_paired_menu_bar_computer_with_otp(self):
+        # a manager's menu bar computer can be invited too (its owner is not the admin), but never a TV screen or a row with no owner
+        # máy thanh menu của quản lý cũng mời được (chủ máy không phải quản trị), nhưng không bao giờ là màn hình TV hay dòng không có chủ
+        self.assertEqual(self.invite(self.other)[0], 200)
+        screen, _ = stores.TV.create({"name": "Wall", "approvedBy": "adm", "owner": "adm", "ip": IP_PUBLIC, "device": "tv", "kind": "tv"}, time.time())
+        nobody, _ = stores.TV.create({"name": "Loose", "approvedBy": "adm", "ip": IP_PUBLIC, "device": "menubar"}, time.time())
+        self.assertEqual(self.invite(screen)[0], 400)
+        self.assertEqual(self.invite(nobody)[0], 400)
         login.SESSIONS.confirmed_at.clear()
         status, b = self.invite()
         self.assertEqual(status, 403)

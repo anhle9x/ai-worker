@@ -337,13 +337,14 @@
   // what the admin typed, kept while the page redraws (after Check, say) until it is saved
   // điều quản trị đã gõ, giữ lại khi trang vẽ lại (ví dụ sau khi Kiểm tra) cho tới khi được lưu
   let gemmaDraft = null
-  // Remote access (board/tunnel.py): admins' computers open /admin from any network through the server's tunnel. An invite goes to one of
-  // your own paired menu bar computers, which joins by itself within a minute; the code is shown too, to paste by hand if needed.
-  // Truy cập từ xa (board/tunnel.py): máy của quản trị mở /admin từ mọi mạng qua đường hầm của máy chủ. Mã mời gửi tới một máy thanh menu
-  // đã ghép của chính bạn, máy tự vào trong vòng một phút; mã cũng hiện ra, để dán tay khi cần.
+  // Remote access (board/tunnel.py): the computers of admins and managers reach the board (and /admin, for admins) from any network through
+  // the server's tunnel. An invite goes to one paired menu bar computer, which joins by itself within a minute; the code is shown too, to
+  // paste by hand if needed.
+  // Truy cập từ xa (board/tunnel.py): máy của quản trị và quản lý vào bảng nhóm (và /admin, với quản trị) từ mọi mạng qua đường hầm của
+  // máy chủ. Mã mời gửi tới một máy thanh menu đã ghép, máy tự vào trong vòng một phút; mã cũng hiện ra, để dán tay khi cần.
   function remoteSection() {
     const r = snapshot.tunnel
-    const p = section(tx('Remote access'), tx('Open the Admin page from home or a cafe, from your own computer with the remote access package installed (Mac or Ubuntu)'))
+    const p = section(tx('Remote access'), tx('Open the board, and the Admin page for admins, from home or a cafe, on the computers of admins and managers with the menu bar app (Mac or Ubuntu)'))
     if (!r.ready) p.append(o('div', 'qt-hint', tx('Not running on the server: set up the tunnel with wg-phone.sh, then run install.sh again.')))
     if (r.devices.length) {
       const table = o('table', 'qt-table')
@@ -356,7 +357,7 @@
           o('td', d.lastHandshake ? '' : 'qt-muted', d.lastHandshake ? dateTime(d.lastHandshake) : tx('Not yet')), o('td', 'qt-muted', d.by))
         const cell = o('td', 'qt-action')
         cell.append(button(tx('Revoke'), () => {
-          if (confirm(tx('Revoke remote access for {name}? Within a minute it can no longer open the Admin page from outside the office.', { name: d.name }))) post('/admin/tunnel-revoke', { id: d.id }, () => toast(tx('Revoked {name}', { name: d.name })))
+          if (confirm(tx('Revoke remote access for {name}? Within a minute it can no longer reach the board from outside the office.', { name: d.name }))) post('/admin/tunnel-revoke', { id: d.id }, () => toast(tx('Revoked {name}', { name: d.name })))
         }, 'qt-button critical'))
         row.append(cell)
         table.append(row)
@@ -366,8 +367,8 @@
       p.append(wrap)
     }
     for (const i of r.invites) p.append(o('div', 'qt-hint', i.fetched ? tx('{name} received its invite and is connecting (until {time}).', { name: i.name, time: dateTime(i.expiresAt) }) : tx('Invite for {name} expires at {time}.', { name: i.name, time: dateTime(i.expiresAt) })))
-    // only menu bar computers paired by their owner; the server also checks that the owner is you
-    // chỉ máy thanh menu do chủ tự ghép; máy chủ kiểm thêm chủ máy có phải bạn không
+    // every menu bar computer paired by its owner, an admin or a manager, never a TV screen; the server checks the same
+    // mọi máy thanh menu do chủ của nó ghép, quản trị hay quản lý, không bao giờ là màn hình TV; máy chủ kiểm lại đúng điều này
     // the computer this page is open on first (same address as this request: in the office, or through the tunnel), then the newest pairing;
     // each line says when it was paired and from where, so two rows with the same name can be told apart
     // a menu bar computer's lastUsedAt moves at least once a day while it is in use (TvStore.touch): two days without it is a computer left behind
@@ -384,7 +385,7 @@
       for (const t of mine) {
         // the marks that tell rows apart first, since a closed list shows only the start of the line
         // các dấu phân biệt dòng đứng trước, vì ô chọn khi đóng chỉ hiện phần đầu dòng
-        const notes = [...(here(t) ? [tx('this computer')] : []), ...(joined.has(t.id) ? [tx('already has remote access')] : []),
+        const notes = [...(here(t) ? [tx('this computer')] : []), ...(joined.has(t.id) ? [tx('already has remote access')] : []), t.owner,
           ...(Date.now() / 1000 - (t.lastUsedAt || 0) > 2 * 86400 ? [tx('not seen lately')] : []),
           tx('paired {time}', { time: new Date(t.createdAt * 1000).toLocaleDateString(I18n.locale) }), t.lastIp]
         const opt = o('option', '', t.name + ' — ' + notes.filter(Boolean).join(' · '))
@@ -406,7 +407,7 @@
       }, 'qt-button primary'))
       // nothing to pick yet: only the hint, no empty list
       // chưa có gì để chọn: chỉ có lời nhắc, không có danh sách trống
-      p.append(mine.length ? row : o('div', 'qt-hint', tx('No menu bar app paired by you yet: install it on your computer and pair it with your own account first.')))
+      p.append(mine.length ? row : o('div', 'qt-hint', tx('No menu bar app paired yet: install it on the computer of an admin or a manager and pair it first.')))
     }
     return p
   }
@@ -1154,7 +1155,7 @@
   // Menu bar icon for managers: the installers come from this server with its address already inside; the code the icon shows is approved in Paired devices and keys.
   // Biểu tượng thanh menu cho quản lý: gói cài lấy từ máy chủ này, đã có sẵn địa chỉ; mã biểu tượng hiện ra được duyệt ở mục Thiết bị và khoá đã ghép.
   function menubarSection() {
-    const p = section(tx('Menu bar icon'), tx('For managers: who is waiting for an answer, without opening the board'))
+    const p = section(tx('Menu bar icon'), tx('For admins and managers: who is waiting for an answer, without opening the board. On Mac and Ubuntu it brings remote access too, off until the computer is added below.'))
     const row = o('div', 'qt-row')
     // one button per system with its one installer; a system that also has remote access gets a drop-down, the app first.
     // The old .zip installers are offered only on a server that has no .dmg or .msi (the routes stay for older servers' links)
@@ -1163,19 +1164,25 @@
     const mac = [], windows = []
     // the built macOS app as a disk image when the server has one (drag it into Applications), else the .zip
     // app macOS đã đóng gói dạng ổ đĩa ảo khi máy chủ có (kéo vào Applications), không thì gói .zip
-    if (snapshot.menubarDmg) mac.push(['AI-Worker.dmg', '/menubar/install-mac.dmg', 'AI-Worker.dmg'])
-    else mac.push(['AI-Worker-mac.zip', '/menubar/install-mac.zip', 'AI-Worker-mac.zip'])
-    // remote access, a tunnel to this server (packaging/tunnel): /admin from any network, for a Mac added with wg-phone.sh --add <name> <IP> --key
-    // truy cập từ xa, một đường hầm tới máy chủ này (packaging/tunnel): /admin từ mọi mạng, cho máy Mac đã thêm bằng wg-phone.sh --add <tên> <IP> --key
-    if (snapshot.menubarTunnelPkg) mac.push([tx('{file} (remote access)', { file: 'AI-Worker-tunnel.pkg' }), '/menubar/install-mac-tunnel.pkg', 'AI-Worker-tunnel.pkg'])
+    // the app and remote access in one installer (packaging/tunnel/build-pkg.sh) when the server has it; else the app alone, then the tunnel
+    // app và truy cập từ xa trong một bộ cài (packaging/tunnel/build-pkg.sh) khi máy chủ có; không thì app riêng, rồi tới đường hầm
+    if (snapshot.menubarMacPkg) mac.push(['AI-Worker.pkg', '/menubar/install-mac.pkg', 'AI-Worker.pkg'])
+    else {
+      if (snapshot.menubarDmg) mac.push(['AI-Worker.dmg', '/menubar/install-mac.dmg', 'AI-Worker.dmg'])
+      else mac.push(['AI-Worker-mac.zip', '/menubar/install-mac.zip', 'AI-Worker-mac.zip'])
+      if (snapshot.menubarTunnelPkg) mac.push([tx('{file} (remote access)', { file: 'AI-Worker-tunnel.pkg' }), '/menubar/install-mac-tunnel.pkg', 'AI-Worker-tunnel.pkg'])
+    }
     // Windows: AI Worker.msi when the server has it; only without it the old .zip (a .bat file)
     // Windows: gói AI Worker.msi khi máy chủ có; chỉ khi không có mới dùng gói .zip cũ (file .bat)
     if (snapshot.menubarMsi) windows.push(['AI-Worker.msi', '/menubar/install-windows.msi', 'AI-Worker.msi'])
     else windows.push(['AI-Worker-windows.zip', '/menubar/install-windows.zip', 'AI-Worker-windows.zip'])
-    // Ubuntu: the icon, then remote access for each architecture the server has (packaging/tunnel/build-deb.py)
-    // Ubuntu: biểu tượng, rồi truy cập từ xa cho mỗi kiến trúc máy chủ có (packaging/tunnel/build-deb.py)
-    const ubuntu = [[tx('Download for Ubuntu (.deb)'), '/menubar/install-ubuntu.deb', 'ai-worker-menubar.deb']]
-    for (const arch of snapshot.menubarTunnelDeb || []) ubuntu.push([tx('{file} (remote access)', { file: 'ai-worker-tunnel_' + arch + '.deb' }), '/menubar/install-ubuntu-tunnel-' + arch + '.deb', 'ai-worker-tunnel_' + arch + '.deb'])
+    // Ubuntu: the icon with remote access, one package for each architecture the server has a tunnel for (packaging/tunnel/build-deb.py);
+    // without one, the icon alone
+    // Ubuntu: biểu tượng kèm truy cập từ xa, mỗi kiến trúc máy chủ có đường hầm một gói (packaging/tunnel/build-deb.py); không có thì
+    // chỉ biểu tượng
+    const archName = { amd64: tx('Intel or AMD computer'), arm64: tx('ARM computer') }
+    const ubuntu = (snapshot.menubarTunnelDeb || []).map(arch => [archName[arch] + ' (' + arch + ')', '/menubar/install-ubuntu-' + arch + '.deb', 'ai-worker-menubar_' + arch + '.deb'])
+    if (!ubuntu.length) ubuntu.push([tx('Download for Ubuntu (.deb)'), '/menubar/install-ubuntu.deb', 'ai-worker-menubar.deb'])
     const groups = [[tx('Download for macOS'), mac], [tx('Download for Windows'), windows], [tx('Download for Ubuntu (.deb)'), ubuntu]]
     // the browser extension for managers, when packaging/build-extension.sh put it on the server
     // tiện ích trình duyệt cho quản lý, khi packaging/build-extension.sh đã đưa lên máy chủ
@@ -1214,13 +1221,17 @@
       tx('Send the file to the manager. Only install a file downloaded from this page; do not open an installer that came by email, chat or USB, even if the name looks right.'),
       // with the built app the Mac files hold the app itself; without it the .zip holds an installer
       // có app đã dựng thì file cho Mac chứa chính app; không có thì file .zip chứa file cài
-      snapshot.menubarDmg
+      snapshot.menubarMacPkg
+        ? tx('macOS: open AI-Worker.pkg and click Continue, then Install; macOS asks for the Mac login password once. It puts the app in Applications with remote access, which stays off until the computer is added in Remote access below. Installing a new version over the old one keeps the pairing. If it is blocked the first time: System Settings > Privacy & Security > Open Anyway. To remove it: Settings > Uninstall in the app\'s window.')
+        : snapshot.menubarDmg
         ? tx('macOS: open the .zip or .dmg, drag the app into Applications and open it. Updating: first open the window from the menu bar, go to Settings and click Quit, then drag and pick Replace. If it is blocked the first time: System Settings > Privacy & Security > Open Anyway. To remove it: Settings > Uninstall, not dragging it to the Trash, so it also stops starting at login.')
         : tx('macOS: unzip and open the install file inside. If it is blocked the first time: System Settings > Privacy & Security > Open Anyway.'),
       snapshot.menubarMsi
         ? tx('Windows: open AI-Worker.msi and click Install (no admin rights needed). If Windows says "Windows protected your PC", click More info, then Run anyway, only for a file downloaded from this page. Installing a new version over the old one works the same way and keeps the pairing. To remove it: Settings > Apps > AI Worker, or Uninstall in the window\'s Settings. Use the .zip only when the .msi does not install.')
         : tx('Windows: unzip and double-click the .bat file inside.'),
-      tx('Ubuntu: open the .deb with App Center, or run sudo apt install ./ai-worker-menubar.deb, then log out and back in.'),
+      (snapshot.menubarTunnelDeb || []).length
+        ? tx('Ubuntu: pick the file for the computer\'s chip (most laptops and desktops: Intel or AMD), open it with App Center or run sudo apt install ./ai-worker-menubar_amd64.deb, then log out and back in. It brings remote access too, off until the computer is added below; it replaces a separate remote access package already installed.')
+        : tx('Ubuntu: open the .deb with App Center, or run sudo apt install ./ai-worker-menubar.deb, then log out and back in.'),
       tx('The manager clicks the icon and pairs it with their own account and 6-digit code; nobody needs to approve. A manager without an account: enter the code shown on the icon in Paired devices and keys above.'),
       tx('Within a minute the icon shows how many people are waiting; a click opens the small window.'),
       ...(snapshot.menubarExtension ? [tx('Chrome, Edge: unzip somewhere it will stay (for example Documents), open chrome://extensions (edge://extensions), turn on Developer mode, click Load unpacked and pick the AI-Worker-extension folder. Click the icon, enter this board\'s address and read the 8-digit code to an admin, who approves it in Paired devices and keys above.')] : []),
