@@ -347,6 +347,17 @@ class ViaHttp(unittest.TestCase):
         self.assertIn("unnamedGroups", d)
         self.assertTrue(any(b.get("customNetworks") for b in d["branches"]))
 
+    def test_the_admin_page_tells_when_its_viewer_comes_through_remote_access(self):
+        def keys(ip):
+            r = urllib.request.Request("http://127.0.0.1:%d/admin/data" % self.port,
+                                       headers={"Cookie": "session=tok-adm", "X-Forwarded-For": ip, "X-AiWorker-Away": "1"})
+            with urllib.request.urlopen(r) as x:
+                return json.loads(x.read())["computerKeys"]
+        # through the tunnel: outside the office on purpose, and the page says it is Remote access
+        # qua đường hầm: ở ngoài văn phòng một cách cố ý, và trang nói đó là Truy cập từ xa
+        self.assertEqual((keys("10.99.0.130")["viewerAway"], keys("10.99.0.130")["viewerTunnel"]), (True, True))
+        self.assertFalse(keys("198.51.100.9")["viewerTunnel"])
+
     def test_a_branch_is_on_the_board_only_once_a_computer_has_sent_from_it(self):
         network = "45.5.5.5"
         stores.LOCATIONS.mutate(lambda d: views.edit_location(d, {"ip": network, "name": "Da Nang", "lat": 16.05, "lon": 108.2}))

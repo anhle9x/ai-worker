@@ -562,6 +562,7 @@
     // sending from outside the office: the server needs the office networks (OFFICE_NETS) to tell who is outside
     // gửi từ ngoài văn phòng: máy chủ cần các mạng văn phòng (OFFICE_NETS) để biết ai ở ngoài
     if (!k.officeNets) p.append(o('div', 'qt-hint', tx('The server does not know the office networks (OFFICE_NETS is empty), so only Caddy tells the office from outside. Set OFFICE_NETS before letting a computer send from any network.')))
+    else if (k.viewerAway && k.viewerTunnel) p.append(o('div', 'qt-row', tx('You are on Remote access, so you count as outside the office. This is expected: computers in the office are not affected.')))
     else if (k.viewerAway) p.append(o('div', 'qt-hint', tx('Your address is counted as outside the office. If you are in the office, OFFICE_NETS and the list in Caddy differ: computers in the office would be refused.')))
     if (!k.computers.length) return p
     const board = o('table', 'qt-table small')

@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.66.1 - 2026-12-03
+
+### Changed
+- On the Admin page, an admin who opens it through Remote access (the WireGuard tunnel) reads "You are on Remote access, so you count as outside the office. This is expected" under **Computers and their keys**, instead of the warning that OFFICE_NETS and Caddy differ. Remote access still counts as outside the office, as the setup in docs/INSTALL.md intends.
+
 ## 0.66.0 - 2026-12-03
 
 ### Added

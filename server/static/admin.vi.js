@@ -454,4 +454,5 @@ window.I18n.add({
   'Set by {by} at {at}.': '{by} đặt lúc {at}.',
   'Silent computers': 'Máy im lặng',
   'deleted by itself on {date}': 'tự xoá ngày {date}',
+  'You are on Remote access, so you count as outside the office. This is expected: computers in the office are not affected.': 'Bạn đang vào qua Truy cập từ xa nên được tính là ở ngoài văn phòng. Đây là bình thường, máy trong văn phòng không bị ảnh hưởng.',
 })

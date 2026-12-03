@@ -1092,6 +1092,11 @@ class Handler(BaseHTTPRequestHandler):
         # quản trị đang xem có bị tính là ở ngoài văn phòng không: một địa chỉ văn phòng bị tính là ở ngoài cho thấy danh sách trong
         # OFFICE_NETS và trong Caddy lệch nhau, trước khi máy nào bị chặn vì nó
         data["computerKeys"]["viewerAway"] = self.from_away()
+        # through Remote access (the WireGuard tunnel, board/tunnel.py) an admin counts as outside on purpose (docs/INSTALL.md): the page
+        # says so plainly instead of pointing at OFFICE_NETS
+        # qua Truy cập từ xa (đường hầm WireGuard, board/tunnel.py) quản trị được tính là ở ngoài một cách cố ý (docs/INSTALL.vi.md): trang
+        # nói rõ điều đó thay vì chỉ vào OFFICE_NETS
+        data["computerKeys"]["viewerTunnel"] = self.client_ip().startswith(tunnel.NET)
         # the address this page is opened from, so the Remote access list can mark the computer the admin is on
         # địa chỉ đang mở trang này, để danh sách Truy cập từ xa đánh dấu được máy quản trị đang dùng
         data["tunnel"]["viewerIp"] = self.client_ip()
