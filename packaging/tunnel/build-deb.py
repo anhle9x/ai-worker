@@ -19,7 +19,7 @@ STATE = "/var/lib/" + NAME
 MTIME = 1767225600
 
 UNIT = """[Unit]
-Description=AI Worker remote access (a tunnel to the board server only)
+Description=AI Worker Tunnel (a tunnel to the board server only)
 After=network-online.target
 Wants=network-online.target
 
@@ -98,7 +98,7 @@ def deb(arch: str, version: str) -> str:
     with open(os.path.join(HERE, "LICENSES.txt"), "rb") as f:
         files.append(("usr/share/doc/%s/copyright" % NAME, f.read(), 0o644))
     control = ("Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: AI Worker <noreply@localhost>\nSection: net\nPriority: optional\n"
-               "Depends: iproute2, systemd\nInstalled-Size: %d\nDescription: AI Worker remote access\n"
+               "Depends: iproute2, systemd\nInstalled-Size: %d\nDescription: AI Worker Tunnel\n"
                " Opens the AI Worker Admin page from outside the office through a tunnel to the board server only,\n"
                " built on the official wireguard-go library. Switched on and off from the AI Worker icon.\n"
                ) % (NAME, version, arch, max(1, sum(len(d) for _, d, _ in files) // 1024))

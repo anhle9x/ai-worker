@@ -229,11 +229,11 @@ Một biểu tượng trên thanh menu (Mac), cạnh đồng hồ (Windows) ho�
 
 **Cài:**
 
-1. Vào trang **Quản trị** nếu bạn có quyền, hoặc nhờ người quản trị; các file cài nằm ở mục **Biểu tượng thanh menu**.
+1. Vào trang **Quản trị** nếu bạn có quyền, hoặc nhờ người quản trị; các file cài nằm ở mục **Cài đặt**, thẻ **Quản trị và quản lý**.
 2. Tải bản cho máy của bạn:
-   - **Mac:** **Tải cho macOS** (là menu xổ xuống khi máy chủ có thêm truy cập từ xa: chọn **AI-Worker.dmg**). Mở ra và kéo **AI Worker** vào Applications. Lần mở đầu tiên, vào **System Settings > Privacy & Security** và bấm **Open Anyway**.
-   - **Windows:** **Tải cho Windows ▾ > AI-Worker.msi**. Windows sẽ cảnh báo 2–3 lần vì file chưa có chữ ký của hãng lớn; chọn **Keep**, rồi **More info > Run anyway**. Tích ô đồng ý điều khoản và bấm **Install**. Không cần mật khẩu quản trị máy.
-   - **Ubuntu:** **Tải cho Ubuntu (.deb)**, mở bằng App Center, hoặc gõ `sudo apt install ./ai-worker-menubar.deb`.
+   - **Mac:** **Tải cho macOS** ra file **AI-Worker.pkg** (máy chủ bản cũ thì là **AI-Worker.dmg**: kéo **AI Worker** vào Applications). Mở file, bấm **Tiếp tục** rồi **Cài đặt**, nhập mật khẩu đăng nhập máy Mac một lần; gói cài app kèm Tunnel, tắt cho tới khi quản trị bật, và mở app khi cài xong. Lần mở đầu tiên, vào **System Settings > Privacy & Security** và bấm **Open Anyway**.
+   - **Windows:** **Tải cho Windows** (**AI-Worker.msi**). Windows sẽ cảnh báo 2–3 lần vì file chưa có chữ ký của hãng lớn; chọn **Keep**, rồi **More info > Run anyway**. Tích ô đồng ý điều khoản và bấm **Install**. Không cần mật khẩu quản trị máy.
+   - **Ubuntu:** **Tải cho Ubuntu (.deb)** rồi chọn file theo chip của máy (đa số máy: Intel hoặc AMD), mở bằng App Center, hoặc gõ `sudo apt install ./ai-worker_amd64.deb`.
 3. Chỉ cài file bạn tự tải từ bảng nhóm. Không mở file cài nhận qua email hay chat.
 
 **Ghép (chỉ lần đầu):** bấm biểu tượng, chọn **Ghép bằng tài khoản của tôi**, gõ tên tài khoản và mã 6 số. Mỗi tài khoản ghép được 2 máy. Nếu báo mạng đổi đường, văn phòng bạn có hai đường Internet: bấm lại, hoặc nhờ quản trị gắn cả hai địa chỉ vào cùng một địa điểm ở trang Quản trị.
@@ -280,7 +280,7 @@ Quản lý có thể hỏi Claude về cả đội bằng lời của mình, gõ
 - **Claude đọc được gì:** đúng những gì màn hình treo tường hiện: tên từng người, trạng thái, số phút đang chờ, chi phí hôm nay và 7 ngày, hạn mức và mô hình, cùng các văn phòng. Không bao giờ có email hay IP.
 - **Số liệu đi đâu:** những con số Claude đọc trở thành một phần cuộc trò chuyện của bạn với Claude, như mọi thứ khác bạn làm cùng nó. Máy chủ bảng không lưu câu hỏi hay câu trả lời nào.
 - **Muốn nói thay vì gõ:** gõ `/ai-worker:voice` một lần để cài đọc chính tả của máy (xem 1.2), rồi dùng nó trong ô nhập của Claude: phím micro trên Mac, phím Windows + H trên Windows. Lệnh `/voice` của Claude Code không có đủ mọi ngôn ngữ, trong đó chưa có tiếng Việt.
-- **Muốn dừng:** gõ `/ai-worker:board unpair`, hoặc người quản trị bấm **Thu hồi** ở trang Quản trị. Ngoài mạng văn phòng thì bảng không trả lời, và lần ghép vẫn được giữ.
+- **Muốn dừng:** gõ `/ai-worker:board unpair`, hoặc người quản trị bấm **Gỡ ghép** ở trang Quản trị. Ngoài mạng văn phòng thì bảng không trả lời, và lần ghép vẫn được giữ.
 - Máy chưa ghép thì không có công cụ này, nên với nhân viên không có gì thay đổi.
 - **Từ một công cụ AI khác:** Codex CLI, Cursor, Gemini CLI, hoặc Claude Code không có plugin này, hỏi được các câu tương tự qua cổng MCP của bảng. Mở trang `/mcp/connect` của bảng, đọc mã trang hiện ra cho quản trị, rồi dán khoá trang đưa vào công cụ của bạn. Những gì công cụ đó đọc sẽ được gửi tới hãng làm ra nó. Các bước và giới hạn: [INSTALL.vi.md](INSTALL.vi.md), mục "Hỏi bảng từ một công cụ AI (MCP)".
 - **Từ Telegram** (khi quản trị đã bật): mở bot của bảng trong Telegram, bấm **Start** và đọc mã 8 số bot đưa cho quản trị. Được duyệt rồi thì bấm **Ai đang chờ**, **Chi phí**, **Văn phòng**, **Tổng quan** hoặc **Hạn mức**, hoặc gõ một câu ngắn như "ai đang chờ lâu nhất?". Không AI nào đọc câu hỏi: bot đưa một trong vài câu trả lời cố định lấy từ số liệu của bảng. Những gì chat đọc sẽ đi qua Telegram và nằm lại trong chat trên điện thoại của bạn. Gửi `/stop` để gỡ. Bot không bao giờ hỏi mã đăng nhập của bạn. Các bước và giới hạn: [INSTALL.vi.md](INSTALL.vi.md), mục "Hỏi bảng qua Telegram".
@@ -331,9 +331,9 @@ Tạo, cấp lại, đổi vai và xoá đều hỏi lại mã OTP của bạn, 
 
 **Đúng là:** vài giây sau TV hiện bảng treo tường. Bảng này chỉ hiện tên rút gọn, không có email hay IP.
 
-Trong danh sách có thể **Đổi tên**, **Tải lại** màn hình từ xa, hoặc **Thu hồi**. Tối đa 20 màn hình; màn hình không dùng quá 30 ngày tự rời danh sách. Muốn máy cắm TV tự mở bảng khi khởi động: mở `/tv` trên máy đó và tải file ở cuối trang.
+Trong danh sách có thể **Đổi tên**, **Tải lại** màn hình từ xa, hoặc **Gỡ ghép**. Tối đa 20 màn hình; màn hình không dùng quá 30 ngày tự rời danh sách. Muốn máy cắm TV tự mở bảng khi khởi động: mở `/tv` trên máy đó và tải file ở cuối trang.
 
-Biểu tượng thanh menu và tiện ích trình duyệt ghép bằng mã cũng hiện ở đây, có ghi rõ loại.
+Biểu tượng thanh menu và tiện ích trình duyệt ghép bằng mã cũng hiện ở mục **Thiết bị và khoá đã ghép**, trong khối **Máy của quản trị và quản lý**. Tunnel bật và tắt ngay ở dòng của máy dùng app thanh menu (**Bật Tunnel** / **Tắt Tunnel**); gỡ ghép máy đó thì Tunnel của máy cũng tắt theo.
 
 ### 3.4 Địa điểm và chi nhánh
 
@@ -363,19 +363,19 @@ Gói cá nhân (Pro, Max) không có trong báo cáo này.
 - **Phiên đang mở:** ai đang đăng nhập, từ đâu. Bấm **Kết thúc** một phiên, hoặc **Kết thúc các phiên khác** để đăng xuất mọi người khác.
 - **Nhật ký:** đăng nhập, thay đổi và các lần bị từ chối trong tháng đã chọn. Giữ 12 tháng; trang hiện 300 dòng mới nhất. Dòng **Kiểm nhật ký** phía trên cho biết có dòng nào bị sửa hay bị xoá khỏi cơ sở dữ liệu bằng tay không, và hiện dấu vân tay cuối: thỉnh thoảng ghi lại để so về sau. Trang cũng báo nếu chi phí của một ngày cũ hơn một tuần bị sửa bằng tay (**Kiểm sổ chi phí**). Bảng **Các ngày đã niêm phong** bên dưới liệt kê mã của 14 ngày gần nhất không còn được đếm lại; quản trị đã liên kết Telegram nhận mã mới nhất mỗi sáng. Giữ các tin đó, hoặc chép lại mã: về sau mã khác đi nghĩa là nhật ký đã bị viết lại.
 - **ai-worker đã chặn:** trên cả team trong 7 ngày qua, bao nhiêu lần khoá hay mật khẩu không được gửi sang ChatGPT hay Gemini, bao nhiêu commit hay lệnh rủi ro được hỏi lại, bao nhiêu trang hay câu trả lời của trợ lý phụ tìm cách lái Claude hoặc chứa bí mật bị cảnh báo. Chỉ số đếm, không bao giờ có nội dung.
-- **Khoá cho công cụ AI không dùng 30 ngày** được liệt kê phía trên bảng ở mục **Thiết bị và khoá đã ghép**; thu hồi khoá nào không ai cần.
-- **Máy nhân viên và khoá riêng** liệt kê mọi máy nhân viên đã có khoá riêng. Khi một máy bị mất, bị lấy, hay người dùng nghỉ việc, bấm **Thu hồi** ở dòng của máy đó rồi nhập OTP: máy dừng gửi ngay, và khoá trong gói cài cũng không đưa nó quay lại được. **Cho gửi lại** để máy ghi danh lại. **Mọi mạng** cho máy đó gửi số liệu và nhận bản cập nhật từ ngoài các mạng văn phòng, **Chỉ văn phòng** thì rút lại; xem bảng vẫn cần mạng văn phòng.
+- **Khoá cho công cụ AI không dùng 30 ngày** được liệt kê phía trên bảng ở mục **Thiết bị và khoá đã ghép**; bấm **Thu hồi khoá** ở khoá nào không ai cần.
+- **Máy nhân viên và khoá riêng** liệt kê mọi máy nhân viên đã có khoá riêng. Khi một máy bị mất, bị lấy, hay người dùng nghỉ việc, bấm **Chặn gửi** ở dòng của máy đó rồi nhập OTP: máy dừng gửi ngay, và khoá trong gói cài cũng không đưa nó quay lại được. **Cho gửi lại** để máy ghi danh lại. **Mọi mạng** cho máy đó gửi số liệu và nhận bản cập nhật từ ngoài các mạng văn phòng, **Chỉ văn phòng** thì rút lại; xem bảng vẫn cần mạng văn phòng.
 - **Việc giao cho nhân viên AI:** một bản ghi cho mỗi việc giao cho ChatGPT, Gemini hay Gemma trong tháng đã chọn (độ dài, kết quả, không bao giờ có chữ); giữ 3 tháng, hiện 50 bản ghi mới nhất.
 - **Các lần công cụ AI và chat Telegram đọc bảng:** mỗi lần một khoá cho công cụ AI hay một chat Telegram đọc bảng; giữ 3 tháng, hiện 100 lần mới nhất.
 - **Máy chủ Gemma:** địa chỉ mà các máy quá yếu để chạy Gemma sẽ hỏi thay, có nút **Kiểm tra** và **Lưu** (xem phần Gemma trên máy chủ trong INSTALL.vi.md).
 
 ### 3.7 File cài biểu tượng thanh menu
 
-Mục **Biểu tượng thanh menu** có các file cài cho quản lý (xem 2.3). Máy chủ tự điền địa chỉ của mình vào từng file, nên quản lý chỉ việc cài và ghép. Mục **Plugin cho máy nhân viên (Windows)** có `AI-Worker-Plugin.msi`, plugin đã cài sẵn cho bảng này.
+Mục **Cài đặt** có hai thẻ. Thẻ **Quản trị và quản lý** có các file cài cho quản lý (xem 2.3): app thanh menu và tiện ích Chrome/Edge. Máy chủ tự điền địa chỉ của mình vào từng file, nên quản lý chỉ việc cài và ghép. Thẻ **Máy nhân viên** có `AI-Worker-Plugin.msi`, plugin đã cài sẵn cho bảng này; thẻ chỉ hiện khi máy chủ có file đó.
 
 ### 3.8 Dự án và ứng dụng AI
 
-Khi máy chủ có `AI_PROJECTS=1` (xem INSTALL), mục **Dự án và ứng dụng AI** tạo khoá cho từng dự án: gõ tên, bấm **Tạo khoá**, nhập OTP. Hai dòng hiện ra một lần đó đặt vào biến môi trường trên máy chủ của chính dự án, không bao giờ vào trang web hay app điện thoại. Các khoá được liệt kê, đổi tên và thu hồi ở mục **Thiết bị và khoá đã ghép**; thu hồi vẫn giữ số dự án đã gửi, và trang Dự án AI ghi "(khoá đã thu hồi)" cạnh tên dự án. Muốn xoá hẳn số của một lần chạy thử, sau khi thu hồi khoá, bấm **Xoá số liệu** cạnh tên dự án trong cùng mục này. **Giá riêng** nhận file giá theo dạng `skills/ai-cost-report/my-prices.example.json`, cho hãng mà bảng giá chưa có, giá đã thương lượng, hay model chạy trên máy của nhóm.
+Khi máy chủ có `AI_PROJECTS=1` (xem INSTALL), mục **Dự án và ứng dụng AI** tạo khoá cho từng dự án: gõ tên, bấm **Tạo khoá**, nhập OTP. Hai dòng hiện ra một lần đó đặt vào biến môi trường trên máy chủ của chính dự án, không bao giờ vào trang web hay app điện thoại. Các khoá được liệt kê, đổi tên và thu hồi (**Thu hồi khoá**) ở mục **Thiết bị và khoá đã ghép**, khối **Dự án và ứng dụng AI**; thu hồi vẫn giữ số dự án đã gửi, và trang Dự án AI ghi "(khoá đã thu hồi)" cạnh tên dự án. Muốn xoá hẳn số của một lần chạy thử, sau khi thu hồi khoá, bấm **Xoá số liệu** cạnh tên dự án trong cùng mục này. **Giá riêng** nhận file giá theo dạng `skills/ai-cost-report/my-prices.example.json`, cho hãng mà bảng giá chưa có, giá đã thương lượng, hay model chạy trên máy của nhóm.
 
 ---
 

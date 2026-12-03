@@ -2,6 +2,20 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.0 - 2026-12-03
+
+### Changed
+- Remote access is now called **Tunnel** everywhere people see it: the Admin page, the menu bar app's menu on Mac and Ubuntu, Telegram messages to admins, the installers and the docs. "Remote access" read like a tool to control the computer, which it is not: it is a private link to the team board server only. The Mac installer lists it as **AI Worker Tunnel**.
+- The Mac installer for admins and managers (AI-Worker.pkg) shows what it installs and has **Open AI Worker when done**, ticked by default: the app opens as soon as the install ends, closing an older copy that is still running.
+- The admin and manager installers have their own names: `packaging/tunnel/build-pkg.sh` writes `dist/AI-Worker.pkg` (was `server/menubar/macos-app/dist/AI-Worker-menu-bar-mac-app.pkg`), the Admin page links to `/install/AI-Worker.pkg` and `/install/ai-worker_<amd64|arm64>.deb`, and Ubuntu downloads are named `ai-worker_<amd64|arm64>.deb`. Copy `AI-Worker.pkg` next to `MENUBAR_MAC_APP`; a server with only the old file name keeps offering it, and the old `/menubar/` links still work.
+- The Admin page groups what each paired thing is, so the buttons no longer all read **Revoke**: **Paired devices and keys** is split into computers of admins and managers, TV screens, Telegram chats and AI tools, and AI projects. Tunnel is turned on and off on the computer's own row (**Turn Tunnel on**, **Turn Tunnel off**, with when it last connected); the separate Tunnel section is gone. Devices and chats have **Unpair**, keys for AI tools and projects **Revoke key**, and staff computers in **Computers and their keys** have **Block sending**.
+- Unpairing a menu bar computer, deleting or demoting its account, or ending its sessions now turns its Tunnel off too; before, the computer stayed in Tunnel until an admin removed it there.
+- The staff plugin and the menu bar app are one **Installers** section with a tab each: **Staff computers** and **Admins and managers**.
+
+### Fixed
+- The Mac menu bar panel no longer stays blank when its page cannot load (a network just coming back, the tunnel reconnecting after an install): it opens at once with a spinner and **Connecting…**, tries again every 2 seconds up to 4 times, then says it cannot reach the server.
+- On the Admin page, a computer that already had Tunnel and took a new invite no longer shows "received its invite and is connecting" until the invite runs out: the line goes once that computer has connected after the invite was made.
+
 ## 0.66.2 - 2026-12-03
 
 ### Changed

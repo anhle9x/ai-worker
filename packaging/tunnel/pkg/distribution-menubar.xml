@@ -7,14 +7,19 @@
     <background-darkAqua file="background-dark.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
     <welcome file="welcome.html" mime-type="text/html"/>
     <conclusion file="conclusion.html" mime-type="text/html"/>
-    <options customize="never" require-scripts="true" rootVolumeOnly="true" hostArchitectures="arm64,x86_64"/>
+    <options customize="always" require-scripts="true" rootVolumeOnly="true" hostArchitectures="arm64,x86_64"/>
     <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
     <choices-outline>
-        <line choice="default"><line choice="com.ai-worker.menubar"/><line choice="com.ai-worker.tunnel"/></line>
+        <line choice="com.ai-worker.menubar"/>
+        <line choice="com.ai-worker.tunnel"/>
+        <line choice="com.ai-worker.open"/>
     </choices-outline>
-    <choice id="default"/>
-    <choice id="com.ai-worker.menubar" visible="false"><pkg-ref id="com.ai-worker.menubar"/></choice>
-    <choice id="com.ai-worker.tunnel" visible="false"><pkg-ref id="com.ai-worker.tunnel"/></choice>
+    <choice id="com.ai-worker.menubar" title="CHOICE_APP" description="CHOICE_APP_DESC" enabled="false" selected="true"><pkg-ref id="com.ai-worker.menubar"/></choice>
+    <choice id="com.ai-worker.tunnel" title="CHOICE_TUNNEL" description="CHOICE_TUNNEL_DESC" enabled="false" selected="true"><pkg-ref id="com.ai-worker.tunnel"/></choice>
+    <!-- ticked by default; untick to install without opening the app -->
+    <!-- mặc định đánh dấu; bỏ đánh dấu thì cài xong không mở app -->
+    <choice id="com.ai-worker.open" title="CHOICE_OPEN" description="CHOICE_OPEN_DESC" start_selected="true"><pkg-ref id="com.ai-worker.open"/></choice>
     <pkg-ref id="com.ai-worker.menubar" version="__APP_VERSION__" onConclusion="none">app.pkg</pkg-ref>
     <pkg-ref id="com.ai-worker.tunnel" version="__VERSION__" onConclusion="none">tunnel.pkg</pkg-ref>
+    <pkg-ref id="com.ai-worker.open" version="__APP_VERSION__" onConclusion="none">open.pkg</pkg-ref>
 </installer-gui-script>

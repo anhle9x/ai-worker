@@ -58,10 +58,10 @@ STRANGERS = Strangers()
 
 
 def tunnel_due(now: float) -> list:
-    """Remote access changes (board/tunnel.py) told to every Telegram chat linked to an admin account, at any hour: an invite made, a
+    """Tunnel changes (board/tunnel.py) told to every Telegram chat linked to an admin account, at any hour: an invite made, a
     computer joined, a computer revoked. A taken-over admin account adding its own computer is then seen at once by the other admins.
     Only the computer's name and who did it, never an address or a key. One row in the log for each message.
-    Thay đổi về truy cập từ xa (board/tunnel.py) báo tới mọi chat Telegram đã liên kết với tài khoản quản trị, bất kể giờ nào: tạo mã mời,
+    Thay đổi về Tunnel (board/tunnel.py) báo tới mọi chat Telegram đã liên kết với tài khoản quản trị, bất kể giờ nào: tạo mã mời,
     một máy vào, một máy bị thu hồi. Tài khoản quản trị bị chiếm mà thêm máy của mình thì các quản trị khác thấy ngay.
     Chỉ tên máy và ai làm, không bao giờ có địa chỉ hay khoá. Mỗi tin một dòng nhật ký."""
     events = tunnel.take_told()
@@ -75,13 +75,13 @@ def tunnel_due(now: float) -> list:
         with speaking(language):
             for e in events:
                 if e["what"] == "invite":
-                    said = tx("{by} made a remote access invite for {name}.", name=e["name"], by=e["by"])
+                    said = tx("{by} made a Tunnel invite for {name}.", name=e["name"], by=e["by"])
                 elif e["what"] == "enroll":
-                    said = tx("{name} joined remote access (invited by {by}).", name=e["name"], by=e["by"])
+                    said = tx("{name} joined Tunnel (invited by {by}).", name=e["name"], by=e["by"])
                 else:
-                    said = tx("{by} revoked remote access for {name}.", name=e["name"], by=e["by"])
+                    said = tx("{by} revoked {name} from Tunnel.", name=e["name"], by=e["by"])
                 text = "🔐 AI Worker · " + said
-                out.append({"to": int(c["telegramId"]), "text": text + " " + tx("Not you? Open the Admin page, Remote access."), "app": None})
+                out.append({"to": int(c["telegramId"]), "text": text + " " + tx("Not you? Check Paired devices and keys on the Admin page."), "app": None})
         AUDIT_LOG.write(action="telegram-tunnel", tv=c["name"], id=c["id"], kind=KIND_TELEGRAM, events=len(events))
     return out
 

@@ -756,6 +756,9 @@ class RoutePermissions(unittest.TestCase):
         "/menubar/install-mac.dmg": (401, 403, 403, 404, 403),
         "/menubar/install-mac-tunnel.pkg": (401, 403, 403, 200 if packages.menubar_tunnel_pkg() else 404, 403),
         "/menubar/install-mac.pkg": (401, 403, 403, 200 if packages.menubar_mac_pkg() else 404, 403),
+        "/install/AI-Worker.pkg": (401, 403, 403, 200 if packages.menubar_mac_pkg() else 404, 403),
+        "/install/ai-worker_amd64.deb": (401, 403, 403, 200 if packages.menubar_tunnel_deb("amd64") else 404, 403),
+        "/install/ai-worker_arm64.deb": (401, 403, 403, 200 if packages.menubar_tunnel_deb("arm64") else 404, 403),
         "/menubar/install-ubuntu-amd64.deb": (401, 403, 403, 200 if packages.menubar_tunnel_deb("amd64") else 404, 403),
         "/menubar/install-ubuntu-arm64.deb": (401, 403, 403, 200 if packages.menubar_tunnel_deb("arm64") else 404, 403),
         "/menubar/install-ubuntu-tunnel-amd64.deb": (401, 403, 403, 200 if packages.menubar_tunnel_deb("amd64") else 404, 403),
@@ -1226,6 +1229,28 @@ class RoutePermissions(unittest.TestCase):
             finally:
                 packages.MENUBAR_DIR = old
 
+    def test_admin_mac_pkg_by_its_new_and_old_name(self):
+        # AI-Worker.pkg next to MENUBAR_MAC_APP, at /install/AI-Worker.pkg and the old /menubar/install-mac.pkg; a server that still
+        # has only the old file name keeps offering it, and the new name wins once it is there
+        # AI-Worker.pkg cạnh MENUBAR_MAC_APP, ở /install/AI-Worker.pkg và đường cũ /menubar/install-mac.pkg; máy chủ chỉ còn tên file
+        # cũ vẫn phát nó, có tên mới thì tên mới được dùng
+        import tempfile
+        old = packages.MENUBAR_MAC_APP
+        with tempfile.TemporaryDirectory() as d:
+            try:
+                packages.MENUBAR_MAC_APP = os.path.join(d, "AI-Worker-menu-bar-mac-app.zip")
+                self.assertEqual(self.call("GET", "/install/AI-Worker.pkg", "tok-adm", Host="aiworker.example.com")[0], 404)
+                with open(os.path.join(d, "AI-Worker-menu-bar-mac-app.pkg"), "wb") as f:
+                    f.write(b"xar! old")
+                for path in ("/install/AI-Worker.pkg", "/menubar/install-mac.pkg"):
+                    self.assertEqual(self.call("GET", path, "tok-adm", Host="aiworker.example.com"), (200, b"xar! old"))
+                with open(os.path.join(d, "AI-Worker.pkg"), "wb") as f:
+                    f.write(b"xar! new")
+                self.assertEqual(self.call("GET", "/install/AI-Worker.pkg", "tok-adm", Host="aiworker.example.com"), (200, b"xar! new"))
+                self.assertEqual(self.call("GET", "/install/AI-Worker.pkg", "tok-viewer", Host="aiworker.example.com")[0], 403)
+            finally:
+                packages.MENUBAR_MAC_APP = old
+
     def test_menubar_tunnel_pkg_only_when_built(self):
         # the admin tunnel .pkg: offered to admins only once packaging/tunnel/build-pkg.sh has put it in menubar/
         # gói .pkg đường hầm quản trị: chỉ cho quản trị tải, sau khi packaging/tunnel/build-pkg.sh đặt nó vào menubar/
@@ -1607,9 +1632,9 @@ class RoutePermissions(unittest.TestCase):
 
 
 class RemoteAccess(unittest.TestCase):
-    """Remote access (board/tunnel.py): an admin's invite for their own paired computer, handed out once through /mini/state, spent once at
+    """Tunnel (board/tunnel.py): an admin's invite for their own paired computer, handed out once through /mini/state, spent once at
     /tunnel/enroll with only a public key, written to the peers file the root service reads; nothing works while that service is not running.
-    Truy cập từ xa (board/tunnel.py): mã mời của quản trị cho máy đã ghép của chính mình, trao một lần qua /mini/state, dùng một lần ở
+    Tunnel (board/tunnel.py): mã mời của quản trị cho máy đã ghép của chính mình, trao một lần qua /mini/state, dùng một lần ở
     /tunnel/enroll chỉ với khoá công khai, ghi vào file peer mà dịch vụ root đọc; không gì chạy khi dịch vụ đó không chạy."""
     SERVER_PUBLIC = "uO1GwhvggUqxAwnXmUKfet46u+Xf75chTenouIZyNE4="
     MAC_PUBLIC = "gKjafXbB8VXBrOxm/U/eV1XppAU5lFU9WDOLN8bqa2U="
@@ -1703,6 +1728,38 @@ class RemoteAccess(unittest.TestCase):
         for a in ("tunnel-invite", "tunnel-invite-fetched", "tunnel-enroll", "tunnel-enroll-failed", "tunnel-revoke"):
             self.assertIn(a, actions)
         self.assertEqual([e["what"] for e in self.tunnel.take_told()], ["invite", "enroll", "revoke"])
+
+    def test_taken_invite_hidden_once_the_computer_connects(self):
+        # a computer already in Tunnel takes a new invite but never spends it: the Admin page stops saying "is connecting" once
+        # that computer has connected after the invite was made
+        # máy đã có Tunnel nhận mã mời mới nhưng không dùng tới: trang Quản trị thôi báo "đang kết nối" khi máy đó đã kết nối
+        # sau lúc tạo mã
+        code = self.invite()[1]["code"]
+        self.call("GET", "/mini/state", self.mine_token)
+        self.assertEqual(self.call("POST", "/tunnel/enroll", None, {"code": code, "publicKey": self.MAC_PUBLIC})[0], 200)
+        self.assertEqual(self.invite()[0], 200)
+        self.assertIn("tunnelInvite", self.call("GET", "/mini/state", self.mine_token)[1])
+        # its last handshake is older than the new invite: still shown / lần bắt tay cuối cũ hơn mã mới: vẫn hiện
+        self.assertEqual([i["fetched"] for i in views.admin_data(time.time(), "", "")["tunnel"]["invites"]], [True])
+        with open(settings.TUNNEL_STATUS, "w") as f:
+            json.dump({"publicKey": self.SERVER_PUBLIC, "port": 51820, "at": time.time(), "handshakes": {self.MAC_PUBLIC: int(time.time()) + 1}}, f)
+        self.assertEqual(views.admin_data(time.time(), "", "")["tunnel"]["invites"], [])
+
+    def test_unpairing_a_computer_turns_its_tunnel_off(self):
+        # the Admin page unpairs a menu bar computer on its own row: its Tunnel goes with it, peers file and invites alike
+        # trang Quản trị gỡ ghép máy thanh menu trên chính dòng của nó: Tunnel của máy đi theo, cả file peer lẫn mã mời
+        spare, spare_token = stores.TV.create({"name": "Spare Mac", "approvedBy": "adm2", "owner": "adm2", "ip": IP_PUBLIC, "device": "menubar"}, time.time())
+        code = self.invite(spare)[1]["code"]
+        self.call("GET", "/mini/state", spare_token)
+        self.assertEqual(self.call("POST", "/tunnel/enroll", None, {"code": code, "publicKey": self.MAC_PUBLIC})[0], 200)
+        self.assertEqual(self.invite()[0], 200)
+        self.assertIn(self.MAC_PUBLIC, self.peers())
+        self.assertEqual(self.call("POST", "/admin/tv-revoke", "tok-adm", {"id": spare})[0], 200)
+        self.assertNotIn(self.MAC_PUBLIC, self.peers())
+        left = views.admin_data(time.time(), "", "")["tunnel"]
+        self.assertEqual(left["devices"], [])
+        # the invite of a computer still paired stays / mã mời của máy vẫn còn ghép thì giữ nguyên
+        self.assertEqual([i["tv"] for i in left["invites"]], [self.mine])
 
     def test_invite_for_any_paired_menu_bar_computer_with_otp(self):
         # a manager's menu bar computer can be invited too (its owner is not the admin), but never a TV screen or a row with no owner

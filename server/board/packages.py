@@ -138,19 +138,25 @@ def menubar_tunnel_pkg() -> str:
 
 
 def menubar_tunnel_deb(arch: str) -> str:
-    """The Ubuntu remote access .deb for amd64 or arm64 in menubar/ (packaging/tunnel/build-deb.py), or '' when there is none.
-    Gói .deb truy cập từ xa cho Ubuntu amd64 hay arm64 trong menubar/ (packaging/tunnel/build-deb.py), hoặc '' khi không có."""
+    """The Ubuntu Tunnel .deb for amd64 or arm64 in menubar/ (packaging/tunnel/build-deb.py), or '' when there is none.
+    Gói .deb Tunnel cho Ubuntu amd64 hay arm64 trong menubar/ (packaging/tunnel/build-deb.py), hoặc '' khi không có."""
     path = os.path.join(MENUBAR_DIR, "ai-worker-tunnel_%s.deb" % arch) if arch in ("amd64", "arm64") else ""
     return path if path and os.path.isfile(path) else ""
 
 
 def menubar_mac_pkg() -> str:
-    """The installer with the menu bar app and remote access together (packaging/tunnel/build-pkg.sh puts it next to MENUBAR_MAC_APP),
+    """The installer with the menu bar app and Tunnel together (AI-Worker.pkg from packaging/tunnel/build-pkg.sh, copied next to MENUBAR_MAC_APP),
     or '' when there is none. Admins and managers install it in one go; staff computers never get it.
-    Bộ cài gồm cả app thanh menu lẫn truy cập từ xa (packaging/tunnel/build-pkg.sh đặt cạnh MENUBAR_MAC_APP), hoặc '' khi không có.
+    Bộ cài gồm cả app thanh menu lẫn Tunnel (AI-Worker.pkg do packaging/tunnel/build-pkg.sh dựng, chép vào cạnh MENUBAR_MAC_APP), hoặc '' khi không có.
     Quản trị và quản lý cài một lần là xong; máy nhân viên không bao giờ nhận gói này."""
-    pkg = re.sub(r"\.zip$", ".pkg", MENUBAR_MAC_APP) if MENUBAR_MAC_APP.endswith(".zip") else ""
-    return pkg if pkg and os.path.isfile(pkg) else ""
+    # AI-Worker.pkg since 0.67.0; the old name is still read so a server keeps offering it until the new file is copied in
+    # AI-Worker.pkg từ 0.67.0; tên cũ vẫn được đọc để máy chủ vẫn phát cho tới khi chép file mới vào
+    if not MENUBAR_MAC_APP.endswith(".zip"):
+        return ""
+    for pkg in (os.path.join(os.path.dirname(MENUBAR_MAC_APP), "AI-Worker.pkg"), re.sub(r"\.zip$", ".pkg", MENUBAR_MAC_APP)):
+        if os.path.isfile(pkg):
+            return pkg
+    return ""
 
 
 def menubar_mac_dmg() -> str:
@@ -391,11 +397,11 @@ def _tar_files(data: bytes) -> list:
 def menubar_deb(board_url: str, arch: str = "") -> bytes:
     """The Ubuntu menu bar icon as a .deb, with this server's address written in: apt installs the AppIndicator libraries it needs,
     the icon starts at login for every user, and apt remove takes it away. Built here with the standard library, so no Linux build machine.
-    With arch (amd64 or arm64) it carries remote access too, taken from that architecture's tunnel package in menubar/: the installer for
+    With arch (amd64 or arm64) it carries Tunnel too, taken from that architecture's tunnel package in menubar/: the installer for
     admins and managers, one package that replaces a separate ai-worker-tunnel. A ValueError when that tunnel package is missing.
     Biểu tượng thanh menu Ubuntu dạng .deb, đã ghi sẵn địa chỉ máy chủ này: apt tự cài thư viện AppIndicator cần thiết,
     biểu tượng tự chạy khi đăng nhập cho mọi người dùng, apt remove là gỡ. Đóng gói ngay tại đây bằng thư viện chuẩn, không cần máy Linux để dựng.
-    Có arch (amd64 hay arm64) thì gói mang luôn truy cập từ xa, lấy từ gói đường hầm của kiến trúc đó trong menubar/: bộ cài cho quản trị
+    Có arch (amd64 hay arm64) thì gói mang luôn Tunnel, lấy từ gói đường hầm của kiến trúc đó trong menubar/: bộ cài cho quản trị
     và quản lý, một gói thay cho gói ai-worker-tunnel riêng. ValueError khi thiếu gói đường hầm đó."""
     lib = "usr/lib/" + MENUBAR_DEB_NAME
     files: list = []
@@ -463,7 +469,7 @@ def menubar_deb(board_url: str, arch: str = "") -> bytes:
     ) % (MENUBAR_DEB_NAME, MENUBAR_DEB_VERSION, arch or "all", tunnel_depends, with_tunnel, max(1, sum(len(d) for _, d, _ in files) // 1024),
          board_url.rstrip("/"))
     if arch:
-        control += " It also carries remote access to the board server, switched off until an admin adds this computer.\n"
+        control += " It also carries Tunnel to the board server, switched off until an admin adds this computer.\n"
     md5 = "".join("%s  %s\n" % (hashlib.md5(d).hexdigest(), p) for p, d, _ in files)
 
     def tar_gz(entries: list) -> bytes:

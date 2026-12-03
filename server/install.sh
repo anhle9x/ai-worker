@@ -457,7 +457,7 @@ fi
 # 10.99.0.128 tới .254, và ghi trạng thái đường hầm cho bảng. Nó chỉ giữ CAP_NET_ADMIN (để sửa wg0) và CAP_DAC_READ_SEARCH (để đọc
 # danh sách của bảng), không có mạng. Không có wg0 thì dịch vụ bị gỡ và truy cập từ xa trên /admin vẫn tắt.
 step
-say "Setting up remote access, if the tunnel is there…" "Đang dựng truy cập từ xa, nếu có đường hầm…"
+say "Setting up Tunnel, if WireGuard is available…" "Đang cài Tunnel, nếu có WireGuard…"
 PEERS_UNIT=/etc/systemd/system/ai-worker-wg-peers
 PEERS_BIN=/usr/local/lib/ai-worker/wg-peers.sh
 if [ -f /etc/wireguard/wg0.conf ] && command -v wg >/dev/null && [ -f wg-peers.sh ]; then
@@ -468,7 +468,7 @@ if [ -f /etc/wireguard/wg0.conf ] && command -v wg >/dev/null && [ -f wg-peers.s
   install -d -m 0750 -o ai-worker -g ai-worker "$APP_DIR/data/tunnel"
   cat > "$PEERS_UNIT.service" <<UNIT
 [Unit]
-Description=AI Worker remote access: apply the board's computers to wg0
+Description=AI Worker Tunnel: apply the board's computers to wg0
 After=wg-quick@wg0.service
 Requisite=wg-quick@wg0.service
 
@@ -492,7 +492,7 @@ RestrictAddressFamilies=AF_NETLINK AF_UNIX
 UNIT
   cat > "$PEERS_UNIT.path" <<UNIT
 [Unit]
-Description=AI Worker remote access: the board's list changed
+Description=AI Worker Tunnel: the board's list changed
 
 [Path]
 PathChanged=$APP_DIR/data/tunnel/peers
@@ -502,7 +502,7 @@ WantedBy=multi-user.target
 UNIT
   cat > "$PEERS_UNIT.timer" <<UNIT
 [Unit]
-Description=AI Worker remote access: each minute, and after wg0 starts
+Description=AI Worker Tunnel: each minute, and after wg0 starts
 
 [Timer]
 OnBootSec=30
@@ -515,15 +515,15 @@ UNIT
   systemctl enable --now ai-worker-wg-peers.path ai-worker-wg-peers.timer >/dev/null 2>&1
   systemctl start ai-worker-wg-peers.service || true
   if [ -s /run/ai-worker-wg/status ]; then
-    say "✔ Remote access is ready: the Admin page can add computers (Remote access). Caddy must let 10.99.0.0/24 in, see docs/INSTALL.md." "✔ Truy cập từ xa đã sẵn sàng: trang Quản trị thêm được máy (Truy cập từ xa). Caddy cần cho 10.99.0.0/24 vào, xem docs/INSTALL.vi.md."
+    say "✔ Tunnel is ready: add computers on the Admin page. Caddy must let 10.99.0.0/24 in, see docs/INSTALL.md." "✔ Tunnel đã sẵn sàng: thêm máy ở trang Quản trị. Caddy cần cho 10.99.0.0/24 vào, xem docs/INSTALL.vi.md."
   else
-    say "✘ Remote access did not start: see 'journalctl -u ai-worker-wg-peers'" "✘ Truy cập từ xa chưa chạy: xem 'journalctl -u ai-worker-wg-peers'"
+    say "✘ Tunnel did not start: see 'journalctl -u ai-worker-wg-peers'" "✘ Tunnel chưa chạy: xem 'journalctl -u ai-worker-wg-peers'"
   fi
 elif [ -f "$PEERS_UNIT.service" ]; then
   systemctl disable --now ai-worker-wg-peers.path ai-worker-wg-peers.timer >/dev/null 2>&1 || true
   rm -f "$PEERS_UNIT.service" "$PEERS_UNIT.path" "$PEERS_UNIT.timer" "$PEERS_BIN"
   systemctl daemon-reload
-  say "  No wg0 any more: the remote access service is removed." "  Không còn wg0: dịch vụ truy cập từ xa đã bị gỡ."
+  say "  No wg0 any more: the Tunnel service is removed." "  Không còn wg0: dịch vụ Tunnel đã bị gỡ."
 else
   say "  Off (no tunnel: set one up with wg-phone.sh first)." "  Đang tắt (chưa có đường hầm: dựng bằng wg-phone.sh trước)."
 fi

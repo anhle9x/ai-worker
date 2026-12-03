@@ -16,8 +16,8 @@
     'device-deleted': tx('Deleted a silent computer'), 'plugin-policy': tx('Changed the plugin update settings'),
     'device-roaming-on': tx('Let a computer send from any network'), 'device-roaming-off': tx('Kept a computer to the office network'),
     'location-auto-join': tx('A network joined a location by itself'), 'location-auto-new': tx('A location was found by itself'), 'telegram-new-place': tx('Told admins of a network with no location'), 'device-secret-rotated': tx('Renewed the secret of the computers\' keys'), 'menubar-pair-failed': tx('Menu bar pairing failed'), 'menubar-pair-refused': tx('Menu bar pairing refused'), 'menubar-self-pair': tx('Paired a menu bar app'), 'menubar-app-update': tx('A menu bar app downloaded its update'), 'project-rate-limited': tx('Key for an AI project sent too often'), 'telegram-alert': tx('Sent an alert to Telegram'), 'telegram-alerts-on': tx('Turned alerts on for a chat'), 'telegram-alerts-off': tx('Turned alerts off for a chat'), 'telegram-rate-limited': tx('Telegram chat asked too often'), 'telegram-stop': tx('A chat stopped the bot'),
-    'tunnel-invite': tx('Made a remote access invite'), 'tunnel-invite-fetched': tx('A computer took its remote access invite'), 'tunnel-enroll': tx('A computer joined remote access'),
-    'tunnel-enroll-failed': tx('Remote access invite refused'), 'tunnel-revoke': tx('Revoked a computer\'s remote access'), 'telegram-tunnel': tx('Told admins of a remote access change'),
+    'tunnel-invite': tx('Made a Tunnel invite'), 'tunnel-invite-fetched': tx('A computer took its Tunnel invite'), 'tunnel-enroll': tx('A computer connected to Tunnel'),
+    'tunnel-enroll-failed': tx('Tunnel invite refused'), 'tunnel-revoke': tx('Revoked a computer from Tunnel'), 'telegram-tunnel': tx('Told admins of a Tunnel change'),
     'gemma-server-set': tx('Set the Gemma server'), 'gemma-server-off': tx('Turned the Gemma server off'), 'gemma-check': tx('Checked a Gemma server'),
     'account-telegram-unlink': tx('Unlink Telegram'), 'telegram-link': tx('Link Telegram'), 'telegram-unlink': tx('Unlink Telegram'), 'telegram-link-failed': tx('Telegram link failed'),
     'telegram-app-on': tx('Allowed a chat the window'), 'telegram-app-off': tx('Stopped a chat\'s window'), 'telegram-app-open': tx('Chat opened the window'), 'telegram-app-refused': tx('Window refused'), 'telegram-app-away-on': tx('Let a chat open the window from any network'), 'telegram-app-away-off': tx('Kept a chat\'s window to the office network'),
@@ -337,80 +337,11 @@
   // what the admin typed, kept while the page redraws (after Check, say) until it is saved
   // điều quản trị đã gõ, giữ lại khi trang vẽ lại (ví dụ sau khi Kiểm tra) cho tới khi được lưu
   let gemmaDraft = null
-  // Remote access (board/tunnel.py): the computers of admins and managers reach the board (and /admin, for admins) from any network through
-  // the server's tunnel. An invite goes to one paired menu bar computer, which joins by itself within a minute; the code is shown too, to
-  // paste by hand if needed.
-  // Truy cập từ xa (board/tunnel.py): máy của quản trị và quản lý vào bảng nhóm (và /admin, với quản trị) từ mọi mạng qua đường hầm của
-  // máy chủ. Mã mời gửi tới một máy thanh menu đã ghép, máy tự vào trong vòng một phút; mã cũng hiện ra, để dán tay khi cần.
-  function remoteSection() {
-    const r = snapshot.tunnel
-    const p = section(tx('Remote access'), tx('Open the board, and the Admin page for admins, from home or a cafe, on the computers of admins and managers with the menu bar app (Mac or Ubuntu)'))
-    if (!r.ready) p.append(o('div', 'qt-hint', tx('Not running on the server: set up the tunnel with wg-phone.sh, then run install.sh again.')))
-    if (r.devices.length) {
-      const table = o('table', 'qt-table')
-      const head = o('tr')
-      for (const c of [tx('Computer'), tx('Address'), tx('Key'), tx('Last connected'), tx('Added by'), '']) head.append(o('th', '', c))
-      table.append(head)
-      for (const d of r.devices) {
-        const row = o('tr')
-        row.append(o('td', '', d.name), o('td', 'qt-muted', d.address), o('td', 'qt-muted', d.key + '…'),
-          o('td', d.lastHandshake ? '' : 'qt-muted', d.lastHandshake ? dateTime(d.lastHandshake) : tx('Not yet')), o('td', 'qt-muted', d.by))
-        const cell = o('td', 'qt-action')
-        cell.append(button(tx('Revoke'), () => {
-          if (confirm(tx('Revoke remote access for {name}? Within a minute it can no longer reach the board from outside the office.', { name: d.name }))) post('/admin/tunnel-revoke', { id: d.id }, () => toast(tx('Revoked {name}', { name: d.name })))
-        }, 'qt-button critical'))
-        row.append(cell)
-        table.append(row)
-      }
-      const wrap = o('div', 'qt-scroll')
-      wrap.append(table)
-      p.append(wrap)
-    }
-    for (const i of r.invites) p.append(o('div', 'qt-hint', i.fetched ? tx('{name} received its invite and is connecting (until {time}).', { name: i.name, time: dateTime(i.expiresAt) }) : tx('Invite for {name} expires at {time}.', { name: i.name, time: dateTime(i.expiresAt) })))
-    // every menu bar computer paired by its owner, an admin or a manager, never a TV screen; the server checks the same
-    // mọi máy thanh menu do chủ của nó ghép, quản trị hay quản lý, không bao giờ là màn hình TV; máy chủ kiểm lại đúng điều này
-    // the computer this page is open on first (same address as this request: in the office, or through the tunnel), then the newest pairing;
-    // each line says when it was paired and from where, so two rows with the same name can be told apart
-    // a menu bar computer's lastUsedAt moves at least once a day while it is in use (TvStore.touch): two days without it is a computer left behind
-    // lastUsedAt của máy thanh menu nhích ít nhất mỗi ngày một lần khi còn dùng (TvStore.touch): hai ngày không nhích là máy đã bỏ
-    // máy đang mở trang này lên đầu (cùng địa chỉ với lần gọi này: trong văn phòng, hay qua đường hầm), rồi tới lần ghép mới nhất;
-    // mỗi dòng nói ghép lúc nào và từ đâu, để hai dòng cùng tên vẫn phân biệt được
-    const here = t => !!r.viewerIp && t.lastIp === r.viewerIp
-    const mine = snapshot.screens.filter(t => t.owner && !t.kind && !t.exitedAt).sort((a, b) => here(b) - here(a) || b.createdAt - a.createdAt)
-    const joined = new Set(r.devices.map(d => d.tv))
-    if (r.ready && r.devices.length < r.max) {
-      const row = o('div', 'qt-row')
-      const pick = o('select')
-      pick.setAttribute('aria-label', tx('Computer'))
-      for (const t of mine) {
-        // the marks that tell rows apart first, since a closed list shows only the start of the line
-        // các dấu phân biệt dòng đứng trước, vì ô chọn khi đóng chỉ hiện phần đầu dòng
-        const notes = [...(here(t) ? [tx('this computer')] : []), ...(joined.has(t.id) ? [tx('already has remote access')] : []), t.owner,
-          ...(Date.now() / 1000 - (t.lastUsedAt || 0) > 2 * 86400 ? [tx('not seen lately')] : []),
-          tx('paired {time}', { time: new Date(t.createdAt * 1000).toLocaleDateString(I18n.locale) }), t.lastIp]
-        const opt = o('option', '', t.name + ' — ' + notes.filter(Boolean).join(' · '))
-        opt.value = t.id
-        opt.dataset.name = t.name
-        pick.append(opt)
-      }
-      const name = o('input')
-      name.placeholder = tx('e.g. An\'s Mac')
-      name.setAttribute('aria-label', tx('Name of the computer'))
-      name.maxLength = 40
-      row.append(pick, name, button(tx('Add computer'), () => {
-        if (!pick.value) return toast(tx('Pair the AI Worker menu bar app on that computer first'), true)
-        post('/admin/tunnel-invite', { tv: pick.value, name: name.value.trim() || pick.selectedOptions[0].dataset.name }, d => {
-          toast(tx('Invite made: the computer connects by itself in about a minute.'))
-          const box = o('div', 'qt-hint', tx('If it does not connect, on that computer choose Enter remote access code in the AI Worker menu and paste: {code}', { code: d.code }))
-          p.append(box)
-        })
-      }, 'qt-button primary'))
-      // nothing to pick yet: only the hint, no empty list
-      // chưa có gì để chọn: chỉ có lời nhắc, không có danh sách trống
-      p.append(mine.length ? row : o('div', 'qt-hint', tx('No menu bar app paired yet: install it on the computer of an admin or a manager and pair it first.')))
-    }
-    return p
-  }
+  // Tunnel (board/tunnel.py): the computers of admins and managers reach the board (and /admin, for admins) from any network. It is turned
+  // on and off on the computer's own row in Paired devices and keys; the code of the last invite is kept here, to paste by hand if needed.
+  // Tunnel (board/tunnel.py): máy của quản trị và quản lý vào bảng nhóm (và /admin, với quản trị) từ mọi mạng. Bật và tắt ngay trên dòng
+  // của máy ở mục Thiết bị và khoá đã ghép; mã của lần mời gần nhất giữ ở đây, để dán tay khi cần.
+  let tunnelCode = null
 
   function gemmaSection() {
     const g = snapshot.gemmaServer || {}
@@ -563,7 +494,7 @@
     // sending from outside the office: the server needs the office networks (OFFICE_NETS) to tell who is outside
     // gửi từ ngoài văn phòng: máy chủ cần các mạng văn phòng (OFFICE_NETS) để biết ai ở ngoài
     if (!k.officeNets) p.append(o('div', 'qt-hint', tx('The server does not know the office networks (OFFICE_NETS is empty), so only Caddy tells the office from outside. Set OFFICE_NETS before letting a computer send from any network.')))
-    else if (k.viewerAway && k.viewerTunnel) p.append(o('div', 'qt-row', tx('You are on Remote access, so you count as outside the office. This is expected: computers in the office are not affected.')))
+    else if (k.viewerAway && k.viewerTunnel) p.append(o('div', 'qt-row', tx('You are connected through Tunnel, so you count as outside the office. This is expected: computers in the office are not affected.')))
     else if (k.viewerAway) p.append(o('div', 'qt-hint', tx('Your address is counted as outside the office. If you are in the office, OFFICE_NETS and the list in Caddy differ: computers in the office would be refused.')))
     if (!k.computers.length) return p
     const board = o('table', 'qt-table small')
@@ -580,7 +511,7 @@
           if (confirm(tx('Let {device} of {name} send again? It enrols with the key in the install package at its next send.', { device: x.device, name: who }))) post('/admin/device-forget', { device: x.device }, () => toast(tx('{device} may send again', { device: x.device })))
         }))
       } else {
-        act.append(button(tx('Revoke'), () => {
+        act.append(button(tx('Block sending'), () => {
           if (confirm(tx('Revoke {device} of {name}? It stops sending at once, and the key in the install package cannot bring it back until you let it back.', { device: x.device, name: who }))) post('/admin/device-revoke', { device: x.device }, () => toast(tx('Revoked {device}', { device: x.device })))
         }))
       }
@@ -779,7 +710,25 @@
       const head = o('tr')
       for (const c of [tx('Name'), tx('Status'), tx('Version'), tx('Device'), tx('Branch'), tx('Latest IP'), tx('Approved by'), '']) head.append(o('th', '', c))
       board.append(head)
-      for (const t of snapshot.screens) {
+      // one block per kind of thing, so each row's buttons say plainly what they take away: a manager's computer (its menu bar app,
+      // with its Tunnel on the same row; its browser extension; its Claude plugin), a TV screen, a chat or a key for an AI tool, a project
+      // mỗi loại một khối, để nút của từng dòng nói rõ nó gỡ cái gì: máy của quản lý (app thanh menu, kèm Tunnel trên cùng dòng; tiện ích
+      // trình duyệt; plugin Claude), màn hình TV, chat hay khoá cho công cụ AI, dự án
+      const r = snapshot.tunnel || { ready: false, devices: [], invites: [], max: 0 }
+      const isMenubar = t => !!t.owner && !t.kind
+      const blockOf = t => t.kind === 'project' ? 3 : t.kind === 'telegram' || t.kind === 'mcp' ? 2 : t.owner || t.kind === 'extension' || t.kind === 'plugin' ? 0 : 1
+      const blocks = [tx('Computers of admins and managers'), tx('TV screens'), tx('Telegram chats and AI tools'), tx('AI projects and applications')]
+      const rows = snapshot.screens.map((t, i) => [blockOf(t), i, t]).sort((a, b) => a[0] - b[0] || a[1] - b[1])
+      let block = -1
+      for (const [k, , t] of rows) {
+        if (k !== block) {
+          block = k
+          const g = o('tr', 'qt-group-row')
+          const th = o('th', 'qt-group-head', blocks[k])
+          th.colSpan = 8
+          g.append(th)
+          board.append(g)
+        }
         const h = o('tr')
         const actions = o('td', 'qt-action')
         // Once exited there is no page left to reload; the row only remains to keep the name when pairing again, delete it when no longer needed.
@@ -809,23 +758,71 @@
               }))
           }
         }
+        // a menu bar computer carries its Tunnel on its own row: turned on here, off here, and off by itself when the computer is unpaired
+        // máy thanh menu mang Tunnel của nó trên chính dòng của nó: bật ở đây, tắt ở đây, và tự tắt khi máy bị gỡ ghép
+        const joined = isMenubar(t) ? r.devices.filter(d => d.tv === t.id) : []
+        const invite = isMenubar(t) ? r.invites.find(i => i.tv === t.id) : null
+        if (joined.length) {
+          actions.append(button(tx('Turn Tunnel off'), () => {
+            if (confirm(tx('Turn Tunnel off for {name}? Within a minute it can no longer reach the board from outside the office; in the office it works as before.', { name: t.name }))) {
+              for (const d of joined) post('/admin/tunnel-revoke', { id: d.id }, () => toast(tx('Tunnel turned off for {name}', { name: t.name })))
+            }
+          }))
+        } else if (isMenubar(t) && !t.exitedAt && r.ready && r.devices.length < r.max) {
+          actions.append(button(tx('Turn Tunnel on'), () => {
+            post('/admin/tunnel-invite', { tv: t.id, name: t.name }, d => {
+              tunnelCode = { name: t.name, code: d.code }
+              toast(tx('Invite made: the computer connects by itself in about a minute.'))
+            })
+          }))
+        }
         actions.append(button(tx('Rename'), () => {
           const newName = prompt(tx('New name for the screen'), t.name)
           if (newName && newName.trim()) post('/admin/tv-rename', { id: t.id, name: newName })
         }), t.exitedAt ? button(tx('Delete'), () => {
           if (confirm(tx('Remove {name} from the list? This name will no longer be available to choose when pairing again.', { name: t.name }))) post('/admin/tv-revoke', { id: t.id }, () => toast(tx('Deleted {name}', { name: t.name })))
-        }, 'qt-button critical') : button(tx('Revoke'), () => {
-          const question = t.kind === 'project' ? tx('Revoke {name}? That AI project or application can no longer send what it measures; what it sent stays.', { name: t.name }) : t.kind === 'telegram' ? tx('Revoke {name}? That chat can no longer read the board.', { name: t.name }) : t.kind === 'mcp' ? tx('Revoke {name}? The AI tool that holds this key can no longer read the board.', { name: t.name }) : t.kind === 'plugin' ? tx('Revoke {name}? Claude on that computer can no longer read the board.', { name: t.name }) : t.kind === 'extension' ? tx('Revoke {name}? Within a minute that browser shows it is not paired.', { name: t.name }) : tx('Revoke {name}? That screen goes back to the pairing page at once.', { name: t.name })
+        }, 'qt-button critical') : button(t.kind === 'project' || t.kind === 'mcp' ? tx('Revoke key') : tx('Unpair'), () => {
+          const question = isMenubar(t) ? (joined.length || invite ? tx('Unpair {name}? The menu bar app on that computer has to be paired again, and its Tunnel is turned off too.', { name: t.name }) : tx('Unpair {name}? The menu bar app on that computer has to be paired again.', { name: t.name })) : t.kind === 'project' ? tx('Revoke {name}? That AI project or application can no longer send what it measures; what it sent stays.', { name: t.name }) : t.kind === 'telegram' ? tx('Unpair {name}? That chat can no longer read the board.', { name: t.name }) : t.kind === 'mcp' ? tx('Revoke {name}? The AI tool that holds this key can no longer read the board.', { name: t.name }) : t.kind === 'plugin' ? tx('Unpair {name}? Claude on that computer can no longer read the board.', { name: t.name }) : t.kind === 'extension' ? tx('Unpair {name}? Within a minute that browser shows it is not paired.', { name: t.name }) : tx('Unpair {name}? That screen goes back to the pairing page at once.', { name: t.name })
           if (confirm(question)) post('/admin/tv-revoke', { id: t.id }, () => toast(tx('Revoked {name}', { name: t.name })))
         }, 'qt-button critical'))
         const idleKey = t.kind === 'mcp' && t.idleDays >= idleLimit
         const statusText = idleKey ? tx('Not used for {n} days', { n: t.idleDays }) : t.kind === 'mcp' || t.kind === 'telegram' || t.kind === 'project' ? (t.running ? tx('Used just now') : t.lastSeenAt ? tx('Last used {time}', { time: dateTime(t.lastSeenAt) }) : tx('Not used since the server started')) : t.exitedAt ? tx('Exited at {time}', { time: dateTime(t.exitedAt * 1000) }) : t.running ? tx('Running') : t.lastSeenAt ? tx('Not seen for a while, last seen {time}', { time: dateTime(t.lastSeenAt) }) : tx('Not seen since the server started')
         const statusCell = o('td', idleKey ? 'qt-old' : t.running ? '' : 'qt-muted', statusText)
         const versionCell = o('td', t.upToDate === false ? 'qt-old' : '', t.upToDate === null ? '—' : t.upToDate ? tx('Latest') : tx('Old version'))
-        h.append(o('td', '', t.name), statusCell, versionCell, o('td', '', t.kind === 'telegram' ? tx('Telegram chat, {who}, {scope}', { who: t.telegramUser ? '@' + t.telegramUser : t.telegramId, scope: t.scope === 'people' ? tx('reads each person') : tx('reads totals only') }) + (t.app ? ', ' + tx('opens the window') + ' · ' + (t.appAway ? tx('Any network') : tx('Office only')) : '') : t.kind === 'mcp' ? tx('Key for an AI tool, {start}…, {scope}', { start: t.keyStart, scope: t.scope === 'people' ? tx('reads each person') : tx('reads totals only') }) : t.kind === 'project' ? tx('Key for an AI project or application, {start}…, sends only', { start: t.keyStart }) : t.kind === 'plugin' ? t.device : t.kind === 'extension' ? tx('Browser extension · {device}', { device: t.device }) : t.device), o('td', '', t.branch || '—'), o('td', '', t.lastIp || '—'), o('td', '', t.owner ? tx('{name} (paired by themselves)', { name: t.owner }) : t.approvedBy), actions)
+        // what the computer's Tunnel is doing, after the device, on menu bar rows only
+        // Tunnel của máy đang ra sao, sau phần thiết bị, chỉ ở dòng thanh menu
+        const last = Math.max(0, ...joined.map(d => d.lastHandshake || 0))
+        const tunnelText = joined.length ? (last ? tx('Tunnel on, last connected {time}', { time: dateTime(last) }) : tx('Tunnel on, not connected yet'))
+          : invite ? (invite.fetched ? tx('Tunnel: received its invite, connecting') : tx('Tunnel: invite waiting until {time}', { time: dateTime(invite.expiresAt) })) : ''
+        const deviceText = o('div', '', t.kind === 'telegram' ? tx('Telegram chat, {who}, {scope}', { who: t.telegramUser ? '@' + t.telegramUser : t.telegramId, scope: t.scope === 'people' ? tx('reads each person') : tx('reads totals only') }) + (t.app ? ', ' + tx('opens the window') + ' · ' + (t.appAway ? tx('Any network') : tx('Office only')) : '') : t.kind === 'mcp' ? tx('Key for an AI tool, {start}…, {scope}', { start: t.keyStart, scope: t.scope === 'people' ? tx('reads each person') : tx('reads totals only') }) : t.kind === 'project' ? tx('Key for an AI project or application, {start}…, sends only', { start: t.keyStart }) : t.kind === 'plugin' ? t.device : t.kind === 'extension' ? tx('Browser extension · {device}', { device: t.device }) : t.device)
+        // the second line goes inside one box with the first, so on a phone both stay to the right of the column name
+        // dòng thứ hai nằm chung một khối với dòng đầu, để trên điện thoại cả hai vẫn ở bên phải tên cột
+        if (tunnelText) deviceText.append(o('div', 'qt-muted', tunnelText))
+        const deviceCell = o('td')
+        deviceCell.append(deviceText)
+        const nameText = o('div', '', t.name)
+        if (isMenubar(t) && r.viewerIp && t.lastIp === r.viewerIp) nameText.append(o('div', 'qt-muted', tx('this computer')))
+        const nameCell = o('td')
+        nameCell.append(nameText)
+        h.append(nameCell, statusCell, versionCell, deviceCell, o('td', '', t.branch || '—'), o('td', '', t.lastIp || '—'), o('td', '', t.owner ? tx('{name} (paired by themselves)', { name: t.owner }) : t.approvedBy), actions)
         board.append(h)
       }
       p.append(addLabel(board))
+    }
+    const r = snapshot.tunnel
+    if (r) {
+      if (!r.ready && r.devices.length) p.append(o('div', 'qt-hint', tx('Tunnel is not running on the server: set it up with wg-phone.sh, then run install.sh again.')))
+      if (tunnelCode) p.append(o('div', 'qt-hint', tx('If {name} does not connect, on that computer choose Enter Tunnel code in the AI Worker menu and paste: {code}', tunnelCode)))
+      // a computer in Tunnel whose menu bar row is gone (from before unpairing turned Tunnel off too): only a way out
+      // máy trong Tunnel mà dòng thanh menu đã mất (từ trước khi gỡ ghép tự tắt Tunnel): chỉ còn đường gỡ ra
+      const ids = new Set(snapshot.screens.map(t => t.id))
+      for (const d of r.devices.filter(d => !ids.has(d.tv))) {
+        const row = o('div', 'qt-row')
+        row.append(o('span', '', tx('{name} is still in Tunnel but no longer paired.', { name: d.name })), button(tx('Turn Tunnel off'), () => {
+          if (confirm(tx('Turn Tunnel off for {name}? Within a minute it can no longer reach the board from outside the office; in the office it works as before.', { name: d.name }))) post('/admin/tunnel-revoke', { id: d.id }, () => toast(tx('Tunnel turned off for {name}', { name: d.name })))
+        }))
+        p.append(row)
+      }
     }
     return p
   }
@@ -1133,8 +1130,56 @@
 
   // The plugin installer for staff computers on Windows: one .msi with this server's address and send code inside, shown only when the server has it.
   // Gói cài plugin cho máy nhân viên Windows: một file .msi đã có địa chỉ và mã gửi của máy chủ này, chỉ hiện khi máy chủ có gói.
-  function pluginSection() {
-    const p = section(tx('Plugin for staff computers (Windows)'), tx('One file that installs AI Worker for Claude Code, already set up for this board'))
+  // Installers: every file this server hands out, with its address already inside, under one heading: the plugin for staff computers,
+  // then the menu bar app for admins and managers
+  // Cài đặt: mọi file máy chủ này phát, đã có sẵn địa chỉ của nó, gom dưới một tiêu đề: plugin cho máy nhân viên, rồi app thanh menu
+  // cho quản trị và quản lý
+  // with both installers, one tab each (staff, then admins and managers); the tab picked stays while the page redraws
+  // có cả hai bộ cài thì mỗi bộ một thẻ (nhân viên, rồi quản trị và quản lý); thẻ đã chọn giữ nguyên khi trang vẽ lại
+  let installTab = 'staff'
+  function part(p, title, subtitle) {
+    if (p.classList.contains('qt-tab-panel')) return p.append(o('small', 'qt-tab-note', subtitle))
+    const h = o('h3', '', title)
+    h.append(o('small', '', subtitle))
+    p.append(h)
+  }
+  function installSection() {
+    const p = section(tx('Installers'), tx('Files from this server, with its address already inside.'))
+    if (!snapshot.pluginMsi) {
+      menubarPart(p)
+      return p
+    }
+    const bar = o('div', 'qt-tabs')
+    bar.setAttribute('role', 'tablist')
+    const tabs = []
+    for (const [key, label, fill] of [['staff', tx('Staff computers'), pluginPart], ['managers', tx('Admins and managers'), menubarPart]]) {
+      const tab = o('button', 'qt-tab', label)
+      tab.type = 'button'
+      tab.setAttribute('role', 'tab')
+      const panel = o('div', 'qt-tab-panel')
+      panel.setAttribute('role', 'tabpanel')
+      fill(panel)
+      tabs.push([key, tab, panel])
+      tab.addEventListener('click', () => {
+        installTab = key
+        for (const [k, t, x] of tabs) {
+          t.setAttribute('aria-selected', String(k === key))
+          x.hidden = k !== key
+        }
+      })
+      bar.append(tab)
+    }
+    p.append(bar)
+    for (const [k, t, x] of tabs) {
+      t.setAttribute('aria-selected', String(k === installTab))
+      x.hidden = k !== installTab
+      p.append(x)
+    }
+    return p
+  }
+
+  function pluginPart(p) {
+    part(p, tx('Plugin for staff computers (Windows)'), tx('One file that installs AI Worker for Claude Code, already set up for this board'))
     const row = o('div', 'qt-row')
     const link = o('a', 'qt-button', tx('Download AI-Worker-Plugin.msi'))
     link.href = '/plugin/install-windows.msi'
@@ -1149,13 +1194,12 @@
       tx('Updates still come with /update. To remove it: Settings > Apps > AI Worker plugin.'),
     ]) steps.append(o('li', '', text))
     p.append(steps)
-    return p
   }
 
   // Menu bar icon for managers: the installers come from this server with its address already inside; the code the icon shows is approved in Paired devices and keys.
   // Biểu tượng thanh menu cho quản lý: gói cài lấy từ máy chủ này, đã có sẵn địa chỉ; mã biểu tượng hiện ra được duyệt ở mục Thiết bị và khoá đã ghép.
-  function menubarSection() {
-    const p = section(tx('Menu bar icon'), tx('For admins and managers: who is waiting for an answer, without opening the board. On Mac and Ubuntu it brings remote access too, off until the computer is added below.'))
+  function menubarPart(p) {
+    part(p, tx('Menu bar icon'), tx('For admins and managers: who is waiting for an answer, without opening the board. On Mac and Ubuntu it brings Tunnel too, off until an admin turns it on for that computer in Paired devices and keys.'))
     const row = o('div', 'qt-row')
     // one button per system with its one installer; a system that also has remote access gets a drop-down, the app first.
     // The old .zip installers are offered only on a server that has no .dmg or .msi (the routes stay for older servers' links)
@@ -1166,11 +1210,11 @@
     // app macOS đã đóng gói dạng ổ đĩa ảo khi máy chủ có (kéo vào Applications), không thì gói .zip
     // the app and remote access in one installer (packaging/tunnel/build-pkg.sh) when the server has it; else the app alone, then the tunnel
     // app và truy cập từ xa trong một bộ cài (packaging/tunnel/build-pkg.sh) khi máy chủ có; không thì app riêng, rồi tới đường hầm
-    if (snapshot.menubarMacPkg) mac.push(['AI-Worker.pkg', '/menubar/install-mac.pkg', 'AI-Worker.pkg'])
+    if (snapshot.menubarMacPkg) mac.push(['AI-Worker.pkg', '/install/AI-Worker.pkg', 'AI-Worker.pkg'])
     else {
       if (snapshot.menubarDmg) mac.push(['AI-Worker.dmg', '/menubar/install-mac.dmg', 'AI-Worker.dmg'])
       else mac.push(['AI-Worker-mac.zip', '/menubar/install-mac.zip', 'AI-Worker-mac.zip'])
-      if (snapshot.menubarTunnelPkg) mac.push([tx('{file} (remote access)', { file: 'AI-Worker-tunnel.pkg' }), '/menubar/install-mac-tunnel.pkg', 'AI-Worker-tunnel.pkg'])
+      if (snapshot.menubarTunnelPkg) mac.push([tx('{file} (Tunnel)', { file: 'AI-Worker-tunnel.pkg' }), '/menubar/install-mac-tunnel.pkg', 'AI-Worker-tunnel.pkg'])
     }
     // Windows: AI Worker.msi when the server has it; only without it the old .zip (a .bat file)
     // Windows: gói AI Worker.msi khi máy chủ có; chỉ khi không có mới dùng gói .zip cũ (file .bat)
@@ -1181,7 +1225,7 @@
     // Ubuntu: biểu tượng kèm truy cập từ xa, mỗi kiến trúc máy chủ có đường hầm một gói (packaging/tunnel/build-deb.py); không có thì
     // chỉ biểu tượng
     const archName = { amd64: tx('Intel or AMD computer'), arm64: tx('ARM computer') }
-    const ubuntu = (snapshot.menubarTunnelDeb || []).map(arch => [archName[arch] + ' (' + arch + ')', '/menubar/install-ubuntu-' + arch + '.deb', 'ai-worker-menubar_' + arch + '.deb'])
+    const ubuntu = (snapshot.menubarTunnelDeb || []).map(arch => [archName[arch] + ' (' + arch + ')', '/install/ai-worker_' + arch + '.deb', 'ai-worker_' + arch + '.deb'])
     if (!ubuntu.length) ubuntu.push([tx('Download for Ubuntu (.deb)'), '/menubar/install-ubuntu.deb', 'ai-worker-menubar.deb'])
     const groups = [[tx('Download for macOS'), mac], [tx('Download for Windows'), windows], [tx('Download for Ubuntu (.deb)'), ubuntu]]
     // the browser extension for managers, when packaging/build-extension.sh put it on the server
@@ -1222,7 +1266,7 @@
       // with the built app the Mac files hold the app itself; without it the .zip holds an installer
       // có app đã dựng thì file cho Mac chứa chính app; không có thì file .zip chứa file cài
       snapshot.menubarMacPkg
-        ? tx('macOS: open AI-Worker.pkg and click Continue, then Install; macOS asks for the Mac login password once. It puts the app in Applications with remote access, which stays off until the computer is added in Remote access below. Installing a new version over the old one keeps the pairing. If it is blocked the first time: System Settings > Privacy & Security > Open Anyway. To remove it: Settings > Uninstall in the app\'s window.')
+        ? tx('macOS: open AI-Worker.pkg and click Continue, then Install; macOS asks for the Mac login password once. It puts the app in Applications with Tunnel, which stays off until an admin turns it on for that computer in Paired devices and keys. Installing a new version over the old one keeps the pairing. If it is blocked the first time: System Settings > Privacy & Security > Open Anyway. To remove it: Settings > Uninstall in the app\'s window.')
         : snapshot.menubarDmg
         ? tx('macOS: open the .zip or .dmg, drag the app into Applications and open it. Updating: first open the window from the menu bar, go to Settings and click Quit, then drag and pick Replace. If it is blocked the first time: System Settings > Privacy & Security > Open Anyway. To remove it: Settings > Uninstall, not dragging it to the Trash, so it also stops starting at login.')
         : tx('macOS: unzip and open the install file inside. If it is blocked the first time: System Settings > Privacy & Security > Open Anyway.'),
@@ -1230,7 +1274,7 @@
         ? tx('Windows: open AI-Worker.msi and click Install (no admin rights needed). If Windows says "Windows protected your PC", click More info, then Run anyway, only for a file downloaded from this page. Installing a new version over the old one works the same way and keeps the pairing. To remove it: Settings > Apps > AI Worker, or Uninstall in the window\'s Settings. Use the .zip only when the .msi does not install.')
         : tx('Windows: unzip and double-click the .bat file inside.'),
       (snapshot.menubarTunnelDeb || []).length
-        ? tx('Ubuntu: pick the file for the computer\'s chip (most laptops and desktops: Intel or AMD), open it with App Center or run sudo apt install ./ai-worker-menubar_amd64.deb, then log out and back in. It brings remote access too, off until the computer is added below; it replaces a separate remote access package already installed.')
+        ? tx('Ubuntu: pick the file for the computer\'s chip (most laptops and desktops: Intel or AMD), open it with App Center or run sudo apt install ./ai-worker_amd64.deb, then log out and back in. It brings Tunnel too, off until an admin turns it on for that computer in Paired devices and keys; it replaces a separate Tunnel package already installed.')
         : tx('Ubuntu: open the .deb with App Center, or run sudo apt install ./ai-worker-menubar.deb, then log out and back in.'),
       tx('The manager clicks the icon and pairs it with their own account and 6-digit code; nobody needs to approve. A manager without an account: enter the code shown on the icon in Paired devices and keys above.'),
       tx('Within a minute the icon shows how many people are waiting; a click opens the small window.'),
@@ -1238,7 +1282,6 @@
     ]) steps.append(o('li', '', text))
     p.append(steps)
     p.append(o('small', '', tx('A paired computer sees short names and costs, like a wall screen. Each account may pair 2 computers; deleting the account or ending its sessions removes them.')))
-    return p
   }
 
   function render() {
@@ -1257,7 +1300,7 @@
     if (snapshot.olderHours && snapshot.olderHours.hours > 0) {
       column.append(o('div', 'qt-hint', tx('Since this server started, {hours} hours sent by {computers} computers came older than the numbers already kept and were left out: a send that arrived late, or a computer whose clock went back. The newer numbers stay, so nothing is lost. If the count keeps growing, check the clock of those computers.', { hours: snapshot.olderHours.hours, computers: snapshot.olderHours.computers })))
     }
-    column.append(accountsSection(), tvSection(), computersSection(), silentSection(), updatesSection(), gemmaSection(), ...(snapshot.projectsOn ? [projectsSection()] : []), ...(snapshot.mcpCalls.length ? [mcpCallsSection()] : []), ...(snapshot.pluginMsi ? [pluginSection()] : []), menubarSection(), ...(snapshot.tunnel && (snapshot.tunnel.ready || snapshot.tunnel.devices.length) ? [remoteSection()] : []), locationsSection(), teamSection(), sessionsSection(), ...(snapshot.blocked7d ? [blockedSection()] : []), ...((snapshot.delegations || []).length ? [delegationsSection()] : []), auditSection())
+    column.append(accountsSection(), tvSection(), computersSection(), silentSection(), updatesSection(), gemmaSection(), ...(snapshot.projectsOn ? [projectsSection()] : []), ...(snapshot.mcpCalls.length ? [mcpCallsSection()] : []), installSection(), locationsSection(), teamSection(), sessionsSection(), ...(snapshot.blocked7d ? [blockedSection()] : []), ...((snapshot.delegations || []).length ? [delegationsSection()] : []), auditSection())
     root.replaceChildren(head, notice, column)
   }
 

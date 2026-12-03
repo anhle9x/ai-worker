@@ -229,11 +229,11 @@ An icon in the menu bar (Mac), next to the clock (Windows) or in the top bar (Ub
 
 **Install:**
 
-1. On the board, open the **Admin** page if you have one, or ask an admin; the installers are in the **Menu bar icon** section.
+1. On the board, open the **Admin** page if you have one, or ask an admin; the installers are in the **Installers** section, on the **Admins and managers** tab.
 2. Download the one for your computer:
-   - **Mac:** **Download for macOS** (a drop-down when the server also has remote access: pick **AI-Worker.dmg**). Open it and move **AI Worker** to Applications. The first time you open it, go to **System Settings > Privacy & Security** and click **Open Anyway**.
-   - **Windows:** **Download for Windows ▾ > AI-Worker.msi**. Windows warns 2 to 3 times because the file has no big-brand signature; choose **Keep**, then **More info > Run anyway**. Tick the licence box and click **Install**. No admin password is needed.
-   - **Ubuntu:** **Download for Ubuntu (.deb)**, open it with App Center, or type `sudo apt install ./ai-worker-menubar.deb`.
+   - **Mac:** **Download for macOS** gives **AI-Worker.pkg** (on an older server, **AI-Worker.dmg**: move **AI Worker** to Applications). Open it, click **Continue**, then **Install**, and type the Mac login password once; it installs the app with Tunnel, off until an admin turns it on, and opens the app when done. The first time you open it, go to **System Settings > Privacy & Security** and click **Open Anyway**.
+   - **Windows:** **Download for Windows** (**AI-Worker.msi**). Windows warns 2 to 3 times because the file has no big-brand signature; choose **Keep**, then **More info > Run anyway**. Tick the licence box and click **Install**. No admin password is needed.
+   - **Ubuntu:** **Download for Ubuntu (.deb)** and pick the file for your chip (most computers: Intel or AMD), open it with App Center, or type `sudo apt install ./ai-worker_amd64.deb`.
 3. Only install a file you downloaded yourself from the board. Never open an installer sent by email or chat.
 
 **Pair it (first time only):** click the icon, then **Pair with my account**, and type your account name and 6-digit code. An account may pair 2 computers. If it says the network changed, your office has two Internet lines: press again, or ask your admin to name both addresses as one place on the Admin page.
@@ -280,7 +280,7 @@ A manager can ask Claude about the team in their own words, typed or dictated, i
 - **What Claude can read:** what a wall screen shows: each person's name, state, minutes waiting, cost today and over 7 days, quota and model, and the offices. Never an email or an IP.
 - **Where it goes:** the numbers Claude reads become part of your conversation with Claude, like anything else you work on with it. The board server keeps no question and no answer.
 - **To speak instead of typing:** type `/ai-worker:voice` once to set up your system's dictation (see 1.2), then use it in the Claude message box: the microphone key on a Mac, Windows key + H on Windows. Claude Code's own `/voice` does not list every language.
-- **To stop:** type `/ai-worker:board unpair`, or an admin clicks **Revoke** on the Admin page. Away from the office network the board does not answer, and the pairing is kept.
+- **To stop:** type `/ai-worker:board unpair`, or an admin clicks **Unpair** on the Admin page. Away from the office network the board does not answer, and the pairing is kept.
 - A computer that is not paired has no such tool, so nothing changes for staff.
 - **From another AI tool:** Codex CLI, Cursor, Gemini CLI, or Claude Code without this plugin, can ask the same questions through the board's MCP endpoint. Open the page `/mcp/connect` of your board, read the code it shows to an admin, and paste the key it then gives into your tool. What that tool reads is sent to the company that makes it. Steps and limits: [INSTALL.md](INSTALL.md), section "Ask the board from an AI tool (MCP)".
 - **From Telegram** (when your admin has turned it on): open the board's bot in Telegram, press **Start** and read the 8-digit code it shows to an admin. Once approved, tap **Who is waiting**, **Cost**, **Offices**, **Team** or **Quota**, or type a short question such as "who is waiting longest?". No AI reads the question: the bot gives one of a few fixed answers from the board's numbers. What the chat reads goes through Telegram and stays in the chat on your phone. Send `/stop` to disconnect. The bot never asks for your login code. Steps and limits: [INSTALL.md](INSTALL.md), section "Ask the board from Telegram".
@@ -331,9 +331,9 @@ Creating, reissuing, changing a role and deleting all ask for your OTP code agai
 
 **Correct result:** the TV shows the wall display within a few seconds. It shows short names only, no emails or IPs.
 
-From the list you can **Rename**, **Reload** a screen remotely, or **Revoke** it. At most 20 screens; a screen unused for 30 days leaves the list by itself. For a computer that should open the board by itself at startup, open `/tv` on it and download the file at the bottom of the page.
+From the list you can **Rename**, **Reload** a screen remotely, or **Unpair** it. At most 20 screens; a screen unused for 30 days leaves the list by itself. For a computer that should open the board by itself at startup, open `/tv` on it and download the file at the bottom of the page.
 
-Menu bar icons and browser extensions paired by code also appear here, marked as such.
+Menu bar icons and browser extensions paired by code also appear in **Paired devices and keys**, under **Computers of admins and managers**. Tunnel is turned on and off on a menu bar computer's own row (**Turn Tunnel on** / **Turn Tunnel off**); unpairing that computer turns its Tunnel off too.
 
 ### 3.4 Locations and branches
 
@@ -363,19 +363,19 @@ Personal plans (Pro, Max) are not in that report.
 - **Open sessions:** who is logged in, from where. **End** one, or **End the other sessions** to log everyone else out.
 - **Audit log:** logins, changes and refusals for the chosen month. Kept 12 months; the page shows the newest 300 lines. **Log check** above it says whether any line was changed or taken out of the database by hand, and shows the last fingerprint: note it down now and then to compare later. It also says if the cost of a day older than a week was changed by hand (**Cost check**). **Sealed days** below lists the fingerprint of each of the last 14 days no longer counted again; an admin who linked Telegram gets the newest one each morning. Keep those messages, or note the fingerprints: a different one later means the log was rewritten.
 - **Stopped by ai-worker:** how many times, across the team in the last 7 days, a key or password was kept from ChatGPT or Gemini, a commit or a risky command was asked about, or a page or a helper's answer that tried to steer Claude or held a secret was flagged. Counts only, never what it was.
-- **Keys for AI tools not used for 30 days** are listed above the table in **Paired devices and keys**; revoke the ones nobody needs.
-- **Computers and their keys** lists every staff computer that has its own key. When a computer is lost, stolen or its owner leaves, click **Revoke** on its row and enter your OTP: it stops sending at once, and the key in the install package cannot bring it back. **Let back** lets it enrol again. **Any network** lets that computer send its numbers and get updates from outside the office networks, and **Office only** takes that back; viewing the board still needs an office network.
+- **Keys for AI tools not used for 30 days** are listed above the table in **Paired devices and keys**; press **Revoke key** on the ones nobody needs.
+- **Computers and their keys** lists every staff computer that has its own key. When a computer is lost, stolen or its owner leaves, click **Block sending** on its row and enter your OTP: it stops sending at once, and the key in the install package cannot bring it back. **Let back** lets it enrol again. **Any network** lets that computer send its numbers and get updates from outside the office networks, and **Office only** takes that back; viewing the board still needs an office network.
 - **Work handed to AI helpers:** one record per task given to ChatGPT, Gemini or Gemma for the chosen month (lengths, outcome, never the text); kept 3 months, the newest 50 shown.
 - **Reads by AI tools and Telegram chats:** each time a key for an AI tool or a Telegram chat read the board; kept 3 months, the newest 100 shown.
 - **Gemma server:** the address computers too weak to run Gemma ask instead, with **Check** and **Save** (see Gemma on a server in INSTALL.md).
 
 ### 3.7 Menu bar downloads
 
-The **Menu bar icon** section offers the installers for managers (see 2.3). The server writes its own address into each file, so a manager only installs and pairs. **Plugin for staff computers (Windows)** offers `AI-Worker-Plugin.msi`, the plugin already set up for this board.
+The **Installers** section has two tabs. **Admins and managers** offers the installers for managers (see 2.3): the menu bar apps and the Chrome/Edge extension. The server writes its own address into each file, so a manager only installs and pairs. **Staff computers** offers `AI-Worker-Plugin.msi`, the plugin already set up for this board; the tab shows only when the server has that file.
 
 ### 3.8 AI projects and applications
 
-With `AI_PROJECTS=1` on the server (see INSTALL), the section **AI projects and applications** makes a key for each project: type its name, **Make a key**, enter your OTP. The two lines it shows once go into the environment of the project's own server, never into a web page or a phone app. The keys are listed, renamed and revoked in **Paired devices and keys**; revoking keeps what the project already sent, and the project shows as "(key revoked)" on the AI projects page. To remove a trial's numbers for good, click **Delete its numbers** beside its name in the same section, after its key is revoked. **Prices of your own** takes a price file in the shape of `skills/ai-cost-report/my-prices.example.json`, for a provider the price file does not have, a negotiated price, or a model on your own machine.
+With `AI_PROJECTS=1` on the server (see INSTALL), the section **AI projects and applications** makes a key for each project: type its name, **Make a key**, enter your OTP. The two lines it shows once go into the environment of the project's own server, never into a web page or a phone app. The keys are listed, renamed and revoked (**Revoke key**) in **Paired devices and keys**, under **AI projects and applications**; revoking keeps what the project already sent, and the project shows as "(key revoked)" on the AI projects page. To remove a trial's numbers for good, click **Delete its numbers** beside its name in the same section, after its key is revoked. **Prices of your own** takes a price file in the shape of `skills/ai-cost-report/my-prices.example.json`, for a provider the price file does not have, a negotiated price, or a model on your own machine.
 
 ---
 

@@ -235,6 +235,12 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
   let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
   let popover = NSPopover()
   let web: WKWebView
+  /// Shown over the panel from the click until the page has loaded: a spinner and "Connecting…", so the panel is never blank.
+  /// Hiện trên khung từ lúc bấm tới khi trang tải xong: vòng quay và "Đang kết nối…", để khung không bao giờ trống.
+  let loading = NSVisualEffectView()
+  /// Times the panel tried again after its page failed to load (a network that is just coming back, the tunnel reconnecting).
+  /// Số lần khung thử lại sau khi trang tải lỗi (mạng vừa có lại, tunnel đang nối lại).
+  var retries = 0
   var state: State = .setup
   var count = 0
   var pairCode = ""
@@ -275,6 +281,29 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     web.uiDelegate = self
     web.autoresizingMask = [.width, .height]
     blur.addSubview(web)
+    loading.frame = web.frame
+    loading.material = .popover
+    loading.blendingMode = .behindWindow
+    loading.state = .active
+    loading.autoresizingMask = [.width, .height]
+    let spinner = NSProgressIndicator()
+    spinner.style = .spinning
+    spinner.controlSize = .regular
+    spinner.translatesAutoresizingMaskIntoConstraints = false
+    spinner.startAnimation(nil)
+    let label = NSTextField(labelWithString: tx("Connecting…"))
+    label.textColor = .secondaryLabelColor
+    label.translatesAutoresizingMaskIntoConstraints = false
+    loading.addSubview(spinner)
+    loading.addSubview(label)
+    NSLayoutConstraint.activate([
+      spinner.centerXAnchor.constraint(equalTo: loading.centerXAnchor),
+      spinner.centerYAnchor.constraint(equalTo: loading.centerYAnchor, constant: -12),
+      label.centerXAnchor.constraint(equalTo: loading.centerXAnchor),
+      label.topAnchor.constraint(equalTo: spinner.bottomAnchor, constant: 10),
+    ])
+    loading.isHidden = true
+    blur.addSubview(loading)
     let holder = NSViewController()
     holder.view = blur
     popover.contentViewController = holder
@@ -445,15 +474,15 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     // not joined to the server yet: give the public key out, take the server's lines in
     // chưa nối với máy chủ: đưa khoá công khai ra, nhận các dòng của máy chủ vào
     if let st, st["configured"] as? Bool == false {
-      menu.addItem(withTitle: tx("Remote access: not set up"), action: nil, keyEquivalent: "").isEnabled = false
-      menu.addItem(withTitle: tx("Enter remote access code"), action: #selector(enterTunnelCode), keyEquivalent: "").target = self
+      menu.addItem(withTitle: tx("Tunnel: not set up"), action: nil, keyEquivalent: "").isEnabled = false
+      menu.addItem(withTitle: tx("Enter Tunnel code"), action: #selector(enterTunnelCode), keyEquivalent: "").target = self
       menu.addItem(withTitle: tx("Copy public key"), action: #selector(copyTunnelKey), keyEquivalent: "").target = self
       menu.addItem(withTitle: tx("Paste server settings"), action: #selector(pasteTunnelSettings), keyEquivalent: "").target = self
       menu.addItem(.separator())
       return
     }
     let on = st?["on"] as? Bool ?? false
-    let toggle = menu.addItem(withTitle: tx("Remote access"), action: #selector(toggleTunnel), keyEquivalent: "")
+    let toggle = menu.addItem(withTitle: tx("Tunnel"), action: #selector(toggleTunnel), keyEquivalent: "")
     toggle.target = self
     toggle.state = on ? .on : .off
     var line = ""
@@ -492,7 +521,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       DispatchQueue.main.async {
         if readFile("tunnel-stopped-notified") == String(Int(at)) { return }
         writePrivate("tunnel-stopped-notified", String(Int(at)))
-        self.notify(tx("Remote access turned off"), line, id: "tunnel")
+        self.notify(tx("Tunnel turned off"), line, id: "tunnel")
       }
     }
   }
@@ -501,7 +530,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     DispatchQueue.global().async {
       let st = tunnelAsk(want)
       if want == "on", let err = st?["error"] as? String, !err.isEmpty {
-        DispatchQueue.main.async { self.notify(tx("Remote access"), tx(err), id: "tunnel") }
+        DispatchQueue.main.async { self.notify(tx("Tunnel"), tx(err), id: "tunnel") }
       }
     }
   }
@@ -513,7 +542,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     let tool = "/Library/Application Support/AI Worker Tunnel/aiw-tunnel"
     guard !server.isEmpty, FileManager.default.isExecutableFile(atPath: tool),
           code.range(of: "^[A-Za-z0-9_-]{16,64}$", options: .regularExpression) != nil else {
-      return notify(tx("Remote access"), tx("Install AI-Worker-tunnel.pkg on this Mac (Admin page), then make a new invite."), id: "tunnel")
+      return notify(tx("Tunnel"), tx("Install AI-Worker-tunnel.pkg on this Mac (Admin page), then make a new invite."), id: "tunnel")
     }
     let board = server
     DispatchQueue.global().async {
@@ -533,14 +562,14 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
         if why.hasPrefix("Error: ") { why = tx(String(why.dropFirst(7))) }
       }
       DispatchQueue.main.async {
-        self.notify(tx("Remote access"), ok ? tx("This computer joined and remote access is on: the Admin page opens from outside the office.") : why.isEmpty ? tx("The tunnel service on this Mac is not responding. Install AI-Worker-tunnel.pkg again if it keeps happening.") : why, id: "tunnel")
+        self.notify(tx("Tunnel"), ok ? tx("Tunnel is on for this computer: the Admin page opens from outside the office.") : why.isEmpty ? tx("The tunnel service on this Mac is not responding. Install AI-Worker-tunnel.pkg again if it keeps happening.") : why, id: "tunnel")
       }
     }
   }
   @objc func enterTunnelCode() {
     let alert = NSAlert()
-    alert.messageText = tx("Enter remote access code")
-    alert.informativeText = tx("Paste the code shown on the Admin page, Remote access.")
+    alert.messageText = tx("Enter Tunnel code")
+    alert.informativeText = tx("Paste the code from Tunnel on the Admin page.")
     let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
     field.stringValue = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     alert.accessoryView = field
@@ -551,7 +580,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
   }
   @objc func copyTunnelKey() {
     guard let key = tunnelAsk("pubkey")?["publicKey"] as? String, key.count == 44 else {
-      return notify(tx("Remote access"), tx("The tunnel service on this Mac is not responding. Install AI-Worker-tunnel.pkg again if it keeps happening."), id: "tunnel")
+      return notify(tx("Tunnel"), tx("The tunnel service on this Mac is not responding. Install AI-Worker-tunnel.pkg again if it keeps happening."), id: "tunnel")
     }
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(key, forType: .string)
@@ -559,17 +588,25 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
   }
   @objc func pasteTunnelSettings() {
     let text = NSPasteboard.general.string(forType: .string) ?? ""
-    guard let st = tunnelAsk("setup", body: text) else { return notify(tx("Remote access"), tx("The tunnel service on this Mac is not responding. Install AI-Worker-tunnel.pkg again if it keeps happening."), id: "tunnel") }
-    if let err = st["error"] as? String, !err.isEmpty { return notify(tx("Remote access"), tx(err), id: "tunnel") }
-    notify(tx("Remote access"), tx("Set up. Turn it on from this menu."), id: "tunnel")
+    guard let st = tunnelAsk("setup", body: text) else { return notify(tx("Tunnel"), tx("The tunnel service on this Mac is not responding. Install AI-Worker-tunnel.pkg again if it keeps happening."), id: "tunnel") }
+    if let err = st["error"] as? String, !err.isEmpty { return notify(tx("Tunnel"), tx(err), id: "tunnel") }
+    notify(tx("Tunnel"), tx("Set up. Turn it on from this menu."), id: "tunnel")
   }
   @objc func openBoard() { if let u = URL(string: server + N.board) { NSWorkspace.shared.open(u) } }
   @objc func toggleLogin() {
     if SMAppService.mainApp.status == .enabled { try? SMAppService.mainApp.unregister() } else { try? SMAppService.mainApp.register() }
   }
 
-  @MainActor func openPanel() async {
+  /// Opens the panel at once with "Connecting…", then loads its page. retry: a new try after the page failed, only while the panel is open.
+  /// Mở khung ngay với "Đang kết nối…", rồi tải trang. retry: thử lại sau khi trang lỗi, chỉ khi khung còn mở.
+  @MainActor func openPanel(retry: Bool = false) async {
     guard let button = item.button else { return }
+    if retry { guard popover.isShown else { return } } else { retries = 0 }
+    loading.isHidden = false
+    if !popover.isShown {
+      popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+      popover.contentViewController?.view.window?.makeKey()
+    }
     var target = ""
     if state == .pair, pairCode.range(of: "^[0-9]{8}$", options: .regularExpression) != nil {
       target = "\(server)\(N.pair)#c=\(pairCode)"
@@ -590,10 +627,39 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       let text = server.isEmpty ? "Not set up: run the installer again" : state == .blocked ? "This network may not reach the board" : "Cannot reach the server"
       web.loadHTMLString("<body style='font:14px -apple-system;color:#888;padding:20px;background:transparent'>\(tx(text))</body>", baseURL: nil)
     } else if let u = URL(string: target) {
+      // closed while the server was asked for the code: nothing to load
+      // khung đã đóng trong lúc hỏi mã máy chủ: không tải gì
+      guard popover.isShown else { return }
       web.load(URLRequest(url: u))
     }
-    popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-    popover.contentViewController?.view.window?.makeKey()
+  }
+
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    loading.isHidden = true
+  }
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { pageFailed(error) }
+  func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { pageFailed(error) }
+  /// The page process stopped (memory, a crash): the page is loaded again if the panel is open, else at the next click.
+  /// Tiến trình vẽ trang dừng (thiếu bộ nhớ, lỗi): tải lại trang nếu khung đang mở, không thì ở lần bấm sau.
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    if popover.isShown { Task { await openPanel(retry: true) } }
+  }
+
+  /// A page that did not load keeps "Connecting…" and is tried again every 2 seconds, 4 times, each time with a new one-time
+  /// code; after that the panel says the server cannot be reached. A load the panel itself cancelled (a link sent to the browser)
+  /// is not a failure.
+  /// Trang không tải được thì giữ "Đang kết nối…" và thử lại mỗi 2 giây, 4 lần, mỗi lần một mã dùng một lần mới; sau đó khung báo
+  /// không tới được máy chủ. Lần tải do chính khung huỷ (đường dẫn mở bằng trình duyệt) không tính là lỗi.
+  func pageFailed(_ error: Error) {
+    let e = error as NSError
+    if (e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled) || (e.domain == "WebKitErrorDomain" && e.code == 102) { return }
+    guard popover.isShown else { return }
+    if retries < 4 {
+      retries += 1
+      DispatchQueue.main.asyncAfter(deadline: .now() + 2) { Task { await self.openPanel(retry: true) } }
+      return
+    }
+    web.loadHTMLString("<body style='font:14px -apple-system;color:#888;padding:20px;background:transparent'>\(tx("Cannot reach the server"))</body>", baseURL: nil)
   }
 
   // MARK: one round every minute

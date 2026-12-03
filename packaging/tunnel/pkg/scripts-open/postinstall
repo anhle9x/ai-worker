@@ -1,0 +1,13 @@
+#!/bin/sh
+# Runs only when "Open AI Worker" stays ticked in the installer: opens the menu bar app as the person signed in at the screen.
+# A copy already running is the old version, so it is closed first. Never fails the install.
+# Chỉ chạy khi ô "Mở AI Worker" còn được đánh dấu trong bộ cài: mở app thanh menu dưới tên người đang đăng nhập ở màn hình.  i18n-allow
+# Bản đang chạy là bản cũ nên được đóng trước. Không bao giờ làm hỏng việc cài.  i18n-allow
+APP="/Applications/AI Worker.app"
+USER_NAME=$(stat -f %Su /dev/console 2>/dev/null)
+case "$USER_NAME" in ""|root|loginwindow) exit 0 ;; esac
+[ -d "$APP" ] || exit 0
+USER_ID=$(id -u "$USER_NAME" 2>/dev/null) || exit 0
+pkill -x MenuBar -U "$USER_ID" 2>/dev/null && sleep 1
+launchctl asuser "$USER_ID" sudo -u "$USER_NAME" /usr/bin/open "$APP" 2>/dev/null
+exit 0

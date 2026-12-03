@@ -168,6 +168,26 @@ def revoke(dev_id: str) -> str:
     return STORE.mutate(edit)
 
 
+def forget_missing(paired) -> list:
+    """Take out the computers, and drop the invites, of menu bar rows that are no longer paired (revoked, or their account's sessions ended):
+    unpairing a computer turns its Tunnel off too. Returns the names taken out.
+    Gỡ các máy, và bỏ mã mời, của những dòng thanh menu không còn ghép (bị gỡ, hoặc tài khoản bị kết thúc phiên): gỡ ghép một máy là tắt
+    luôn Tunnel của nó. Trả tên các máy bị gỡ."""
+    def gone(x):
+        return bool(x.get("tv")) and x["tv"] not in paired
+    if not any(gone(x) for part in ("devices", "invites") for x in (STORE.d.get(part) or {}).values()):
+        return []
+
+    def edit(d):
+        d.setdefault("devices", {})
+        names = [d["devices"].pop(k)["name"] for k in [k for k, v in d["devices"].items() if gone(v)]]
+        d["invites"] = {h: i for h, i in (d.get("invites") or {}).items() if not gone(i)}
+        if names:
+            write_peers(d["devices"])
+        return names
+    return STORE.mutate(edit)
+
+
 def cancel_invite(tv_id: str, now: float) -> None:
     def edit(d):
         _live(d, now)
@@ -176,9 +196,9 @@ def cancel_invite(tv_id: str, now: float) -> None:
 
 
 def admin_view(now: float) -> dict:
-    """For /admin: whether remote access can work here, the computers in it with their last handshake, and the invites waiting.
+    """For /admin: whether Tunnel can work here, the computers in it with their last handshake, and the invites waiting.
     Never a code or a key: only the first 8 characters of a public key, to compare with the computer.
-    Cho /admin: truy cập từ xa có chạy được ở đây không, các máy đang trong đó kèm lần bắt tay gần nhất, và các mã mời đang chờ.
+    Cho /admin: Tunnel có chạy được ở đây không, các máy đang trong đó kèm lần bắt tay gần nhất, và các mã mời đang chờ.
     Không bao giờ có mã hay khoá: chỉ 8 ký tự đầu của khoá công khai, để đối chiếu với máy."""
     status = server_status(now)
     seen = status.get("handshakes") or {}
@@ -186,8 +206,17 @@ def admin_view(now: float) -> dict:
     devices = [{"id": k, "name": v["name"], "address": v["address"], "key": v["publicKey"][:8], "by": v["by"], "createdAt": v["createdAt"], "tv": v.get("tv", ""),
                 "lastHandshake": int(seen.get(v["publicKey"], 0)) * 1000 or None}
                for k, v in sorted((d.get("devices") or {}).items(), key=lambda kv: kv[1]["createdAt"])]
+    # an invite the computer took is no longer news once that computer has connected after it was made (it already had Tunnel,
+    # so it never spent the code): it stays out of the list until it runs out
+    # mã mời máy đã nhận không còn gì để báo khi máy đó đã kết nối sau lúc tạo mã (máy đã có Tunnel nên không dùng tới mã):
+    # không hiện nữa cho tới khi hết hạn
+    connected = {}
+    for v in devices:
+        if v["tv"] and v["lastHandshake"]:
+            connected[v["tv"]] = max(connected.get(v["tv"], 0), v["lastHandshake"])
     invites = [{"tv": i["tv"], "name": i["name"], "expiresAt": int(i["expiresAt"] * 1000), "fetched": not i.get("code")}
-               for i in (d.get("invites") or {}).values() if i["expiresAt"] > now]
+               for i in (d.get("invites") or {}).values()
+               if i["expiresAt"] > now and not (not i.get("code") and connected.get(i["tv"], 0) >= i.get("createdAt", 0))]
     return {"ready": bool(status), "devices": devices, "invites": invites, "max": MAX_DEVICES}
 
 

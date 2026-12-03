@@ -1,10 +1,10 @@
 #!/bin/bash
 # Builds dist/AI-Worker-tunnel-<version>.pkg: the program for Apple silicon and Intel, the background service, and uninstall.sh.
 # When the menu bar app is built (server/menubar/macos-app/dist/AI Worker.app, or the app given as $1), it also builds the one
-# installer for admins and managers: AI-Worker-menu-bar-mac-app.pkg next to that app's .dmg, with the app and remote access together.
+# installer for admins and managers: dist/AI-Worker.pkg at the top of the repo, with the app and Tunnel together.
 # Đóng gói dist/AI-Worker-tunnel-<số bản>.pkg: chương trình cho Mac chip Apple lẫn Intel, dịch vụ nền, và uninstall.sh.
 # Khi app thanh menu đã dựng (server/menubar/macos-app/dist/AI Worker.app, hoặc app truyền vào ở $1), dựng thêm bộ cài duy nhất cho
-# quản trị và quản lý: AI-Worker-menu-bar-mac-app.pkg cạnh file .dmg của app đó, gồm cả app lẫn truy cập từ xa.
+# quản trị và quản lý: dist/AI-Worker.pkg ở gốc repo, gồm cả app lẫn Tunnel.
 # Without an Apple Developer ID the package is not signed: the first open asks for Open Anyway in System Settings > Privacy & Security.
 # With one, set SIGN_INSTALLER_IDENTITY="Developer ID Installer: ..." (and still notarize it: not done here).
 # Không có Apple Developer ID thì gói không được ký: lần mở đầu phải bấm Open Anyway trong System Settings > Privacy & Security.
@@ -51,12 +51,18 @@ APP="${1:-$HERE/../../server/menubar/macos-app/dist/AI Worker.app}"
 if [ -d "$APP" ]; then
   APP_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
   pkgbuild --quiet --component "$APP" --install-location /Applications --identifier com.ai-worker.menubar --version "$APP_VERSION" "$BUILD/app.pkg"
+  # "Open AI Worker when done" in the installer: a package with no files, only a script that opens the app
+  # ô "Mở AI Worker sau khi cài" trong bộ cài: gói không có tệp, chỉ có một script mở app
+  pkgbuild --quiet --nopayload --scripts pkg/scripts-open --identifier com.ai-worker.open --version "$APP_VERSION" "$BUILD/open.pkg"
   sed -e "s/__VERSION__/$VERSION/" -e "s/__APP_VERSION__/$APP_VERSION/" pkg/distribution-menubar.xml > "$BUILD/distribution-menubar.xml"
-  BOTH="$(dirname "$APP")/AI-Worker-menu-bar-mac-app.pkg"
+  # the server offers it from next to MENUBAR_MAC_APP (on the company server /opt/ai-worker-mac/AI-Worker.pkg)
+  # máy chủ phát nó từ cạnh MENUBAR_MAC_APP (trên máy chủ công ty là /opt/ai-worker-mac/AI-Worker.pkg)
+  mkdir -p "$HERE/../../dist"
+  BOTH="$(cd "$HERE/../../dist" && pwd)/AI-Worker.pkg"
   productbuild --quiet --distribution "$BUILD/distribution-menubar.xml" --resources pkg/resources-menubar --package-path "$BUILD" \
     "${SIGN[@]+"${SIGN[@]}"}" "$BOTH"
   shasum -a 256 "$BOTH"
-  echo "Built the app with remote access: $BOTH"
+  echo "Built the app with Tunnel: $BOTH"
 else
   echo "No menu bar app at $APP: built remote access alone"
 fi

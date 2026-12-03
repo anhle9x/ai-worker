@@ -966,8 +966,8 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e:
             why = str(e)
             AUDIT_LOG.write(action="tunnel-enroll-failed", why=why, clientIp=ip)
-            words = {"key": tx("This computer's key is already in use or malformed."), "full": tx("Remote access is full: revoke a computer on the Admin page first."),
-                     "not-ready": tx("Remote access is not running on the server.")}
+            words = {"key": tx("This computer's key is already in use or malformed."), "full": tx("Tunnel is full: revoke a computer on the Admin page first."),
+                     "not-ready": tx("Tunnel is not running on the server.")}
             return self.reply(400 if why in words else 403, {"error": words.get(why, tx("This invite cannot be used. Make a new one on the Admin page."))})
         AUDIT_LOG.write(action="tunnel-enroll", id=dev["id"], tv=dev["name"], address=dev["address"], key=dev["publicKey"][:8], invitedBy=dev["by"], clientIp=ip)
         tunnel.tell_admins("enroll", dev["name"], dev["by"], y.now)
@@ -1040,11 +1040,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply_page(200, f.read(), content_type="application/vnd.debian.binary-package")
         # the icon with remote access for one architecture: the installer for admins and managers
         # biểu tượng kèm truy cập từ xa cho một kiến trúc: bộ cài cho quản trị và quản lý
-        arch = re.fullmatch(r"/menubar/install-ubuntu-(amd64|arm64)\.deb", self.path)
+        arch = re.fullmatch(r"/menubar/install-ubuntu-(amd64|arm64)\.deb|/install/ai-worker_(amd64|arm64)\.deb", self.path)
         if arch:
-            if not menubar_tunnel_deb(arch.group(1)):
+            chip = arch.group(1) or arch.group(2)
+            if not menubar_tunnel_deb(chip):
                 return self.reply(404, {"error": tx("Not found")})
-            return self.reply_page(200, menubar_deb(board_url, arch.group(1)), content_type="application/vnd.debian.binary-package")
+            return self.reply_page(200, menubar_deb(board_url, chip), content_type="application/vnd.debian.binary-package")
         if self.path.endswith(".deb"):
             return self.reply_page(200, menubar_deb(board_url), content_type="application/vnd.debian.binary-package")
         if self.path.endswith(".msi"):
@@ -1060,7 +1061,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply_page(200, f.read(), content_type="application/zip")
         # the menu bar app and remote access in one installer, for admins and managers
         # app thanh menu và truy cập từ xa trong một bộ cài, cho quản trị và quản lý
-        if self.path.endswith("install-mac.pkg"):
+        if self.path in ("/install/AI-Worker.pkg", "/menubar/install-mac.pkg"):
             both = packages.menubar_mac_pkg()
             if not both:
                 return self.reply(404, {"error": tx("Not found")})
@@ -1664,11 +1665,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not row or not row.get("owner") or row.get("kind") or row.get("exitedAt"):
                     raise ValueError(tx("Pick a paired menu bar computer"))
                 if not tunnel.ready(time.time()):
-                    raise ValueError(tx("Remote access is not running on the server."))
+                    raise ValueError(tx("Tunnel is not running on the server."))
                 try:
                     made = tunnel.invite(tv_id, body.get("name") or row.get("name"), user, time.time())
                 except ValueError as e:
-                    raise ValueError(tx("Remote access is full: revoke a computer on the Admin page first.") if str(e) == "full" else tx("Give the computer a name")) from None
+                    raise ValueError(tx("Tunnel is full: revoke a computer on the Admin page first.") if str(e) == "full" else tx("Give the computer a name")) from None
                 extra = made
                 details = {"action": "tunnel-invite", "tv": row.get("name"), "id": tv_id}
                 tunnel.tell_admins("invite", row.get("name"), user, time.time())
@@ -1733,6 +1734,14 @@ class Handler(BaseHTTPRequestHandler):
                 details = {"action": "csv", "dateFrom": date_from, "dateTo": date_to, "personCount": len(people), "byte": n}
             else:
                 raise ValueError(tx("no such action"))
+            # a menu bar computer that is no longer paired leaves Tunnel too, whichever way it went (revoked, account removed, sessions ended)
+            # máy thanh menu không còn ghép thì cũng ra khỏi Tunnel, dù bị gỡ theo cách nào (gỡ ghép, xoá tài khoản, kết thúc phiên)
+            if self.path in ("/admin/tv-revoke", "/admin/accounts", "/admin/sessions"):
+                left = tunnel.forget_missing(set(TV.d))
+                if left:
+                    details["tunnelRevoked"] = left
+                    for name in left:
+                        tunnel.tell_admins("revoke", name, user, time.time())
         except (ValueError, TypeError, csv.Error) as e:
             audit(action="error", error=str(e)[:200])
             return self.reply(400, {"error": str(e)[:200] or tx("invalid data")})
@@ -2124,6 +2133,11 @@ GET_ROUTES = {
     "/plugin/install-windows.msi": Route(Handler.get_plugin_installer, PERM_ADMIN),
     "/menubar/install-mac.dmg": Route(Handler.get_menubar_installer, PERM_ADMIN),
     "/menubar/install-mac.pkg": Route(Handler.get_menubar_installer, PERM_ADMIN),
+    # the admin and manager installers under their own names since 0.67.0; the /menubar/ paths above stay for older links
+    # bộ cài quản trị và quản lý mang tên riêng từ 0.67.0; các đường /menubar/ ở trên giữ cho liên kết cũ
+    "/install/AI-Worker.pkg": Route(Handler.get_menubar_installer, PERM_ADMIN),
+    "/install/ai-worker_amd64.deb": Route(Handler.get_menubar_installer, PERM_ADMIN),
+    "/install/ai-worker_arm64.deb": Route(Handler.get_menubar_installer, PERM_ADMIN),
     "/menubar/install-ubuntu-amd64.deb": Route(Handler.get_menubar_installer, PERM_ADMIN),
     "/menubar/install-ubuntu-arm64.deb": Route(Handler.get_menubar_installer, PERM_ADMIN),
     "/menubar/install-mac-tunnel.pkg": Route(Handler.get_menubar_installer, PERM_ADMIN),

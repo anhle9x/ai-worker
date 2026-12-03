@@ -88,20 +88,20 @@ def check_tunnel_stopped():
     if not line or read_text(TUNNEL_STOPPED_NOTIFIED) == str(int(st["stoppedAt"])):
         return
     core.save_private(TUNNEL_STOPPED_NOTIFIED, str(int(st["stoppedAt"])))
-    core.notify(tx("Remote access turned off"), line)
+    core.notify(tx("Tunnel turned off"), line)
 
 
 def join_tunnel(server, code):
-    """Joins remote access with an invite: aiw-tunnel enroll sends only the public key with it; the code goes on its input, never its command line.
-    Vào truy cập từ xa bằng mã mời: aiw-tunnel enroll chỉ gửi khoá công khai kèm mã; mã đi vào đầu vào, không bao giờ nằm trên dòng lệnh."""
+    """Joins Tunnel with an invite: aiw-tunnel enroll sends only the public key with it; the code goes on its input, never its command line.
+    Vào Tunnel bằng mã mời: aiw-tunnel enroll chỉ gửi khoá công khai kèm mã; mã đi vào đầu vào, không bao giờ nằm trên dòng lệnh."""
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", code or "") or not os.access(TUNNEL_TOOL, os.X_OK):
-        core.notify(tx("Remote access"), tx("Install the ai-worker-tunnel package on this computer (Admin page), then make a new invite."))
+        core.notify(tx("Tunnel"), tx("Install the ai-worker-tunnel package on this computer (Admin page), then make a new invite."))
         return
     r = tunnel_ask("enroll", server, body=code)
     if r and not r.get("error"):
-        core.notify(tx("Remote access"), tx("This computer joined and remote access is on: the Admin page opens from outside the office."))
+        core.notify(tx("Tunnel"), tx("Tunnel is on for this computer: the Admin page opens from outside the office."))
     else:
-        core.notify(tx("Remote access"), tx((r or {}).get("error") or "The tunnel service on this computer is not responding. Install the ai-worker-tunnel package again if it keeps happening."))
+        core.notify(tx("Tunnel"), tx((r or {}).get("error") or "The tunnel service on this computer is not responding. Install the ai-worker-tunnel package again if it keeps happening."))
 
 POLL_SECONDS = 60
 PAIR_POLL_SECONDS = 5
@@ -784,8 +784,8 @@ def run_gui():
         return False
 
     def add_tunnel_items(menu, server):
-        """Remote access lines, in every state but "not set up": away from the office the board itself may not answer, and that is when
-        the tunnel is needed. Dòng truy cập từ xa, ở mọi trạng thái trừ "chưa thiết lập": ở ngoài văn phòng chính bảng có thể không
+        """Tunnel lines, in every state but "not set up": away from the office the board itself may not answer, and that is when
+        the tunnel is needed. Dòng Tunnel, ở mọi trạng thái trừ "chưa thiết lập": ở ngoài văn phòng chính bảng có thể không
         trả lời, và đó là lúc cần đường hầm."""
         st = tunnel_ask("status")
         if st is None and not os.path.exists(TUNNEL_SOCKET):
@@ -795,11 +795,11 @@ def run_gui():
             menu.append(item(tx("The tunnel service on this computer is not responding. Install the ai-worker-tunnel package again if it keeps happening.")))
             return
         if st.get("configured") is False:
-            menu.append(item(tx("Remote access: not set up")))
-            menu.append(item(tx("Enter remote access code"), lambda: enter_code(server)))
+            menu.append(item(tx("Tunnel: not set up")))
+            menu.append(item(tx("Enter Tunnel code"), lambda: enter_code(server)))
             return
         on = bool(st.get("on"))
-        toggle = Gtk.CheckMenuItem(label=tx("Remote access"))
+        toggle = Gtk.CheckMenuItem(label=tx("Tunnel"))
         toggle.set_active(on)
         toggle.connect("activate", lambda _w: in_background(lambda: tunnel_switch("off" if on else "on")))
         menu.append(toggle)
@@ -817,15 +817,15 @@ def run_gui():
     def tunnel_switch(want):
         r = tunnel_ask(want)
         if want == "on" and r and r.get("error"):
-            core.notify(tx("Remote access"), tx(r["error"]))
+            core.notify(tx("Tunnel"), tx(r["error"]))
 
     def enter_code(server):
-        dialog = Gtk.Dialog(title=tx("Enter remote access code"))
+        dialog = Gtk.Dialog(title=tx("Enter Tunnel code"))
         dialog.add_buttons(tx("Cancel"), Gtk.ResponseType.CANCEL, tx("Connect"), Gtk.ResponseType.OK)
         box = dialog.get_content_area()
         box.set_spacing(8)
         box.set_border_width(12)
-        box.add(Gtk.Label(label=tx("Paste the code shown on the Admin page, Remote access.")))
+        box.add(Gtk.Label(label=tx("Paste the code from Tunnel on the Admin page.")))
         entry = Gtk.Entry()
         entry.set_activates_default(True)
         dialog.set_default_response(Gtk.ResponseType.OK)
