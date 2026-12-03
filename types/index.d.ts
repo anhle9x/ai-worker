@@ -87,8 +87,8 @@ export type Delegation = {
 export type WaitReason = 'permission' | 'question' | 'auth'
 
 export type TeamState = {
-  /** A newer signed plugin is on the server; `tuDong` false when this machine cannot check signatures, so it only says so. */
-  update?: { version: string; auto: boolean }
+  /** A newer signed plugin is on the server; `auto` false when this machine cannot check signatures, so it only says so; `installed` once it is in the folder and only the app still runs the old one. */
+  update?: { version: string; auto: boolean; installed?: boolean }
   /** Subagents running now: `name` is the agent type with its model (`Explore (Haiku 4.5)`), `description` the task. Only the name ever leaves this machine. */
   subagents?: { name: string; description: string }[]
   jobs: Job[]

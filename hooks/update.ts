@@ -25,6 +25,59 @@ export function shouldOfferUpdate(m: Manifest, current: string | undefined, last
   return m.version !== current && m.date >= lastAcceptedDate
 }
 
+/** Whether version a is older than b, part by part as numbers (0.9 < 0.10); a part that is not a number counts as 0. */
+/** Bản a có cũ hơn bản b không, so từng phần như số (0.9 < 0.10); phần không phải số tính là 0. */
+export function versionOlder(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b) return false
+  const parts = (v: string) => v.split(/[.+-]/).slice(0, 4).map(x => (/^\d+$/.test(x) ? Number(x) : 0))
+  const pa = parts(a)
+  const pb = parts(b)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (d) return d < 0
+  }
+  return false
+}
+
+/** What the team board asks of the plugin: the lowest version it wants (empty: none), and whether a signed new version goes in by itself. */
+/** Điều bảng nhóm yêu cầu với plugin: bản thấp nhất nó muốn (trống: không có), và bản mới có chữ ký có tự cài không. */
+export type UpdatePolicy = { minVersion: string; autoUpdate: boolean }
+
+/** The policy in the answer to a send: a policy, null when the answer says the board has none, undefined when it says nothing. */
+/** Chính sách trong câu trả lời cho một lần gửi: một chính sách, null khi câu trả lời nói bảng không có, undefined khi không nói gì. */
+export function policyIn(answer: string): UpdatePolicy | null | undefined {
+  let p: unknown
+  try {
+    const d = JSON.parse(answer) as Record<string, unknown>
+    if (!d || typeof d !== 'object' || !('pluginPolicy' in d)) return undefined
+    p = d.pluginPolicy
+  } catch {
+    return undefined
+  }
+  if (p === null) return null
+  if (!p || typeof p !== 'object') return undefined
+  const { minVersion, autoUpdate } = p as Record<string, unknown>
+  return {
+    minVersion: typeof minVersion === 'string' && /^[0-9][0-9A-Za-z.+-]{0,19}$/.test(minVersion) ? minVersion : '',
+    autoUpdate: autoUpdate === true,
+  }
+}
+
+/** A new version goes in by itself only a day after it was signed, so a bad release can be stopped before every computer takes it. */
+/** Bản mới chỉ tự cài sau một ngày kể từ lúc ký, để kịp dừng một bản lỗi trước khi mọi máy nhận nó. */
+export const AUTO_UPDATE_AFTER_MS = 24 * 3_600_000
+
+/** Whether this computer installs the new version by itself now: the board allows it, the signature is good and the release is a day old. */
+/** Máy này có tự cài bản mới bây giờ không: bảng cho phép, chữ ký đúng và bản phát hành đã được một ngày. */
+export function autoInstallDue(m: Manifest, policy: UpdatePolicy | undefined, signatureValid: boolean, nowMs: number): boolean {
+  return !!policy?.autoUpdate && signatureValid && nowMs - m.date * 1000 >= AUTO_UPDATE_AFTER_MS
+}
+
+/** Why this computer is not on the newest version, as the team board shows it: installed and waiting for the app to open again, unable to check the signature, or put off by the person. */
+/** Vì sao máy này chưa ở bản mới nhất, như bảng nhóm hiện: đã cài và chờ mở lại app, không kiểm được chữ ký, hoặc người dùng đã để sau. */
+export type UpdateState = 'installed' | 'unverified' | 'dismissed'
+export const UPDATE_STATES: readonly UpdateState[] = ['installed', 'unverified', 'dismissed']
+
 export type SignatureResult = 'valid' | 'invalid' | 'unsupported'
 
 /** What ssh-keygen -Y verify said. An OpenSSH too old for -Y refuses the option: not the same as a bad signature. */

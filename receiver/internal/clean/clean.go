@@ -376,7 +376,7 @@ func Payload(d pyjson.Value, now float64) *obj {
 	for _, f := range []struct {
 		name  string
 		limit int
-	}{{"name", 120}, {"account", 120}, {"enteredAccount", 120}, {"lanIp", 45}, {"ip", 45}, {"pluginVersion", 20}} {
+	}{{"name", 120}, {"account", 120}, {"enteredAccount", 120}, {"lanIp", 45}, {"ip", 45}, {"pluginVersion", 20}, {"updateState", 20}} {
 		if text := cleanText(get(o, f.name), f.limit); text != "" {
 			out.Set(f.name, text)
 		}

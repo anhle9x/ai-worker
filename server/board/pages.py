@@ -1009,7 +1009,16 @@ def device_version_cell(r: dict, latest_version: str, now: float) -> str:
 def version_cell(versions: list, latest_version: str) -> str:
     if not versions:
         return '<span class="off" title="%s">%s</span>' % (html.escape(tx("This computer runs an old version that has not reported its version")), tx("old"))
-    return ", ".join('<span class="%s">%s</span>' % ("waiting" if _version_tuple(version) < _version_tuple(latest_version) else "", html.escape(version)) for version in versions)
+    # below the lowest version the admin asks for (board/pluginpolicy.py): red, with the reason in the tooltip; older than the newest: yellow
+    # dưới bản thấp nhất quản trị yêu cầu (board/pluginpolicy.py): đỏ, lý do trong chú thích; cũ hơn bản mới nhất: vàng
+    from board import pluginpolicy
+    low = pluginpolicy.current()["minVersion"]
+
+    def cell(version: str) -> str:
+        if low and _version_tuple(version) < _version_tuple(low):
+            return '<span class="error" title="%s">%s</span>' % (html.escape(tx("Below the lowest version the admin asks for ({version})", version=low)), html.escape(version))
+        return '<span class="%s">%s</span>' % ("waiting" if _version_tuple(version) < _version_tuple(latest_version) else "", html.escape(version))
+    return ", ".join(cell(version) for version in versions)
 
 
 def model_label(model_id: str) -> str:

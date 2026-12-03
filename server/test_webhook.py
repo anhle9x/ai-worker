@@ -47,7 +47,7 @@ import test_mcp  # noqa: E402
 import test_telegram_bot  # noqa: E402
 import webhook as w  # noqa: E402
 import webhook_vi  # noqa: E402
-from board import ask, assets, chat, daily, db, devicekeys, devices, lang, login, mcp, packages, pages, provinces, security, settings, stores, views  # noqa: E402
+from board import ask, assets, chat, daily, db, devicekeys, devices, lang, login, mcp, packages, pages, pluginpolicy, provinces, security, settings, stores, views  # noqa: E402
 
 NOW = time.time()
 EMAIL = "an@example.com"
@@ -802,10 +802,10 @@ class RoutePermissions(unittest.TestCase):
     POST_ADMIN = ("/locations", "/team-csv", "/team-sale", "/admin/confirm", "/admin/accounts", "/admin/sessions",
                      "/admin/tv-view", "/admin/tv-approve", "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-reload", "/admin/tv-app",
                      "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam", "/admin/gemma-server", "/admin/gemma-check",
-                     "/admin/tunnel-invite", "/admin/tunnel-revoke")
+                     "/admin/device-delete", "/admin/plugin-policy", "/admin/tunnel-invite", "/admin/tunnel-revoke")
     NEEDS_OTP_CONFIRM = ("/admin/accounts", "/admin/sessions", "/admin/tv-view", "/admin/tv-approve",
                         "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-app", "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam",
-                        "/admin/gemma-server", "/admin/tunnel-invite", "/admin/tunnel-revoke")
+                        "/admin/gemma-server", "/admin/device-delete", "/admin/plugin-policy", "/admin/tunnel-invite", "/admin/tunnel-revoke")
 
     @classmethod
     def setUpClass(cls):
@@ -4515,6 +4515,8 @@ class PageMatchesServer(unittest.TestCase):
             "/admin/tunnel-revoke": body_reads(action.split('elif self.path == "/admin/tunnel-revoke":')[1].split("elif self.path")[0]),
             "/admin/gemma-server": body_reads(branch("/admin/gemma-server")),
             "/admin/gemma-check": body_reads(branch("/admin/gemma-check")),
+            "/admin/device-delete": body_reads(branch("/admin/device-delete")),
+            "/admin/plugin-policy": body_reads(inspect.getsource(pluginpolicy.clean)),
         }
         seen = set()
         for m in re.finditer(r"(?:post|submit)\('(/[\w/-]+)',\s*(\{|\w+)", self.admin_js):
@@ -6246,6 +6248,64 @@ class DeviceKeys(unittest.TestCase):
         self.assertEqual(self.admin("/admin/gemma-server", {"url": ""})[0], 200)
         self.assertEqual(all_audit_rows()[-1]["action"], "gemma-server-off")
         self.assertIsNone(self.send("device-k31", key)[1]["gemmaServer"])
+
+    def test_an_admin_sets_the_plugin_policy_and_computers_hear_of_it(self):
+        self.addCleanup(lambda: pluginpolicy.POLICY.mutate(lambda d: d.clear()))
+        key = self.enrol("device-k41")
+        # nothing saved yet: the answer carries no policy, as before
+        # chưa lưu gì: câu trả lời không mang chính sách, như trước
+        self.assertNotIn("pluginPolicy", self.send("device-k41", key)[1])
+        body = {"minVersion": "v0.63.1", "autoUpdate": True, "hideAfterDays": 7}
+        self.assertNotEqual(self.admin("/admin/plugin-policy", body, confirmed=False)[0], 200)
+        for bad in ({"minVersion": "../x", "hideAfterDays": 7}, {"minVersion": "", "hideAfterDays": 30}, {"minVersion": "", "hideAfterDays": -1},
+                    {"minVersion": "", "hideAfterDays": True}):
+            self.assertEqual(self.admin("/admin/plugin-policy", bad)[0], 400, bad)
+        self.assertEqual(self.admin("/admin/plugin-policy", body)[0], 200)
+        row = all_audit_rows()[-1]
+        self.assertEqual((row["action"], row["toMinVersion"], row["toAutoUpdate"], row["toHideAfterDays"]), ("plugin-policy", "0.63.1", True, 7))
+        self.assertEqual(views.admin_data(time.time(), "", "")["pluginPolicy"]["minVersion"], "0.63.1")
+        told = {"minVersion": "0.63.1", "autoUpdate": True}
+        self.assertEqual(self.send("device-k41", key)[1]["pluginPolicy"], told)
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            conn.request("GET", "/ingest/route?v=2", headers={"Authorization": "Bearer " + key})
+            self.assertEqual(json.loads(conn.getresponse().read())["pluginPolicy"], told)
+        finally:
+            conn.close()
+        # the board marks a computer below the lowest version
+        # bảng đánh dấu máy thấp hơn bản thấp nhất
+        self.assertEqual(views.role_view(security.ADMIN, time.time())["pluginMin"], "0.63.1")
+        # taken away: the computers are told an empty minimum, so they drop it
+        # bỏ đi: máy được báo bản thấp nhất trống, nên chúng bỏ nó
+        self.assertEqual(self.admin("/admin/plugin-policy", {"minVersion": "", "autoUpdate": False, "hideAfterDays": 0})[0], 200)
+        self.assertEqual(self.send("device-k41", key)[1]["pluginPolicy"], {"minVersion": "", "autoUpdate": False})
+
+    def test_a_silent_computer_leaves_the_board_and_can_be_deleted(self):
+        self.addCleanup(lambda: pluginpolicy.POLICY.mutate(lambda d: d.clear()))
+        key = self.enrol("device-k42")
+        self.assertEqual(self.send("device-k42", key, updateState="installed")[0], 200)
+        now = time.time()
+        mine = lambda when: [r for r in devices.group_by_person(devices.read_all_devices(), when) if any(m["mark"] == "device-k42" for m in r.get("devices", []))]
+        # the reason the plugin gave is kept with the computer
+        # lý do plugin báo được giữ cùng máy
+        self.assertEqual(mine(now)[0]["devices"][0]["update"], "installed")
+        # silent for 8 days: off the board with the default of 7; kept with 0, and listed on the Admin page either way
+        # im lặng 8 ngày: rời bảng với mặc định 7; còn lại với 0, và trang Quản trị vẫn liệt kê
+        later = now + 8 * 86400
+        self.assertEqual(mine(later), [])
+        listed = {c["device"]: c for c in views.silent_computers(later)["computers"]}
+        self.assertTrue(listed["device-k42"]["hidden"])
+        pluginpolicy.POLICY.mutate(lambda d: d.update(hideAfterDays=0))
+        self.assertEqual(len(mine(later)), 1)
+        self.assertFalse({c["device"]: c for c in views.silent_computers(later)["computers"]}["device-k42"]["hidden"])
+        # a computer still sending cannot be deleted; a silent one is, with its rows and its tie to its person
+        # máy còn đang gửi thì không xoá được; máy im lặng thì xoá được, cùng các dòng và mối gắn với người của nó
+        self.assertEqual(self.admin("/admin/device-delete", {"device": "device-k42"})[0], 400)
+        self.assertNotEqual(self.admin("/admin/device-delete", {"device": "../etc"})[0], 200)
+        self.assertFalse(devices.DEVICES.delete("device-k42", now))
+        self.assertTrue(devices.DEVICES.delete("device-k42", now + 3600))
+        self.assertIsNone(devices.DEVICES.delete("device-k42", now + 3600))
+        self.assertEqual(db.data_db().rows("SELECT device FROM devices WHERE device = ?", ("device-k42",)), [])
 
     def test_checking_a_gemma_server_says_whether_its_gate_is_on(self):
         from board import gemma

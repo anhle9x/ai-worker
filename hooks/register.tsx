@@ -15,10 +15,10 @@ import { EDIT_TOOLS, addUsage, buildFileEdit, compactKeepInstructions, compacted
 import { answerModel, buildMachineSummary, PACE_MIN_MS, quotaWarning, HARDWARE_ID_PROBES, hardwareMark, LAN_IP_PROBES, mergeShare, parseDefaultGateway, parseLocate, parseNeighborMac, ROUTER_PROBES, routerMark, mergeTeam, newDeviceId, OPEN_MS, parseHardwareId, parseLanIp, parseSessionFile, permissionPrompted, readShareConfig, SHARE_OFF, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, toQuota } from './team'
 import { chatTitle, cleanTitle, newTitles, nextTitle, notePrompt, noteRename, titleDue } from './titles'
 import { lastCost, logSpend, readLedger, rememberCost, repairLedgerOnce, writeLedger, writeLongSpend, type LedgerIo } from './ledger'
-import { DEVICE_KEY, GEMMA_BOARD_KEY, PLACE_ASKED_KEY, ROUTER_ASKED_KEY, send, type SendMem, type SendTarget } from './send'
+import { DEVICE_KEY, GEMMA_BOARD_KEY, PLACE_ASKED_KEY, POLICY_BOARD_KEY, ROUTER_ASKED_KEY, send, type SendMem, type SendTarget } from './send'
 import { NET_TIMEOUT_MS, withTimeout, type Fetch, type Store } from './io'
 import type { ShareConfig } from './team'
-import { DESKTOP_BUNDLE_ID, DETACH_PERL, LINUX_DETACH, LINUX_FIND_SCRIPT, LINUX_RESTART_SCRIPT, RESTART_SCRIPT, WINDOWS_FIND_SCRIPT, WINDOWS_HELPER, WINDOWS_RESTART_SCRIPT, WINDOWS_CLAUDE_SCRIPT, UNIX_CLAUDE_SCRIPT, claudeCandidate, isClaudeCodeVersion, findHostApp, parseLinuxHost, parseWindowsHost, parseHash, hasSigningKeys, parseSignatureResult, parseManifest, releaseKeys, shouldOfferUpdate, type SignatureResult, type Manifest } from './update'
+import { DESKTOP_BUNDLE_ID, DETACH_PERL, LINUX_DETACH, LINUX_FIND_SCRIPT, LINUX_RESTART_SCRIPT, RESTART_SCRIPT, WINDOWS_FIND_SCRIPT, WINDOWS_HELPER, WINDOWS_RESTART_SCRIPT, WINDOWS_CLAUDE_SCRIPT, UNIX_CLAUDE_SCRIPT, claudeCandidate, isClaudeCodeVersion, findHostApp, parseLinuxHost, parseWindowsHost, parseHash, hasSigningKeys, parseSignatureResult, parseManifest, releaseKeys, shouldOfferUpdate, versionOlder, autoInstallDue, UPDATE_STATES, type SignatureResult, type Manifest, type UpdatePolicy, type UpdateState } from './update'
 import { AGY_BRAIN, IMAGE_DIR, IMAGE_SCHEMA, IMAGE_SETTLE_MS, OLLAMA_URL, GEMMA_MODEL, gemmaLabel, gemmaWorkers, gemmaTarget, gemmaFallsBack, gemmaFellBack, readGemmaMode, GEMMA_REST_MS, gemmaServerAnswer, gemmaServerArgv, readGemmaServer, PROMPT_LEVEL_SCHEMA, PROMPT_SCHEMA, WORKER_TIMEOUT_MS, imageArgv, imageTargets, newImages, safeImageName, sendingNeedsAsking, sendingRefusal, agyArgv, pickAgyModel, codexArgv, codexInput, codexUpdateDue, CODEX_UPDATE_TIMEOUT_MS, isBatchLauncher, delegationRules, gemmaAnswer, gemmaRequest, mcpConfigured, ownTools, pickGemma } from './workers'
 import type { GemmaMode, GemmaServer, OwnWorkers } from './workers'
 import { pageLanguageScript, setLang, tx } from './lang'
@@ -218,6 +218,9 @@ const sharedRules = () => [
 ].join('\n')
 const UPDATE_EVERY_MS = 4 * 3_600_000
 const UPDATE_RETRY_MS = 30 * 60_000
+// below the lowest version the board wants, the computer looks again sooner, so the band comes back soon after a restart
+// dưới bản thấp nhất bảng muốn, máy nhìn lại sớm hơn, để dải nhắc quay lại sớm sau khi mở lại app
+const UPDATE_BELOW_MIN_MS = 30 * 60_000
 const LIST_EVERY_MS = 30_000
 let webDir: string | undefined
 let me: { id: string; name: string } | undefined
@@ -877,7 +880,7 @@ async function shareOnce($: EngineInterface) {
       const device = await machineId($)
       const lanIp = await officeAddress($, now)
       const summary = buildMachineSummary(sessions, ledger, now, {
-        device, name: share.name, account, lanIp, enteredAccount, pluginVersion: await pluginVersion($), hardwareMark: await machineMark($), routerMark: await routerMarkNow($, now),
+        device, name: share.name, account, lanIp, enteredAccount, pluginVersion: await pluginVersion($), updateState: await updateStateNow($), hardwareMark: await machineMark($), routerMark: await routerMarkNow($, now),
         placeHint: await placeHintNow($, now, `${lanIp ?? ''}|${router?.mark ?? ''}`),
         ...(own
           ? {
@@ -1563,8 +1566,52 @@ async function checkNewVersion($: EngineInterface): Promise<{ m?: Manifest; sign
     $.ui.toast(wrongSignature)
     return { signature, text: wrongSignature }
   }
-  await commit($, s => ({ ...s, update: { version: m.version, auto: signature === 'valid' } }))
+  // already in the plugin folder: only the app still runs the old one, so the band offers to reopen it, not to update
+  // đã nằm trong thư mục plugin: chỉ còn app đang chạy bản cũ, nên dải nhắc mời mở lại, không mời cập nhật
+  const installed = (await versionOnDisk($)) === m.version
+  await commit($, s => ({ ...s, update: { version: m.version, auto: signature === 'valid', ...(installed ? { installed } : {}) } }))
+  await noteUpdateState($, m.version, installed ? 'installed' : signature !== 'valid' ? 'unverified' : undefined)
   return { m, signature }
+}
+
+/** The version in the plugin folder now, which an update may have changed while this app still runs the one it loaded. */
+/** Phiên bản đang nằm trong thư mục plugin, có thể đã đổi do một lần cập nhật trong khi app này vẫn chạy bản nó đã nạp. */
+async function versionOnDisk($: EngineInterface): Promise<string | undefined> {
+  const root = $.plugin.root.replace(/[\\/]+$/, '')
+  return $.fs.read(`${root}/.claude-plugin/plugin.json`).then(t => {
+    const v = (JSON.parse(t) as { version?: unknown }).version
+    return typeof v === 'string' ? v : undefined
+  }, () => undefined)
+}
+
+/** What the team board asks of the plugin, as the last answer to a send said; undefined when no board has said. */
+/** Điều bảng nhóm yêu cầu với plugin, theo câu trả lời gần nhất cho một lần gửi; undefined khi chưa bảng nào nói. */
+async function boardPolicy($: EngineInterface): Promise<UpdatePolicy | undefined> {
+  const p = (await $.store.get(POLICY_BOARD_KEY).catch(() => undefined)) as UpdatePolicy | undefined
+  return p && typeof p === 'object' ? p : undefined
+}
+
+/** Whether this plugin is below the lowest version the board wants. */
+/** Plugin này có thấp hơn bản thấp nhất bảng muốn không. */
+async function belowMinimum($: EngineInterface): Promise<string | undefined> {
+  const min = (await boardPolicy($))?.minVersion
+  return min && versionOlder(await pluginVersion($), min) ? min : undefined
+}
+
+/** Keeps why this computer is not on `version` yet, for the team board; machine-wide, in the plugin's store. */
+/** Giữ lý do máy này chưa ở bản `version`, cho bảng nhóm; chung cho cả máy, trong kho của plugin. */
+async function noteUpdateState($: EngineInterface, version: string, state: UpdateState | undefined) {
+  const saved = ((await $.store.get(UPDATE_KEY).catch(() => undefined)) as Record<string, unknown> | undefined) ?? {}
+  const { state: _s, stateFor: _f, ...rest } = saved
+  await $.store.set(UPDATE_KEY, state ? { ...rest, state, stateFor: version } : rest).catch(() => undefined)
+}
+
+/** The reason sent to the team board, while this app still runs an older version than the one the reason is about. */
+/** Lý do gửi lên bảng nhóm, chừng nào app này còn chạy bản cũ hơn bản mà lý do nói tới. */
+async function updateStateNow($: EngineInterface): Promise<UpdateState | undefined> {
+  const saved = ((await $.store.get(UPDATE_KEY).catch(() => undefined)) as { state?: unknown; stateFor?: unknown } | undefined) ?? {}
+  const state = UPDATE_STATES.find(x => x === saved.state)
+  return state && typeof saved.stateFor === 'string' && saved.stateFor !== (await pluginVersion($)) ? state : undefined
 }
 
 /** Looks at most every few hours, from the heartbeat; a server out of reach waits for the next look. */
@@ -1572,11 +1619,29 @@ async function checkNewVersion($: EngineInterface): Promise<{ m?: Manifest; sign
 async function pollNewVersion($: EngineInterface, now: number) {
   if (!share.enabled || !share.webhook || !share.ingestKey || (await $.fs.exists(`${$.plugin.root}/.git`))) return
   const saved = ((await $.store.get(UPDATE_KEY)) as { date?: number; checkedAt?: number } | undefined) ?? {}
-  if (now - (saved.checkedAt ?? 0) < UPDATE_EVERY_MS) return
+  const every = (await belowMinimum($)) ? UPDATE_BELOW_MIN_MS : UPDATE_EVERY_MS
+  if (now - (saved.checkedAt ?? 0) < every) return
   // a failed look is tried again soon, not after hours, yet not every beat: the server counts repeated errors as probing
   // một lần nhìn lỗi thì thử lại sớm, không phải sau nhiều giờ, nhưng cũng không mỗi nhịp: máy chủ coi lỗi lặp lại là dò quét
-  const succeeded = await checkNewVersion($).then(() => true, () => false)
-  await $.store.set(UPDATE_KEY, { ...saved, checkedAt: succeeded ? now : now - UPDATE_EVERY_MS + UPDATE_RETRY_MS })
+  const found = await checkNewVersion($).catch(() => undefined)
+  const after = ((await $.store.get(UPDATE_KEY)) as Record<string, unknown> | undefined) ?? saved
+  await $.store.set(UPDATE_KEY, { ...after, checkedAt: found ? now : now - every + Math.min(UPDATE_RETRY_MS, every) })
+  // a signed version a day old goes in by itself when the board allows it, never while Claude is working: only the folder changes,
+  // and the band asks the person to reopen the app when they are ready
+  // bản có chữ ký đã được một ngày tự cài khi bảng cho phép, không bao giờ lúc Claude đang làm: chỉ thư mục thay đổi, và dải nhắc mời
+  // người dùng mở lại app khi họ sẵn sàng
+  const m = found?.m
+  if (!m || (await read($, team)).claudeBusySince || (await read($, team)).update?.installed) return
+  if (!autoInstallDue(m, await boardPolicy($), found.signature === 'valid', now)) return
+  const done = await installUpdate($).catch(() => undefined)
+  if (done?.version) await markInstalled($, done.version)
+}
+
+/** After the new version went into the folder: the band offers to reopen the app until it is reopened, and the board shows why. */
+/** Sau khi bản mới đã vào thư mục: dải nhắc mời mở lại app cho tới khi app được mở lại, và bảng hiện lý do. */
+async function markInstalled($: EngineInterface, version: string) {
+  await commit($, s => ({ ...s, update: { version, auto: true, installed: true } }))
+  await noteUpdateState($, version, 'installed')
 }
 
 /** PowerShell running the script in AIW_SCRIPT: the command line only names that variable. */
@@ -1683,17 +1748,27 @@ async function offerRestart($: EngineInterface, version: string): Promise<string
     })
     .catch(() => '')
   if (answer !== yes) return undefined
-  // a program of its own: the app cannot open itself again once it has quit
-  // một chương trình riêng: app đã thoát thì không tự mở lại mình được
-  const started = await $.process.run(host.restart, { timeoutMs: 30_000, ...(host.env ? { env: host.env } : {}) }).catch(() => undefined)
-  return started?.exitCode === 0 ? tx('Updated to version {version}. The Claude app closes and opens again in a few seconds.', { version }) : undefined
+  return (await reopenApp($, host)) ? tx('Updated to version {version}. The Claude app closes and opens again in a few seconds.', { version }) : undefined
+}
+
+/** Closes the Claude app and opens it again, through a program of its own: the app cannot open itself again once it has quit. */
+/** Đóng app Claude rồi mở lại, qua một chương trình riêng: app đã thoát thì không tự mở lại mình được. */
+async function reopenApp($: EngineInterface, host?: Awaited<ReturnType<typeof findRestartTarget>>): Promise<boolean> {
+  const target = host ?? (await findRestartTarget($))
+  if (!target) return false
+  const started = await $.process.run(target.restart, { timeoutMs: 30_000, ...(target.env ? { env: target.env } : {}) }).catch(() => undefined)
+  return started?.exitCode === 0
 }
 
 /** Updates the plugin when the person asks (/update, the Update button), then offers to reopen the app. Returns what to tell the person. */
 /** Cập nhật plugin khi người dùng yêu cầu (/update, nút Cập nhật), rồi hỏi có mở lại app không. Trả về điều cần nói với người dùng. */
 async function updatePlugin($: EngineInterface): Promise<string> {
   const done = await installUpdate($)
-  return (done.version && (await offerRestart($, done.version))) || done.text
+  const reopened = done.version ? await offerRestart($, done.version) : undefined
+  // not reopened now: the band stays above the prompt with its Reopen button until the app is
+  // chưa mở lại lúc này: dải nhắc nằm trên ô nhập kèm nút Mở lại cho tới khi app được mở lại
+  if (done.version && !reopened && done.version !== (await pluginVersion($))) await markInstalled($, done.version)
+  return reopened || done.text
 }
 
 /** Downloads, checks and swaps in the new version; keeps the old one beside it as `.old`. Returns what to tell the person, and the version when it went in. */
@@ -2662,7 +2737,46 @@ export const register: Register = on => {
       // một bản cập nhật không bao giờ ngắt một lượt
       const pending = s.update
       if (!pending || s.claudeBusySince) return next(e)
-      const dismiss = () => commit($, x => ({ ...x, update: undefined }))
+      // this app already runs the version the band was about (it was reopened): nothing left to say
+      // app này đã chạy đúng bản dải nhắc nói tới (đã được mở lại): không còn gì để nói
+      if (pending.version === (await pluginVersion($))) {
+        await commit($, x => ({ ...x, update: undefined }))
+        return next(e)
+      }
+      const min = await belowMinimum($)
+      const dismiss = async () => {
+        await commit($, x => ({ ...x, update: undefined }))
+        await noteUpdateState($, pending.version, 'dismissed')
+      }
+      if (pending.installed) {
+        // the new version is in the folder; the person reopens the app when the work in hand is done, so there is no Later
+        // bản mới đã nằm trong thư mục; người dùng mở lại app khi xong việc đang dở, nên không có nút Để sau
+        return (
+          <Box>
+            <Text>{tx('Version {version} is installed. Reopen Claude to use it. ', { version: pending.version })}</Text>
+            <Button key="reopen" label={tx('Reopen')} onPress={async () => {
+              if (!(await reopenApp($))) $.ui.toast(tx('Quit the Claude app completely (Mac: Cmd+Q; Windows: right-click the Claude icon next to the clock, then Exit) and open it again.'))
+            }} />
+          </Box>
+        )
+      }
+      if (min) {
+        // below the lowest version the admin wants: the band stays until the update, so there is no Later
+        // dưới bản thấp nhất quản trị muốn: dải nhắc ở lại cho tới khi cập nhật, nên không có nút Để sau
+        return (
+          <Box>
+            <Text color="warning">{pending.auto
+              ? tx('Your admin asks for version {min} or newer. Update to {version}. ', { min, version: pending.version })
+              : tx('Your admin asks for version {min} or newer, and this computer cannot install it itself; ask your admin for the install package. ', { min })}</Text>
+            {pending.auto
+              ? <Button key="update" label={tx('Update')} onPress={async () => {
+                  const message = await updatePlugin($).catch(() => tx('Could not update. Try again later with /update.'))
+                  $.ui.toast(message)
+                }} />
+              : null}
+          </Box>
+        )
+      }
       if (!pending.auto) {
         return (
           <Box>

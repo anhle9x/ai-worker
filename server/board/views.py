@@ -15,7 +15,7 @@ import threading
 import time
 from datetime import datetime
 
-from board import order, packages, settings
+from board import order, packages, pluginpolicy, settings
 from board.assets import UI_VERSION
 from board.daily import NUMBERS, PERIODS, DailyStore, totals_by_day
 from board.db import data_db, drop_old_legacy_accounts, dumps, keys_db
@@ -26,6 +26,7 @@ from board.devices import (
     SAVE_LISTENERS,
     IngestGate,
     blocks_since,
+    from_connector,
     group_by_person,
     load_branches,
     person_key,
@@ -42,6 +43,7 @@ from board.tgapp import SESSIONS as TG_APP_SESSIONS
 from board.security import ACCOUNT_NAME_RE, ADMIN, VIEWER, WALL
 from board.settings import (
     DAILY_RECOUNT_SECONDS,
+    KEEP_DAYS,
     KIND_EXTENSION,
     KIND_MCP,
     KIND_PROJECT,
@@ -50,6 +52,7 @@ from board.settings import (
     MCP_KEYS_MAX,
     LOCAL_TZ,
     OTP_LABEL,
+    STALE_DEVICE_SECONDS,
     TELEGRAM_CHATS_MAX,
     TV_ABSENT_SECONDS,
     TV_MAX,
@@ -544,7 +547,7 @@ TEAM_DAYS = 7
 # one day of teamDays: the day and the team's cost that day, nothing else
 # một ngày của teamDays: ngày đó và chi phí của cả team ngày đó, không gì khác
 TEAM_DAY_FIELDS = frozenset({"day", "usd"})
-COMMON_FIELDS_ALL = frozenset({"updatedAt", "usdRate", "tasks24", "tzOffsetHours", "people", "branches", "teamDays"})
+COMMON_FIELDS_ALL = frozenset({"updatedAt", "usdRate", "tasks24", "tzOffsetHours", "people", "branches", "teamDays", "pluginMin"})
 COMMON_FIELDS_BY_ROLE = {
     ADMIN: COMMON_FIELDS_ALL | {"unnamedGroups", "team", "blocked7d"},
     VIEWER: COMMON_FIELDS_ALL | {"team", "blocked7d"},
@@ -553,6 +556,7 @@ COMMON_FIELDS_BY_ROLE = {
 PERSON_FIELDS_ALL = frozenset({
     "branch", "name", "account", "shared", "deviceCount", "status", "openSessions", "working", "waiting", "delegating", "subagents",
     "usdToday", "usd7d", "tokensIn", "tokensOut", "tasks", "updatedAt", "waitingSince", "waitReason", "models", "assistants", "quota", "pluginVersion", "hourly24", "tools",
+    "updateState",
     # the code of the row, which the live feed of the Go receiver joins its numbers on; only there with RECEIVER=1 (see _raw_data)
     # mã dòng, thứ luồng số trực tiếp của bộ nhận Go dùng để ghép số; chỉ có khi RECEIVER=1 (xem _raw_data)
     "row",
@@ -1048,6 +1052,29 @@ def computer_keys(now: float) -> dict:
             "revoked": sum(1 for r in rows if r["state"] == "revoked"), "computers": rows[:COMPUTER_KEYS_SHOWN]}
 
 
+# the Admin page lists this many silent computers, the longest silent first
+# trang Quản trị liệt kê ngần này máy im lặng, máy im lâu nhất trước
+SILENT_SHOWN = 200
+
+
+def silent_computers(now: float) -> dict:
+    """The computers that sent nothing for more than a day, for the Admin page: who, when last, which plugin, whether the board already
+    hides them, and when their rows go by themselves (KEEP_DAYS). Connectors for other tools are left out: they are not computers.
+    Các máy không gửi gì quá một ngày, cho trang Quản trị: của ai, lần cuối lúc nào, bản plugin nào, bảng đã ẩn chưa, và khi nào các
+    dòng của chúng tự bị xoá (KEEP_DAYS). Bộ nối cho công cụ khác bị bỏ ra: chúng không phải máy."""
+    hide_after = pluginpolicy.hide_after_seconds()
+    rows = []
+    for m in read_all_devices():
+        seen = m.get("updatedAt")
+        if not isinstance(seen, (int, float)) or now - seen / 1000 <= STALE_DEVICE_SECONDS or from_connector(m):
+            continue
+        rows.append({"device": m["device"], "name": str(m.get("name") or ""), "account": str(m.get("account") or ""), "lastSeenAt": int(seen),
+                     "pluginVersion": str(m.get("pluginVersion") or ""), "hidden": bool(hide_after) and now - seen / 1000 > hide_after,
+                     "deleteAt": int(seen + KEEP_DAYS * 86_400_000)})
+    rows.sort(key=lambda r: r["lastSeenAt"])
+    return {"total": len(rows), "computers": rows[:SILENT_SHOWN]}
+
+
 def admin_data(now: float, cookie: str, month: str) -> dict:
     d = role_view(ADMIN, now, every_branch=True)
     if not re.fullmatch(r"\d{4}-\d{2}", month or ""):
@@ -1080,6 +1107,9 @@ def admin_data(now: float, cookie: str, month: str) -> dict:
             # the Gemma server the staff computers are told of (board/gemma.py)
             # máy chủ Gemma được báo cho máy nhân viên (board/gemma.py)
             "gemmaServer": gemma_server(),
+            # what the admin asks of the plugin, and the computers that went silent (board/pluginpolicy.py)
+            # điều quản trị yêu cầu với plugin, và các máy đã im lặng (board/pluginpolicy.py)
+            "pluginPolicy": pluginpolicy.for_admin(), "silentComputers": silent_computers(now),
             "projectsOn": settings.PROJECTS_ENABLED, "projectPrices": project_prices() if settings.PROJECTS_ENABLED else {},
             # projects whose key was revoked but whose numbers are kept: the Admin page offers to delete those numbers
             # dự án đã thu hồi khoá nhưng số liệu còn giữ: trang Quản trị cho xoá số liệu đó
@@ -1201,6 +1231,9 @@ def _raw_data(now: float) -> dict:
             # phiên bản của các máy còn gửi trong một ngày, mỗi máy một bản (gộp theo dấu phần cứng, như cột Plugin của /board):
             # nếu không, một bản cài bỏ lại trên máy đã cài lại hay thôi dùng sẽ cứ hiện phiên bản cũ của nó
             "pluginVersion": sorted({m["version"] for m in active_devices(r, now) if m["version"]}),
+            # why those computers are not on the newest plugin yet (installed, unverified, dismissed); empty when none said
+            # vì sao các máy đó chưa ở bản plugin mới nhất (installed, unverified, dismissed); trống khi không máy nào nói
+            "updateState": sorted({m["update"] for m in active_devices(r, now) if m.get("update")}),
             # cost per hour, last 24 hours, oldest first
             # chi phí từng giờ, 24 giờ gần nhất, cũ trước mới sau
             # most hours of most people are empty: 0.0 is given as it is, not rounded again (same number, same JSON)
@@ -1223,6 +1256,9 @@ def _raw_data(now: float) -> dict:
                 for k in range(3):
                     jobs24[k][i] += counts[k]
     return {"updatedAt": int(now * 1000), "usdRate": USD_RATE, "tasks24": jobs24, "tzOffsetHours": LOCAL_TZ.utcoffset(None).total_seconds() / 3600, "teamDays": _team_days(now), "people": out,
+            # the lowest plugin version the admin asks for (board/pluginpolicy.py); empty when none: a computer below it shows in red
+            # bản plugin thấp nhất quản trị yêu cầu (board/pluginpolicy.py); trống khi không có: máy thấp hơn hiện màu đỏ
+            "pluginMin": pluginpolicy.current()["minVersion"],
             # what ai-worker stopped or asked about across the team in the last 7 days, totals only
             # những gì ai-worker đã chặn hay hỏi trên cả team trong 7 ngày qua, chỉ số tổng
             "blocked7d": blocks_since(devices, this_hour - 7 * 24 + 1),

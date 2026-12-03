@@ -86,8 +86,11 @@
   // con số nằm trong chú thích, và bảng đầy đủ có mọi số bản
   function withVer(li, p) {
     var v = pluginOf(p)
-    if (!v || !verOlder(v, newestPlugin())) return li
-    var tag = document.createElement('span'); tag.className = 'ver old'; tag.textContent = t('Old plugin'); tag.title = 'v' + v
+    // below the lowest version the admin asks for, the tag turns red (the board sends pluginMin from 0.66.0)
+    // dưới bản thấp nhất quản trị yêu cầu thì nhãn chuyển đỏ (bảng gửi pluginMin từ 0.66.0)
+    var low = !!(data && data.pluginMin) && verOlder(v, data.pluginMin)
+    if (!v || (!low && !verOlder(v, newestPlugin()))) return li
+    var tag = document.createElement('span'); tag.className = low ? 'ver old low' : 'ver old'; tag.textContent = t('Old plugin'); tag.title = 'v' + v
     // a tap (a phone has no tooltip) or a click shows the number in its place, and another brings the words back
     // chạm (điện thoại không có chú thích) hay bấm thì hiện con số tại chỗ, chạm lần nữa thì về lại chữ
     tag.tabIndex = 0

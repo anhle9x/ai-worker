@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { buildHelp, skillLine } from '../hooks/help'
-import { claudeCandidate, isClaudeCodeVersion, findHostApp, parseLinuxHost, parseWindowsHost, hasSigningKeys, parseHash, parseSignatureResult, parseManifest, releaseKeys, shouldOfferUpdate } from '../hooks/update'
+import { claudeCandidate, isClaudeCodeVersion, findHostApp, parseLinuxHost, parseWindowsHost, hasSigningKeys, parseHash, parseSignatureResult, parseManifest, releaseKeys, shouldOfferUpdate, versionOlder, policyIn, autoInstallDue, AUTO_UPDATE_AFTER_MS } from '../hooks/update'
 import { WEBHOOK_BACKOFF_FIRST_MS, WEBHOOK_BACKOFF_MAX_MS, backoff, webhookDown, ROUTE_REST_FIRST_MS, ROUTE_REST_MAX_MS, ROUTE_TTL_DEFAULT_MS, ROUTE_TTL_MAX_MS, ROUTE_TTL_MIN_MS, receiverAllowed, receiverOutcome, routeFrom, routeRested, routeTarget } from '../hooks/team'
 import { BUSY_MAX_MS, DEVICE_ID_LENGTH, OPEN_MS, PACE_MAX_MS, PACE_MIN_MS, paceFrom, permissionPrompted, REFUSED_FIRST_MS, REFUSED_MAX_MS, buildMachineSummary, deviceKeyIn, refusalAfter, newDeviceId, hardwareMark, parseHardwareId, parseDefaultGateway, parseNeighborMac, parseLocate, placeHintAsked, routerMark, routerMarkAsked, sha256Hex, isLanIp, mergeShare, mergeTeam, parseLanIp, parseSessionFile, readShareConfig, summarySignature, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, answerModel, toQuota, quotaForecast, quotaWarning, spanLabel } from '../hooks/team'
 
@@ -288,6 +288,42 @@ test('a manifest is read strictly, and an old signed one cannot be replayed', ()
   // replayed
   // bị phát lại
   expect(shouldOfferUpdate(m, '1.1.0', 101)).toBe(false)
+})
+
+test('versions compare part by part as numbers', () => {
+  expect(versionOlder('0.50.22', '0.63.1')).toBe(true)
+  expect(versionOlder('0.9.0', '0.10.0')).toBe(true)
+  expect(versionOlder('0.63.1', '0.63.1')).toBe(false)
+  expect(versionOlder('0.64.0', '0.63.1')).toBe(false)
+  expect(versionOlder('0.63', '0.63.0')).toBe(false)
+  // nothing to compare: never counted as older
+  // không có gì để so: không bao giờ tính là cũ hơn
+  expect(versionOlder(undefined, '0.63.1')).toBe(false)
+  expect(versionOlder('0.63.1', '')).toBe(false)
+})
+
+test('the update policy is read from the answer to a send, and a wrong field is dropped', () => {
+  expect(policyIn(JSON.stringify({ ok: true, pluginPolicy: { minVersion: '0.63.1', autoUpdate: true } }))).toEqual({ minVersion: '0.63.1', autoUpdate: true })
+  expect(policyIn(JSON.stringify({ ok: true, pluginPolicy: null }))).toBeNull()
+  expect(policyIn(JSON.stringify({ ok: true }))).toBeUndefined()
+  expect(policyIn('not json')).toBeUndefined()
+  expect(policyIn(JSON.stringify({ pluginPolicy: { minVersion: '../x', autoUpdate: 'yes' } }))).toEqual({ minVersion: '', autoUpdate: false })
+})
+
+test('a new version goes in by itself only when the board allows it, the signature is good and a day has passed', () => {
+  const m = { version: '1.2.0', name: 'ai-worker-1.2.0.zip', sha256: HASH, date: 1_000_000 }
+  const day = m.date * 1000 + AUTO_UPDATE_AFTER_MS
+  const on = { minVersion: '', autoUpdate: true }
+  expect(autoInstallDue(m, on, true, day)).toBe(true)
+  expect(autoInstallDue(m, on, true, day - 1)).toBe(false)
+  expect(autoInstallDue(m, on, false, day)).toBe(false)
+  expect(autoInstallDue(m, { minVersion: '', autoUpdate: false }, true, day)).toBe(false)
+  expect(autoInstallDue(m, undefined, true, day)).toBe(false)
+})
+
+test('the reason a computer is behind travels with its summary only when there is one', () => {
+  expect(buildMachineSummary([], undefined, 1, { device: 'device-a', name: 'An', account: 'a@x', updateState: 'installed' }).updateState).toBe('installed')
+  expect(buildMachineSummary([], undefined, 1, { device: 'device-a', name: 'An', account: 'a@x' }).updateState).toBeUndefined()
 })
 
 test('a bad signature is not the same as a machine too old to check one', () => {

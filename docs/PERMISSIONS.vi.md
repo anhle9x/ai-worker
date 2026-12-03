@@ -56,6 +56,8 @@ Các trường mỗi vai nhận được cố định trong `server/board/views.
 | Cắt một máy (Thu hồi), hoặc cho nó ghi danh lại (Cho gửi lại) | `POST /admin/device-revoke`, `POST /admin/device-forget` | `admin` | Nhập lại OTP, hiệu lực 5 phút; ghi vào nhật ký Quản trị |
 | Cho một máy gửi từ mọi mạng, hoặc thôi cho | `POST /admin/device-roam` | `admin` | Nhập lại OTP, hiệu lực 5 phút; chỉ máy đang gửi bằng khoá riêng; ghi vào nhật ký Quản trị |
 | Đặt hoặc tắt máy chủ Gemma được báo cho máy nhân viên | `POST /admin/gemma-server` | `admin` | Nhập lại OTP, hiệu lực 5 phút; chỉ `https://`; ghi vào nhật ký Quản trị kèm địa chỉ cũ và mới |
+| Đặt bản plugin tối thiểu, việc tự cài bản mới và khi nào máy im lặng rời bảng | `POST /admin/plugin-policy` | `admin` | Nhập lại OTP, hiệu lực 5 phút; ghi vào nhật ký Quản trị kèm giá trị cũ và mới |
+| Xoá một máy im lặng khỏi bảng, cùng số liệu của nó | `POST /admin/device-delete` | `admin` | Nhập lại OTP, hiệu lực 5 phút; từ chối máy có gửi trong 12 phút vừa qua; ghi vào nhật ký Quản trị |
 | Kiểm một máy chủ Gemma trước khi lưu | `POST /admin/gemma-check` | `admin` | Chỉ đọc: hỏi địa chỉ đó mà không kèm khoá, và hỏi Ollama trên chính máy chủ danh sách mô hình; ghi vào nhật ký Quản trị |
 | Đặt tên địa điểm, đánh dấu nhóm bán hàng, nạp CSV gói Team | `POST /locations`, `/team-sale`, `/team-csv` | `admin` | Yêu cầu phải cùng nguồn trang |
 | Tạo, xoá, đổi vai tài khoản; kết thúc phiên | `POST /admin/accounts`, `/admin/sessions` | `admin` | Nhập lại OTP, có hiệu lực 5 phút |

@@ -76,6 +76,7 @@ Khung bên trong Telegram (`TELEGRAM_APP=1`) không gửi gì qua máy chủ c�
 | `models`, `subagents` | Số lượt theo từng model và từng trợ lý con |
 | `assistants`, `quota` | Trợ lý phụ nào đã cài; hạn mức sử dụng theo phần trăm |
 | `pluginVersion`, `updatedAt` | Phiên bản plugin và thời điểm của số liệu |
+| `updateState` | Từ 0.66.0, chỉ khi máy này đang chậm bản: vì sao. `installed` bản mới đã nằm trong thư mục plugin, chỉ còn app chạy bản cũ; `unverified` máy này không kiểm được chữ ký; `dismissed` người dùng đã bấm Để sau. Bảng hiện nó cùng số bản |
 | `seq` | Số của lần gửi: đồng hồ của plugin, hoặc hơn lần gửi trước một khi đồng hồ đã lùi (`nextSeq` trong `hooks/sendv2.ts`). Máy chủ xếp thứ tự các lần gửi của một máy theo số này trước `updatedAt`; nó được giữ trong bản ghi cho cửa sổ bên dưới, và như `updatedAt`, tự nó không bao giờ làm dòng phải ghi lại |
 | `tools` | Chỉ có trong báo cáo của bộ nối cho Codex, Cursor và Gemini CLI: với mỗi công cụ `codex`, `cursor`, `gemini` là ba số đếm phiên. Báo cáo có bảng này là báo cáo của bộ nối |
 
@@ -107,6 +108,7 @@ Câu trả lời cho mọi lần gửi, ở cả hai định dạng (plugin cũ 
 | `deviceKey` | Như trước: khoá riêng của máy này, khi máy gửi bằng khoá chung hoặc khoá sắp cũ |
 | `ingestUrls`, `ingestTtlMs` | Chỉ cho máy được chọn cho bộ nhận Go và gửi bằng khoá riêng: từ giờ gửi tới đâu, và trong bao lâu rồi mới hỏi lại `GET /ingest/route` ([RECEIVER.vi.md](RECEIVER.vi.md), "Máy nào gửi tới bộ nhận") |
 | `gemmaServer` | Chỉ cho máy gửi bằng khoá riêng, và trong câu trả lời cho `GET /ingest/route`: máy chủ Gemma đặt trên trang Quản trị (`url`, `model`), hoặc `null` khi không có, để máy bỏ máy chủ nó đang giữ. Địa chỉ đặt ngay trên máy thì thắng |
+| `pluginPolicy` | Từ khi quản trị lưu cài đặt cập nhật plugin trên trang Quản trị, kể cả trong câu trả lời cho `GET /ingest/route`: `minVersion` (bản thấp nhất quản trị yêu cầu; trống là không yêu cầu) và `autoUpdate` (bản mới có chữ ký tự cài, một ngày sau khi phát hành). Trước lần lưu đầu, câu trả lời không mang gì. Plugin trước 0.66.0 không đọc nó |
 
 ### Tổng theo từng người từng ngày
 

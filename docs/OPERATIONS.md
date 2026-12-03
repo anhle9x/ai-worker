@@ -209,6 +209,14 @@ Then run `install.sh` from the old `server/` folder, move `data/export/data/*` i
 2. Copy `server/` to the server and run `sudo bash install.sh`.
 3. Computers ask the server at most every 4 hours, then show an **Update** button.
 
+On the Admin page, **Plugin updates** (from 0.66.0):
+
+- **Lowest version**: a computer below it keeps a band above the prompt with only an **Update** button, and asks the server every 30 minutes. It still sends its numbers; on the board its version shows in red. Empty asks for none.
+- **Install updates automatically**: a signed version goes into the plugin folder by itself a day after it was released, never while Claude is working. The app is not closed: a band with a **Reopen** button stays until the person reopens it. Off by default.
+- **Hide silent computers after (days)**: 7 by default, 0 keeps them. **Silent computers** lists every computer quiet for more than a day; **Delete** takes one off the board now, with its numbers. After 30 days a silent computer is deleted by itself.
+
+A plugin before 0.66.0 reads none of this: such a computer has to be updated by hand once (`/update`).
+
 Rolling back the plugin: release the old code again under a new version number, signed. On a single computer, rename the `ai-worker.old` folder next to the plugin folder back to the plugin's name.
 
 ### Keys

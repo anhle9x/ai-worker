@@ -28,7 +28,8 @@ input:focus-visible,select:focus-visible,.qt-button:focus-visible{outline:2px so
 .qt-row>span{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
 .qt-steps{margin:12px 0 8px;padding-left:20px;line-height:1.55;font-size:13px}
 .qt-steps li{margin:2px 0}
-.qt-row input:not([type=date],[type=month]){flex:1 1 180px}
+.qt-row input:not([type=date],[type=month],[type=checkbox]){flex:1 1 180px}
+.qt-row input[type=checkbox]{flex:none;margin:0}
 .qt-date{display:grid;gap:2px}
 .qt-table{width:100%;border-collapse:collapse;font-size:12.5px}
 .qt-table th{text-align:left;color:var(--m);font-weight:400;padding:4px 8px 4px 0;border-bottom:1px solid var(--v)}

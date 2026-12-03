@@ -6,6 +6,7 @@
 // và tuyến của nó qua lần cập nhật.
 import type { Fetch, Store } from './io'
 import { gemmaServerIn } from './workers'
+import { policyIn } from './update'
 import { afterAnswer, packetFor, type SendState } from './sendv2'
 import {
   backoff, deviceKeyIn, FALLBACK_SPREAD_MS, paceFrom, receiverOutcome, refusalAfter, routeFrom, placeHintAsked, routerMarkAsked, routeRested, routeTarget, summarySignature,
@@ -21,6 +22,9 @@ export const DEVICE_KEY = 'deviceKey'
 /** The Gemma server the team board announced (workers.ts, gemmaServerIn); an address set on this computer beats it. */
 /** Máy chủ Gemma do bảng nhóm báo (workers.ts, gemmaServerIn); địa chỉ đặt trên máy này thắng nó. */
 export const GEMMA_BOARD_KEY = 'gemmaFromBoard'
+/** What the team board asks of the plugin (update.ts, policyIn): the lowest version it wants and whether a new one goes in by itself. */
+/** Điều bảng nhóm yêu cầu với plugin (update.ts, policyIn): bản thấp nhất nó muốn và bản mới có tự cài không. */
+export const POLICY_BOARD_KEY = 'policyFromBoard'
 /** The router mark as the server last turned it (true or false); absent until a server says. */
 /** Dấu router như máy chủ bật hay tắt lần cuối (true hay false); không có cho tới khi một máy chủ nói. */
 export const ROUTER_ASKED_KEY = 'routerMarkFromBoard'
@@ -125,7 +129,7 @@ export async function send(io: SendIo, target: SendTarget, mem: SendMem, summary
     // địa chỉ đã hết hạn: hỏi webhook giờ gửi tới đâu, việc này không ghi gì; không trả lời thì gửi tới webhook
     const asked = await io.fetch(`${webhook}/ingest/route${sendState?.v2 ? '?v=2' : ''}`, { method: 'GET', headers: { Authorization: `Bearer ${key}` } }).catch(() => undefined)
     route = (asked?.ok ? routeFrom(asked.text, webhook, ingestHosts, now, random) : null) ?? undefined
-    if (asked?.ok) await keepGemmaServer(store, asked.text)
+    if (asked?.ok) await keepAnnounced(store, asked.text)
     if (route) await store.set(ROUTE_KEY, route)
     else await store.delete(ROUTE_KEY).catch(() => undefined)
   }
@@ -188,7 +192,7 @@ export async function send(io: SendIo, target: SendTarget, mem: SendMem, summary
   if (refused.wait) await store.delete(REFUSED_KEY).catch(() => undefined)
   const given = deviceKeyIn(r.text)
   if (given) await store.set(DEVICE_KEY, given)
-  await keepGemmaServer(store, r.text)
+  await keepAnnounced(store, r.text)
   const routerAsked = routerMarkAsked(r)
   if (routerAsked !== undefined) await store.set(ROUTER_ASKED_KEY, routerAsked).catch(() => undefined)
   const placeAsked = placeHintAsked(r)
@@ -202,10 +206,13 @@ export async function send(io: SendIo, target: SendTarget, mem: SendMem, summary
   return { kind: 'sent', to: to && route ? 'receiver' : 'webhook', full: packet.full, needFull: !!after.needFull }
 }
 
-/** Keeps the Gemma server an answer announced, drops it when the answer says null, and keeps what is held when it says nothing. */
-/** Giữ máy chủ Gemma mà câu trả lời đã báo, bỏ nó khi câu trả lời ghi null, và giữ cái đang có khi không nói gì. */
-async function keepGemmaServer(store: Store, answer: string) {
+/** Keeps the Gemma server and the update policy an answer announced, drops each when the answer says null, and keeps what is held when it says nothing. */
+/** Giữ máy chủ Gemma và chính sách cập nhật mà câu trả lời đã báo, bỏ từng cái khi câu trả lời ghi null, và giữ cái đang có khi không nói gì. */
+async function keepAnnounced(store: Store, answer: string) {
   const g = gemmaServerIn(answer)
   if (g) await store.set(GEMMA_BOARD_KEY, g).catch(() => undefined)
   else if (g === null) await store.delete(GEMMA_BOARD_KEY).catch(() => undefined)
+  const p = policyIn(answer)
+  if (p) await store.set(POLICY_BOARD_KEY, p).catch(() => undefined)
+  else if (p === null) await store.delete(POLICY_BOARD_KEY).catch(() => undefined)
 }

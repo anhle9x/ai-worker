@@ -267,7 +267,7 @@ def clean_payload(d, now: float):
         return None
     out = {"v": 1, "device": d["device"], "updatedAt": min(updated_at, now_ms + 86_400_000)}
     _clean_seq(d, out, now_ms)
-    for field, limit in (("name", 120), ("account", 120), ("enteredAccount", 120), ("lanIp", 45), ("ip", 45), ("pluginVersion", 20)):
+    for field, limit in (("name", 120), ("account", 120), ("enteredAccount", 120), ("lanIp", 45), ("ip", 45), ("pluginVersion", 20), ("updateState", 20)):
         text = clean_text(d.get(field), limit)
         if text:
             out[field] = text
@@ -364,7 +364,7 @@ def _clean_again(d: dict, now: float):
         return None
     out = {"v": 1, "device": d["device"], "updatedAt": min(updated_at, now * 1000 + 86_400_000)}
     _clean_seq(d, out, now * 1000)
-    for field in ("name", "account", "enteredAccount", "lanIp", "ip", "pluginVersion"):
+    for field in ("name", "account", "enteredAccount", "lanIp", "ip", "pluginVersion", "updateState"):
         text = clean_text(d.get(field), _SET_AFTER[field]) if field in _SET_AFTER else d.get(field)
         if text:
             out[field] = text
@@ -571,7 +571,10 @@ def _steady(m: dict) -> tuple:
 # (see DeviceCache._write_state, late)
 # các trường cho biết máy là của ai và ở đâu: khi chúng đổi thì ghi ngay vào dòng devices, kể cả khi có bộ nhận
 # (xem DeviceCache._write_state, late)
-IDENTITY_FIELDS = ("device", "name", "account", "enteredAccount", "lanIp", "ip", "pluginVersion", "hardwareMark", "routerMark", "placeHint", "assistants")
+# why a computer is not on the newest plugin yet: installed and waiting for the app to open again, unable to check the signature, put off
+# vì sao một máy chưa ở bản plugin mới nhất: đã cài và chờ mở lại app, không kiểm được chữ ký, đã để sau
+UPDATE_STATES = ("installed", "unverified", "dismissed")
+IDENTITY_FIELDS = ("device", "name", "account", "enteredAccount", "lanIp", "ip", "pluginVersion", "updateState", "hardwareMark", "routerMark", "placeHint", "assistants")
 # how often state_loop writes the devices rows held back (see late)
 # state_loop ghi các dòng devices đang để sau bao lâu một lần (xem late)
 LATE_WRITE_SECONDS = 30
@@ -1061,6 +1064,25 @@ class DeviceCache:
             self._fresh()
             return [self.devices[k][1] for k in sorted(self.people.get(key, ()))]
 
+    def delete(self, device: str, now: float):
+        """Delete a silent computer from the tables, with its hours and days, and from the cache: True when it was deleted, False when it
+        sent in the last OFFLINE_SECONDS (a computer still sending only comes back), None when there is no such computer.
+        Xoá một máy im lặng khỏi các bảng, cùng các giờ và ngày của nó, và khỏi bộ nhớ đệm: True khi đã xoá, False khi nó có gửi trong
+        OFFLINE_SECONDS vừa qua (máy còn gửi thì chỉ quay lại), None khi không có máy đó."""
+        with self.lock:
+            db = self._fresh()
+            entry = self.devices.get(device)
+            if entry is None:
+                return None
+            if now - entry[0] < OFFLINE_SECONDS:
+                return False
+            with db.tx() as c:
+                devicestore.drop_devices(c, [device])
+            self._drop(device)
+            self.written.pop(device, None)
+            self.late.pop(device, None)
+            return True
+
     def all(self) -> list:
         """Every device seen in the last KEEP_DAYS days; older ones are deleted from the tables, with their hours and days, and the cache.
         Mọi máy đã gửi trong KEEP_DAYS ngày gần nhất; máy cũ hơn bị xoá khỏi các bảng, cùng giờ và ngày của nó, và khỏi bộ nhớ đệm."""
@@ -1455,6 +1477,14 @@ class IngestGate:
         self.swept_at = 0.0
         self.identities = {k: [a, n] for k, a, n in database.rows("SELECT device, account, name FROM identities")}
 
+    def forget(self, device: str) -> bool:
+        """Untie a computer from its person, so its next send enrols it as a new computer; whether it was tied.
+        Tháo một máy khỏi người của nó, để lần gửi sau ghi danh nó như máy mới; trả về máy có đang được gắn không."""
+        with self.lock:
+            with self.db.tx() as c:
+                gone = c.execute("DELETE FROM identities WHERE device = ?", (device,)).rowcount
+            return self.identities.pop(device, None) is not None or bool(gone)
+
     def _save(self, device: str) -> None:
         account, name = self.identities[device]
         with self.db.tx() as c:
@@ -1649,7 +1679,10 @@ def _build_person_row(group: list, now: float, today, since_7_days) -> dict:
         # từng máy riêng: biết phiên bản nào của máy nào, máy nào lâu không gửi
         if not connector:
             r["devices"].append({"ip": lan_ip or ip, "version": version if isinstance(version, str) and re.fullmatch(r"[0-9][0-9A-Za-z.+-]{0,19}", version) else "",
-                                 "at": m["updatedAt"], "mark": m.get("hardwareMark") or m.get("device") or "", "ipHistory": m.get("ipHistory") or []})
+                                 "at": m["updatedAt"], "mark": m.get("hardwareMark") or m.get("device") or "", "ipHistory": m.get("ipHistory") or [],
+                                 # why it is not on the newest plugin yet, as the plugin said (hooks/update.ts, UpdateState)
+                                 # vì sao nó chưa ở bản plugin mới nhất, như plugin nói (hooks/update.ts, UpdateState)
+                                 "update": m.get("updateState") if m.get("updateState") in UPDATE_STATES else ""})
         # 5-hour / 7-day quota of the account: take the newest reading among this person's devices
         # hạn mức 5 giờ / 7 ngày của tài khoản: lấy lần đọc mới nhất trong các máy của người này
         quota = filter_quota(m.get("quota"), now)
@@ -1758,8 +1791,16 @@ def group_by_person(devices: list, now: float) -> list:
     today = datetime.fromtimestamp(now, LOCAL_TZ).date()
     since_7_days = today - timedelta(days=6)
     groups = {}
+    # a computer silent longer than the admin set (Admin page, board/pluginpolicy.py) leaves the board until it sends again
+    # máy im lặng lâu hơn mức quản trị đặt (trang Quản trị, board/pluginpolicy.py) rời bảng cho tới khi gửi lại
+    # imported here: board.pluginpolicy reads its store through board.stores, which imports this module
+    # nhập ở đây: board.pluginpolicy đọc kho của nó qua board.stores, vốn nhập module này
+    from board import pluginpolicy
+    hide_after = pluginpolicy.hide_after_seconds()
     for m in devices:
         if not isinstance(m, dict) or m.get("v") != 1 or not isinstance(m.get("updatedAt"), (int, float)):
+            continue
+        if hide_after and now - m["updatedAt"] / 1000 > hide_after:
             continue
         groups.setdefault(person_key(m), []).append(m)
     # rows of people no longer there are dropped on a build of the whole board, not on the build of one person after a send

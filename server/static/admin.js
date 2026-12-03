@@ -13,6 +13,7 @@
     'plugin-msi': tx('Downloaded the staff plugin installer'), 'tv-request-code': tx('Screen asked for code'), 'tv-refused': tx('Code request refused'), 'tv-view': tx('Viewed screen request'), 'tv-approve': tx('Approved screen'), 'tv-joined': tx('Screen joined board'), 'tv-revoke': tx('Revoked screen'), 'tv-self-exit': tx('Screen exited by itself'), 'tv-unpaired-itself': tx('Paired device unpaired itself'), 'tv-reload': tx('Reloaded screen remotely'), 'tv-rename': tx('Renamed screen'), 'tv-ip-changed': tx('Screen changed IP'), 'tv-renewed': tx('Renewed screen'),
     'tv-revoked-key-used': tx('Revoked device asked again'), 'telegram-seal': tx('Sent the day\'s fingerprint to Telegram'), 'mcp-rate-limited': tx('Key for an AI tool asked too often'),
     'device-revoked': tx('Revoked a computer\'s key'), 'device-forgotten': tx('Let a computer enrol again'),
+    'device-deleted': tx('Deleted a silent computer'), 'plugin-policy': tx('Changed the plugin update settings'),
     'device-roaming-on': tx('Let a computer send from any network'), 'device-roaming-off': tx('Kept a computer to the office network'),
     'location-auto-join': tx('A network joined a location by itself'), 'location-auto-new': tx('A location was found by itself'), 'telegram-new-place': tx('Told admins of a network with no location'), 'device-secret-rotated': tx('Renewed the secret of the computers\' keys'), 'menubar-pair-failed': tx('Menu bar pairing failed'), 'menubar-pair-refused': tx('Menu bar pairing refused'), 'menubar-self-pair': tx('Paired a menu bar app'), 'menubar-app-update': tx('A menu bar app downloaded its update'), 'project-rate-limited': tx('Key for an AI project sent too often'), 'telegram-alert': tx('Sent an alert to Telegram'), 'telegram-alerts-on': tx('Turned alerts on for a chat'), 'telegram-alerts-off': tx('Turned alerts off for a chat'), 'telegram-rate-limited': tx('Telegram chat asked too often'), 'telegram-stop': tx('A chat stopped the bot'),
     'tunnel-invite': tx('Made a remote access invite'), 'tunnel-invite-fetched': tx('A computer took its remote access invite'), 'tunnel-enroll': tx('A computer joined remote access'),
@@ -465,6 +466,85 @@
       ]
       for (const [line, warn] of lines) p.append(o('div', warn ? 'qt-hint' : 'qt-row', line))
     }
+    return p
+  }
+
+  // Plugin updates: the lowest version the admin asks for, whether a signed new version goes in by itself, and when a silent computer
+  // leaves the board. Each computer hears of it at its next send. Saving needs the OTP again.
+  // Cập nhật plugin: bản thấp nhất quản trị yêu cầu, bản mới có chữ ký có tự cài không, và khi nào máy im lặng rời bảng. Mỗi máy nghe
+  // được ở lần gửi kế tiếp. Lưu phải nhập lại OTP.
+  let policyDraft = null
+  function updatesSection() {
+    const g = snapshot.pluginPolicy || { minVersion: '', autoUpdate: false, hideAfterDays: 7 }
+    const v = policyDraft || g
+    const p = section(tx('Plugin updates'), tx('Each computer hears of a change at its next send. Computers below the lowest version still send their numbers.'))
+    if (g.setAt) p.append(o('div', 'qt-row', tx('Set by {by} at {at}.', { by: g.setBy || '?', at: dateTime(g.setAt) })))
+    const minRow = o('label', 'qt-row')
+    const min = o('input')
+    min.placeholder = '0.63.1'
+    min.maxLength = 20
+    min.value = v.minVersion || ''
+    min.setAttribute('aria-label', tx('Lowest version'))
+    minRow.append(o('span', '', tx('Lowest version')), min)
+    p.append(minRow, o('div', 'qt-hint', tx('Leave it empty to ask for none. A computer below it gets a band above the prompt with only an Update button, until it updates.')))
+    const autoRow = o('label', 'qt-row')
+    const auto = o('input')
+    auto.type = 'checkbox'
+    auto.checked = !!v.autoUpdate
+    autoRow.append(auto, o('span', '', tx('Install updates automatically')))
+    p.append(autoRow, o('div', 'qt-hint', tx('A signed version goes in by itself a day after it was released, never while Claude is working. The app is not closed: the person sees a Reopen button and presses it when they are ready.')))
+    const daysRow = o('label', 'qt-row')
+    const days = o('input')
+    days.type = 'number'
+    days.min = '0'
+    days.max = '29'
+    days.value = String(v.hideAfterDays ?? 7)
+    days.setAttribute('aria-label', tx('Hide silent computers after (days)'))
+    daysRow.append(o('span', '', tx('Hide silent computers after (days)')), days)
+    p.append(daysRow, o('div', 'qt-hint', tx('A computer that sent nothing for this many days leaves the board until it sends again; 0 keeps it. After 30 days it is deleted by itself.')))
+    const keep = () => { policyDraft = { minVersion: min.value, autoUpdate: auto.checked, hideAfterDays: days.value } }
+    for (const x of [min, auto, days]) x.addEventListener('input', keep)
+    auto.addEventListener('change', keep)
+    const row = o('div', 'qt-row')
+    row.append(button(tx('Save'), () => {
+      const body = { minVersion: min.value.trim(), autoUpdate: auto.checked, hideAfterDays: Number(days.value) }
+      post('/admin/plugin-policy', body, () => {
+        policyDraft = null
+        toast(tx('Saved'))
+      })
+    }, 'qt-button primary'))
+    p.append(row)
+    return p
+  }
+
+  // Computers that sent nothing for more than a day: the longest silent first. Deleting one takes it off the board now, with its numbers.
+  // Máy không gửi gì quá một ngày: máy im lâu nhất trước. Xoá một máy là đưa nó khỏi bảng ngay, cùng số liệu của nó.
+  function silentSection() {
+    const s = snapshot.silentComputers || { total: 0, computers: [] }
+    const p = section(tx('Silent computers'), tx('Computers that sent nothing for more than a day. If a deleted computer sends again, it comes back as a new one.'))
+    if (!s.computers.length) {
+      p.append(o('div', 'qt-row', tx('No silent computers.')))
+      return p
+    }
+    const board = o('table', 'qt-table small')
+    const head = o('tr')
+    for (const c of [tx('Person'), tx('Computer'), tx('Last sent'), tx('Plugin'), tx('State'), '']) head.append(o('th', '', c))
+    board.append(head)
+    for (const x of s.computers) {
+      const who = x.name || x.account || '—'
+      const act = o('td', 'qt-action')
+      act.append(button(tx('Delete'), () => {
+        if (confirm(tx('Delete {device} of {name} from the board, with its numbers? This cannot be undone. If it sends again, it comes back as a new computer.', { device: x.device, name: who }))) {
+          post('/admin/device-delete', { device: x.device }, () => toast(tx('Deleted {device}', { device: x.device })))
+        }
+      }))
+      const state = (x.hidden ? tx('Hidden from the board') : tx('On the board')) + ' · ' + tx('deleted by itself on {date}', { date: dateTime(x.deleteAt) })
+      const h = o('tr')
+      h.append(o('td', '', who), o('td', '', x.device), o('td', '', dateTime(x.lastSeenAt)), o('td', '', x.pluginVersion ? 'v' + x.pluginVersion : '—'), o('td', '', state), act)
+      board.append(h)
+    }
+    p.append(addLabel(board))
+    if (s.total > s.computers.length) p.append(o('small', '', tx('Showing {shown} of {total}.', { shown: s.computers.length, total: s.total })))
     return p
   }
 
@@ -1165,7 +1245,7 @@
     if (snapshot.olderHours && snapshot.olderHours.hours > 0) {
       column.append(o('div', 'qt-hint', tx('Since this server started, {hours} hours sent by {computers} computers came older than the numbers already kept and were left out: a send that arrived late, or a computer whose clock went back. The newer numbers stay, so nothing is lost. If the count keeps growing, check the clock of those computers.', { hours: snapshot.olderHours.hours, computers: snapshot.olderHours.computers })))
     }
-    column.append(accountsSection(), tvSection(), computersSection(), gemmaSection(), ...(snapshot.projectsOn ? [projectsSection()] : []), ...(snapshot.mcpCalls.length ? [mcpCallsSection()] : []), ...(snapshot.pluginMsi ? [pluginSection()] : []), menubarSection(), ...(snapshot.tunnel && (snapshot.tunnel.ready || snapshot.tunnel.devices.length) ? [remoteSection()] : []), locationsSection(), teamSection(), sessionsSection(), ...(snapshot.blocked7d ? [blockedSection()] : []), ...((snapshot.delegations || []).length ? [delegationsSection()] : []), auditSection())
+    column.append(accountsSection(), tvSection(), computersSection(), silentSection(), updatesSection(), gemmaSection(), ...(snapshot.projectsOn ? [projectsSection()] : []), ...(snapshot.mcpCalls.length ? [mcpCallsSection()] : []), ...(snapshot.pluginMsi ? [pluginSection()] : []), menubarSection(), ...(snapshot.tunnel && (snapshot.tunnel.ready || snapshot.tunnel.devices.length) ? [remoteSection()] : []), locationsSection(), teamSection(), sessionsSection(), ...(snapshot.blocked7d ? [blockedSection()] : []), ...((snapshot.delegations || []).length ? [delegationsSection()] : []), auditSection())
     root.replaceChildren(head, notice, column)
   }
 

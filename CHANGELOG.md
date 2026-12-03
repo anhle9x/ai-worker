@@ -2,6 +2,13 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.66.0 - 2026-12-03
+
+### Added
+- The Admin page has **Plugin updates**: a **Lowest version**, **Install updates automatically** and **Hide silent computers after (days)**, saved with the OTP typed again and written in the Admin log (`POST /admin/plugin-policy`). Each computer hears of it in the answer to its next send (`pluginPolicy`, only once a policy was saved). A plugin below the lowest version keeps a band above the prompt with only an **Update** button and looks for the new version every 30 minutes; it still sends its numbers, and the board shows its version in red with the reason in the tooltip. With the automatic update on (off by default), a signed version goes into the plugin folder by itself a day after it was released, never while Claude is working, and the app is not closed: a band with a **Reopen** button stays above the prompt until the person reopens Claude. The same band follows an `/update` the person chose to reopen later. Plugins before this version read none of it and need one `/update` by hand.
+- The plugin tells the board why a computer is behind (`updateState`: `installed`, waiting for Claude to be reopened; `unverified`, cannot check the signature; `dismissed`, put off with Later); the board, the menu bar window and the text board show it with the old version.
+- A computer that sent nothing for 7 days (set on the Admin page, 0 keeps it) leaves the board until it sends again; it is still deleted by itself after 30 days. **Silent computers** on the Admin page lists every computer quiet for more than a day, and **Delete** takes one off the board now with its hours and days (`POST /admin/device-delete`, refused for a computer that sent in the last 12 minutes). If it sends again it comes back as a new computer.
+
 ## 0.65.2 - 2026-12-02
 
 ### Changed

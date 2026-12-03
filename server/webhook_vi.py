@@ -425,6 +425,11 @@ VI = {
     "invalid computer": "mã máy không hợp lệ",
     "This computer has no key to revoke": "Máy này chưa có khoá để thu hồi",
     "Only a computer sending with its own key can send from any network": "Chỉ máy đang gửi bằng khoá riêng mới được gửi từ mọi mạng",
+    "This computer is not on the board": "Máy này không có trên bảng",
+    "This computer is still sending: only a silent computer can be deleted": "Máy này vẫn đang gửi: chỉ xoá được máy đã im lặng",
+    "The version must look like 0.63.1": "Số bản phải có dạng 0.63.1",
+    "The number of days must be from 0 to {n}": "Số ngày phải từ 0 tới {n}",
+    "Below the lowest version the admin asks for ({version})": "Thấp hơn bản tối thiểu quản trị yêu cầu ({version})",
     # remote access (board/tunnel.py) / truy cập từ xa (board/tunnel.py)
     "Give the computer a name": "Hãy đặt tên cho máy",
     "Invalid request": "Yêu cầu không hợp lệ",

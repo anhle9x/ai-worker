@@ -217,6 +217,8 @@ footer{justify-content:flex-end}
 .ver{flex:none;font-size:11px;line-height:16px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .ver.old{color:#9a6400;font-weight:600;cursor:pointer;-webkit-user-select:none;user-select:none}
 @media (prefers-color-scheme:dark){.ver.old{color:#ffc24b}}
+.ver.old.low{color:#c4314b}
+@media (prefers-color-scheme:dark){.ver.old.low{color:#ff5a7a}}
 li.auth .dot{background:var(--bad)} li.auth .val{color:var(--bad)} li.auth .bar i.w{background:var(--bad)}
 /* the app's version in Settings: the number on one line, a newer version with Download under it, then Check for updates and What's new */
 /* số bản của app trong Cài đặt: con số một dòng, bản mới hơn kèm Tải về bên dưới, rồi Kiểm tra bản mới và Có gì mới */

@@ -216,7 +216,9 @@ class Receiver(unittest.TestCase):
                 if rng.random() < 0.05:
                     m.pop("updatedAt")
                 devs.append(m)
-            want = {r["key"]: views.branch_of(r, branches) for r in devices.group_by_person(devs, time.time())}
+            # a moment just after the sends: a computer silent for days would leave the board (board/pluginpolicy.py)
+            # một thời điểm ngay sau các lần gửi: máy im lặng nhiều ngày sẽ rời bảng (board/pluginpolicy.py)
+            want = {r["key"]: views.branch_of(r, branches) for r in devices.group_by_person(devs, 4.0)}
             got = {key: views.branch_of(r, branches) for key, r in devices.branch_facts(devs).items()}
             self.assertEqual(got, want)
 

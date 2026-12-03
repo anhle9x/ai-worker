@@ -1346,8 +1346,14 @@
           const ver = pluginOf(p)
           if (ver) {
             const v = o('b', 'o-ver', 'v' + ver)
-            v.style.color = verOlder(ver, latestPlugin) ? COLORS.yellow : COLORS.muted
-            if (verOlder(ver, latestPlugin)) v.title = tx('Older than the newest plugin in the team ({version})', { version: latestPlugin })
+            // below the lowest version the admin asks for: red; only older than the team's newest: yellow; with the reason the computer gave
+            // dưới bản thấp nhất quản trị yêu cầu: đỏ; chỉ cũ hơn bản mới nhất trong nhóm: vàng; kèm lý do máy đã báo
+            const belowMin = snapshot.pluginMin && verOlder(ver, snapshot.pluginMin)
+            v.style.color = belowMin ? COLORS.red : verOlder(ver, latestPlugin) ? COLORS.yellow : COLORS.muted
+            const reasons = { installed: tx('installed, waiting for Claude to be reopened'), unverified: tx('this computer cannot check the signature'), dismissed: tx('put off by the person') }
+            const late = (p.updateState || []).map(x => reasons[x]).filter(Boolean).join(', ')
+            if (belowMin) v.title = tx('Below the lowest version the admin asks for ({version})', { version: snapshot.pluginMin }) + (late ? ': ' + late : '')
+            else if (verOlder(ver, latestPlugin)) v.title = tx('Older than the newest plugin in the team ({version})', { version: latestPlugin }) + (late ? ': ' + late : '')
             n.append(v)
           }
           r.append(d, n, pc, b, s)

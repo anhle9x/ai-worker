@@ -56,6 +56,8 @@ The fields each role receives are fixed in `server/board/views.py` (`COMMON_FIEL
 | Cut a computer off (Revoke), or let it enrol again (Let back) | `POST /admin/device-revoke`, `POST /admin/device-forget` | `admin` | Re-enter OTP, valid 5 minutes; written in the Admin log |
 | Let a computer send from any network, or take it back | `POST /admin/device-roam` | `admin` | Re-enter OTP, valid 5 minutes; only a computer sending with its own key; written in the Admin log |
 | Set or turn off the Gemma server the staff computers are told of | `POST /admin/gemma-server` | `admin` | Re-enter OTP, valid 5 minutes; `https://` only; written in the Admin log with the old and the new address |
+| Set the lowest plugin version, the automatic update and when a silent computer leaves the board | `POST /admin/plugin-policy` | `admin` | Re-enter OTP, valid 5 minutes; written in the Admin log with the old and the new values |
+| Delete a silent computer from the board, with its numbers | `POST /admin/device-delete` | `admin` | Re-enter OTP, valid 5 minutes; refused for a computer that sent in the last 12 minutes; written in the Admin log |
 | Check a Gemma server before saving it | `POST /admin/gemma-check` | `admin` | Reads only: asks the address with no key and Ollama on the server itself for its models; written in the Admin log |
 | Name locations, mark the sales team, load the Team CSV | `POST /locations`, `/team-sale`, `/team-csv` | `admin` | Same-origin request |
 | Create, delete, change role of accounts; end sessions | `POST /admin/accounts`, `/admin/sessions` | `admin` | Re-enter OTP, valid 5 minutes |

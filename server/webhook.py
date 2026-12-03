@@ -93,7 +93,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, NamedTuple, Optional
 from urllib.parse import parse_qs, quote, urlparse
 
-from board import assets, chat, db, gemma, mcp, packages, projects, receiver, settings, tgapp, tunnel
+from board import assets, chat, db, gemma, mcp, packages, pluginpolicy, projects, receiver, settings, tgapp, tunnel
 from board.assets import RELEASE_NAME_RE, STATIC_DIR, STATIC_FILES, has_3d_page
 from board.devicekeys import DEVICE_KEYS, PREFIX
 from board.devices import BOOT_ID, DEVICES, NEED_FULL, SAVED, SEND_PACE, clean_delegations, clean_payload, key_matches, person_key, refuse_constant, save_ingest, send_kind, state_loop
@@ -1232,6 +1232,9 @@ class Handler(BaseHTTPRequestHandler):
         # máy có khoá riêng được báo máy chủ Gemma quản trị đã đặt (hoặc null khi đã bỏ); khoá chung thì không dùng được nó
         if claims is not None:
             answer.update(gemma.for_computer())
+        # what the admin asks of the plugin: the lowest version and whether a signed new version goes in by itself (board/pluginpolicy.py)
+        # điều quản trị yêu cầu với plugin: bản thấp nhất và bản mới có chữ ký có tự cài không (board/pluginpolicy.py)
+        answer.update(pluginpolicy.for_computer())
         self.reply(200, answer)
 
     def get_ingest_route(self, y: "RequestCtx") -> None:
@@ -1248,7 +1251,7 @@ class Handler(BaseHTTPRequestHandler):
         route = receiver.ingest_route(claims["device"]) if v2 else None
         # a computer sending to the Go receiver hears of the Gemma server here, since the receiver's answers do not carry it
         # máy đang gửi tới bộ nhận Go được báo máy chủ Gemma ở đây, vì câu trả lời của bộ nhận không mang nó
-        self.reply(200, {**(route or {"ingestUrls": [], "ingestTtlMs": settings.RECEIVER_INGEST_TTL_SECONDS * 1000}), **gemma.for_computer()})
+        self.reply(200, {**(route or {"ingestUrls": [], "ingestTtlMs": settings.RECEIVER_INGEST_TTL_SECONDS * 1000}), **gemma.for_computer(), **pluginpolicy.for_computer()})
 
     def get_gemma_auth(self, y: "RequestCtx") -> None:
         """Whether this computer may use Gemma on the company's server, asked by Caddy (forward_auth) in front of Ollama with the head of
@@ -1616,6 +1619,23 @@ class Handler(BaseHTTPRequestHandler):
                     # cho máy quay lại: ở lần gửi sau nó ghi danh lại bằng khoá chung, như một máy mới
                     DEVICE_KEYS.forget(device)
                     details = {"action": "device-forgotten", "device": device, "personName": name, "personAccount": account}
+            elif self.path == "/admin/device-delete":
+                # a silent computer leaves the board now, with its hours and days; if it sends again it comes back as a new computer
+                # máy im lặng rời bảng ngay, cùng các giờ và ngày của nó; nếu nó gửi lại thì quay lại như một máy mới
+                device = str(body.get("device") or "")
+                if not re.fullmatch(r"device-[a-z0-9]{1,40}", device):
+                    raise ValueError(tx("invalid computer"))
+                account, name = INGEST_GATE.identities.get(device, ["", ""])
+                gone = DEVICES.delete(device, time.time())
+                if gone is None:
+                    raise ValueError(tx("This computer is not on the board"))
+                if gone is False:
+                    raise ValueError(tx("This computer is still sending: only a silent computer can be deleted"))
+                INGEST_GATE.forget(device)
+                DEVICE_KEYS.forget(device)
+                details = {"action": "device-deleted", "device": device, "personName": name, "personAccount": account}
+            elif self.path == "/admin/plugin-policy":
+                details = pluginpolicy.set_policy(body, user, time.time())
             elif self.path == "/admin/tunnel-invite":
                 # only for a menu bar computer this admin paired themself, and only while the root service runs
                 # chỉ cho máy thanh menu do chính quản trị này ghép, và chỉ khi dịch vụ root đang chạy
@@ -2163,6 +2183,8 @@ POST_ROUTES = {
     "/admin/project-delete": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True, projects=True),
     "/admin/device-revoke": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     "/admin/device-forget": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
+    "/admin/device-delete": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
+    "/admin/plugin-policy": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     # let one computer send numbers and fetch updates from any network, or take that back (OFFICE_NETS)
     # cho một máy gửi số liệu và tải bản cập nhật từ mọi mạng, hoặc thôi cho (OFFICE_NETS)
     "/admin/device-roam": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),

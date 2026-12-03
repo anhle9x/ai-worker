@@ -7,6 +7,7 @@
 import type { BlockKind, Delegation, Ledger, Spend, TeamState, Quota, WaitReason } from '../types'
 import { LEDGER_HOURS } from './edits'
 import { tx } from './lang'
+import type { UpdateState } from './update'
 
 /** The `chiaSe` block of config.js, as an admin fills it in on each machine. */
 /** Khối `chiaSe` của config.js, do người quản trị điền trên từng máy. */
@@ -143,6 +144,8 @@ export type MachineSummary = {
   /** The plugin's version on this machine: the board shows who has not updated. */
   /** Phiên bản plugin trên máy này: bảng hiện ai chưa cập nhật. */
   pluginVersion?: string
+  /** Why this computer is not on the newest plugin yet (update.ts, UpdateState); absent when nothing is pending. */
+  updateState?: UpdateState
   /** One-way hash of the computer's own hardware id: a reinstalled plugin gets a new `device` but the same mark. */
   /** Dấu phần cứng của máy đã băm một chiều: cài lại plugin có `device` mới nhưng vẫn cùng dấu. */
   hardwareMark?: string
@@ -495,7 +498,7 @@ export function buildMachineSummary(
   sessions: readonly (TeamState & { seenAt?: number })[],
   ledger: Ledger | undefined,
   now: number,
-  who: { device: string; name: string; account: string; lanIp?: string; enteredAccount?: string; assistants?: Assistants; pluginVersion?: string; hardwareMark?: string; routerMark?: string; placeHint?: number },
+  who: { device: string; name: string; account: string; lanIp?: string; enteredAccount?: string; assistants?: Assistants; pluginVersion?: string; updateState?: UpdateState; hardwareMark?: string; routerMark?: string; placeHint?: number },
   delegations: readonly Delegation[] = [],
 ): MachineSummary {
   const fromHour = Math.floor(now / 3_600_000) - LEDGER_HOURS
@@ -537,10 +540,11 @@ export function buildMachineSummary(
       c[j.worker]++
     }
   }
-  const { lanIp, enteredAccount, assistants, pluginVersion, hardwareMark, routerMark, placeHint, ...id } = who
+  const { lanIp, enteredAccount, assistants, pluginVersion, updateState, hardwareMark, routerMark, placeHint, ...id } = who
   return {
     v: 1, ...id, ...(lanIp ? { lanIp } : {}), ...(enteredAccount ? { enteredAccount } : {}), ...(assistants ? { assistants } : {}), ...(quota ? { quota } : {}),
     ...(pluginVersion ? { pluginVersion } : {}),
+    ...(updateState ? { updateState } : {}),
     ...(hardwareMark ? { hardwareMark } : {}),
     ...(routerMark ? { routerMark } : {}),
     ...(placeHint !== undefined ? { placeHint } : {}),

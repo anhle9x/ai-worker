@@ -76,6 +76,7 @@ The window inside Telegram (`TELEGRAM_APP=1`) sends nothing through Telegram's s
 | `models`, `subagents` | Counts per model and per helper agent |
 | `assistants`, `quota` | Which helper assistants are set up; usage limit windows in percent |
 | `pluginVersion`, `updatedAt` | Plugin version and time of the numbers |
+| `updateState` | From 0.66.0, only while this computer is behind: why. `installed` the new version is in the plugin folder and only the app still runs the old one; `unverified` this computer cannot check the signature; `dismissed` the person chose Later. The board shows it with the version |
 | `seq` | The number of the send: the plugin's clock, or one more than its last send when the clock went back (`nextSeq` in `hooks/sendv2.ts`). The server orders a computer's sends by it before `updatedAt`; it is kept in the record for the window below, and like `updatedAt` never makes the row written again by itself |
 | `tools` | Only in a report from the connector for Codex, Cursor and Gemini CLI: for each of `codex`, `cursor`, `gemini`, the three session counts. A report with this table is a connector report |
 
@@ -107,6 +108,7 @@ The answer to every send, in both formats (an older plugin reads only `ok` and `
 | `deviceKey` | As before: this computer's own key, when it sent with the shared key or its key is getting old |
 | `ingestUrls`, `ingestTtlMs` | Only to a computer chosen for the Go receiver and sending with its own key: where to send from now on, and for how long before asking `GET /ingest/route` again ([RECEIVER.md](RECEIVER.md), "Which computers send to the receiver") |
 | `gemmaServer` | Only to a computer sending with its own key, and in the answer to `GET /ingest/route`: the Gemma server set on the Admin page (`url`, `model`), or `null` when there is none, so the computer drops one it held. An address set on the computer itself wins |
+| `pluginPolicy` | Once an admin saved the plugin update settings on the Admin page, also in the answer to `GET /ingest/route`: `minVersion` (the lowest version the admin asks for; empty for none) and `autoUpdate` (a signed new version goes in by itself, a day after it was released). Before the first save the answer carries nothing. A plugin before 0.66.0 does not read it |
 
 ### Totals per person per day
 

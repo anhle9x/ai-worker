@@ -209,6 +209,14 @@ Sau đó chạy `install.sh` từ thư mục `server/` cũ, dời `data/export/d
 2. Chép `server/` lên máy chủ và chạy `sudo bash install.sh`.
 3. Các máy hỏi máy chủ nhiều nhất 4 giờ một lần, rồi hiện nút **Cập nhật**.
 
+Trên trang Quản trị, mục **Cập nhật plugin** (từ 0.66.0):
+
+- **Bản tối thiểu**: máy thấp hơn bản này có dòng nhắc cố định trên ô gõ lệnh, chỉ có nút **Cập nhật**, và hỏi máy chủ mỗi 30 phút. Máy vẫn gửi số liệu; trên bảng, số bản của nó hiện màu đỏ. Để trống là không yêu cầu.
+- **Tự động cài bản mới**: bản có chữ ký tự vào thư mục plugin một ngày sau khi phát hành, không cài lúc Claude đang làm. App không bị đóng: dòng nhắc kèm nút **Mở lại** ở lại cho tới khi người dùng mở lại app. Mặc định tắt.
+- **Ẩn máy im lặng sau (ngày)**: mặc định 7, 0 là không ẩn. Mục **Máy im lặng** liệt kê mọi máy im quá một ngày; **Xoá** đưa một máy khỏi bảng ngay, cùng số liệu của nó. Sau 30 ngày máy im lặng tự bị xoá.
+
+Plugin trước 0.66.0 không đọc những điều này: máy như vậy phải cập nhật tay một lần (`/update`).
+
 Quay về bản cũ: phát hành lại code cũ với số phiên bản mới, có ký. Trên riêng một máy: đổi tên thư mục `ai-worker.old` cạnh thư mục plugin về lại tên của plugin.
 
 ### Khoá
