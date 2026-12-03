@@ -1096,7 +1096,7 @@ def admin_data(now: float, cookie: str, month: str) -> dict:
             "pluginDmg": bool(packages.plugin_staff_file("mac")), "pluginDeb": bool(packages.plugin_staff_file("ubuntu")),
             # asking the board from Telegram: whether it is turned on, and what the bot process last said about itself
             # hỏi bảng qua Telegram: có đang bật không, và tiến trình bot nói gì gần nhất về chính nó
-            "telegramAsk": dict(TELEGRAM_BOT.read(), on=settings.TELEGRAM_ASK_ENABLED, app=settings.TELEGRAM_APP_ENABLED),
+            "telegramAsk": dict(TELEGRAM_BOT.read(), on=settings.TELEGRAM_ASK_ENABLED, app=settings.TELEGRAM_APP_ENABLED, protect=telegram_protected()),
             # computers with a key of their own: who they belong to, when the key was issued, whether it was revoked
             # máy có khoá riêng: của ai, cấp khoá lúc nào, đã bị thu hồi chưa
             "computerKeys": computer_keys(now),
@@ -1131,6 +1131,11 @@ def receiver_lag(now: float):
 def revoked_projects() -> list:
     from board import projects
     return [{"id": k, "name": v} for k, v in sorted(projects.revoked(time.time()).items(), key=lambda kv: kv[1].lower())]
+
+
+def telegram_protected() -> bool:
+    from board.chat import protected
+    return protected()
 
 
 def gemma_server() -> dict:

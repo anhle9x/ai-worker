@@ -834,10 +834,10 @@ class RoutePermissions(unittest.TestCase):
     POST_ADMIN = ("/locations", "/team-csv", "/team-sale", "/admin/confirm", "/admin/accounts", "/admin/sessions",
                      "/admin/tv-view", "/admin/tv-approve", "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-reload", "/admin/tv-app",
                      "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam", "/admin/gemma-server", "/admin/gemma-check",
-                     "/admin/device-delete", "/admin/plugin-policy", "/admin/tunnel-invite", "/admin/tunnel-revoke")
+                     "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/tunnel-invite", "/admin/tunnel-revoke")
     NEEDS_OTP_CONFIRM = ("/admin/accounts", "/admin/sessions", "/admin/tv-view", "/admin/tv-approve",
                         "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-app", "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam",
-                        "/admin/gemma-server", "/admin/device-delete", "/admin/plugin-policy", "/admin/tunnel-invite", "/admin/tunnel-revoke")
+                        "/admin/gemma-server", "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/tunnel-invite", "/admin/tunnel-revoke")
 
     @classmethod
     def setUpClass(cls):
@@ -2538,9 +2538,14 @@ class TelegramAsk(unittest.TestCase):
         raw = msg if isinstance(msg, (str, bytes)) else json.dumps(msg)
         status, b = self.call("POST", "/bot/telegram", raw, Authorization="Bearer " + (self.KEY if key is None else key), **headers)
         try:
-            return status, json.loads(b)
+            d = json.loads(b)
         except ValueError:
             return status, None
+        # every answer also says whether the bot protects its messages: kept apart, so the tests compare what is sent
+        # mọi câu trả lời còn nói bot có bảo vệ tin không: tách riêng, để bài test so thứ được gửi
+        if isinstance(d, dict) and status == 200:
+            self.protect_said = d.pop("protect", None)
+        return status, d
 
     def say(self, text, who=None, **more):
         status, d = self.bot(dict({"from": who or self.HOA, "chat": "private", "username": "hoa_ql", "lang": "en", "text": text}, **more))
@@ -3143,7 +3148,24 @@ class TelegramAsk(unittest.TestCase):
         settings.TELEGRAM_ASK_ENABLED = False
         stores.TELEGRAM_BOT.__init__()
         d = json.loads(self.call("GET", "/admin/data", Cookie="session=tok-tg-adm")[1])
-        self.assertEqual(d["telegramAsk"], {"on": False, "app": False, "state": "", "bot": "", "seenAt": 0})
+        self.assertEqual(d["telegramAsk"], {"on": False, "app": False, "protect": False, "state": "", "bot": "", "seenAt": 0})
+
+    def test_answers_and_rounds_tell_the_bot_whether_to_protect(self):
+        self.addCleanup(lambda: chat.PROTECT.mutate(lambda d: d.clear()))
+        self.bot({"tick": True})
+        self.assertIs(self.protect_said, False)
+        self.bot({"from": self.HOA, "chat": "private", "text": "hi"})
+        self.assertIs(self.protect_said, False)
+        chat.PROTECT.mutate(lambda d: d.update(protect=True))
+        self.bot({"tick": True})
+        self.assertIs(self.protect_said, True)
+        self.bot({"from": self.HOA, "chat": "private", "text": "hi"})
+        self.assertIs(self.protect_said, True)
+        # a report is answered with the commands only
+        # lời báo chỉ được trả lời bằng danh sách lệnh
+        self.protect_said = "unset"
+        self.bot({"report": "ok", "bot": "aiworker_bot"})
+        self.assertIsNone(self.protect_said)
 
     def test_the_bot_process_between_a_fake_telegram_and_this_server(self):
         """The whole way: a person writes in Telegram (played by FakeTelegram), the real bot process reads it and asks this server,
@@ -3183,9 +3205,11 @@ class TelegramAsk(unittest.TestCase):
         self.assertIn(lang.VI["People in the team: {n}"].split("{n}")[0], team_vi["text"])
         self.assertEqual(team_vi["reply_markup"]["keyboard"][0][0], {"text": ask.keyboard("vi")[0][0]})
         self.assertEqual([body for method, body in telegram.calls if method == "leaveChat"], [{"chat_id": -100200}])
+        # nothing saved on the Admin page: the messages can be screenshot and forwarded
+        # trang Quản trị chưa lưu gì: tin chụp màn hình và chuyển tiếp được
         for message in telegram.sent():
             self.assertEqual(message["chat_id"], who)
-            self.assertIs(message["protect_content"], True)
+            self.assertIs(message["protect_content"], False)
             self.assertEqual(message["link_preview_options"], {"is_disabled": True})
             self.assertNotIn("parse_mode", message)
             for private in self.PRIVATE:
@@ -4609,6 +4633,7 @@ class PageMatchesServer(unittest.TestCase):
             "/admin/gemma-check": body_reads(branch("/admin/gemma-check")),
             "/admin/device-delete": body_reads(branch("/admin/device-delete")),
             "/admin/plugin-policy": body_reads(inspect.getsource(pluginpolicy.clean)),
+            "/admin/telegram-protect": body_reads(inspect.getsource(chat.set_protected)),
         }
         seen = set()
         for m in re.finditer(r"(?:post|submit)\('(/[\w/-]+)',\s*(\{|\w+)", self.admin_js):
@@ -6371,6 +6396,24 @@ class DeviceKeys(unittest.TestCase):
         # bỏ đi: máy được báo bản thấp nhất trống, nên chúng bỏ nó
         self.assertEqual(self.admin("/admin/plugin-policy", {"minVersion": "", "autoUpdate": False, "hideAfterDays": 0})[0], 200)
         self.assertEqual(self.send("device-k41", key)[1]["pluginPolicy"], {"minVersion": "", "autoUpdate": False})
+
+    def test_an_admin_switches_screenshots_of_bot_messages(self):
+        self.addCleanup(lambda: chat.PROTECT.mutate(lambda d: d.clear()))
+        # nothing saved: not protected
+        # chưa lưu gì: không bảo vệ
+        self.assertIs(chat.protected(), False)
+        self.assertIs(views.admin_data(time.time(), "", "")["telegramAsk"]["protect"], False)
+        self.assertNotEqual(self.admin("/admin/telegram-protect", {"protect": True}, confirmed=False)[0], 200)
+        for bad in ({}, {"protect": "yes"}, {"protect": 1}):
+            self.assertEqual(self.admin("/admin/telegram-protect", bad)[0], 400, bad)
+        self.assertIs(chat.protected(), False)
+        self.assertEqual(self.admin("/admin/telegram-protect", {"protect": True})[0], 200)
+        self.assertEqual(all_audit_rows()[-1]["action"], "telegram-protect-on")
+        self.assertIs(chat.protected(), True)
+        self.assertIs(views.admin_data(time.time(), "", "")["telegramAsk"]["protect"], True)
+        self.assertEqual(self.admin("/admin/telegram-protect", {"protect": False})[0], 200)
+        self.assertEqual(all_audit_rows()[-1]["action"], "telegram-protect-off")
+        self.assertIs(chat.protected(), False)
 
     def test_a_silent_computer_leaves_the_board_and_can_be_deleted(self):
         self.addCleanup(lambda: pluginpolicy.POLICY.mutate(lambda d: d.clear()))

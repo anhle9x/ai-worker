@@ -399,7 +399,7 @@ sequenceDiagram
   B->>W: POST /bot/telegram
   W->>W: Chat đã duyệt và còn trong giới hạn chưa? Ghi nhật ký lệnh
   W-->>B: Vài dòng từ phần treo tường, và các nút
-  B->>T: sendMessage, chặn chuyển tiếp
+  B->>T: sendMessage, có bảo vệ khi quản trị chặn chụp màn hình
 ```
 
 `server/board/ask.py` là mã thuần. Nó đọc một tin nhắn thành một trong chín lệnh (tên lệnh, tên tiếng Việt không dấu, một nút, hoặc một từ khoá trong câu gõ tự do) và viết câu trả lời từ phần treo tường, bằng tiếng Anh hoặc tiếng Việt. Không mô hình AI nào đọc câu hỏi, nên mọi con số đều là của chính bảng; tin không ứng với lệnh nào thì nhận danh sách lệnh. `server/board/chat.py` quyết định phần còn lại: chat chưa được quản trị duyệt chỉ nhận một mã ghép, tin nhắn hoàn tất việc ghép nhận lời chào, mỗi chat được gửi 20 tin trong 10 phút, và mỗi câu trả lời có số liệu là một dòng trong bảng nhật ký (`telegram-ask`), giữ 3 tháng và đọc cùng các lần gọi MCP. Chỉ chat riêng được trả lời; với nhóm thì tiến trình bot được bảo rời đi.

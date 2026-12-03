@@ -1,0 +1,538 @@
+# The window of the Windows installer, like "Install AI Worker" on the Mac: the language, the AI Lead and its sign-in, the display name.
+# Cửa sổ của bộ cài Windows, giống "Install AI Worker" trên Mac: ngôn ngữ, AI Lead và việc đăng nhập, tên hiển thị.
+# ask-name.ps1 dot-sources it and uses its answers in place of the text questions; it needs nothing but Windows (Windows Forms).
+# ask-name.ps1 nạp file này và dùng câu trả lời của nó thay cho các câu hỏi bằng chữ; chỉ cần Windows (Windows Forms), không cài thêm gì.
+# It calls the functions of ask-name.ps1: Find-Claude, Signed-In-Email, Find-Codex, Codex-Email, Has-Cursor, Full-Name, and reads $Claude, $HasApp.
+# Nó gọi các hàm của ask-name.ps1: Find-Claude, Signed-In-Email, Find-Codex, Codex-Email, Has-Cursor, Full-Name, và đọc $Claude, $HasApp.
+
+# Whether to open the window. AI_WORKER_WINDOW_AUTO (tests) always opens it and clicks through it by itself.
+# Có mở cửa sổ không. AI_WORKER_WINDOW_AUTO (bài kiểm) luôn mở và tự bấm qua các trang.
+# Answers from a file, AI_WORKER_NO_WINDOW=1, typed input from a pipe, or no desktop: the text questions, as before.
+# Câu trả lời từ file, AI_WORKER_NO_WINDOW=1, đầu vào đưa qua ống, hoặc không có màn hình: hỏi bằng chữ như cũ.
+function Window-Wanted {
+  if ($env:AI_WORKER_WINDOW_AUTO) { return $true }
+  if ($env:AI_WORKER_NO_WINDOW -eq '1' -or $env:AI_WORKER_ANSWERS_FILE) { return $false }
+  if (-not [Environment]::UserInteractive) { return $false }
+  try { if ([Console]::IsInputRedirected) { return $false } } catch { }
+  return $true
+}
+
+# English or Vietnamese, by the language chosen now (the switch on the first page changes it)
+# Tiếng Anh hoặc tiếng Việt, theo ngôn ngữ đang chọn (công tắc ở trang đầu đổi được)
+function T([string]$en, [string]$vi) { if ($env:AI_WORKER_LANG -eq 'vi') { return $vi } return $en }
+
+# Show the window and wait. Returns @{ quit; lang; lead; name; claude; email }: quit is true when the window was closed
+# Mở cửa sổ và chờ. Trả về @{ quit; lang; lead; name; claude; email }: quit là true khi người dùng đóng cửa sổ
+# before the last page. Throws when the window cannot open (Server Core, no desktop): the caller falls back to text.
+# trước trang cuối. Ném lỗi khi không mở được cửa sổ (Server Core, không có màn hình): nơi gọi quay về hỏi bằng chữ.
+function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
+  Add-Type -AssemblyName System.Windows.Forms
+  Add-Type -AssemblyName System.Drawing
+  # an error inside a click must not end the window: it is written out, the window stays
+  # lỗi trong một lần bấm không được đóng cửa sổ: lỗi được in ra, cửa sổ vẫn còn
+  $ErrorActionPreference = 'Continue'
+  if (-not ('AIWorker.Native' -as [type])) {
+    try {
+      Add-Type -Namespace AIWorker -Name Native -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+[DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+'@
+    } catch { }
+  }
+  $native = 'AIWorker.Native' -as [type]
+  # sharp text on a scaled screen (125%, 150%): the window scales itself from 96 dpi
+  # chữ nét trên màn hình phóng to (125%, 150%): cửa sổ tự co giãn từ 96 dpi
+  if ($native) { try { [void]$native::SetProcessDPIAware() } catch { } }
+  [Windows.Forms.Application]::EnableVisualStyles()
+
+  $W = @{
+    page = 'welcome'; lead = 'claude'; quit = $true; opened = $false; probe = $null; steps = 0
+    email = (Signed-In-Email); codex = [bool](Find-Codex); cursor = [bool](Has-Cursor)
+    texts = New-Object Collections.ArrayList
+    auto = $null
+  }
+  if ($env:AI_WORKER_WINDOW_AUTO) { $W.auto = $env:AI_WORKER_WINDOW_AUTO | ConvertFrom-Json }
+  function Claude-Here { return [bool]($script:Claude -or $HasApp -eq '1') }
+  function Pages {
+    $p = @('welcome', 'lead')
+    # Claude chosen but missing: the window ends here and the installer offers to install it
+    # Chọn Claude mà máy chưa có: cửa sổ dừng ở đây, bộ cài đề nghị cài Claude
+    if ($NeedName -and -not ($W.lead -eq 'claude' -and -not (Claude-Here))) { $p += 'account' }
+    return $p
+  }
+  function Service { return @{ claude = 'Claude'; codex = 'ChatGPT'; cursor = 'Cursor' }[$W.lead] }
+  function Lead-Email {
+    if ($W.lead -eq 'claude') { return $W.email }
+    if ($W.lead -eq 'codex') { return (Codex-Email) }
+    return ''
+  }
+
+  $version = ''
+  try { $version = [string]([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'ai-worker\.claude-plugin\plugin.json')) | ConvertFrom-Json).version } catch { }
+  $white = [Drawing.Color]::White
+  $grey = [Drawing.Color]::FromArgb(96, 96, 96)
+  function Font([float]$size, [switch]$Bold) {
+    $style = if ($Bold) { [Drawing.FontStyle]::Bold } else { [Drawing.FontStyle]::Regular }
+    return New-Object Drawing.Font('Segoe UI', $size, $style)
+  }
+  # A label that wraps at $width; $en / $vi set its text now and again when the language changes
+  # Nhãn tự xuống dòng ở $width; $en / $vi là chữ của nó, đổi lại khi đổi ngôn ngữ
+  function New-Label($parent, [string]$en, [string]$vi, [float]$size = 9.75, [switch]$Bold, [switch]$Grey, [int]$width = 510) {
+    $l = New-Object Windows.Forms.Label
+    $l.AutoSize = $true
+    $l.MaximumSize = New-Object Drawing.Size($width, 0)
+    $l.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 10)
+    $l.Font = Font $size -Bold:$Bold
+    if ($Grey) { $l.ForeColor = $grey }
+    if ($en) { [void]$W.texts.Add(@($l, $en, $vi)); $l.Text = T $en $vi }
+    $parent.Controls.Add($l)
+    return $l
+  }
+  function New-Button($parent, [string]$en, [string]$vi) {
+    $b = New-Object Windows.Forms.Button
+    $b.AutoSize = $true
+    $b.AutoSizeMode = 'GrowAndShrink'
+    $b.Padding = New-Object Windows.Forms.Padding(8, 2, 8, 2)
+    $b.Margin = New-Object Windows.Forms.Padding(0, 0, 8, 0)
+    [void]$W.texts.Add(@($b, $en, $vi)); $b.Text = T $en $vi
+    $parent.Controls.Add($b)
+    return $b
+  }
+  function New-Page {
+    $p = New-Object Windows.Forms.FlowLayoutPanel
+    $p.FlowDirection = 'TopDown'
+    $p.WrapContents = $false
+    $p.AutoScroll = $true
+    $p.Location = New-Object Drawing.Point(190, 0)
+    $p.Size = New-Object Drawing.Size(570, 466)
+    $p.Padding = New-Object Windows.Forms.Padding(28, 26, 20, 10)
+    $form.Controls.Add($p)
+    return $p
+  }
+  # A small coloured tag such as "installed" or "not signed in": colour green, orange or grey
+  # Nhãn màu nhỏ như "đã cài" hay "chưa đăng nhập": màu xanh, cam hoặc xám
+  function Set-Tag($tag, [string]$text, [string]$color) {
+    $tag.Text = $text
+    switch ($color) {
+      'green' { $tag.BackColor = [Drawing.Color]::FromArgb(220, 252, 231); $tag.ForeColor = [Drawing.Color]::FromArgb(22, 101, 52) }
+      'orange' { $tag.BackColor = [Drawing.Color]::FromArgb(255, 237, 213); $tag.ForeColor = [Drawing.Color]::FromArgb(154, 52, 18) }
+      default { $tag.BackColor = [Drawing.Color]::FromArgb(236, 236, 236); $tag.ForeColor = $grey }
+    }
+  }
+
+  $form = New-Object Windows.Forms.Form
+  $form.AutoScaleDimensions = New-Object Drawing.SizeF(96, 96)
+  $form.AutoScaleMode = 'Dpi'
+  $form.ClientSize = New-Object Drawing.Size(760, 520)
+  $form.FormBorderStyle = 'FixedSingle'
+  $form.MaximizeBox = $false
+  $form.StartPosition = 'CenterScreen'
+  $form.BackColor = $white
+  $form.Font = Font 9.75
+  [void]$W.texts.Add(@($form, 'Install AI Worker', 'Cài AI Worker')) # i18n-allow
+  # the icon of PowerShell would say nothing: the icon of the Claude app when it is there, else the Windows one
+  # biểu tượng PowerShell không nói lên gì: dùng biểu tượng app Claude nếu có, không thì của Windows
+  foreach ($ico in @((Join-Path $env:LOCALAPPDATA 'AnthropicClaude\claude.exe'))) {
+    if (Test-Path $ico) { try { $form.Icon = [Drawing.Icon]::ExtractAssociatedIcon($ico) } catch { } }
+  }
+
+  # ---- the sidebar: the steps, the current one in bold ----
+  # ---- thanh bên: các bước, bước đang làm in đậm ----
+  $side = New-Object Windows.Forms.Panel
+  $side.Location = New-Object Drawing.Point(0, 0)
+  $side.Size = New-Object Drawing.Size(190, 520)
+  $side.BackColor = [Drawing.Color]::FromArgb(24, 32, 48)
+  $form.Controls.Add($side)
+  $brand = New-Object Windows.Forms.Label
+  $brand.Text = 'AI Worker'
+  $brand.Font = Font 14 -Bold
+  $brand.ForeColor = $white
+  $brand.AutoSize = $true
+  $brand.Location = New-Object Drawing.Point(20, 26)
+  $side.Controls.Add($brand)
+  $steps = [ordered]@{ welcome = @('Introduction', 'Giới thiệu'); lead = @('AI Lead', 'AI Lead'); account = @('Account', 'Tài khoản'); install = @('Installation', 'Cài đặt') } # i18n-allow
+  if (-not $NeedName) { $steps.Remove('account') }
+  $stepLabels = @{}
+  $y = 84
+  foreach ($k in $steps.Keys) {
+    $l = New-Object Windows.Forms.Label
+    $l.AutoSize = $true
+    $l.Location = New-Object Drawing.Point(22, $y)
+    $l.BackColor = $side.BackColor
+    [void]$W.texts.Add(@($l, $steps[$k][0], $steps[$k][1]))
+    $side.Controls.Add($l)
+    $stepLabels[$k] = $l
+    $y += 32
+  }
+
+  # ---- page 1: introduction and language ----
+  # ---- trang 1: giới thiệu và ngôn ngữ ----
+  $pWelcome = New-Page
+  $top = New-Object Windows.Forms.Panel
+  $top.Size = New-Object Drawing.Size(510, 40)
+  $top.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 8)
+  $pWelcome.Controls.Add($top)
+  $title = New-Label $top 'Install AI Worker' 'Cài AI Worker' 15 -Bold -width 300 # i18n-allow
+  $title.Location = New-Object Drawing.Point(0, 0)
+  # English / Vietnamese as two buttons side by side, like the switch on the Mac
+  # English / Tiếng Việt là hai nút cạnh nhau, giống công tắc trên Mac
+  $rbEn = New-Object Windows.Forms.RadioButton
+  $rbVi = New-Object Windows.Forms.RadioButton
+  $x = 300
+  foreach ($rb in @($rbEn, $rbVi)) {
+    $rb.Appearance = 'Button'
+    $rb.TextAlign = 'MiddleCenter'
+    $rb.Size = New-Object Drawing.Size(100, 28)
+    $rb.Location = New-Object Drawing.Point($x, 4)
+    $top.Controls.Add($rb)
+    $x += 102
+  }
+  $rbEn.Text = 'English'
+  $rbVi.Text = 'Tiếng Việt' # i18n-allow
+  if ($env:AI_WORKER_LANG -eq 'vi') { $rbVi.Checked = $true } else { $rbEn.Checked = $true }
+  [void](New-Label $pWelcome 'AI Worker helps the whole team use AI with less mess: see who is doing what and what it costs, hand side jobs to other AI assistants, and keep AI from leaking passwords or secret keys.' 'AI Worker giúp cả nhóm dùng AI gọn gàng hơn: biết ai đang làm gì và tốn bao nhiêu, giao bớt việc phụ cho các trợ lý AI khác, và chặn AI làm lộ mật khẩu hay khoá bí mật.') # i18n-allow
+  [void](New-Label $pWelcome 'It takes about 5 minutes. You only confirm a few things; the installer does the rest.' 'Mất khoảng 5 phút. Bạn chỉ cần xác nhận vài thứ, phần còn lại bộ cài tự làm.') # i18n-allow
+  if ($Board) {
+    [void](New-Label $pWelcome 'Only numbers (sessions, tokens, cost) go to the team board. No chat content, no file names.' 'Chỉ gửi số liệu (số phiên, token, chi phí) lên bảng nhóm. Không gửi nội dung trò chuyện, không gửi tên file.' -Grey) # i18n-allow
+  }
+  if ($version) { [void](New-Label $pWelcome "Version $version" "Phiên bản $version" 8.25 -Grey) } # i18n-allow
+
+  # ---- page 2: choosing the AI Lead ----
+  # ---- trang 2: chọn AI Lead ----
+  $pLead = New-Page
+  [void](New-Label $pLead 'Choose the AI Lead' 'Chọn AI Lead' 15 -Bold) # i18n-allow
+  [void](New-Label $pLead 'The AI Lead is where you chat and give work. It hands side jobs to the helper assistants. The installer has already looked for these tools on this computer.' 'AI Lead là nơi bạn trò chuyện và giao việc. Gặp việc phụ, nó tự chia cho các AI trợ lý. Bộ cài đã dò sẵn các công cụ trên máy.' -Grey) # i18n-allow
+  $choices = [ordered]@{}
+  $leadRows = @(
+    @('claude', 'Claude Code', 'The best Lead: writes good code, keeps going on long jobs without getting lost, needs fewer fixes.', 'Làm Lead tốt nhất: code tốt, làm việc dài không bị lạc, ít phải sửa lại.'), # i18n-allow
+    @('codex', 'Codex', 'Uses your ChatGPT account.', 'Dùng tài khoản ChatGPT.'), # i18n-allow
+    @('cursor', 'Cursor', 'A code editor with AI, uses your Cursor account.', 'Trình soạn code có AI, dùng tài khoản Cursor.') # i18n-allow
+  )
+  foreach ($row in $leadRows) {
+    $box = New-Object Windows.Forms.Panel
+    $box.Size = New-Object Drawing.Size(510, 60)
+    $box.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 6)
+    $box.Cursor = 'Hand'
+    $rb = New-Object Windows.Forms.RadioButton
+    $rb.Text = $row[1]
+    $rb.Font = Font 9.75 -Bold
+    $rb.AutoSize = $true
+    $rb.Location = New-Object Drawing.Point(10, 8)
+    $rb.Tag = $row[0]
+    $box.Controls.Add($rb)
+    $tags = New-Object Windows.Forms.FlowLayoutPanel
+    $tags.AutoSize = $true
+    $tags.WrapContents = $false
+    $tags.Location = New-Object Drawing.Point(($rb.Left + $rb.PreferredSize.Width + 8), 9)
+    $box.Controls.Add($tags)
+    $tagList = @()
+    foreach ($i in 1..2) {
+      $t = New-Object Windows.Forms.Label
+      $t.AutoSize = $true
+      $t.Font = Font 8.25
+      $t.Padding = New-Object Windows.Forms.Padding(4, 1, 4, 1)
+      $t.Margin = New-Object Windows.Forms.Padding(0, 0, 6, 0)
+      $tags.Controls.Add($t)
+      $tagList += $t
+    }
+    $detail = New-Object Windows.Forms.Label
+    $detail.AutoSize = $true
+    $detail.MaximumSize = New-Object Drawing.Size(470, 0)
+    $detail.ForeColor = $grey
+    $detail.Location = New-Object Drawing.Point(28, 33)
+    [void]$W.texts.Add(@($detail, $row[2], $row[3]))
+    $box.Controls.Add($detail)
+    $pick = { $this.Parent.Controls[0].Checked = $true }
+    $box.add_Click({ $this.Controls[0].Checked = $true })
+    $detail.add_Click($pick)
+    $rb.add_CheckedChanged({ if ($this.Checked) { $W.lead = $this.Tag; Update-View } })
+    $pLead.Controls.Add($box)
+    $choices[$row[0]] = @{ box = $box; rb = $rb; tags = $tagList }
+  }
+  # What the chosen Lead still needs, with the buttons that do it
+  # Lead đã chọn còn thiếu gì, kèm các nút để làm
+  $note = New-Object Windows.Forms.FlowLayoutPanel
+  $note.FlowDirection = 'TopDown'
+  $note.WrapContents = $false
+  $note.AutoSize = $true
+  $note.BackColor = [Drawing.Color]::FromArgb(255, 247, 237)
+  $note.Padding = New-Object Windows.Forms.Padding(10, 8, 10, 8)
+  $note.Margin = New-Object Windows.Forms.Padding(0, 4, 0, 0)
+  $pLead.Controls.Add($note)
+  $noteText = New-Label $note '' '' -width 480
+  $noteText.BackColor = $note.BackColor
+  $noteRow = New-Object Windows.Forms.FlowLayoutPanel
+  $noteRow.AutoSize = $true
+  $noteRow.WrapContents = $false
+  $noteRow.Margin = New-Object Windows.Forms.Padding(0)
+  $note.Controls.Add($noteRow)
+  $bSignIn = New-Button $noteRow '' ''
+  $W.texts.RemoveAt($W.texts.Count - 1)
+  $bLater = New-Button $noteRow 'Later' 'Để sau' # i18n-allow
+  $bCursorPage = New-Button $noteRow 'Cursor download page' 'Trang tải Cursor' # i18n-allow
+  $bLook = New-Button $noteRow 'Look again' 'Xem lại' # i18n-allow
+  $waitLabel = New-Label $noteRow 'Waiting for you to sign in…' 'Đang chờ bạn đăng nhập…' -Grey # i18n-allow
+  $waitLabel.Margin = New-Object Windows.Forms.Padding(4, 6, 0, 0)
+  $waitLabel.BackColor = $note.BackColor
+  foreach ($b in @($bSignIn, $bLater, $bCursorPage, $bLook)) { $b.BackColor = [Drawing.SystemColors]::Control }
+
+  # ---- page 3: the account and the display name (company package, no name saved yet) ----
+  # ---- trang 3: tài khoản và tên hiển thị (gói công ty, chưa lưu tên) ----
+  $pAccount = New-Page
+  [void](New-Label $pAccount 'Account' 'Tài khoản' 15 -Bold) # i18n-allow
+  $accIntro = New-Label $pAccount '' '' -Grey
+  $accBox = New-Object Windows.Forms.Panel
+  $accBox.Size = New-Object Drawing.Size(400, 58)
+  $accBox.BackColor = [Drawing.Color]::FromArgb(243, 244, 246)
+  $accBox.Margin = New-Object Windows.Forms.Padding(0, 2, 0, 16)
+  $pAccount.Controls.Add($accBox)
+  $accMark = New-Object Windows.Forms.Label
+  $accMark.Font = New-Object Drawing.Font('Segoe UI Symbol', 13)
+  $accMark.AutoSize = $true
+  $accMark.Location = New-Object Drawing.Point(10, 14)
+  $accBox.Controls.Add($accMark)
+  $accCaption = New-Object Windows.Forms.Label
+  $accCaption.AutoSize = $true
+  $accCaption.ForeColor = $grey
+  $accCaption.Font = Font 8.25
+  $accCaption.Location = New-Object Drawing.Point(40, 8)
+  $accBox.Controls.Add($accCaption)
+  $accValue = New-Object Windows.Forms.Label
+  $accValue.AutoSize = $true
+  $accValue.MaximumSize = New-Object Drawing.Size(350, 0)
+  $accValue.Location = New-Object Drawing.Point(40, 28)
+  $accBox.Controls.Add($accValue)
+  $nameCaption = New-Label $pAccount 'Display name' 'Tên hiển thị' -Grey # i18n-allow
+  $nameCaption.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 4)
+  $nameBox = New-Object Windows.Forms.TextBox
+  $nameBox.Width = 400
+  $nameBox.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 6)
+  $nameBox.Text = Full-Name
+  if (-not $nameBox.Text) { $nameBox.Text = [string]$env:USERNAME }
+  $pAccount.Controls.Add($nameBox)
+  $nameWarn = New-Label $pAccount 'Check this name: write your full name, as your team knows you.' 'Xem lại tên này: ghi họ tên đầy đủ, như cả nhóm vẫn gọi bạn.' 8.25 # i18n-allow
+  $nameWarn.ForeColor = [Drawing.Color]::FromArgb(194, 65, 12)
+  $nameBox.add_TextChanged({ Update-View })
+
+  # ---- the bottom bar ----
+  # ---- thanh dưới ----
+  $line = New-Object Windows.Forms.Label
+  $line.Location = New-Object Drawing.Point(190, 466)
+  $line.Size = New-Object Drawing.Size(570, 1)
+  $line.BackColor = [Drawing.Color]::FromArgb(225, 225, 225)
+  $form.Controls.Add($line)
+  $btnNext = New-Object Windows.Forms.Button
+  $btnNext.Size = New-Object Drawing.Size(110, 30)
+  $btnNext.Location = New-Object Drawing.Point(632, 478)
+  $form.Controls.Add($btnNext)
+  $btnBack = New-Object Windows.Forms.Button
+  $btnBack.Size = New-Object Drawing.Size(110, 30)
+  $btnBack.Location = New-Object Drawing.Point(514, 478)
+  [void]$W.texts.Add(@($btnBack, 'Go Back', 'Quay lại')) # i18n-allow
+  $form.Controls.Add($btnBack)
+  $form.AcceptButton = $btnNext
+  $pages = @{ welcome = $pWelcome; lead = $pLead; account = $pAccount }
+
+  # Draw everything that depends on the state: the step, the tags, the note, the account, the buttons
+  # Vẽ lại mọi thứ phụ thuộc trạng thái: bước, nhãn, ghi chú, tài khoản, các nút
+  function Update-View {
+    foreach ($t in $W.texts) { $t[0].Text = T $t[1] $t[2] }
+    foreach ($k in $stepLabels.Keys) {
+      $l = $stepLabels[$k]
+      $l.Font = Font 9.75 -Bold:($k -eq $W.page)
+      $l.ForeColor = if ($k -eq $W.page) { $white } else { [Drawing.Color]::FromArgb(150, 160, 178) }
+    }
+    foreach ($k in $pages.Keys) { $pages[$k].Visible = ($k -eq $W.page) }
+
+    # the page that picks the AI Lead
+    # trang chọn AI Lead
+    foreach ($k in $choices.Keys) {
+      $c = $choices[$k]
+      # each choice sits in its own box, so Windows does not untick the others: done here
+      # mỗi lựa chọn nằm trong khung riêng nên Windows không tự bỏ chọn các ô khác: làm ở đây
+      if ($c.rb.Checked -ne ($k -eq $W.lead)) { $c.rb.Checked = ($k -eq $W.lead) }
+      $c.box.BackColor = if ($k -eq $W.lead) { [Drawing.Color]::FromArgb(232, 240, 254) } else { [Drawing.Color]::FromArgb(247, 247, 247) }
+    }
+    Set-Tag $choices.claude.tags[0] (T 'Recommended' 'Khuyến nghị') 'green' # i18n-allow
+    if ($W.email) { Set-Tag $choices.claude.tags[1] (T 'signed in' 'đã đăng nhập') 'green' } # i18n-allow
+    elseif (Claude-Here) { Set-Tag $choices.claude.tags[1] (T 'not signed in' 'chưa đăng nhập') 'orange' } # i18n-allow
+    else { Set-Tag $choices.claude.tags[1] (T 'not installed' 'chưa cài') 'grey' } # i18n-allow
+    foreach ($k in @('codex', 'cursor')) {
+      $here = $W[$k]
+      if ($here) { Set-Tag $choices[$k].tags[0] (T 'installed' 'đã cài') 'green' } else { Set-Tag $choices[$k].tags[0] (T 'not installed' 'chưa cài') 'grey' } # i18n-allow
+      $choices[$k].tags[1].Visible = $false
+    }
+    $show = @{ note = $true; signIn = $false; later = $false; cursorPage = $false; look = $false; wait = $false }
+    if ($W.lead -eq 'claude' -and -not (Claude-Here)) {
+      $noteText.Text = T 'Claude is not on this computer. Click Continue and the installer offers to install Anthropic''s official app with winget.' 'Máy chưa có Claude. Bấm Tiếp tục, bộ cài sẽ đề nghị cài app chính thức của Anthropic bằng winget.' # i18n-allow
+    } elseif ($W.lead -eq 'claude' -and -not $W.email) {
+      if ($HasApp -eq '1') {
+        $noteText.Text = T 'Claude is on this computer but not signed in. Open the Claude app and sign in, then click the Code tab once (so the app downloads Claude Code). The installer notices by itself.' 'Claude đã có trên máy nhưng chưa đăng nhập. Mở app Claude để đăng nhập, rồi bấm sang tab Code một lần (để app tải phần Claude Code về máy). Bộ cài tự nhận khi xong.' # i18n-allow
+        $bSignIn.Text = T 'Open the Claude app' 'Mở app Claude' # i18n-allow
+      } else {
+        $noteText.Text = T 'Claude Code is on this computer but not signed in. Sign in in the browser; the installer notices by itself.' 'Claude Code đã có trên máy nhưng chưa đăng nhập. Đăng nhập trong trình duyệt, bộ cài tự nhận khi xong.' # i18n-allow
+        $bSignIn.Text = T 'Sign in to Claude' 'Đăng nhập Claude' # i18n-allow
+      }
+      $show.signIn = $true; $show.later = $true; $show.wait = $W.opened
+    } elseif ($W.lead -eq 'codex' -and -not $W.codex) {
+      $noteText.Text = T 'Codex is not on this computer. The installer uses OpenAI''s official installer.' 'Máy chưa có Codex. Bộ cài dùng bộ cài chính thức của OpenAI.' # i18n-allow
+    } elseif ($W.lead -eq 'cursor' -and -not $W.cursor) {
+      $noteText.Text = T 'Cursor is not on this computer. Download it from cursor.com and install it, then come back: the installer notices it.' 'Máy chưa có Cursor. Tải từ cursor.com, cài xong quay lại đây: bộ cài sẽ tự nhận.' # i18n-allow
+      $show.cursorPage = $true; $show.look = $true
+    } else { $show.note = $false }
+    $note.Visible = $show.note
+    $noteRow.Visible = $show.signIn -or $show.cursorPage
+    $bSignIn.Visible = $show.signIn; $bLater.Visible = $show.later; $waitLabel.Visible = $show.wait
+    $bCursorPage.Visible = $show.cursorPage; $bLook.Visible = $show.look
+
+    # the account page
+    # trang tài khoản
+    $service = Service
+    $accIntro.Text = T "Your $service account on this computer, and the name shown on the team board." "Tài khoản $service trên máy này, và tên hiện trên bảng nhóm." # i18n-allow
+    $accCaption.Text = T "$service account" "Tài khoản $service" # i18n-allow
+    $email = Lead-Email
+    if ($email) {
+      $accMark.Text = [string][char]0x2714; $accMark.ForeColor = [Drawing.Color]::FromArgb(22, 163, 74)
+      $accValue.Text = $email; $accValue.Font = Font 9.75 -Bold
+    } else {
+      $accMark.Text = '!'; $accMark.ForeColor = [Drawing.Color]::FromArgb(234, 88, 12)
+      $accValue.Text = T "Picked up by itself when you sign in to $service; nothing to type." "Tự lấy khi bạn đăng nhập $service, không cần gõ." # i18n-allow
+      $accValue.Font = Font 9.75
+    }
+    # needs a second look: empty, only the Windows login name, or one word
+    # cần xem lại: trống, chỉ là tên đăng nhập Windows, hoặc chỉ một chữ
+    $n = $nameBox.Text.Trim()
+    $nameWarn.Visible = (-not $n) -or ($n -eq $env:USERNAME) -or ($n -notmatch ' ')
+
+    # the buttons
+    # các nút
+    $list = @(Pages)
+    $i = [array]::IndexOf($list, $W.page)
+    $btnBack.Visible = $i -gt 0
+    if ($W.page -eq 'welcome') { $btnNext.Text = T 'Start' 'Bắt đầu' } # i18n-allow
+    elseif ($i -eq $list.Count - 1 -and -not ($W.lead -eq 'claude' -and -not (Claude-Here))) { $btnNext.Text = T 'Install' 'Cài đặt' } # i18n-allow
+    else { $btnNext.Text = T 'Continue' 'Tiếp tục' } # i18n-allow
+    $ok = $true
+    if ($W.page -eq 'lead' -and $W.lead -eq 'cursor') { $ok = $W.cursor }
+    if ($W.page -eq 'account') { $ok = [bool]$n }
+    $btnNext.Enabled = $ok
+  }
+
+  # Look again for the sign-in, without freezing the window: "claude auth status" runs in the background, read on a later tick
+  # Xem lại việc đăng nhập mà không làm đơ cửa sổ: "claude auth status" chạy nền, kết quả đọc ở lần sau
+  function Probe-Step {
+    if ($W.probe) {
+      if (-not $W.probe.HasExited) { return }
+      $out = $W.probe.StandardOutput.ReadToEnd()
+      $W.probe.Dispose(); $W.probe = $null
+      $e = Signed-In-Email $out
+      if ($e) { $W.email = $e; Update-View }
+      return
+    }
+    if (-not $script:Claude) {
+      # the Claude app downloads Claude Code when its Code tab opens
+      # app Claude tải Claude Code về khi mở tab Code
+      $found = Find-Claude
+      if ($found) { $script:Claude = $found; Update-View }
+    }
+    if ($script:Claude) {
+      $psi = New-Object Diagnostics.ProcessStartInfo
+      $psi.FileName = $env:ComSpec
+      $psi.Arguments = '/d /c ""' + $script:Claude + '" auth status --json 2>nul"'
+      $psi.UseShellExecute = $false
+      $psi.RedirectStandardOutput = $true
+      $psi.CreateNoWindow = $true
+      try { $W.probe = [Diagnostics.Process]::Start($psi) } catch { $W.probe = $null }
+    } else {
+      $e = Signed-In-Email
+      if ($e) { $W.email = $e; Update-View }
+    }
+  }
+
+  # ---- the clicks ----
+  # ---- các lần bấm ----
+  $rbEn.add_CheckedChanged({ if ($this.Checked) { $env:AI_WORKER_LANG = 'en'; Update-View } })
+  $rbVi.add_CheckedChanged({ if ($this.Checked) { $env:AI_WORKER_LANG = 'vi'; Update-View } })
+  $btnNext.add_Click({
+    $list = @(Pages)
+    $i = [array]::IndexOf($list, $W.page)
+    if ($i -ge $list.Count - 1) { $W.quit = $false; $form.Close(); return }
+    $W.page = $list[$i + 1]
+    Update-View
+  })
+  $btnBack.add_Click({
+    $list = @(Pages)
+    $i = [array]::IndexOf($list, $W.page)
+    if ($i -gt 0) { $W.page = $list[$i - 1]; Update-View }
+  })
+  $bLater.add_Click({ $btnNext.PerformClick() })
+  $bSignIn.add_Click({
+    $W.opened = $true
+    if (-not $env:AI_WORKER_NO_OPEN) {
+      if ($HasApp -eq '1') {
+        # through explorer.exe, as the text installer does: the app does not share a window with this one
+        # qua explorer.exe, như bộ cài bằng chữ: app không dùng chung cửa sổ với bộ cài
+        $exe = Join-Path $env:LOCALAPPDATA 'AnthropicClaude\claude.exe'
+        try {
+          if (Test-Path 'Registry::HKEY_CLASSES_ROOT\claude') { Start-Process explorer.exe 'claude://' }
+          elseif (Test-Path $exe) { Start-Process explorer.exe $exe }
+        } catch { }
+      } elseif ($script:Claude) {
+        try { Start-Process -WindowStyle Minimized $env:ComSpec ('/d /c ""' + $script:Claude + '" auth login --claudeai"') } catch { }
+      }
+    }
+    Update-View
+  })
+  $bCursorPage.add_Click({ if (-not $env:AI_WORKER_NO_OPEN) { try { Start-Process 'https://cursor.com/download' } catch { } } })
+  $bLook.add_Click({ $W.cursor = [bool](Has-Cursor); Update-View })
+
+  # every 3 seconds on the AI Lead page: did the user sign in, did Cursor arrive (no Check again button needed)
+  # 3 giây một lần ở trang AI Lead: người dùng đã đăng nhập chưa, đã có Cursor chưa (không cần nút Kiểm tra lại)
+  $timer = New-Object Windows.Forms.Timer
+  $timer.Interval = 3000
+  $timer.add_Tick({
+    if ($W.page -ne 'lead') { return }
+    if ($W.lead -eq 'cursor' -and -not $W.cursor) { if (Has-Cursor) { $W.cursor = $true; Update-View } }
+    if ($W.lead -eq 'claude' -and (Claude-Here) -and -not $W.email) { Probe-Step }
+  })
+  $timer.Start()
+
+  # Tests: AI_WORKER_WINDOW_AUTO = {"lang": "vi", "lead": "claude", "name": "..."} fills each page and clicks the default button
+  # Bài kiểm: AI_WORKER_WINDOW_AUTO = {"lang": "vi", "lead": "claude", "name": "..."} điền từng trang rồi bấm nút mặc định
+  $auto = $null
+  if ($W.auto) {
+    $auto = New-Object Windows.Forms.Timer
+    $auto.Interval = 400
+    $auto.add_Tick({
+      $a = $W.auto
+      $W.steps++
+      Write-Host "[window] $($W.page)"
+      switch ($W.page) {
+        'welcome' { if ($a.lang -eq 'vi') { $rbVi.Checked = $true } elseif ($a.lang) { $rbEn.Checked = $true } }
+        'lead' { if ($a.lead) { $choices[[string]$a.lead].rb.Checked = $true } }
+        'account' { if ($null -ne $a.name) { $nameBox.Text = [string]$a.name } }
+      }
+      if (-not $btnNext.Enabled -or $W.steps -gt 10) { Write-Host "[window] stuck at $($W.page)"; $form.Close(); return }
+      $btnNext.PerformClick()
+    })
+    $form.add_Shown({ $auto.Start() })
+  }
+
+  $form.add_Shown({ $form.Activate() })
+  $form.add_FormClosed({ $timer.Stop(); if ($auto) { $auto.Stop() }; if ($W.probe) { try { $W.probe.Kill() } catch { } } })
+  Update-View
+  # the console window behind is not needed while the window asks: minimized, and back when the install goes on in it
+  # cửa sổ dòng lệnh phía sau không cần khi cửa sổ đang hỏi: thu nhỏ lại, và hiện lại khi việc cài chạy tiếp trong nó
+  $console = [IntPtr]::Zero
+  if ($native) { try { $console = $native::GetConsoleWindow() } catch { } }
+  if ($console -ne [IntPtr]::Zero) { [void]$native::ShowWindow($console, 6) }
+  try {
+    [void]$form.ShowDialog()
+  } finally {
+    if ($console -ne [IntPtr]::Zero) { [void]$native::ShowWindow($console, 9) }
+  }
+  $result = @{ quit = $W.quit; lang = $env:AI_WORKER_LANG; lead = $W.lead; name = $nameBox.Text.Trim(); claude = $script:Claude; email = $W.email }
+  $form.Dispose()
+  return $result
+}

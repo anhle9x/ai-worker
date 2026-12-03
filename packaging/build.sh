@@ -56,7 +56,7 @@ cp "$ROOT/packaging/windows-msi/uninstall.cmd" "$SETUP/"
 # Codex, Cursor và Gemini CLI đi qua bộ nối (connectors/ trong thư mục plugin): các bộ cài chạy nó cho AI Lead và cho các công cụ
 # tìm thấy trên máy, nên gói không có bộ cài riêng cho chúng
 chmod +x "$SETUP/ai-worker/connectors/install.sh" "$SETUP/ai-worker/connectors/ai-worker-hook.sh"
-cp "$ROOT/packaging/ask-name.ps1" \
+cp "$ROOT/packaging/ask-name.ps1" "$ROOT/packaging/install-window.ps1" \
   "$ROOT/packaging/ask-install.sh" "$ROOT/packaging/install-steps.sh" "$ROOT/packaging/install-cursor.sh" "$ROOT/packaging/merge-mcp.js" \
   "$ROOT/packaging/lang.sh" "$ROOT/packaging/lang.ps1" \
   "$ROOT/packaging/install-desktop.sh" "$ROOT/packaging/install-desktop.ps1" \
@@ -107,10 +107,10 @@ if c.get("viewCode"): sys.exit(13)
 fi
 # Windows needs CRLF for .bat files
 # Windows cần CRLF cho file .bat
-perl -pi -e 's/\r?\n/\r\n/' "$PKG/INSTALL-Windows.bat" "$PKG/UNINSTALL-Windows.bat" "$SETUP/uninstall.cmd" "$SETUP/install-deps.ps1" "$SETUP/ask-name.ps1" "$SETUP/install-desktop.ps1" "$SETUP/helpers.ps1" "$SETUP/after-install.ps1" "$SETUP/lang.ps1" "$SETUP/check-network.ps1"
+perl -pi -e 's/\r?\n/\r\n/' "$PKG/INSTALL-Windows.bat" "$PKG/UNINSTALL-Windows.bat" "$SETUP/uninstall.cmd" "$SETUP/install-deps.ps1" "$SETUP/ask-name.ps1" "$SETUP/install-window.ps1" "$SETUP/install-desktop.ps1" "$SETUP/helpers.ps1" "$SETUP/after-install.ps1" "$SETUP/lang.ps1" "$SETUP/check-network.ps1"
 # PowerShell 5 (built into Windows) reads Vietnamese in a .ps1 correctly only when the file has a UTF-8 BOM
 # PowerShell 5 (có sẵn trên Windows) chỉ đọc đúng tiếng Việt trong .ps1 khi file có BOM UTF-8
-for f in ask-name install-desktop helpers after-install lang check-network install-deps; do
+for f in ask-name install-window install-desktop helpers after-install lang check-network install-deps; do
   printf '\357\273\277' | cat - "$SETUP/$f.ps1" > "$SETUP/$f.tmp" && mv "$SETUP/$f.tmp" "$SETUP/$f.ps1"
 done
 

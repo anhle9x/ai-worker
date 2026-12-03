@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.2 - 2026-12-03
+
+### Changed
+- The Windows installer for staff computers asks its questions in a window, like the Mac one: **Install AI Worker** has an English / Vietnamese switch, the AI Lead with its sign-in (**Open the Claude app**, **Sign in to Claude**, **Cursor download page**; the window notices the sign-in by itself) and the display name. The console window is minimized meanwhile and comes back for the rest of the install. Where no window can open (Server Core, a remote shell, answers from a file) the questions stay in the console, and `AI_WORKER_NO_WINDOW=1` keeps them there. Closing the window before its last page stops the install.
+- The Telegram bot's messages can be screenshot and forwarded again. Until now every answer and alert was sent protected (Telegram's apps refused to forward, save or screenshot it on a phone), which got in the way of people sharing a number with a colleague. An admin who wants them protected unticks **Allow screenshots and forwarding of bot messages** under **Paired devices and keys** on the Admin page (OTP asked, written in the Admin log); the bot follows from its next message. Telegram allows the three together or none of them.
+
 ## 0.67.1 - 2026-12-03
 
 ### Added

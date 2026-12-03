@@ -6,16 +6,17 @@ cd /d "%~dp0"
 :: The helper files and the plugin sit in setup\, so only the installers show at the top of the zip
 :: File phụ và plugin nằm trong setup\, để ngoài cùng của zip chỉ còn các file cài
 if exist "%~dp0setup\" cd /d "%~dp0setup"
-:: Language: AI_WORKER_LANG (en or vi) wins; else the first question, English by default
-:: Ngôn ngữ: AI_WORKER_LANG (en hoặc vi) thắng; không có thì hỏi ở câu đầu tiên, mặc định tiếng Anh
+:: Language: AI_WORKER_LANG (en or vi) wins; else ask-name.ps1 asks it, on the first page of its window
+:: (or as a text question when no window can open), and this file prints English until then
+:: Ngôn ngữ: AI_WORKER_LANG (en hoặc vi) thắng; không có thì ask-name.ps1 hỏi, ở trang đầu cửa sổ của nó
+:: (hoặc bằng chữ khi không mở được cửa sổ), và tới lúc đó file này in tiếng Anh
+set "AI_WORKER_ASK_LANG="
 if defined AI_WORKER_LANG goto :have_lang
-echo Language / Ngôn ngữ:  1) English   2) Tiếng Việt& rem i18n-allow
-set "PICK="
-set /p "PICK=[1]: "
-set "AI_WORKER_LANG=en"
-if "%PICK%"=="2" set "AI_WORKER_LANG=vi"
+set "AI_WORKER_ASK_LANG=1"
+goto :lang_done
 :have_lang
 if /i "%AI_WORKER_LANG:~0,2%"=="vi" (set "AI_WORKER_LANG=vi") else (set "AI_WORKER_LANG=en")
+:lang_done
 if not exist "ai-worker\" (
   call :say "Cannot find the ai-worker folder in the setup folder: unzip the whole zip file and run again." "Không thấy thư mục ai-worker trong thư mục setup: giải nén cả file zip rồi chạy lại."
   pause
@@ -55,8 +56,18 @@ set "AI_WORKER_SETTINGS_FILE=%USER_FILE%"
 if exist "ASK-NAME" set "AI_WORKER_USER_FILE=%USER_FILE%"
 set "AI_WORKER_CMD_OUT=%TEMP%\ai-worker-claude-%RANDOM%.txt"
 set "AI_WORKER_LEAD_OUT=%TEMP%\ai-worker-lead-%RANDOM%.txt"
+set "AI_WORKER_LANG_OUT=%TEMP%\ai-worker-lang-%RANDOM%.txt"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%CD%\ask-name.ps1"
 set "PS_ERR=%errorlevel%"
+if exist "%AI_WORKER_LANG_OUT%" (
+  set /p AI_WORKER_LANG=<"%AI_WORKER_LANG_OUT%"
+  del "%AI_WORKER_LANG_OUT%" >nul 2>nul
+)
+if not defined AI_WORKER_LANG set "AI_WORKER_LANG=en"
+set "AI_WORKER_ASK_LANG="
+:: The installer window was closed before its last page: stop here, nothing is installed
+:: Cửa sổ cài bị đóng trước trang cuối: dừng ở đây, chưa cài gì
+if "%PS_ERR%"=="5" exit /b 1
 if exist "%AI_WORKER_CMD_OUT%" (
   set /p CLAUDE=<"%AI_WORKER_CMD_OUT%"
   del "%AI_WORKER_CMD_OUT%" >nul 2>nul

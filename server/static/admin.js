@@ -18,7 +18,7 @@
     'location-auto-join': tx('A network joined a location by itself'), 'location-auto-new': tx('A location was found by itself'), 'telegram-new-place': tx('Told admins of a network with no location'), 'device-secret-rotated': tx('Renewed the secret of the computers\' keys'), 'menubar-pair-failed': tx('Menu bar pairing failed'), 'menubar-pair-refused': tx('Menu bar pairing refused'), 'menubar-self-pair': tx('Paired a menu bar app'), 'menubar-app-update': tx('A menu bar app downloaded its update'), 'project-rate-limited': tx('Key for an AI project sent too often'), 'telegram-alert': tx('Sent an alert to Telegram'), 'telegram-alerts-on': tx('Turned alerts on for a chat'), 'telegram-alerts-off': tx('Turned alerts off for a chat'), 'telegram-rate-limited': tx('Telegram chat asked too often'), 'telegram-stop': tx('A chat stopped the bot'),
     'tunnel-invite': tx('Made a Tunnel invite'), 'tunnel-invite-fetched': tx('A computer took its Tunnel invite'), 'tunnel-enroll': tx('A computer connected to Tunnel'),
     'tunnel-enroll-failed': tx('Tunnel invite refused'), 'tunnel-revoke': tx('Revoked a computer from Tunnel'), 'telegram-tunnel': tx('Told admins of a Tunnel change'),
-    'gemma-server-set': tx('Set the Gemma server'), 'gemma-server-off': tx('Turned the Gemma server off'), 'gemma-check': tx('Checked a Gemma server'),
+    'telegram-protect-on': tx('Blocked screenshots of bot messages'), 'telegram-protect-off': tx('Allowed screenshots of bot messages'), 'gemma-server-set': tx('Set the Gemma server'), 'gemma-server-off': tx('Turned the Gemma server off'), 'gemma-check': tx('Checked a Gemma server'),
     'account-telegram-unlink': tx('Unlink Telegram'), 'telegram-link': tx('Link Telegram'), 'telegram-unlink': tx('Unlink Telegram'), 'telegram-link-failed': tx('Telegram link failed'),
     'telegram-app-on': tx('Allowed a chat the window'), 'telegram-app-off': tx('Stopped a chat\'s window'), 'telegram-app-open': tx('Chat opened the window'), 'telegram-app-refused': tx('Window refused'), 'telegram-app-away-on': tx('Let a chat open the window from any network'), 'telegram-app-away-off': tx('Kept a chat\'s window to the office network'),
   }
@@ -614,6 +614,19 @@
     if (mcp) p.append(mcp)
     const bot = telegramBotLine()
     if (bot) p.append(bot)
+    // whether the bot's messages may be forwarded, saved and screenshot (Telegram allows all three or none of them)
+    // tin của bot có được chuyển tiếp, lưu và chụp màn hình không (Telegram cho cả ba hoặc không cái nào)
+    if (snapshot.telegramAsk && snapshot.telegramAsk.on) {
+      const shotRow = o('label', 'qt-row')
+      const shot = o('input')
+      shot.type = 'checkbox'
+      shot.checked = !snapshot.telegramAsk.protect
+      shot.addEventListener('change', () => post('/admin/telegram-protect', { protect: !shot.checked }).then(r => {
+        if (!r) shot.checked = !shot.checked
+      }))
+      shotRow.append(shot, o('span', '', tx('Allow screenshots and forwarding of bot messages')))
+      p.append(shotRow, o('div', 'qt-hint', tx('Turned off, Telegram blocks screenshots, saving and forwarding of what the bot sends, on phones too.')))
+    }
     if (tvRequest) {
       const y = tvRequest
       const el = o('div', 'qt-secret qt-tv-card')

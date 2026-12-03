@@ -14,6 +14,16 @@
 #   AI_WORKER_CMD_OUT        file để báo lại lệnh claude tìm thấy sau khi mở app (app tải về khi mở tab Code)
 #   AI_WORKER_LEAD_OUT       file to report back the AI Lead chosen: claude, codex or cursor
 #   AI_WORKER_LEAD_OUT       file để báo lại AI Lead đã chọn: claude, codex hoặc cursor
+#   AI_WORKER_LANG_OUT       file to report back the language chosen: en or vi
+#   AI_WORKER_LANG_OUT       file để báo lại ngôn ngữ đã chọn: en hoặc vi
+#   AI_WORKER_ASK_LANG       1 when no language was given: the window's first page asks it, or a text question
+#   AI_WORKER_ASK_LANG       1 khi chưa có ngôn ngữ: trang đầu của cửa sổ hỏi, hoặc một câu hỏi bằng chữ
+#   AI_WORKER_NO_WINDOW      1 = ask in text even when a window could open
+#   AI_WORKER_NO_WINDOW      1 = hỏi bằng chữ dù mở được cửa sổ
+# The questions open in a window (install-window.ps1) when Windows can show one; else they are asked in text, as before.
+# Các câu hỏi mở trong một cửa sổ (install-window.ps1) khi Windows hiện được; không thì hỏi bằng chữ như cũ.
+# Exit codes: 0 done, 1 no name, 3 out of answers, 4 Claude chosen but missing, 5 the window was closed.
+# Mã thoát: 0 xong, 1 không có tên, 3 hết câu trả lời, 4 chọn Claude mà máy chưa có, 5 người dùng đóng cửa sổ.
 # PowerShell reads Vietnamese typed in; cmd may not.
 # PowerShell đọc được tiếng Việt gõ vào; cmd thì không chắc.
 $Claude = [string]$env:AI_WORKER_CLAUDE
@@ -57,10 +67,13 @@ function Find-Claude {
 
 # Email of the signed-in account: ask the claude command, else read the config file; '' = not signed in
 # Email tài khoản đang đăng nhập: hỏi lệnh claude, không được thì đọc file cấu hình; '' = chưa đăng nhập
-function Signed-In-Email {
+# $Status: the output of "claude auth status --json" when the caller already ran it (the window runs it in the background)
+# $Status: kết quả của "claude auth status --json" khi nơi gọi đã chạy sẵn (cửa sổ chạy nó ở nền)
+function Signed-In-Email([string]$Status) {
   if ($Claude) {
     try {
-      $j = (& $Claude auth status --json 2>$null | Out-String) | ConvertFrom-Json
+      if (-not $PSBoundParameters.ContainsKey('Status')) { $Status = (& $Claude auth status --json 2>$null | Out-String) }
+      $j = $Status | ConvertFrom-Json
       if ($j.loggedIn -eq $true) { return ([string]$j.email).Trim().ToLower() }
       # the Claude app from the Microsoft Store keeps its sign-in inside the app, so the claude command run from here says "not signed in":
       # then the email in .claude.json, which the app's Code tab writes, is the one to use
@@ -134,11 +147,49 @@ function Full-Name {
 }
 function State([bool]$here) { if ($here) { return (Say-Text -AsString 'installed' 'đã cài') } else { return (Say-Text -AsString 'not installed' 'chưa cài') } } # i18n-allow
 
+# Ask for a name only when user.json has no name yet (it may hold just the language from an earlier install)
+# Chỉ hỏi tên khi user.json chưa có tên (file có thể chỉ có ngôn ngữ từ lần cài trước)
+$hasName = $false
+if ($UserFile -and (Test-Path $UserFile)) {
+  try { $hasName = [bool]([IO.File]::ReadAllText($UserFile) | ConvertFrom-Json).name } catch { $hasName = $false }
+}
+$needName = [bool]($UserFile -and -not $hasName)
+
+# ---- the window: the same questions as below, with buttons; when it cannot open, the text questions below ----
+# ---- cửa sổ: cùng các câu hỏi bên dưới, có nút bấm; không mở được thì hỏi bằng chữ như bên dưới ----
+$window = $null
+$windowFile = Join-Path $PSScriptRoot 'install-window.ps1'
+if (Test-Path $windowFile) {
+  . $windowFile
+  if (Window-Wanted) {
+    try { $window = @(Show-InstallWindow $needName ([bool]$UserFile))[-1] } catch {
+      Write-Host "[window] $($_.Exception.Message)"
+      $window = $null
+    }
+  }
+}
+if ($window -is [hashtable] -and $window.quit) { exit 5 }
+if ($window -isnot [hashtable]) { $window = $null }
+if ($window) {
+  $env:AI_WORKER_LANG = $window.lang
+  # the Claude app downloaded Claude Code while the window was open: report the command back to INSTALL-Windows.bat
+  # app Claude tải Claude Code về trong lúc cửa sổ mở: báo lệnh đó lại cho INSTALL-Windows.bat
+  if ($window.claude -and $window.claude -ne [string]$env:AI_WORKER_CLAUDE) {
+    $Claude = $window.claude
+    if ($CmdOut) { [IO.File]::WriteAllText($CmdOut, $Claude, (New-Object Text.UTF8Encoding $false)) }
+  }
+} elseif ($env:AI_WORKER_ASK_LANG -eq '1') {
+  Write-Host 'Language / Ngôn ngữ:  1) English   2) Tiếng Việt' # i18n-allow
+  $env:AI_WORKER_LANG = if (([string](Ask '[1]')).Trim() -eq '2') { 'vi' } else { 'en' }
+}
+if ($env:AI_WORKER_LANG_OUT) { [IO.File]::WriteAllText($env:AI_WORKER_LANG_OUT, $env:AI_WORKER_LANG, (New-Object Text.UTF8Encoding $false)) }
+
 # ---- the AI Lead: where the person chats and gives work; it hands side jobs to the helpers ----
 # ---- AI Lead: nơi người dùng trò chuyện và giao việc; nó chia việc phụ cho các trợ lý ----
 $codexHere = [bool](Find-Codex)
 $claudeState = if (Signed-In-Email) { Say-Text -AsString 'signed in' 'đã đăng nhập' } elseif ($Claude -or $HasApp -eq '1') { Say-Text -AsString 'not signed in' 'chưa đăng nhập' } else { Say-Text -AsString 'not installed' 'chưa cài' } # i18n-allow
 $lead = ''
+if ($window) { $lead = $window.lead }
 $tries = 0
 while (-not $lead) {
   $tries++
@@ -184,6 +235,9 @@ if ($lead -ne 'claude') {
   if ($lead -eq 'codex') { $account = Codex-Email } else { $account = '' }
 } elseif ($account) {
   Say-Text "Claude is signed in: $account" "Claude đã đăng nhập: $account"
+} elseif ($window) {
+  # the window already offered the sign-in, with its own buttons: nothing more to ask
+  # cửa sổ đã mời đăng nhập bằng nút của nó: không hỏi gì thêm
 } elseif ($HasApp -eq '1') {
   Write-Host ''
   Say-Text 'Claude does not look signed in on this computer. Opening the Claude app...' 'Chưa thấy Claude đăng nhập trên máy này. Đang mở app Claude...'
@@ -222,13 +276,7 @@ if ($lead -ne 'claude') {
   }
 }
 
-# Ask for a name only when user.json has no name yet (it may hold just the language from an earlier install)
-# Chỉ hỏi tên khi user.json chưa có tên (file có thể chỉ có ngôn ngữ từ lần cài trước)
-$hasName = $false
-if ($UserFile -and (Test-Path $UserFile)) {
-  try { $hasName = [bool]([IO.File]::ReadAllText($UserFile) | ConvertFrom-Json).name } catch { $hasName = $false }
-}
-if (-not $UserFile -or $hasName) { Save-Language; exit 0 }
+if (-not $needName) { Save-Language; exit 0 }
 
 Write-Host ''
 Say-Text 'Only numbers (sessions, tokens, cost) go to the team board. No chat content, no file names.' 'Chỉ gửi số liệu (số phiên, token, chi phí) lên bảng nhóm. Không gửi nội dung trò chuyện, không gửi tên file.'
@@ -240,6 +288,7 @@ else { Say-Text "$service account: picked up by itself when you sign in to $serv
 $default = Full-Name
 if (-not $default) { $default = [string]$env:USERNAME }
 $name = ''
+if ($window) { $name = [string]$window.name }
 $asked = 0
 while (-not $name.Trim()) {
   $asked++

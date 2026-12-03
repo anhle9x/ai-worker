@@ -399,7 +399,7 @@ sequenceDiagram
   B->>W: POST /bot/telegram
   W->>W: Is the chat approved and within its limit? Log the command
   W-->>B: A few lines from the wall view, and the buttons
-  B->>T: sendMessage, protected from forwarding
+  B->>T: sendMessage, protected when an admin blocks screenshots
 ```
 
 `server/board/ask.py` is pure. It reads a message as one of nine commands (a command name, a Vietnamese name without accents, a button, or a keyword in a typed question) and writes the answer from the wall view, in English or Vietnamese. No AI model reads the question, so every number is the board's own; a message that means no command gets the list of commands. `server/board/chat.py` decides the rest: a chat that no admin approved gets a pairing code and nothing else, the message that finishes the pairing gets a welcome, a chat may send 20 messages in 10 minutes, and each answer with numbers is one row in the audit table (`telegram-ask`), kept 3 months and read with the MCP calls. Only private chats are answered; for a group the bot process is told to leave.

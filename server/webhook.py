@@ -1556,7 +1556,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
         except ValueError:
             return self.reply(400, {"error": tx("Not JSON")})
-        self.reply(200, chat.on_call(msg, y.now), quiet=True)
+        answer = chat.on_call(msg, y.now)
+        # every answer but the one to a report also says whether the bot sends its messages protected (an admin's switch)
+        # mọi câu trả lời trừ câu cho lời báo đều nói luôn bot có gửi tin ở dạng bảo vệ không (công tắc của quản trị)
+        if "report" not in msg:
+            answer = dict(answer, protect=chat.protected())
+        self.reply(200, answer, quiet=True)
 
     def get_mcp_connect(self, y: "RequestCtx") -> None:
         self.reply_page(200, page_mcp_connect())
@@ -1671,6 +1676,10 @@ class Handler(BaseHTTPRequestHandler):
                 details = {"action": "device-deleted", "device": device, "personName": name, "personAccount": account}
             elif self.path == "/admin/plugin-policy":
                 details = pluginpolicy.set_policy(body, user, time.time())
+            elif self.path == "/admin/telegram-protect":
+                # whether the bot's messages can be forwarded, saved and screenshot; the bot hears of it with its next message
+                # tin của bot có được chuyển tiếp, lưu và chụp màn hình không; bot nghe được ở tin kế tiếp
+                details = chat.set_protected(body, user, time.time())
             elif self.path == "/admin/tunnel-invite":
                 # for a menu bar computer paired by its owner, an admin or a manager (never a TV screen), and only while the root service runs
                 # cho máy thanh menu do chủ của nó ghép, quản trị hay quản lý (không bao giờ là màn hình TV), và chỉ khi dịch vụ root đang chạy
@@ -2240,6 +2249,7 @@ POST_ROUTES = {
     "/admin/device-forget": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     "/admin/device-delete": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     "/admin/plugin-policy": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
+    "/admin/telegram-protect": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     # let one computer send numbers and fetch updates from any network, or take that back (OFFICE_NETS)
     # cho một máy gửi số liệu và tải bản cập nhật từ mọi mạng, hoặc thôi cho (OFFICE_NETS)
     "/admin/device-roam": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),

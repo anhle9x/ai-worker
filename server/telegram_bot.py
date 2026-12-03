@@ -263,9 +263,14 @@ class Bot:
             self.send(chat_id, text, answer)
 
     def send(self, chat_id: int, text: str, answer: dict, markup=None, code=None) -> None:
-        # protect_content: Telegram's apps do not let the answer be forwarded or saved. No formatting is asked for: the text goes as it is
-        # protect_content: các app Telegram không cho chuyển tiếp hay lưu câu trả lời. Không yêu cầu định dạng nào: chữ đi nguyên như nó là
-        payload = {"chat_id": chat_id, "text": text[:TEXT_LIMIT], "protect_content": True, "link_preview_options": {"is_disabled": True}}
+        # protect_content: Telegram's apps do not let the answer be forwarded, saved or screenshot on a phone. The webhook says whether
+        # (an admin's switch on the Admin page); an old webhook says nothing, and then the message stays protected as before.
+        # No formatting is asked for: the text goes as it is
+        # protect_content: các app Telegram không cho chuyển tiếp, lưu hay chụp màn hình câu trả lời trên điện thoại. Webhook quyết định
+        # (công tắc của quản trị trên trang Quản trị); webhook bản cũ không nói gì, khi đó tin vẫn được bảo vệ như trước.
+        # Không yêu cầu định dạng nào: chữ đi nguyên như nó là
+        payload = {"chat_id": chat_id, "text": text[:TEXT_LIMIT], "protect_content": answer.get("protect") is not False,
+                   "link_preview_options": {"is_disabled": True}}
         # code: one short text inside the message that a tap copies. Telegram's apps copy a "code" span on a tap, but not in a protected
         # message, so this one message goes unprotected. Telegram counts the place of the span in UTF-16 units, not in characters
         # code: một đoạn chữ ngắn trong tin mà bấm vào là chép. Các app Telegram chép một đoạn "code" khi bấm, nhưng không chép trong tin
@@ -344,7 +349,7 @@ class Bot:
                     code = value
                 else:
                     buttons.append({"text": label, "copy_text": {"text": value}})
-            self.send(chat_id, text, {}, {"inline_keyboard": [[b] for b in buttons]} if buttons else None, code)
+            self.send(chat_id, text, {"protect": answer.get("protect")}, {"inline_keyboard": [[b] for b in buttons]} if buttons else None, code)
 
     def run(self) -> None:
         # the webhook may still be starting: wait for it, and stop at once if it does not take this process

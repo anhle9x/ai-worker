@@ -31,6 +31,8 @@ function Run([string]$name, [hashtable]$opts) {
   # $opts: HasCmd (bool), LoggedIn (email hoặc ''), HasApp (bool), Company (bool), Answers (câu trả lời cho các câu hỏi PowerShell, theo thứ tự),
   #       HasUser (user.json exists before), Helpers (bool), Lang (en or vi, default en). The cmd "press any key" steps take Enter from stdin.
   #       HasUser (user.json có trước), Helpers (bool), Lang (en hoặc vi, mặc định en). Các lần 'nhấn phím' của cmd lấy Enter từ stdin.
+  #       NoLang (no AI_WORKER_LANG: the installer asks it), Window (JSON for AI_WORKER_WINDOW_AUTO: the window opens and clicks through by itself).
+  #       NoLang (không có AI_WORKER_LANG: bộ cài tự hỏi), Window (JSON cho AI_WORKER_WINDOW_AUTO: cửa sổ mở ra và tự bấm qua các trang).
   $userHome = Join-Path $root $name
   New-Item -ItemType Directory -Force -Path $userHome, "$userHome\AppData\Roaming", "$userHome\AppData\Local", "$userHome\Temp" | Out-Null
   $folder = Join-Path $root "package-$name"
@@ -71,7 +73,7 @@ function Run([string]$name, [hashtable]$opts) {
     $path = "$wingetDir;$path"
   }
   $envMap = @{
-    AI_WORKER_LANG = $(if ($opts.Lang) { $opts.Lang } else { 'en' }); AI_WORKER_ANSWERS_FILE = $answersFile; USERPROFILE = $userHome; APPDATA = "$userHome\AppData\Roaming"; LOCALAPPDATA = "$userHome\AppData\Local"; TEMP = "$userHome\Temp"; TMP = "$userHome\Temp"; Path = $path
+    AI_WORKER_LANG = $(if ($opts.NoLang) { $null } elseif ($opts.Lang) { $opts.Lang } else { 'en' }); AI_WORKER_WINDOW_AUTO = $opts.Window; AI_WORKER_ANSWERS_FILE = $answersFile; USERPROFILE = $userHome; APPDATA = "$userHome\AppData\Roaming"; LOCALAPPDATA = "$userHome\AppData\Local"; TEMP = "$userHome\Temp"; TMP = "$userHome\Temp"; Path = $path
   }
   $saved = @{}
   foreach ($k in $envMap.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $envMap[$k]) }
@@ -114,6 +116,12 @@ function Check($result, [string]$label, [scriptblock]$cond) {
     Write-Host '---- installer window ----'; Write-Host $result.Out
     Write-Host "---- user.json: $($result.User)"; Write-Host "---- commands: $($result.Cmds)"
   }
+}
+
+Write-Host '== W0 every PowerShell file of the package parses (Windows PowerShell 5, the one the installer runs)'
+foreach ($f in Get-ChildItem -Path (Join-Path $Package 'setup') -Filter '*.ps1') {
+  $parseErrors = & powershell -NoProfile -Command "`$e = `$null; `$t = `$null; [void][System.Management.Automation.Language.Parser]::ParseFile('$($f.FullName)', [ref]`$t, [ref]`$e); `$e | ForEach-Object { `$_.Extent.StartLineNumber.ToString() + ': ' + `$_.Message }"
+  if ($parseErrors) { Write-Host "  FAIL  $($f.Name): $($parseErrors -join '; ')"; $errors++ } else { Write-Host "  PASS  $($f.Name)" }
 }
 
 Write-Host '== W1 normal package, already signed in'
@@ -248,6 +256,27 @@ Check $k 'y: unregisters the plugin and the marketplace' { param($k) $k.Cmds -ma
 Check $k 'y: the plugin folder with company.json is gone' { param($k) -not (Test-Path (Join-Path $k.Home 'claude-plugins-ai-worker')) }
 Check $k 'y: user.json stays' { param($k) Test-Path (Join-Path $k.Home '.local\share\ai-worker\user.json') }
 Check $k 'y: says done' { param($k) $k.Out -match 'Done\. If Claude Code is open' }
+
+Write-Host '== W12 the installer window (company package, no language given): it opens, picks Vietnamese, Claude Code and a name, and the install goes on'
+$k = Run 'w12' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Company = $true; NoLang = $true; Window = '{"lang": "vi", "lead": "claude", "name": "Nguyễn Văn An"}' } # i18n-allow
+if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
+  # this runner has no desktop to show a window on: the text questions are tested above
+  # máy chạy thử không có màn hình để hiện cửa sổ: các câu hỏi bằng chữ đã được kiểm ở trên
+  Write-Host "  SKIP  no desktop on this runner: $(([regex]::Match($k.Out, '\[window\] [^\r\n]*')).Value)"
+} else {
+  Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
+  Check $k 'goes through the three pages, never stuck' { param($k) $k.Out -match '\[window\] welcome' -and $k.Out -match '\[window\] lead' -and $k.Out -match '\[window\] account' -and $k.Out -notmatch '\[window\] stuck' }
+  Check $k 'asks nothing in text' { param($k) $k.Out -notmatch 'Language / |out of answers|Display name|Tên hiển thị \[' } # i18n-allow
+  Check $k 'saves the name typed, the detected email, vi and the Lead' { param($k) $u = $k.User | ConvertFrom-Json; $u.name -eq 'Nguyễn Văn An' -and $u.account -eq 'lan@example.com' -and $u.language -eq 'vi' -and $u.lead -eq 'claude' } # i18n-allow
+  Check $k 'the rest of the install speaks Vietnamese' { param($k) $k.Out -match 'Claude đã đăng nhập: lan@example.com' } # i18n-allow
+  Check $k 'calls plugin install' { param($k) $k.Cmds -match 'plugin install ai-worker@ai-worker' }
+}
+
+Write-Host '== W13 no language given and no window (answers from a file): the language is asked in text first'
+$k = Run 'w13' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; NoLang = $true; Answers = @('2', '1') }
+Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
+Check $k 'asks the language' { param($k) $k.Out -match 'Language / ' }
+Check $k 'saves the language vi and speaks it' { param($k) ($k.User | ConvertFrom-Json).language -eq 'vi' -and $k.Out -match 'Claude đã đăng nhập' } # i18n-allow
 
 if ($errors) { Write-Host "$errors checks FAILED"; exit 1 }
 Write-Host 'All passed.'

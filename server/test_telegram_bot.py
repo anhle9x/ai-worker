@@ -148,6 +148,9 @@ class FakeBoard(Served):
         # and the alerts to send on that round, once
         # và các tin báo cần gửi ở vòng đó, dùng một lần
         self.sends = []
+        # what the webhook says of protecting messages; None says nothing, as an old webhook
+        # webhook nói gì về việc bảo vệ tin; None là không nói gì, như webhook bản cũ
+        self.protect = None
         super().__init__()
 
     def messages(self) -> list:
@@ -171,8 +174,8 @@ class FakeBoard(Served):
             if isinstance(body, dict) and body.get("tick") is True:
                 menus, self.menus = self.menus, []
                 sends, self.sends = self.sends, []
-                return 200, {"ok": True, "menus": menus, "menuText": "AI Worker", "send": sends}
-            return 200, self.reply(body)
+                return 200, {"ok": True, "menus": menus, "menuText": "AI Worker", "send": sends, **({} if self.protect is None else {"protect": self.protect})}
+            return 200, dict(self.reply(body), **({} if self.protect is None else {"protect": self.protect}))
 
 
 class Clock:
@@ -743,6 +746,22 @@ class MenuButtons(BotCase):
         self.assertNotIn("reply_markup", calls[1])
         self.assertEqual(calls[1]["text"], "seal")
         self.assertTrue(calls[1]["protect_content"])
+
+    def test_messages_go_unprotected_when_the_webhook_says_so(self):
+        self.board.protect = False
+        self.telegram.say("hi")
+        self.board.sends = [{"to": 700100200, "text": "alert", "app": None}]
+        self.bot.step()
+        sent = self.telegram.sent()
+        self.assertEqual(len(sent), 2)
+        self.assertTrue(all(s["protect_content"] is False for s in sent))
+        # true, or anything that is not false, keeps them protected
+        # true, hay thứ gì không phải false, vẫn giữ bảo vệ
+        for value in (True, "no", 0):
+            self.board.protect = value
+            self.telegram.say("again")
+            self.bot.step()
+            self.assertIs(self.telegram.sent()[-1]["protect_content"], True, value)
 
     def test_not_asked_while_the_webhook_does_not_answer(self):
         self.bot.step()

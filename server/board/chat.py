@@ -17,7 +17,8 @@ from webhook_vi import ALERT_WORDS
 from board.lang import speaking, tx
 from board.security import ADMIN, WALL, CallLimit
 from board.settings import KIND_TELEGRAM, TELEGRAM_CALLS_PER_CHAT, TELEGRAM_CALLS_WINDOW_SECONDS, TELEGRAM_STRANGER_SECONDS
-from board.stores import ACCOUNTS, AUDIT_LOG, TELEGRAM_BOT, TV, TV_PAIRING, TV_STATUS, chat_key
+from board.db import data_db
+from board.stores import ACCOUNTS, AUDIT_LOG, TELEGRAM_BOT, TV, TV_PAIRING, TV_STATUS, DocumentStore, chat_key
 from board.summary import SCOPE_PEOPLE
 from board.provinces import PROVINCES
 from board.views import role_view
@@ -30,6 +31,26 @@ MAX_MESSAGE_BYTES = 32 * 1024
 PRIVATE = "private"
 
 LIMIT = CallLimit(TELEGRAM_CALLS_PER_CHAT, TELEGRAM_CALLS_WINDOW_SECONDS)
+
+# whether the bot's messages go protected (Telegram's protect_content: no forwarding, no saving, no screenshot on a phone). An admin's
+# switch on the Admin page; nothing saved means not protected, since people read the board's numbers off screenshots
+# tin của bot có được bảo vệ không (protect_content của Telegram: không chuyển tiếp, không lưu, không chụp màn hình trên điện thoại).
+# Công tắc của quản trị trên trang Quản trị; chưa lưu gì nghĩa là không bảo vệ, vì mọi người hay chụp số của bảng để gửi nhau
+PROTECT = DocumentStore(data_db(), "telegram-protect")
+
+
+def protected() -> bool:
+    return PROTECT.read().get("protect") is True
+
+
+def set_protected(body: dict, user: str, now: float) -> dict:
+    """Saves the switch and returns the audit details. ValueError when "protect" is not true or false.
+    Lưu công tắc và trả về chi tiết cho nhật ký. ValueError khi "protect" không phải true hay false."""
+    on = body.get("protect") if isinstance(body, dict) else None
+    if not isinstance(on, bool):
+        raise ValueError(tx("Invalid settings"))
+    PROTECT.mutate(lambda d: d.update(protect=on, setBy=user, setAt=int(now * 1000)))
+    return {"action": "telegram-protect-on" if on else "telegram-protect-off"}
 
 
 class Strangers:
