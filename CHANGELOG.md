@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.3 - 2026-12-03
+
+### Fixed
+- The Windows installer window of 0.67.2 did not open: it failed while colouring its grey text and the questions came in the console instead. The install itself went through. It opens now.
+
 ## 0.67.2 - 2026-12-03
 
 ### Changed

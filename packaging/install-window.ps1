@@ -78,13 +78,13 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
   }
   # A label that wraps at $width; $en / $vi set its text now and again when the language changes
   # Nhãn tự xuống dòng ở $width; $en / $vi là chữ của nó, đổi lại khi đổi ngôn ngữ
-  function New-Label($parent, [string]$en, [string]$vi, [float]$size = 9.75, [switch]$Bold, [switch]$Grey, [int]$width = 510) {
+  function New-Label($parent, [string]$en, [string]$vi, [float]$size = 9.75, [switch]$Bold, [switch]$Muted, [int]$width = 510) {
     $l = New-Object Windows.Forms.Label
     $l.AutoSize = $true
     $l.MaximumSize = New-Object Drawing.Size($width, 0)
     $l.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 10)
     $l.Font = Font $size -Bold:$Bold
-    if ($Grey) { $l.ForeColor = $grey }
+    if ($Muted) { $l.ForeColor = $grey }
     if ($en) { [void]$W.texts.Add(@($l, $en, $vi)); $l.Text = T $en $vi }
     $parent.Controls.Add($l)
     return $l
@@ -194,15 +194,15 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
   [void](New-Label $pWelcome 'AI Worker helps the whole team use AI with less mess: see who is doing what and what it costs, hand side jobs to other AI assistants, and keep AI from leaking passwords or secret keys.' 'AI Worker giúp cả nhóm dùng AI gọn gàng hơn: biết ai đang làm gì và tốn bao nhiêu, giao bớt việc phụ cho các trợ lý AI khác, và chặn AI làm lộ mật khẩu hay khoá bí mật.') # i18n-allow
   [void](New-Label $pWelcome 'It takes about 5 minutes. You only confirm a few things; the installer does the rest.' 'Mất khoảng 5 phút. Bạn chỉ cần xác nhận vài thứ, phần còn lại bộ cài tự làm.') # i18n-allow
   if ($Board) {
-    [void](New-Label $pWelcome 'Only numbers (sessions, tokens, cost) go to the team board. No chat content, no file names.' 'Chỉ gửi số liệu (số phiên, token, chi phí) lên bảng nhóm. Không gửi nội dung trò chuyện, không gửi tên file.' -Grey) # i18n-allow
+    [void](New-Label $pWelcome 'Only numbers (sessions, tokens, cost) go to the team board. No chat content, no file names.' 'Chỉ gửi số liệu (số phiên, token, chi phí) lên bảng nhóm. Không gửi nội dung trò chuyện, không gửi tên file.' -Muted) # i18n-allow
   }
-  if ($version) { [void](New-Label $pWelcome "Version $version" "Phiên bản $version" 8.25 -Grey) } # i18n-allow
+  if ($version) { [void](New-Label $pWelcome "Version $version" "Phiên bản $version" 8.25 -Muted) } # i18n-allow
 
   # ---- page 2: choosing the AI Lead ----
   # ---- trang 2: chọn AI Lead ----
   $pLead = New-Page
   [void](New-Label $pLead 'Choose the AI Lead' 'Chọn AI Lead' 15 -Bold) # i18n-allow
-  [void](New-Label $pLead 'The AI Lead is where you chat and give work. It hands side jobs to the helper assistants. The installer has already looked for these tools on this computer.' 'AI Lead là nơi bạn trò chuyện và giao việc. Gặp việc phụ, nó tự chia cho các AI trợ lý. Bộ cài đã dò sẵn các công cụ trên máy.' -Grey) # i18n-allow
+  [void](New-Label $pLead 'The AI Lead is where you chat and give work. It hands side jobs to the helper assistants. The installer has already looked for these tools on this computer.' 'AI Lead là nơi bạn trò chuyện và giao việc. Gặp việc phụ, nó tự chia cho các AI trợ lý. Bộ cài đã dò sẵn các công cụ trên máy.' -Muted) # i18n-allow
   $choices = [ordered]@{}
   $leadRows = @(
     @('claude', 'Claude Code', 'The best Lead: writes good code, keeps going on long jobs without getting lost, needs fewer fixes.', 'Làm Lead tốt nhất: code tốt, làm việc dài không bị lạc, ít phải sửa lại.'), # i18n-allow
@@ -272,7 +272,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
   $bLater = New-Button $noteRow 'Later' 'Để sau' # i18n-allow
   $bCursorPage = New-Button $noteRow 'Cursor download page' 'Trang tải Cursor' # i18n-allow
   $bLook = New-Button $noteRow 'Look again' 'Xem lại' # i18n-allow
-  $waitLabel = New-Label $noteRow 'Waiting for you to sign in…' 'Đang chờ bạn đăng nhập…' -Grey # i18n-allow
+  $waitLabel = New-Label $noteRow 'Waiting for you to sign in…' 'Đang chờ bạn đăng nhập…' -Muted # i18n-allow
   $waitLabel.Margin = New-Object Windows.Forms.Padding(4, 6, 0, 0)
   $waitLabel.BackColor = $note.BackColor
   foreach ($b in @($bSignIn, $bLater, $bCursorPage, $bLook)) { $b.BackColor = [Drawing.SystemColors]::Control }
@@ -281,7 +281,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
   # ---- trang 3: tài khoản và tên hiển thị (gói công ty, chưa lưu tên) ----
   $pAccount = New-Page
   [void](New-Label $pAccount 'Account' 'Tài khoản' 15 -Bold) # i18n-allow
-  $accIntro = New-Label $pAccount '' '' -Grey
+  $accIntro = New-Label $pAccount '' '' -Muted
   $accBox = New-Object Windows.Forms.Panel
   $accBox.Size = New-Object Drawing.Size(400, 58)
   $accBox.BackColor = [Drawing.Color]::FromArgb(243, 244, 246)
@@ -303,7 +303,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
   $accValue.MaximumSize = New-Object Drawing.Size(350, 0)
   $accValue.Location = New-Object Drawing.Point(40, 28)
   $accBox.Controls.Add($accValue)
-  $nameCaption = New-Label $pAccount 'Display name' 'Tên hiển thị' -Grey # i18n-allow
+  $nameCaption = New-Label $pAccount 'Display name' 'Tên hiển thị' -Muted # i18n-allow
   $nameCaption.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 4)
   $nameBox = New-Object Windows.Forms.TextBox
   $nameBox.Width = 400
