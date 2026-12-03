@@ -1093,6 +1093,7 @@ def admin_data(now: float, cookie: str, month: str) -> dict:
             # việc giao cho ChatGPT, Gemini hay Gemma trong tháng: số tổng và các biên bản mới nhất, không bao giờ có chữ
             "delegations": AUDIT_LOG.read_delegations(month, 50), "delegationTotals": AUDIT_LOG.delegation_totals(month), "menubarDmg": bool(menubar_mac_dmg()), "menubarMacPkg": bool(menubar_mac_pkg()), "menubarTunnelPkg": bool(menubar_tunnel_pkg()), "menubarTunnelDeb": [a for a in ("amd64", "arm64") if menubar_tunnel_deb(a)], "tunnel": tunnel.admin_view(now),
             "menubarMsi": os.path.isfile(os.path.join(packages.MENUBAR_DIR, "AI-Worker.msi")), "menubarExtension": bool(menubar_extension()), "pluginMsi": packages.plugin_msi_available(),
+            "pluginDmg": bool(packages.plugin_staff_file("mac")), "pluginDeb": bool(packages.plugin_staff_file("ubuntu")),
             # asking the board from Telegram: whether it is turned on, and what the bot process last said about itself
             # hỏi bảng qua Telegram: có đang bật không, và tiến trình bot nói gì gần nhất về chính nó
             "telegramAsk": dict(TELEGRAM_BOT.read(), on=settings.TELEGRAM_ASK_ENABLED, app=settings.TELEGRAM_APP_ENABLED),

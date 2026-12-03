@@ -687,6 +687,19 @@ class PluginMsiPackage(unittest.TestCase):
             json.dump({"name": "../secret.zip"}, f)
         self.assertEqual(packages.release_signers(releases), "")  # an odd name is not opened
 
+    def test_staff_installers_for_mac_and_ubuntu(self):
+        # copied next to the .msi under fixed names; missing ones give nothing, and each download is logged and never cached
+        # chép cạnh .msi dưới tên cố định; thiếu file thì không có gì, và lần tải nào cũng vào nhật ký, không lưu đệm
+        self.assertEqual(packages.plugin_staff_file("mac"), "")
+        with open(os.path.join(self.tmp, "AI-Worker-Plugin.dmg"), "wb") as f:
+            f.write(b"dmg")
+        self.assertEqual(packages.plugin_staff_file("mac"), os.path.join(self.tmp, "AI-Worker-Plugin.dmg"))
+        self.assertEqual(packages.plugin_staff_file("ubuntu"), "")
+        self.assertEqual(packages.plugin_staff_file("../x"), "")
+        source = inspect.getsource(w.Handler.get_plugin_staff_file)
+        self.assertIn('action="plugin-" + system', source)
+        self.assertIn('cache_control="no-store"', source)
+
     def test_the_download_is_logged(self):
         self.write(packages.PLUGIN_MSI_PLACEHOLDER)
         source = inspect.getsource(w.Handler.get_plugin_installer)
@@ -753,6 +766,8 @@ class RoutePermissions(unittest.TestCase):
         # the plugin .msi carries the send code: admins only, like the menu bar installers
         # gói .msi plugin mang mã gửi: chỉ quản trị, như các gói cài thanh menu
         "/plugin/install-windows.msi": (401, 403, 403, 200 if packages.plugin_msi("https://aiworker.example.com", settings.INGEST_KEY, "") else 404, 403),
+        "/plugin/install-mac.dmg": (401, 403, 403, 200 if packages.plugin_staff_file("mac") else 404, 403),
+        "/plugin/install-ubuntu.deb": (401, 403, 403, 200 if packages.plugin_staff_file("ubuntu") else 404, 403),
         "/menubar/install-mac.dmg": (401, 403, 403, 404, 403),
         "/menubar/install-mac-tunnel.pkg": (401, 403, 403, 200 if packages.menubar_tunnel_pkg() else 404, 403),
         "/menubar/install-mac.pkg": (401, 403, 403, 200 if packages.menubar_mac_pkg() else 404, 403),

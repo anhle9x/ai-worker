@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.1 - 2026-12-03
+
+### Added
+- The **Staff computers** tab of **Installers** on the Admin page offers the staff installers for Mac (`AI-Worker-Plugin.dmg`) and Ubuntu (`AI-Worker-Plugin.deb`) next to the Windows `.msi`, with a step for each system. They hold the send code, so only admins download them, never cached, and each download is written in the Admin log. Copy `dist/AI-Worker-<version>-company-Mac.dmg` and `-Ubuntu.deb` from `packaging/build.sh` to `server/menubar/` under those names; a button shows only when its file is there.
+
 ## 0.67.0 - 2026-12-03
 
 ### Changed

@@ -10,7 +10,7 @@
     'login': tx('Log in'), 'login-failed': tx('Login failed'), 'confirmed': tx('Re-enter OTP'), 'confirm-failed': tx('Wrong OTP re-entered'), 'confirm-required': tx('OTP not re-entered'),
     'role-denied': tx('Denied by role'), error: tx('Error'), assign: tx('Add network'), unassign: tx('Remove network'), 'unassign-delete-location': tx('Last network removed, location deleted'), 'set-sales': tx('Mark as sales'), csv: tx('Load CSV'),
     'account-create': tx('Create account'), 'account-reissue': tx('Reissue key'), 'account-role': tx('Change role'), 'account-delete': tx('Delete account'), 'end-session': tx('End session'),
-    'plugin-msi': tx('Downloaded the staff plugin installer'), 'tv-request-code': tx('Screen asked for code'), 'tv-refused': tx('Code request refused'), 'tv-view': tx('Viewed screen request'), 'tv-approve': tx('Approved screen'), 'tv-joined': tx('Screen joined board'), 'tv-revoke': tx('Revoked screen'), 'tv-self-exit': tx('Screen exited by itself'), 'tv-unpaired-itself': tx('Paired device unpaired itself'), 'tv-reload': tx('Reloaded screen remotely'), 'tv-rename': tx('Renamed screen'), 'tv-ip-changed': tx('Screen changed IP'), 'tv-renewed': tx('Renewed screen'),
+    'plugin-msi': tx('Downloaded the staff plugin installer'), 'plugin-mac': tx('Downloaded the staff installer for Mac'), 'plugin-ubuntu': tx('Downloaded the staff installer for Ubuntu'), 'tv-request-code': tx('Screen asked for code'), 'tv-refused': tx('Code request refused'), 'tv-view': tx('Viewed screen request'), 'tv-approve': tx('Approved screen'), 'tv-joined': tx('Screen joined board'), 'tv-revoke': tx('Revoked screen'), 'tv-self-exit': tx('Screen exited by itself'), 'tv-unpaired-itself': tx('Paired device unpaired itself'), 'tv-reload': tx('Reloaded screen remotely'), 'tv-rename': tx('Renamed screen'), 'tv-ip-changed': tx('Screen changed IP'), 'tv-renewed': tx('Renewed screen'),
     'tv-revoked-key-used': tx('Revoked device asked again'), 'telegram-seal': tx('Sent the day\'s fingerprint to Telegram'), 'mcp-rate-limited': tx('Key for an AI tool asked too often'),
     'device-revoked': tx('Revoked a computer\'s key'), 'device-forgotten': tx('Let a computer enrol again'),
     'device-deleted': tx('Deleted a silent computer'), 'plugin-policy': tx('Changed the plugin update settings'),
@@ -1145,7 +1145,7 @@
   }
   function installSection() {
     const p = section(tx('Installers'), tx('Files from this server, with its address already inside.'))
-    if (!snapshot.pluginMsi) {
+    if (!snapshot.pluginMsi && !snapshot.pluginDmg && !snapshot.pluginDeb) {
       menubarPart(p)
       return p
     }
@@ -1179,19 +1179,30 @@
   }
 
   function pluginPart(p) {
-    part(p, tx('Plugin for staff computers (Windows)'), tx('One file that installs AI Worker for Claude Code, already set up for this board'))
+    part(p, tx('Plugin for staff computers'), tx('One file per system that installs AI Worker with its AI Lead, already set up for this board'))
     const row = o('div', 'qt-row')
-    const link = o('a', 'qt-button', tx('Download AI-Worker-Plugin.msi'))
-    link.href = '/plugin/install-windows.msi'
-    link.download = 'AI-Worker-Plugin.msi'
-    row.append(link)
+    // one button per system the server has a file for, each with this board's send code inside
+    // mỗi hệ điều hành máy chủ có file thì một nút, file nào cũng có sẵn mã gửi của bảng này
+    for (const [on, label, href, name] of [
+      [snapshot.pluginDmg, tx('Download for macOS'), '/plugin/install-mac.dmg', 'AI-Worker-Plugin.dmg'],
+      [snapshot.pluginMsi, tx('Download for Windows'), '/plugin/install-windows.msi', 'AI-Worker-Plugin.msi'],
+      [snapshot.pluginDeb, tx('Download for Ubuntu (.deb)'), '/plugin/install-ubuntu.deb', 'AI-Worker-Plugin.deb'],
+    ]) {
+      if (!on) continue
+      const link = o('a', 'qt-button', label)
+      link.href = href
+      link.download = name
+      row.append(link)
+    }
     p.append(row)
     const steps = o('ol', 'qt-steps')
     for (const text of [
       tx('The file holds this board\'s send code: send it only to your own staff, through your team\'s channels. Each download is written in the log below.'),
-      tx('On the staff computer: open AI-Worker-Plugin.msi and click Install (no admin rights needed). If Windows says "Windows protected your PC", click More info, then Run anyway.'),
-      tx('Leave "Finish the setup now" ticked and click Finish: a window checks that Claude is signed in, asks the full name and registers the plugin. It can be run again from the Start menu: Finish AI Worker setup.'),
-      tx('Updates still come with /update. To remove it: Settings > Apps > AI Worker plugin.'),
+      ...(snapshot.pluginDmg ? [tx('macOS: open AI-Worker-Plugin.dmg, then Install AI Worker inside; a window asks for the AI Lead and the display name, then installs. If it is blocked the first time: System Settings > Privacy & Security > Open Anyway.')] : []),
+      ...(snapshot.pluginMsi ? [tx('Windows: open AI-Worker-Plugin.msi and click Install (no admin rights needed). If Windows says "Windows protected your PC", click More info, then Run anyway.'),
+        tx('Leave "Finish the setup now" ticked and click Finish: a window checks that Claude is signed in, asks the full name and registers the plugin. It can be run again from the Start menu: Finish AI Worker setup.')] : []),
+      ...(snapshot.pluginDeb ? [tx('Ubuntu: in a Terminal, sudo apt install ./AI-Worker-Plugin.deb opens the setup right away (installed from App Center: Finish AI Worker setup in the app menu); it asks for the AI Lead and the display name.')] : []),
+      tx('Updates come with /update.') + (snapshot.pluginMsi ? ' ' + tx('To remove it on Windows: Settings > Apps > AI Worker plugin.') : ''),
     ]) steps.append(o('li', '', text))
     p.append(steps)
   }

@@ -1026,6 +1026,20 @@ class Handler(BaseHTTPRequestHandler):
         self.audit_request(y, action="plugin-msi")
         self.reply_page(200, package, content_type="application/x-msi", cache_control="no-store")
 
+    def get_plugin_staff_file(self, y: "RequestCtx") -> None:
+        """The staff installer for Mac (.dmg) or Ubuntu (.deb), built with the company settings: like the .msi it carries the send code,
+        so it is for admins only, never cached, and every download goes into the log.
+        Bộ cài nhân viên cho Mac (.dmg) hay Ubuntu (.deb), dựng với cấu hình công ty: như .msi, nó mang mã gửi, nên chỉ cho quản trị,
+        không cho lưu đệm, và lần tải nào cũng vào nhật ký."""
+        system = "mac" if self.path.endswith(".dmg") else "ubuntu"
+        path = packages.plugin_staff_file(system)
+        if not path:
+            return self.reply(404, {"error": tx("Not found")})
+        with open(path, "rb") as f:
+            package = f.read()
+        self.audit_request(y, action="plugin-" + system)
+        self.reply_page(200, package, content_type=packages.PLUGIN_STAFF_FILES[system][1], cache_control="no-store")
+
     def get_menubar_installer(self, y: "RequestCtx") -> None:
         board_url = self.board_url_from_host()
         if not board_url:
@@ -2131,6 +2145,8 @@ GET_ROUTES = {
     "/menubar/install-windows.zip": Route(Handler.get_menubar_installer, PERM_ADMIN),
     "/menubar/install-windows.msi": Route(Handler.get_menubar_installer, PERM_ADMIN),
     "/plugin/install-windows.msi": Route(Handler.get_plugin_installer, PERM_ADMIN),
+    "/plugin/install-mac.dmg": Route(Handler.get_plugin_staff_file, PERM_ADMIN),
+    "/plugin/install-ubuntu.deb": Route(Handler.get_plugin_staff_file, PERM_ADMIN),
     "/menubar/install-mac.dmg": Route(Handler.get_menubar_installer, PERM_ADMIN),
     "/menubar/install-mac.pkg": Route(Handler.get_menubar_installer, PERM_ADMIN),
     # the admin and manager installers under their own names since 0.67.0; the /menubar/ paths above stay for older links

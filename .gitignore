@@ -34,6 +34,10 @@ server/menubar/AI-Worker-extension.zip
 # the plugin installer for staff computers, fetched by packaging/windows-msi/fetch-msi.sh: a new one every version, kept out of git
 # gói cài plugin cho máy nhân viên, lấy về bằng packaging/windows-msi/fetch-msi.sh: mỗi phiên bản một gói mới, không đưa vào git
 server/menubar/AI-Worker-Plugin.msi
+# the staff installers for Mac and Ubuntu, copied from dist/ (packaging/build.sh) at each release: they hold the send code
+# bộ cài nhân viên cho Mac và Ubuntu, chép từ dist/ (packaging/build.sh) mỗi lần phát hành: chúng mang mã gửi
+server/menubar/AI-Worker-Plugin.dmg
+server/menubar/AI-Worker-Plugin.deb
 
 # the admin tunnel for macOS, built by packaging/tunnel/build-pkg.sh
 # đường hầm quản trị cho macOS, do packaging/tunnel/build-pkg.sh đóng gói

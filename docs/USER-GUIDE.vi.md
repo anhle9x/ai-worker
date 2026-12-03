@@ -371,7 +371,7 @@ Gói cá nhân (Pro, Max) không có trong báo cáo này.
 
 ### 3.7 File cài biểu tượng thanh menu
 
-Mục **Cài đặt** có hai thẻ. Thẻ **Quản trị và quản lý** có các file cài cho quản lý (xem 2.3): app thanh menu và tiện ích Chrome/Edge. Máy chủ tự điền địa chỉ của mình vào từng file, nên quản lý chỉ việc cài và ghép. Thẻ **Máy nhân viên** có `AI-Worker-Plugin.msi`, plugin đã cài sẵn cho bảng này; thẻ chỉ hiện khi máy chủ có file đó.
+Mục **Cài đặt** có hai thẻ. Thẻ **Quản trị và quản lý** có các file cài cho quản lý (xem 2.3): app thanh menu và tiện ích Chrome/Edge. Máy chủ tự điền địa chỉ của mình vào từng file, nên quản lý chỉ việc cài và ghép. Thẻ **Máy nhân viên** có plugin đã thiết lập sẵn cho bảng này, mỗi hệ điều hành một file: `AI-Worker-Plugin.dmg` (Mac), `AI-Worker-Plugin.msi` (Windows), `AI-Worker-Plugin.deb` (Ubuntu); nút nào chỉ hiện khi máy chủ có file đó.
 
 ### 3.8 Dự án và ứng dụng AI
 

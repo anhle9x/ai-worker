@@ -371,7 +371,7 @@ Personal plans (Pro, Max) are not in that report.
 
 ### 3.7 Menu bar downloads
 
-The **Installers** section has two tabs. **Admins and managers** offers the installers for managers (see 2.3): the menu bar apps and the Chrome/Edge extension. The server writes its own address into each file, so a manager only installs and pairs. **Staff computers** offers `AI-Worker-Plugin.msi`, the plugin already set up for this board; the tab shows only when the server has that file.
+The **Installers** section has two tabs. **Admins and managers** offers the installers for managers (see 2.3): the menu bar apps and the Chrome/Edge extension. The server writes its own address into each file, so a manager only installs and pairs. **Staff computers** offers the plugin already set up for this board, one file per system: `AI-Worker-Plugin.dmg` (Mac), `AI-Worker-Plugin.msi` (Windows), `AI-Worker-Plugin.deb` (Ubuntu); each button shows only when the server has that file.
 
 ### 3.8 AI projects and applications
 

@@ -199,6 +199,22 @@ PLUGIN_MSI_NAME = "AI-Worker-Plugin.msi"
 PLUGIN_MSI_PLACEHOLDER = b"AIWORKER-COMPANY-" + b"0" * 2031
 
 
+# The staff installers for Mac and Ubuntu (packaging/build.sh with packaging/company.json): the board address and the send code are
+# already inside, written at build time. Copied here under these names after a release; never kept in git, admins only.
+# Bộ cài nhân viên cho Mac và Ubuntu (packaging/build.sh với packaging/company.json): địa chỉ bảng và mã gửi đã nằm sẵn bên trong, ghi
+# lúc dựng. Chép vào đây dưới các tên này sau mỗi lần phát hành; không bao giờ nằm trong git, chỉ quản trị được tải.
+PLUGIN_STAFF_FILES = {"mac": ("AI-Worker-Plugin.dmg", "application/x-apple-diskimage"),
+                      "ubuntu": ("AI-Worker-Plugin.deb", "application/vnd.debian.binary-package")}
+
+
+def plugin_staff_file(system: str) -> str:
+    """The path of the staff installer for 'mac' or 'ubuntu', or '' when the server has none.
+    Đường dẫn bộ cài nhân viên cho 'mac' hay 'ubuntu', hoặc '' khi máy chủ không có."""
+    name = PLUGIN_STAFF_FILES.get(system, ("",))[0]
+    path = os.path.join(MENUBAR_DIR, name) if name else ""
+    return path if path and os.path.isfile(path) else ""
+
+
 def plugin_msi_available() -> bool:
     """Whether the server holds the plugin .msi, for the button on the Admin page.
     Máy chủ có gói .msi plugin không, cho nút ở trang Quản trị."""
