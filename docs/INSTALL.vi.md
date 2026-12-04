@@ -465,7 +465,7 @@ Tắt cho tới khi bạn bật. Một người cho một quản trị xem màn 
 
 **Nó thay đổi gì.** Khi đang bật, máy chủ trả lời một trang `/share`, vài đường dưới `/share` và `/admin/share-*`. Khác đi thì mọi đường đó đều 404 và không gì khác đổi. Hình đi thẳng từ trình duyệt người đó sang trình duyệt quản trị (WebRTC); máy chủ chỉ chuyển hai đoạn mô tả ngắn mà hai trình duyệt trao nhau để tìm ra nhau, giữ trong bộ nhớ và không bao giờ ghi vào nhật ký.
 
-**Bật.** Trên trang Quản trị, ở phần **Xem màn hình**, tích **Chia sẻ màn hình** rồi nhập OTP (chỉ vai trò Quản trị). Mọi chat Telegram của quản trị được báo, và nhật ký ghi `share-screen-on`. `SHARE_SCREEN=1` trong `/etc/ai-worker.env` cho nó bật từ đầu; `SHARE_SCREEN=0` khoá nó ở trạng thái tắt, công tắc không bật lại được. Cùng một mạng (văn phòng, hoặc quản trị dùng Tunnel cùng dải) thì chỉ cần bấy nhiêu.
+**Bật.** Trên trang Quản trị, ở phần **Xem màn hình**, tích **Chia sẻ màn hình** rồi nhập OTP (chỉ vai trò Quản trị). Mọi chat Telegram của quản trị được báo, và nhật ký ghi `share-screen-on`. `SHARE_SCREEN=1` trong `/etc/ai-worker.env` cho nó bật từ đầu; `SHARE_SCREEN=0` khoá nó ở trạng thái tắt, công tắc không bật lại được. Nên dựng luôn trạm chuyển tiếp TURN ở dưới: thiếu nó thì hình chỉ đi được khi hai trình duyệt nằm đúng cùng một mạng con, mà quản trị cắm dây hay dùng Tunnel còn người kia dùng Wi-Fi là đã hai mạng.
 
 **Người dùng và quản trị dùng thế nào:**
 
@@ -484,7 +484,7 @@ Tắt cho tới khi bạn bật. Một người cho một quản trị xem màn 
 
 ### Khác mạng (ở nhà, 4G, quán cà phê, chi nhánh khác)
 
-Cùng một mạng thì hai trình duyệt tự tìm ra nhau. Từ nhà hay 4G thì thường không được, và hình cần một trạm chuyển tiếp do bạn tự chạy: **coturn**, một máy chủ TURN. Nó chỉ chuyển gói tin, vốn vẫn được mã hoá từ trình duyệt này sang trình duyệt kia, nên không bao giờ thấy hình. Thiếu nó, người ở ngoài văn phòng sẽ thấy "không kết nối được". Hãy tự chạy: bảng tạo cho mỗi phiên một mật khẩu từ bí mật mà chỉ máy chủ và coturn của bạn biết, nên không dùng được trạm công cộng của người khác.
+Không có trạm chuyển tiếp thì hai trình duyệt chỉ tìm ra nhau khi nằm đúng cùng một mạng con: Wi-Fi và mạng dây trong cùng văn phòng, hai tầng, quản trị dùng Tunnel hay một máy ảo là đã khác mạng (thử ngày 2026-12-04: máy ảo Windows trong mạng văn phòng không nối được tới quản trị dùng Tunnel cho tới khi coturn chạy). Từ nhà hay 4G thì thường cũng không được, và hình cần một trạm chuyển tiếp do bạn tự chạy: **coturn**, một máy chủ TURN. Nó chỉ chuyển gói tin, vốn vẫn được mã hoá từ trình duyệt này sang trình duyệt kia, nên không bao giờ thấy hình. Thiếu nó, người ở ngoài văn phòng sẽ thấy "không kết nối được". Hãy tự chạy: bảng tạo cho mỗi phiên một mật khẩu từ bí mật mà chỉ máy chủ và coturn của bạn biết, nên không dùng được trạm công cộng của người khác.
 
 1. **Cài** trên máy chủ (hoặc một máy khác có IP công khai): `sudo apt install coturn`. Nếu trong `/etc/default/coturn` dòng `TURNSERVER_ENABLED=1` đang bị comment, bỏ dấu `#`.
 2. **Tạo bí mật** để bảng và coturn dùng chung: `openssl rand -hex 32`.
@@ -513,7 +513,7 @@ Không có gì khác được mở. Trang Quản trị, trang đăng nhập và 
 
 Bỏ tích **Chia sẻ màn hình** trên trang Quản trị: mọi đường ở trên trả 404 ngay, và các đường dẫn cùng phiên đã tạo bị bỏ. Muốn khoá hẳn để không ai bật lại từ trang được, đặt `SHARE_SCREEN=0` rồi `sudo systemctl restart ai-worker-webhook`. Trình duyệt đang chia sẻ tự dừng sau khoảng 45 giây, khi trang không còn được máy chủ trả lời. Sau đó gỡ khối Caddy, và nếu không cần nữa thì `sudo systemctl disable --now coturn` rồi đóng các cổng của nó.
 
-**Đã thử tới đâu.** Bộ kiểm thử của máy chủ (`class ShareScreen` trong `server/test_webhook.py`), và một lần chạy giữa hai tab của một trình duyệt nền Chromium trên máy chủ demo, với hộp chọn của trình duyệt được thay bằng một hình thử. Chưa thử: hộp chọn thật của trình duyệt, Safari và Firefox, Windows, coturn trên máy chủ thật, và một lần chạy giữa hai mạng. Hãy thử với một đồng nghiệp, ở mạng văn phòng trước, rồi mới bảo ai dùng từ nhà.
+**Đã thử tới đâu.** Bộ kiểm thử của máy chủ (`class ShareScreen` trong `server/test_webhook.py`), và một lần chạy giữa hai tab của một trình duyệt nền Chromium trên máy chủ demo, với hộp chọn của trình duyệt được thay bằng một hình thử. Ngày 2026-12-04, trên máy chủ công ty có coturn: một máy ảo Windows 11 chia sẻ màn hình qua hộp chọn thật của trình duyệt cho một admin dùng Truy cập từ xa, và hình đã tới. Chưa thử: Safari và Firefox, và người ở nhà hay dùng 4G. Hãy thử với một đồng nghiệp, ở mạng văn phòng trước, rồi mới bảo ai dùng từ nhà.
 
 ## Phát hành bản cập nhật
 

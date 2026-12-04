@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.68.2 - 2026-12-04
+
+### Fixed
+- **Screen sharing that cannot connect no longer tells the person the admin stopped.** When the admin's browser could not reach the person's, the share page said "{admin} stopped viewing" though nobody had clicked anything. The admin's page now ends the session as failed, and the person reads "Could not connect to the admin's computer, so nothing was shared. Let the admin know."
+- **The install guide no longer says the same office network needs no relay.** Without coturn the picture only gets through on one network segment; Wi-Fi and wired, two floors, Tunnel or a virtual machine are already apart. Tried on the company server: a Windows virtual machine could not reach an admin on Tunnel until coturn ran, then the picture came through.
+
 ## 0.68.1 - 2026-12-04
 
 ### Added

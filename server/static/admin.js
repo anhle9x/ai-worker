@@ -746,7 +746,7 @@
       })
       pc.addEventListener('connectionstatechange', () => {
         if (pc.connectionState === 'failed' && viewing === w) {
-          submit('/admin/share-end', { id: w.id }).catch(() => {})
+          submit('/admin/share-end', { id: w.id, reason: 'failed' }).catch(() => {})
           endViewing(w, 'failed')
         }
       })
@@ -755,7 +755,7 @@
       await iceDone(pc)
       await submit('/admin/share-answer', { id: w.id, answer: pc.localDescription.sdp })
     } catch {
-      submit('/admin/share-end', { id: w.id }).catch(() => {})
+      submit('/admin/share-end', { id: w.id, reason: 'failed' }).catch(() => {})
       endViewing(w, 'failed')
     }
   }

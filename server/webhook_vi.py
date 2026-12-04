@@ -446,7 +446,7 @@ VI = {
     "Not you? Check Paired devices and keys on the Admin page.": "Không phải bạn? Xem mục Thiết bị và khoá đã ghép trên trang Quản trị.",
     "Choose what to show in the box your browser opened.": "Chọn thứ muốn cho xem trong hộp trình duyệt vừa mở.",
     "Connecting to {name}…": "Đang kết nối với {name}…",
-    "Could not connect to the admin's computer. Tell the admin: the server may need its relay (TURN) set up.": "Không kết nối được với máy của admin. Báo admin: máy chủ có thể cần dựng trạm chuyển tiếp (TURN).",
+    "Could not connect to the admin's computer, so nothing was shared. Let the admin know.": "Không kết nối được với máy của admin nên chưa chia sẻ gì. Hãy báo lại cho admin.",
     "The admin can only look, not use your computer. Close anything private first, or choose a single window.": "Admin chỉ xem được, không dùng được máy của bạn. Hãy đóng những gì riêng tư trước, hoặc chỉ chọn một cửa sổ.",
     "Share my screen": "Chia sẻ màn hình",
     "Nothing is shared yet. Once the code is typed in, this page asks you.": "Chưa có gì được chia sẻ. Khi mã được nhập, trang này sẽ hỏi bạn.",

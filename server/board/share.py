@@ -190,12 +190,15 @@ class Shares:
             s.update(state=LIVE, answer=answer, liveAt=now, adminSeen=now)
             return ""
 
-    def end_by_admin(self, sid: str, user: str, now: float):
+    def end_by_admin(self, sid: str, user: str, now: float, failed: bool = False):
+        """The admin stopped, or their browser could not reach the person's (failed): the person's page then says which, not "stopped".
+        Quản trị dừng, hoặc trình duyệt của họ không nối được tới trình duyệt người kia (failed): trang của người đó nói đúng việc nào,
+        không nói "đã dừng"."""
         with self.lock:
             s = self._mine(sid, user)
             if not s or s["state"] == ENDED:
                 return None
-            return self._end(s, "admin", now)
+            return self._end(s, "failed" if failed else "admin", now)
 
     def take_told(self) -> list:
         with self.lock:

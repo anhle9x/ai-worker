@@ -1890,6 +1890,15 @@ class ShareScreen(unittest.TestCase):
         self.assertIn("HttpOnly", cookie)
         return v["code"], cookie.split(";")[0]
 
+    def test_the_admins_browser_cannot_connect(self):
+        # the person's page says the connection failed, not that the admin stopped watching
+        # trang của người đó nói là không kết nối được, không nói quản trị đã dừng xem
+        code, cookie = self.open_page()
+        v = self.admin("/admin/share-claim", {"code": code})[1]
+        self.assertEqual(self.staff("/share/allow", cookie, {"offer": self.OFFER})["status"], "offered")
+        self.assertEqual(self.admin("/admin/share-end", {"id": v["id"], "reason": "failed"})[1]["status"], "ended")
+        self.assertEqual(self.staff("/share/poll", cookie)["reason"], "failed")
+
     def test_the_whole_way_and_the_admin_stops(self):
         code, cookie = self.open_page()
         status, v = self.admin("/admin/share-claim", {"code": code})

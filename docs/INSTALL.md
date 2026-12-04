@@ -465,7 +465,7 @@ Off until you turn it on. A person shows their screen to one admin, in the brows
 
 **What it changes.** While it is on, the server answers a page, `/share`, and a few paths under `/share` and `/admin/share-*`. With anything else, every one of them is 404 and nothing else changes. The picture goes from the person's browser straight to the admin's (WebRTC); the server only passes the two short descriptions the browsers trade to find each other, keeps them in memory and never writes them to a log.
 
-**Turn it on.** On the Admin page, under **View a screen**, tick **Screen sharing** and type your OTP (Admin role only). Every Telegram chat of an admin is told, and the audit log records `share-screen-on`. `SHARE_SCREEN=1` in `/etc/ai-worker.env` starts it on; `SHARE_SCREEN=0` locks it off, and the switch cannot turn it on. On the same network (the office, or an admin on Tunnel in the same range) this is all it needs.
+**Turn it on.** On the Admin page, under **View a screen**, tick **Screen sharing** and type your OTP (Admin role only). Every Telegram chat of an admin is told, and the audit log records `share-screen-on`. `SHARE_SCREEN=1` in `/etc/ai-worker.env` starts it on; `SHARE_SCREEN=0` locks it off, and the switch cannot turn it on. Set up the TURN relay below as well: without it the picture only gets through when both browsers sit on the very same network segment, and an admin on wired network or Tunnel with the person on Wi-Fi is already two networks.
 
 **How a person and an admin use it:**
 
@@ -484,7 +484,7 @@ Off until you turn it on. A person shows their screen to one admin, in the brows
 
 ### Across networks (home, 4G, a coffee shop, another branch)
 
-On one network the two browsers find each other with no help. From home or 4G they usually cannot, and the picture needs a relay that you run: **coturn**, a TURN server. It only forwards packets that stay encrypted from browser to browser, so it never sees the picture. Without it, a person away from the office sees "could not connect". Run your own: the board gives each session a password made from the secret that only your server and your coturn know, so a public relay of someone else's cannot be used.
+Without a relay the two browsers find each other only on the very same network segment: Wi-Fi and wired in one office, two floors, an admin on Tunnel or a virtual machine are already apart (tried 2026-12-04: a Windows virtual machine on the office network could not reach an admin on Tunnel until coturn ran). From home or 4G they usually cannot either, and the picture needs a relay that you run: **coturn**, a TURN server. It only forwards packets that stay encrypted from browser to browser, so it never sees the picture. Without it, a person away from the office sees "could not connect". Run your own: the board gives each session a password made from the secret that only your server and your coturn know, so a public relay of someone else's cannot be used.
 
 1. **Install it** on the server (or on another machine with a public IP): `sudo apt install coturn`. If `/etc/default/coturn` has `TURNSERVER_ENABLED=1` commented out, remove the `#`.
 2. **Make the secret** that the board and coturn will share: `openssl rand -hex 32`.
@@ -513,7 +513,7 @@ Nothing else opens. The Admin page, the login and the admin paths stay behind yo
 
 Untick **Screen sharing** on the Admin page: every path above answers 404 at once, and the links and sessions already made are dropped. To lock it off so that nobody can turn it on from the page, set `SHARE_SCREEN=0` and `sudo systemctl restart ai-worker-webhook`. A browser that was sharing ends within about 45 seconds, once the page gets no answer. Then remove the Caddy block, and if you no longer need it, `sudo systemctl disable --now coturn` and close its ports.
 
-**Tried so far.** The server's unit tests (`class ShareScreen` in `server/test_webhook.py`), and one run between two tabs of a Chromium-based browser on the demo server, with the browser's own picker replaced by a test picture. Not tried yet: the real browser picker, Safari and Firefox, Windows, coturn on a real server, and a run across two networks. Try it with a colleague, on the office network first, before telling anyone to use it from home.
+**Tried so far.** The server's unit tests (`class ShareScreen` in `server/test_webhook.py`), and one run between two tabs of a Chromium-based browser on the demo server, with the browser's own picker replaced by a test picture. On 2026-12-04, on the company server with coturn: a Windows 11 virtual machine shared its screen with the browser's own picker to an admin on Tunnel, and the picture came through. Not tried yet: Safari and Firefox, and a person at home or on 4G. Try it with a colleague, on the office network first, before telling anyone to use it from home.
 
 ## Releasing an update
 

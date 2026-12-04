@@ -1444,7 +1444,7 @@ def js_share() -> bytes:
         "adminStopped": tx("{name} stopped looking. You can close this tab."),
         "expired": tx("The code ran out. Type /ai-worker:share-screen in Claude again, or ask an admin for a new link."),
         "time": tx("Sharing stopped after 30 minutes. You can close this tab."),
-        "failed": tx("Could not connect to the admin's computer. Tell the admin: the server may need its relay (TURN) set up."),
+        "failed": tx("Could not connect to the admin's computer, so nothing was shared. Let the admin know."),
         "lost": tx("Connection lost, retrying…"),
     }
     return JS_SHARE.replace("__TEXT__", json.dumps(text, ensure_ascii=False)).encode()

@@ -1077,7 +1077,7 @@ class Handler(BaseHTTPRequestHandler):
             if SHARES.answer(sid, y.user, answer, now):
                 return self.reply(200, {"status": "ended", "reason": "state"})
         elif self.path == "/admin/share-end":
-            record = SHARES.end_by_admin(sid, y.user, now)
+            record = SHARES.end_by_admin(sid, y.user, now, failed=body.get("reason") == "failed")
             if record:
                 AUDIT_LOG.write(action="share-end", **record)
         view, ended = SHARES.admin_poll(sid, y.user, now)
