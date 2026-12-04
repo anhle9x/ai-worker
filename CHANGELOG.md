@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.6 - 2026-12-04
+
+### Fixed
+- The Mac menu bar app installed from `AI-Worker.pkg` could update once, then never again: the first update left the old copy, owned by root, at `/Applications/AI Worker.app.update-old`, and every later update tried to move the app into that folder and was refused, so the app stayed on its version and showed the new one as ready. App 1.9 picks another name for its backup when that folder is there. A Mac already stuck needs it removed once, in Terminal: `sudo rm -rf "/Applications/AI Worker.app.update-old"`, then **Check for updates** in the app.
+- On the Admin page, **Turn Tunnel on** could be clicked again while the computer had not joined yet, and each click made a new invite (and a new Telegram alert to every admin). The button is off while the request runs; once there is an invite it says **Waiting for the computer…**, or **Connecting…** once the computer took it. After the page was reloaded it offers **New Tunnel code**, since the page no longer has the code to paste.
+
 ## 0.67.5 - 2026-12-04
 
 ### Changed

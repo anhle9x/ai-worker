@@ -890,12 +890,17 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     // the script outlives this app: it waits for it to quit, swaps, opens the new one, and puts the old one back if it does not start
     // script sống lâu hơn app này: chờ app thoát, đổi chỗ, mở bản mới, và trả bản cũ về nếu bản mới không chạy
     let script = tmp.deletingLastPathComponent().appendingPathComponent("aiw-swap-" + UUID().uuidString + ".sh")
+    // a backup left by an earlier update can be owned by root (the app came from the .pkg) and cannot be removed: the script never
+    // reuses its name, or mv would move the app inside it and every update would fail
+    // bản dự phòng của lần cập nhật trước có thể thuộc root (app cài từ .pkg) và không xoá được: script không dùng lại tên đó, kẻo mv
+    // chuyển app vào bên trong nó và lần cập nhật nào cũng hỏng
     let body = """
     #!/bin/sh
     PID="$1"; OLD="$2"; NEW="$3"; DATA="$4"; VER="$5"; STAGE="$6"
     while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done
+    rm -rf "$OLD.update-old" 2>/dev/null
     BAK="$OLD.update-old"
-    rm -rf "$BAK"
+    [ -e "$BAK" ] && BAK="$OLD.update-old-$$"
     mv "$OLD" "$BAK" || { rm -rf "$STAGE"; echo "$VER" > "$DATA/update-failed"; open "$OLD"; exit 1; }
     if ! mv "$NEW" "$OLD"; then mv "$BAK" "$OLD"; rm -rf "$STAGE"; echo "$VER" > "$DATA/update-failed"; open "$OLD"; exit 1; fi
     rm -rf "$STAGE"

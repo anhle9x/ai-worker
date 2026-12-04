@@ -1,4 +1,6 @@
 [
+ {"date": "2026-12-04", "mac": "1.9", "windows": "2.5", "linux": "2.12", "notes": [
+  {"en": "Updating no longer fails for good when an earlier update left a backup copy the app cannot remove, as on a Mac installed from AI-Worker.pkg (Mac).", "vi": "Cập nhật không còn hỏng mãi khi lần cập nhật trước để lại một bản dự phòng app không xoá được, như trên máy Mac cài từ AI-Worker.pkg (Mac)."}]},
  {"date": "2026-12-04", "mac": "1.8", "windows": "2.5", "linux": "2.12", "notes": [
   {"en": "When Tunnel turns itself off, the menu says so in one short line: Turned off by itself at 10:30: lost the connection to the server (Mac and Ubuntu).", "vi": "Khi Tunnel tự tắt, menu chỉ báo một dòng ngắn: Tự tắt lúc 10:30: mất kết nối máy chủ (Mac và Ubuntu)."}]},
  {"date": "2026-12-03", "mac": "1.7", "windows": "2.5", "linux": "2.11", "notes": [

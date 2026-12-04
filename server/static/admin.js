@@ -36,7 +36,7 @@
   const button = (text, actions, cls) => {
     const b = o('button', cls || 'qt-button', text)
     b.type = 'button'
-    b.addEventListener('click', actions)
+    if (actions) b.addEventListener('click', actions)
     return b
   }
   const dateTime = ms => new Date(ms).toLocaleString(I18n.locale, { hour12: false })
@@ -790,13 +790,24 @@
               for (const d of joined) post('/admin/tunnel-revoke', { id: d.id }, () => toast(tx('Tunnel turned off for {name}', { name: t.name })))
             }
           }))
+        } else if (invite && (invite.fetched || (tunnelCode && tunnelCode.tv === t.id))) {
+          // one invite at a time: while the computer has not joined, the button only says it is waiting
+          // mỗi lần một mã mời: khi máy chưa vào, nút chỉ báo đang chờ
+          const waiting = button(invite.fetched ? tx('Connecting…') : tx('Waiting for the computer…'), null)
+          waiting.disabled = true
+          actions.append(waiting)
         } else if (isMenubar(t) && !t.exitedAt && r.ready && r.devices.length < r.max) {
-          actions.append(button(tx('Turn Tunnel on'), () => {
-            post('/admin/tunnel-invite', { tv: t.id, name: t.name }, d => {
-              tunnelCode = { name: t.name, code: d.code }
+          // an invite still waiting whose code this page no longer has (reloaded): a new code replaces it
+          // mã mời còn chờ mà trang này không còn giữ mã (đã tải lại): tạo mã mới thay mã cũ
+          const on = button(invite ? tx('New Tunnel code') : tx('Turn Tunnel on'), async () => {
+            on.disabled = true
+            const d = await post('/admin/tunnel-invite', { tv: t.id, name: t.name }, d => {
+              tunnelCode = { tv: t.id, name: t.name, code: d.code }
               toast(tx('Invite made: the computer connects by itself in about a minute.'))
             })
-          }))
+            if (!d) on.disabled = false
+          })
+          actions.append(on)
         }
         actions.append(button(tx('Rename'), () => {
           const newName = prompt(tx('New name for the screen'), t.name)
