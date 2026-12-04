@@ -1,4 +1,6 @@
 [
+ {"date": "2026-12-04", "mac": "1.8", "windows": "2.5", "linux": "2.12", "notes": [
+  {"en": "When Tunnel turns itself off, the menu says so in one short line: Turned off by itself at 10:30: lost the connection to the server (Mac and Ubuntu).", "vi": "Khi Tunnel tự tắt, menu chỉ báo một dòng ngắn: Tự tắt lúc 10:30: mất kết nối máy chủ (Mac và Ubuntu)."}]},
  {"date": "2026-12-03", "mac": "1.7", "windows": "2.5", "linux": "2.11", "notes": [
   {"en": "Remote access is now called Tunnel in the icon's menu: a private link to the team board server, not a way to control the computer (Mac and Ubuntu).", "vi": "Truy cập từ xa nay gọi là Tunnel trong menu của biểu tượng: kết nối riêng tới máy chủ bảng nhóm, không phải công cụ điều khiển máy (Mac và Ubuntu)."},
   {"en": "The panel shows Connecting… while it loads and tries again by itself, instead of staying blank when the network is just coming back (Mac).", "vi": "Khung hiện Đang kết nối… trong lúc tải và tự thử lại, không còn để trống khi mạng vừa có lại (Mac)."}]},

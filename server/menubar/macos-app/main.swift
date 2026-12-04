@@ -508,7 +508,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
   /// Dịch vụ tự tắt đường hầm vì máy chủ không trả lời nữa (packaging/tunnel/serve.go): nói rõ điều đó, và lúc nào.
   func tunnelStoppedLine(_ st: [String: Any]?) -> String? {
     guard st?["stopped"] as? String == "no-handshake", let at = st?["stoppedAt"] as? Double else { return nil }
-    return tx("Turned off by itself at {t}: the server did not answer for 3 minutes, so it was blocking the way to the server. Turn it on again when the network is back.",
+    return tx("Turned off by itself at {t}: lost the connection to the server",
               ["t": DateFormatter.localizedString(from: Date(timeIntervalSince1970: at), dateStyle: .none, timeStyle: .short)])
   }
   /// Asked at each round: one notification for each time the service turned the tunnel off by itself.

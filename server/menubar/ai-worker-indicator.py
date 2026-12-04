@@ -74,7 +74,7 @@ def tunnel_stopped_line(st):
     Dịch vụ tự tắt đường hầm vì máy chủ không trả lời nữa (packaging/tunnel/serve.go): nói rõ điều đó, và lúc nào."""
     if not st or st.get("stopped") != "no-handshake" or not isinstance(st.get("stoppedAt"), (int, float)):
         return ""
-    return tx("Turned off by itself at {t}: the server did not answer for 3 minutes, so it was blocking the way to the server. Turn it on again when the network is back.",
+    return tx("Turned off by itself at {t}: lost the connection to the server",
               t=time.strftime("%H:%M", time.localtime(st["stoppedAt"])))
 
 

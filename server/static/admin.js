@@ -838,10 +838,18 @@
       // a computer in Tunnel whose menu bar row is gone (from before unpairing turned Tunnel off too): only a way out
       // máy trong Tunnel mà dòng thanh menu đã mất (từ trước khi gỡ ghép tự tắt Tunnel): chỉ còn đường gỡ ra
       const ids = new Set(snapshot.screens.map(t => t.id))
+      // a computer that paired again under a new row keeps its old Tunnel key, so a recent connection means it is still in use
+      // máy ghép lại thành dòng mới vẫn giữ khoá Tunnel cũ, nên vừa kết nối gần đây là vẫn đang có máy dùng
       for (const d of r.devices.filter(d => !ids.has(d.tv))) {
         const row = o('div', 'qt-row')
-        row.append(o('span', '', tx('{name} is still in Tunnel but no longer paired.', { name: d.name })), button(tx('Turn Tunnel off'), () => {
-          if (confirm(tx('Turn Tunnel off for {name}? Within a minute it can no longer reach the board from outside the office; in the office it works as before.', { name: d.name }))) post('/admin/tunnel-revoke', { id: d.id }, () => toast(tx('Tunnel turned off for {name}', { name: d.name })))
+        const inUse = d.lastHandshake && Date.now() - d.lastHandshake < 10 * 60 * 1000
+        const text = !d.lastHandshake ? tx('{name} is still in Tunnel but no longer paired, never connected.', { name: d.name })
+          : inUse ? tx('{name} is no longer paired, but a computer still uses this Tunnel: last connected {time}.', { name: d.name, time: dateTime(d.lastHandshake) })
+            : tx('{name} is still in Tunnel but no longer paired, last connected {time}.', { name: d.name, time: dateTime(d.lastHandshake) })
+        row.append(o('span', inUse ? 'qt-old' : '', text), button(tx('Turn Tunnel off'), () => {
+          const question = inUse ? tx('A computer connected through {name} at {time}, likely one still in use. Turning it off cuts that computer off within a minute. Turn it off anyway?', { name: d.name, time: dateTime(d.lastHandshake) })
+            : tx('Turn Tunnel off for {name}? Within a minute it can no longer reach the board from outside the office; in the office it works as before.', { name: d.name })
+          if (confirm(question)) post('/admin/tunnel-revoke', { id: d.id }, () => toast(tx('Tunnel turned off for {name}', { name: d.name })))
         }))
         p.append(row)
       }

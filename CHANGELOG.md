@@ -2,6 +2,14 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.5 - 2026-12-04
+
+### Changed
+- When Tunnel turns itself off, the menu bar app (Mac 1.8, Ubuntu 2.12) says so in one short line, "Turned off by itself at 10:30: lost the connection to the server", instead of a sentence that ran across the screen. What to do next is in the install guide.
+
+### Fixed
+- On the Admin page, a Tunnel key left from a computer that was paired again under a new row showed only "still in Tunnel but no longer paired", so an admin could turn off the Tunnel of a computer in use. The line now shows its last connection; when that was in the last 10 minutes it is yellow, says a computer still uses it, and the question before turning it off warns that the computer will be cut off.
+
 ## 0.67.4 - 2026-12-04
 
 ### Changed
