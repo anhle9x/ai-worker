@@ -50,7 +50,10 @@ echo "Copied to server/menubar/AI-Worker-tunnel.pkg"
 APP="${1:-$HERE/../../server/menubar/macos-app/dist/AI Worker.app}"
 if [ -d "$APP" ]; then
   APP_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
-  pkgbuild --quiet --component "$APP" --install-location /Applications --identifier com.ai-worker.menubar --version "$APP_VERSION" "$BUILD/app.pkg"
+  # postinstall gives the app to the person at the screen, so its own updates can replace it
+  # postinstall giao app cho người đang ở màn hình, để app tự cập nhật thay được chính nó
+  pkgbuild --quiet --component "$APP" --install-location /Applications --scripts pkg/scripts-app --identifier com.ai-worker.menubar \
+    --version "$APP_VERSION" "$BUILD/app.pkg"
   # "Open AI Worker when done" in the installer: a package with no files, only a script that opens the app
   # ô "Mở AI Worker sau khi cài" trong bộ cài: gói không có tệp, chỉ có một script mở app
   pkgbuild --quiet --nopayload --scripts pkg/scripts-open --identifier com.ai-worker.open --version "$APP_VERSION" "$BUILD/open.pkg"

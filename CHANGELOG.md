@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.7 - 2026-12-04
+
+### Fixed
+- `AI-Worker.pkg` gives the menu bar app to the person signed in at the screen once it is installed, and removes backup copies left by earlier updates, so the app can always update itself. Until now the installer left the app owned by root, which is what made later updates fail on Macs installed from it. Installing the new package once also unsticks a Mac that is already stuck, with no Terminal command.
+
 ## 0.67.6 - 2026-12-04
 
 ### Fixed

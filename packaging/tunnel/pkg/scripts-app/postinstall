@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs after the app is copied to /Applications: the installer copies it as root, so the app could not replace itself when it
+# updates (an update moves the old copy aside and could never remove it). The app is given to the person signed in at the screen,
+# and backup copies left by earlier updates are removed. Never fails the install.
+# Chạy sau khi app được chép vào /Applications: bộ cài chép nó dưới quyền root, nên app không tự thay mình được khi cập nhật  i18n-allow
+# (lần cập nhật dời bản cũ sang bên và không bao giờ xoá được). App được giao cho người đang đăng nhập ở màn hình, và các bản  i18n-allow
+# dự phòng do lần cập nhật trước để lại bị xoá. Không bao giờ làm hỏng việc cài.  i18n-allow
+APP="/Applications/AI Worker.app"
+for old in "$APP.update-old" "$APP".update-old-*; do
+  [ -d "$old" ] && rm -rf "$old"
+done
+USER_NAME=$(stat -f %Su /dev/console 2>/dev/null)
+case "$USER_NAME" in ""|root|loginwindow) exit 0 ;; esac
+[ -d "$APP" ] && chown -R "$USER_NAME":staff "$APP" 2>/dev/null
+exit 0
