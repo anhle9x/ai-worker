@@ -1097,6 +1097,9 @@ def admin_data(now: float, cookie: str, month: str) -> dict:
             # asking the board from Telegram: whether it is turned on, and what the bot process last said about itself
             # hỏi bảng qua Telegram: có đang bật không, và tiến trình bot nói gì gần nhất về chính nó
             "telegramAsk": dict(TELEGRAM_BOT.read(), on=settings.TELEGRAM_ASK_ENABLED, app=settings.TELEGRAM_APP_ENABLED, protect=telegram_protected()),
+            # the switch for "Let IT see my screen": on, or locked off by SHARE_SCREEN=0 on the server
+            # công tắc của "Cho IT xem màn hình": đang bật, hay bị SHARE_SCREEN=0 trên máy chủ khoá ở trạng thái tắt
+            "shareScreen": share_switch(),
             # computers with a key of their own: who they belong to, when the key was issued, whether it was revoked
             # máy có khoá riêng: của ai, cấp khoá lúc nào, đã bị thu hồi chưa
             "computerKeys": computer_keys(now),
@@ -1131,6 +1134,11 @@ def receiver_lag(now: float):
 def revoked_projects() -> list:
     from board import projects
     return [{"id": k, "name": v} for k, v in sorted(projects.revoked(time.time()).items(), key=lambda kv: kv[1].lower())]
+
+
+def share_switch() -> dict:
+    from board import share
+    return {"on": share.turned_on(), "locked": share.locked()}
 
 
 def telegram_protected() -> bool:

@@ -463,9 +463,9 @@ When a network with two people or more (`AUTO_LOCATION_PEOPLE`) belongs to no lo
 
 Off until you turn it on. A person shows their screen to one admin, in the browser, for a phone call about a problem. It is **view only**: no sound, no control of the computer, no recording, and nothing is installed. The browser asks the person each time what to show (the whole screen, a window or a tab) and shows its own "sharing" mark while it lasts.
 
-**What it changes.** With `SHARE_SCREEN=1` the server answers a page, `/share`, and a few paths under `/share` and `/admin/share-*`. With anything else, every one of them is 404 and nothing else changes. The picture goes from the person's browser straight to the admin's (WebRTC); the server only passes the two short descriptions the browsers trade to find each other, keeps them in memory and never writes them to a log.
+**What it changes.** While it is on, the server answers a page, `/share`, and a few paths under `/share` and `/admin/share-*`. With anything else, every one of them is 404 and nothing else changes. The picture goes from the person's browser straight to the admin's (WebRTC); the server only passes the two short descriptions the browsers trade to find each other, keeps them in memory and never writes them to a log.
 
-**Turn it on.** Add `SHARE_SCREEN=1` to `/etc/ai-worker.env`, then `sudo systemctl restart ai-worker-webhook`. The Admin page now has a **View a screen** section. On the same network (the office, or an admin on Tunnel in the same range) this is all it needs.
+**Turn it on.** On the Admin page, under **View a screen**, tick **Screen sharing** and type your OTP (Admin role only). Every Telegram chat of an admin is told, and the audit log records `share-screen-on`. `SHARE_SCREEN=1` in `/etc/ai-worker.env` starts it on; `SHARE_SCREEN=0` locks it off, and the switch cannot turn it on. On the same network (the office, or an admin on Tunnel in the same range) this is all it needs.
 
 **How a person and an admin use it:**
 
@@ -511,7 +511,7 @@ Nothing else opens. The Admin page, the login and the admin paths stay behind yo
 
 ### Turn it off
 
-Set `SHARE_SCREEN=0` (or remove the line) and `sudo systemctl restart ai-worker-webhook`: every path above answers 404, and a session in progress is gone with the restart. A browser that was sharing ends within about 45 seconds, once the page gets no answer. Then remove the Caddy block, and if you no longer need it, `sudo systemctl disable --now coturn` and close its ports.
+Untick **Screen sharing** on the Admin page: every path above answers 404 at once, and the links and sessions already made are dropped. To lock it off so that nobody can turn it on from the page, set `SHARE_SCREEN=0` and `sudo systemctl restart ai-worker-webhook`. A browser that was sharing ends within about 45 seconds, once the page gets no answer. Then remove the Caddy block, and if you no longer need it, `sudo systemctl disable --now coturn` and close its ports.
 
 **Tried so far.** The server's unit tests (`class ShareScreen` in `server/test_webhook.py`), and one run between two tabs of a Chromium-based browser on the demo server, with the browser's own picker replaced by a test picture. Not tried yet: the real browser picker, Safari and Firefox, Windows, coturn on a real server, and a run across two networks. Try it with a colleague, on the office network first, before telling anyone to use it from home.
 

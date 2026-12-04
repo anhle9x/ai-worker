@@ -47,7 +47,7 @@ import test_mcp  # noqa: E402
 import test_telegram_bot  # noqa: E402
 import webhook as w  # noqa: E402
 import webhook_vi  # noqa: E402
-from board import ask, assets, chat, daily, db, devicekeys, devices, lang, login, mcp, packages, pages, pluginpolicy, provinces, security, settings, stores, views  # noqa: E402
+from board import ask, assets, chat, daily, db, devicekeys, devices, lang, login, mcp, packages, pages, pluginpolicy, provinces, security, settings, share, stores, views  # noqa: E402
 
 NOW = time.time()
 EMAIL = "an@example.com"
@@ -838,10 +838,10 @@ class RoutePermissions(unittest.TestCase):
     POST_ADMIN = ("/locations", "/team-csv", "/team-sale", "/admin/confirm", "/admin/accounts", "/admin/sessions",
                      "/admin/tv-view", "/admin/tv-approve", "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-reload", "/admin/tv-app",
                      "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam", "/admin/gemma-server", "/admin/gemma-check",
-                     "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/tunnel-invite", "/admin/tunnel-revoke")
+                     "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke")
     NEEDS_OTP_CONFIRM = ("/admin/accounts", "/admin/sessions", "/admin/tv-view", "/admin/tv-approve",
                         "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-app", "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam",
-                        "/admin/gemma-server", "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/tunnel-invite", "/admin/tunnel-revoke")
+                        "/admin/gemma-server", "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke")
 
     @classmethod
     def setUpClass(cls):
@@ -4785,6 +4785,7 @@ class PageMatchesServer(unittest.TestCase):
             "/admin/device-delete": body_reads(branch("/admin/device-delete")),
             "/admin/plugin-policy": body_reads(inspect.getsource(pluginpolicy.clean)),
             "/admin/telegram-protect": body_reads(inspect.getsource(chat.set_protected)),
+            "/admin/share-screen": body_reads(inspect.getsource(share.set_switch)),
             **{path: body_reads(inspect.getsource(w.Handler.share_admin)) for path in
                ("/admin/share-ticket", "/admin/share-claim", "/admin/share-poll", "/admin/share-answer", "/admin/share-end")},
         }
@@ -6570,6 +6571,64 @@ class DeviceKeys(unittest.TestCase):
         self.assertEqual(self.admin("/admin/telegram-protect", {"protect": False})[0], 200)
         self.assertEqual(all_audit_rows()[-1]["action"], "telegram-protect-off")
         self.assertIs(chat.protected(), False)
+
+    def test_an_admin_switches_screen_sharing(self):
+        old = (settings.SHARE_SCREEN_ENABLED, settings.SHARE_SCREEN_LOCKED)
+        def restore():
+            settings.SHARE_SCREEN_ENABLED, settings.SHARE_SCREEN_LOCKED = old
+            share.SWITCH.mutate(lambda d: d.clear())
+            share.SHARES.__init__()
+        self.addCleanup(restore)
+        def page():
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            try:
+                conn.request("GET", "/share")
+                r = conn.getresponse()
+                r.read()
+                return r.status
+            finally:
+                conn.close()
+        settings.SHARE_SCREEN_ENABLED, settings.SHARE_SCREEN_LOCKED = False, False
+        # nothing saved and nothing in the env file: off, and its paths are 404
+        # chưa lưu gì và file env không ghi gì: tắt, và các đường của nó là 404
+        self.assertIs(share.turned_on(), False)
+        self.assertEqual(views.admin_data(time.time(), "", "")["shareScreen"], {"on": False, "locked": False})
+        self.assertEqual(page(), 404)
+        # Admin role and the OTP again, true or false only
+        # vai trò Admin và OTP lần nữa, chỉ true hoặc false
+        self.assertNotEqual(self.admin("/admin/share-screen", {"on": True}, confirmed=False)[0], 200)
+        for bad in ({}, {"on": "yes"}, {"on": 1}):
+            self.assertEqual(self.admin("/admin/share-screen", bad)[0], 400, bad)
+        self.assertIs(share.turned_on(), False)
+        share.SHARES.take_told()
+        self.assertEqual(self.admin("/admin/share-screen", {"on": True})[0], 200)
+        self.assertEqual(all_audit_rows()[-1]["action"], "share-screen-on")
+        self.assertIs(share.turned_on(), True)
+        self.assertEqual(page(), 200)
+        # every Telegram chat of an admin is told who switched it
+        # mọi chat Telegram của quản trị được báo ai đã bật tắt
+        self.assertEqual([(e["what"], e["by"]) for e in share.SHARES.told], [("switch-on", "adm")])
+        # off: the links already made stop working at once
+        # tắt: các đường dẫn đã tạo thôi dùng được ngay
+        share.SHARES.ticket({"device": "device-x", "account": "", "name": "Hoa", "by": "adm"}, time.time())
+        self.assertEqual(self.admin("/admin/share-screen", {"on": False})[0], 200)
+        self.assertEqual(all_audit_rows()[-1]["action"], "share-screen-off")
+        self.assertIs(share.turned_on(), False)
+        self.assertEqual(share.SHARES.tickets, {})
+        self.assertEqual(page(), 404)
+        # SHARE_SCREEN=1 starts it on, and the switch can still turn it off
+        # SHARE_SCREEN=1 cho nó bật từ đầu, và công tắc vẫn tắt được
+        share.SWITCH.mutate(lambda d: d.clear())
+        settings.SHARE_SCREEN_ENABLED = True
+        self.assertIs(share.turned_on(), True)
+        # SHARE_SCREEN=0 locks it off: whatever was saved, and the switch cannot turn it on
+        # SHARE_SCREEN=0 khoá ở trạng thái tắt: dù đã lưu gì, và công tắc không bật lại được
+        share.SWITCH.mutate(lambda d: d.update(on=True))
+        settings.SHARE_SCREEN_ENABLED, settings.SHARE_SCREEN_LOCKED = False, True
+        self.assertIs(share.turned_on(), False)
+        self.assertEqual(views.admin_data(time.time(), "", "")["shareScreen"], {"on": False, "locked": True})
+        self.assertEqual(self.admin("/admin/share-screen", {"on": True})[0], 400)
+        self.assertEqual(page(), 404)
 
     def test_a_silent_computer_leaves_the_board_and_can_be_deleted(self):
         self.addCleanup(lambda: pluginpolicy.POLICY.mutate(lambda d: d.clear()))

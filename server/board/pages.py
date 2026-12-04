@@ -908,10 +908,10 @@ def page_3d(viewer_name: str, role: str) -> bytes:
 def page_admin(viewer_name: str) -> bytes:
     return ('<!doctype html><html lang="' + current_lang() + '" data-lang="' + current_lang() + '"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + html.escape(tx("AI Worker · Admin")) + '</title>'
-            '<link rel="stylesheet" href="/static/admin.css?v=%s"></head><body data-user="%s"%s><div id="admin"></div>'
+            '<link rel="stylesheet" href="/static/admin.css?v=%s"></head><body data-user="%s"><div id="admin"></div>'
             '<script src="/static/i18n.js?v=%s"></script><script src="/static/admin.vi.js?v=%s"></script>'
             '<script src="/static/qrcode.js?v=%s"></script><script src="/static/admin.js?v=%s"></script>'
-            '</body></html>' % (asset_version("admin.css"), html.escape(viewer_name), ' data-share="1"' if settings.SHARE_SCREEN_ENABLED else "", asset_version("i18n.js"), asset_version("admin.vi.js"), asset_version("qrcode.js"), asset_version("admin.js"))).encode()
+            '</body></html>' % (asset_version("admin.css"), html.escape(viewer_name), asset_version("i18n.js"), asset_version("admin.vi.js"), asset_version("qrcode.js"), asset_version("admin.js"))).encode()
 
 
 def window_label(kind: str) -> str:

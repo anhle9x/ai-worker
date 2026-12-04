@@ -105,7 +105,7 @@ What remains:
 
 ### Let IT see my screen
 
-Off unless `SHARE_SCREEN=1`; with anything else every path of it is 404. A person shows their screen to one admin, in the browser. What to know before turning it on:
+Off until an admin turns it on with the switch on the Admin page (Admin role, OTP again, audit log, every admin told on Telegram); while it is off every path of it is 404. `SHARE_SCREEN=0` in `/etc/ai-worker.env` locks it off. A person shows their screen to one admin, in the browser. What to know before turning it on:
 
 - **It can show a screen and nothing more.** View only: no sound, no keyboard or mouse, no file, no recording. The browser asks the person each time and picks what is shown (screen, window or tab), and keeps its own sharing mark on while it lasts.
 - **It starts from the person.** The plugin asks for a one-time link with the computer's own key (`awd1.`; the shared send code and web pages cannot), good for 10 minutes. An admin can also make one, with the OTP entered again, for a computer where Claude does not work; the Admin page then warns that the name is not checked.

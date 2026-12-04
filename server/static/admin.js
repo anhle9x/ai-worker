@@ -18,7 +18,7 @@
     'location-auto-join': tx('A network joined a location by itself'), 'location-auto-new': tx('A location was found by itself'), 'telegram-new-place': tx('Told admins of a network with no location'), 'device-secret-rotated': tx('Renewed the secret of the computers\' keys'), 'menubar-pair-failed': tx('Menu bar pairing failed'), 'menubar-pair-refused': tx('Menu bar pairing refused'), 'menubar-self-pair': tx('Paired a menu bar app'), 'menubar-app-update': tx('A menu bar app downloaded its update'), 'project-rate-limited': tx('Key for an AI project sent too often'), 'telegram-alert': tx('Sent an alert to Telegram'), 'telegram-alerts-on': tx('Turned alerts on for a chat'), 'telegram-alerts-off': tx('Turned alerts off for a chat'), 'telegram-rate-limited': tx('Telegram chat asked too often'), 'telegram-stop': tx('A chat stopped the bot'),
     'tunnel-invite': tx('Made a Tunnel invite'), 'tunnel-invite-fetched': tx('A computer took its Tunnel invite'), 'tunnel-enroll': tx('A computer connected to Tunnel'),
     'tunnel-enroll-failed': tx('Tunnel invite refused'), 'tunnel-revoke': tx('Revoked a computer from Tunnel'), 'telegram-tunnel': tx('Told admins of a Tunnel change'),
-    'telegram-protect-on': tx('Blocked screenshots of bot messages'), 'telegram-protect-off': tx('Allowed screenshots of bot messages'), 'gemma-server-set': tx('Set the Gemma server'), 'gemma-server-off': tx('Turned the Gemma server off'), 'gemma-check': tx('Checked a Gemma server'),
+    'share-screen-on': tx('Turned screen sharing on'), 'share-screen-off': tx('Turned screen sharing off'), 'telegram-protect-on': tx('Blocked screenshots of bot messages'), 'telegram-protect-off': tx('Allowed screenshots of bot messages'), 'gemma-server-set': tx('Set the Gemma server'), 'gemma-server-off': tx('Turned the Gemma server off'), 'gemma-check': tx('Checked a Gemma server'),
     'account-telegram-unlink': tx('Unlink Telegram'), 'telegram-link': tx('Link Telegram'), 'telegram-unlink': tx('Unlink Telegram'), 'telegram-link-failed': tx('Telegram link failed'),
     'share-ticket': tx('Made a link to share a screen'), 'share-request': tx('A screen waits for IT'), 'share-claim': tx('Took a code to view a screen'), 'share-claim-failed': tx('Wrong code to view a screen'),
     'share-allow': tx('A person let IT see their screen'), 'share-refuse': tx('A person refused to share their screen'), 'share-end': tx('Screen viewing ended'), 'telegram-share': tx('Told admins of a screen being viewed'),
@@ -605,11 +605,27 @@
   // sees their screen. View only; the viewer lives outside #qt, so the redraw every 30 seconds never touches the picture
   // "Cho IT xem màn hình" (server/board/share.py): quản trị nhập mã người dùng đọc, chờ họ đồng ý, rồi xem màn hình của họ.
   // Chỉ xem; khung xem nằm ngoài #qt, nên lần vẽ lại mỗi 30 giây không bao giờ đụng tới hình
-  const shareOn = document.body.dataset.share === '1'
   let viewing = null, shareLink = null
   function shareSection() {
-    const p = section(tx('View a screen'), tx('View only: the person picks what to show and can stop at any time.'))
-    p.append(o('p', 'qt-hint', tx('Ask the person to type /ai-worker:share-screen in Claude and read you the code on the page that opens. If Claude does not work on their computer, make a link and send it to them.')))
+    const p = section(tx('View a screen'), tx('You can only watch. The person chooses what to share and can stop at any time.'))
+    // the switch: off, every share path is 404 and a link already sent stops working; SHARE_SCREEN=0 on the server locks it off
+    // công tắc: tắt thì mọi đường chia sẻ là 404 và đường dẫn đã gửi thôi dùng được; SHARE_SCREEN=0 trên máy chủ khoá nó ở trạng thái tắt
+    const sw = snapshot.shareScreen || { on: false, locked: false }
+    const onRow = o('label', 'qt-bot-switch')
+    const on = o('input')
+    on.type = 'checkbox'
+    on.checked = sw.on
+    on.disabled = sw.locked
+    on.addEventListener('change', () => post('/admin/share-screen', { on: on.checked }, () => toast(on.checked ? tx('Screen sharing is on') : tx('Screen sharing is off'))).then(r => {
+      if (!r) on.checked = !on.checked
+    }))
+    const words = o('span')
+    words.append(o('span', '', tx('Allow screen sharing')), ' ',
+      o('small', 'qt-muted', sw.locked ? tx('Locked on the server (SHARE_SCREEN=0).') : tx('Every admin gets a Telegram message when this is turned on or off.')))
+    onRow.append(on, words)
+    p.append(onRow)
+    if (!sw.on) return p
+    p.append(o('p', 'qt-hint', tx('Ask the person to choose Share my screen from the AI Worker icon in the menu bar, or type /ai-worker:share-screen in Claude, then read you the 4-digit code. If neither works, send them a link.')))
     const form = o('form', 'qt-row')
     const code = o('input')
     code.inputMode = 'numeric'
@@ -1518,7 +1534,7 @@
     if (snapshot.olderHours && snapshot.olderHours.hours > 0) {
       column.append(o('div', 'qt-hint', tx('Since this server started, {hours} hours sent by {computers} computers came older than the numbers already kept and were left out: a send that arrived late, or a computer whose clock went back. The newer numbers stay, so nothing is lost. If the count keeps growing, check the clock of those computers.', { hours: snapshot.olderHours.hours, computers: snapshot.olderHours.computers })))
     }
-    column.append(accountsSection(), ...(shareOn ? [shareSection()] : []), tvSection(), computersSection(), silentSection(), updatesSection(), gemmaSection(), ...(snapshot.projectsOn ? [projectsSection()] : []), ...(snapshot.mcpCalls.length ? [mcpCallsSection()] : []), installSection(), locationsSection(), teamSection(), sessionsSection(), ...(snapshot.blocked7d ? [blockedSection()] : []), ...((snapshot.delegations || []).length ? [delegationsSection()] : []), auditSection())
+    column.append(accountsSection(), shareSection(), tvSection(), computersSection(), silentSection(), updatesSection(), gemmaSection(), ...(snapshot.projectsOn ? [projectsSection()] : []), ...(snapshot.mcpCalls.length ? [mcpCallsSection()] : []), installSection(), locationsSection(), teamSection(), sessionsSection(), ...(snapshot.blocked7d ? [blockedSection()] : []), ...((snapshot.delegations || []).length ? [delegationsSection()] : []), auditSection())
     root.replaceChildren(head, notice, column)
   }
 

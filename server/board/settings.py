@@ -249,7 +249,10 @@ TELEGRAM_CHATS_MAX = 50
 # thẳng được (ở nhà, 4G, chi nhánh khác) thì cần trạm chuyển tiếp TURN của chính bạn (coturn, docs/INSTALL.vi.md), ghi ở SHARE_TURN_URLS
 # cùng bí mật SHARE_TURN_SECRET dùng chung với máy chủ này. SHARE_STUN_URLS tuỳ chọn; mặc định không đặt địa chỉ nào, nên không gì đi ra
 # bên thứ ba.
-SHARE_SCREEN_ENABLED = os.environ.get("SHARE_SCREEN", "0").strip() == "1"
+# The Admin page has a switch for it (board/share.py, turned_on): 1 here is only where it starts, and 0 locks it off.
+# Trang Quản trị có công tắc cho nó (board/share.py, turned_on): 1 ở đây chỉ là trạng thái ban đầu, còn 0 thì khoá ở trạng thái tắt.
+SHARE_SCREEN_ENABLED = os.environ.get("SHARE_SCREEN", "").strip() == "1"
+SHARE_SCREEN_LOCKED = os.environ.get("SHARE_SCREEN", "").strip() == "0"
 
 
 def _ice_urls(name: str, value: str, schemes: str) -> list:

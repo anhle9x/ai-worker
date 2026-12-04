@@ -474,5 +474,8 @@ VI = {
     "{name} is looking at your screen.": "{name} đang xem màn hình của bạn.",
     "{name} stopped looking. You can close this tab.": "{name} đã dừng xem. Bạn có thể đóng tab này.",
     "{by} is looking at the screen of {name}.": "{by} đang xem màn hình của {name}.",
+    "{by} turned screen sharing on.": "{by} đã bật chia sẻ màn hình.",
+    "{by} turned screen sharing off.": "{by} đã tắt chia sẻ màn hình.",
+    "Turned off on the server (SHARE_SCREEN=0).": "Đang bị tắt trên máy chủ (SHARE_SCREEN=0).",
     "Not you? Check the audit log on the Admin page.": "Không phải bạn? Xem nhật ký trên trang Quản trị.",
 }

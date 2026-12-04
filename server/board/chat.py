@@ -122,7 +122,14 @@ def share_due(now: float) -> list:
         language = c.get("notifyLang") if c.get("notifyLang") in ("en", "vi") else (lang.DEFAULT_LANG or "en")
         with speaking(language):
             for e in events:
-                said = tx("{by} is looking at the screen of {name}.", by=e["by"], name=e["name"])
+                # the switch on the Admin page turned on or off (board/share.py, set_switch), else someone said yes to a viewer
+                # công tắc trên trang Quản trị được bật hay tắt (board/share.py, set_switch), còn lại là có người đồng ý cho xem
+                if e.get("what") == "switch-on":
+                    said = tx("{by} turned screen sharing on.", by=e["by"])
+                elif e.get("what") == "switch-off":
+                    said = tx("{by} turned screen sharing off.", by=e["by"])
+                else:
+                    said = tx("{by} is looking at the screen of {name}.", by=e["by"], name=e["name"])
                 out.append({"to": int(c["telegramId"]), "text": "👁 AI Worker · " + said + " " + tx("Not you? Check the audit log on the Admin page."), "app": None})
         AUDIT_LOG.write(action="telegram-share", tv=c["name"], id=c["id"], kind=KIND_TELEGRAM, events=len(events))
     return out

@@ -93,7 +93,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, NamedTuple, Optional
 from urllib.parse import parse_qs, quote, urlparse
 
-from board import assets, chat, db, gemma, mcp, packages, pluginpolicy, projects, receiver, settings, tgapp, tunnel
+from board import assets, chat, db, gemma, mcp, packages, pluginpolicy, projects, receiver, settings, share, tgapp, tunnel
 from board.assets import RELEASE_NAME_RE, STATIC_DIR, STATIC_FILES, has_3d_page
 from board.devicekeys import DEVICE_KEYS, PREFIX
 from board.devices import BOOT_ID, DEVICES, NEED_FULL, SAVED, SEND_PACE, clean_delegations, clean_payload, key_matches, person_key, refuse_constant, save_ingest, send_kind, state_loop
@@ -440,9 +440,9 @@ class Handler(BaseHTTPRequestHandler):
             d = None
         # and for the Go receiver's internal paths, which are there only with RECEIVER=1
         # và cho các đường nội bộ của bộ nhận Go, chỉ có mặt khi có RECEIVER=1
-        # and for "Let IT see my screen", which is there only with SHARE_SCREEN=1
-        # và cho "Cho IT xem màn hình", chỉ có mặt khi có SHARE_SCREEN=1
-        if d and d.share and not settings.SHARE_SCREEN_ENABLED:
+        # and for "Let IT see my screen", which is there only while the switch on the Admin page is on (board/share.py, turned_on)
+        # và cho "Cho IT xem màn hình", chỉ có mặt khi công tắc trên trang Quản trị đang bật (board/share.py, turned_on)
+        if d and d.share and not share.turned_on():
             d = None
         off = bool(d and d.receiver and not settings.RECEIVER_ENABLED)
         if off:
@@ -1828,6 +1828,10 @@ class Handler(BaseHTTPRequestHandler):
                 # whether the bot's messages can be forwarded, saved and screenshot; the bot hears of it with its next message
                 # tin của bot có được chuyển tiếp, lưu và chụp màn hình không; bot nghe được ở tin kế tiếp
                 details = chat.set_protected(body, user, time.time())
+            elif self.path == "/admin/share-screen":
+                # the switch for "Let IT see my screen"; never a share route itself, or it could not be turned back on
+                # công tắc của "Cho IT xem màn hình"; tự nó không phải đường share, nếu không sẽ không bật lại được
+                details = share.set_switch(body, user, time.time())
             elif self.path == "/admin/tunnel-invite":
                 # for a menu bar computer paired by its owner, an admin or a manager (never a TV screen), and only while the root service runs
                 # cho máy thanh menu do chủ của nó ghép, quản trị hay quản lý (không bao giờ là màn hình TV), và chỉ khi dịch vụ root đang chạy
@@ -2262,8 +2266,8 @@ class Route(NamedTuple):
     # part of the Go receiver's internal paths: gone (404) unless RECEIVER=1
     # thuộc các đường nội bộ của bộ nhận Go: biến mất (404) trừ khi RECEIVER=1
     receiver: bool = False
-    # part of "Let IT see my screen": gone (404) unless SHARE_SCREEN=1
-    # thuộc "Cho IT xem màn hình": biến mất (404) trừ khi SHARE_SCREEN=1
+    # part of "Let IT see my screen": gone (404) while its switch on the Admin page is off
+    # thuộc "Cho IT xem màn hình": biến mất (404) khi công tắc của nó trên trang Quản trị đang tắt
     share: bool = False
 
 
@@ -2412,6 +2416,7 @@ POST_ROUTES = {
     "/admin/device-delete": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     "/admin/plugin-policy": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     "/admin/telegram-protect": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
+    "/admin/share-screen": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     # let one computer send numbers and fetch updates from any network, or take that back (OFFICE_NETS)
     # cho một máy gửi số liệu và tải bản cập nhật từ mọi mạng, hoặc thôi cho (OFFICE_NETS)
     "/admin/device-roam": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),

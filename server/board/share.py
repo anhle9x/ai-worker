@@ -21,6 +21,9 @@ import secrets
 import threading
 
 from board import settings
+from board.db import data_db
+from board.lang import tx
+from board.stores import DocumentStore
 
 TICKET_SECONDS = 600
 # a code not taken by an admin, or a request not answered by the person, ends after this
@@ -283,3 +286,41 @@ class Shares:
 
 
 SHARES = Shares()
+
+
+# The admin's switch on the Admin page. SHARE_SCREEN=0 written in /etc/ai-worker.env locks it off: the page cannot turn it back on.
+# SHARE_SCREEN=1 means on until an admin turns it off; nothing written means off until an admin turns it on.
+# Công tắc của quản trị trên trang Quản trị. SHARE_SCREEN=0 ghi trong /etc/ai-worker.env khoá nó ở trạng thái tắt: trang không bật lại
+# được. SHARE_SCREEN=1 nghĩa là bật cho tới khi quản trị tắt; không ghi gì nghĩa là tắt cho tới khi quản trị bật.
+SWITCH = DocumentStore(data_db(), "share-screen")
+
+
+def locked() -> bool:
+    return settings.SHARE_SCREEN_LOCKED
+
+
+def turned_on() -> bool:
+    if settings.SHARE_SCREEN_LOCKED:
+        return False
+    saved = SWITCH.read().get("on")
+    return saved if isinstance(saved, bool) else settings.SHARE_SCREEN_ENABLED
+
+
+def set_switch(body: dict, user: str, now: float) -> dict:
+    """Saves the switch, tells every Telegram chat of an admin, and returns the audit details. Turning it off drops every link and session
+    at once. ValueError when locked on the server or "on" is not true or false.
+    Lưu công tắc, báo mọi chat Telegram của quản trị, và trả về chi tiết cho nhật ký. Tắt thì bỏ ngay mọi đường dẫn và phiên. ValueError
+    khi bị khoá trên máy chủ hoặc "on" không phải true hay false."""
+    on = body.get("on") if isinstance(body, dict) else None
+    if not isinstance(on, bool):
+        raise ValueError(tx("Invalid settings"))
+    if settings.SHARE_SCREEN_LOCKED:
+        raise ValueError(tx("Turned off on the server (SHARE_SCREEN=0)."))
+    SWITCH.mutate(lambda d: d.update(on=on, setBy=user, setAt=int(now * 1000)))
+    with SHARES.lock:
+        if not on:
+            SHARES.tickets.clear()
+            SHARES.sessions.clear()
+        SHARES.told.append({"what": "switch-on" if on else "switch-off", "by": str(user or "")[:80], "name": "", "at": now})
+        del SHARES.told[:-20]
+    return {"action": "share-screen-on" if on else "share-screen-off"}

@@ -105,7 +105,7 @@ Phần còn lại:
 
 ### Cho IT xem màn hình
 
-Tắt trừ khi `SHARE_SCREEN=1`; khác đi thì mọi đường của nó đều 404. Một người cho một quản trị xem màn hình của mình trong trình duyệt. Cần biết gì trước khi bật:
+Tắt cho tới khi quản trị bật bằng công tắc trên trang Quản trị (vai trò Quản trị, OTP lần nữa, ghi nhật ký, mọi quản trị được báo qua Telegram); khi tắt thì mọi đường của nó đều 404. `SHARE_SCREEN=0` trong `/etc/ai-worker.env` khoá nó ở trạng thái tắt. Một người cho một quản trị xem màn hình của mình trong trình duyệt. Cần biết gì trước khi bật:
 
 - **Nó chỉ cho thấy một màn hình, không hơn.** Chỉ xem: không âm thanh, không bàn phím hay chuột, không file, không ghi lại. Trình duyệt hỏi người đó mỗi lần và họ tự chọn thứ cho xem (màn hình, cửa sổ hay tab), đồng thời giữ dấu chia sẻ của chính nó suốt lúc đó.
 - **Phiên bắt đầu từ người dùng.** Plugin xin đường dẫn dùng một lần bằng khoá riêng của máy (`awd1.`; mã gửi dùng chung và trang web thì không xin được), dùng được trong 10 phút. Quản trị cũng tạo được một đường dẫn, kèm nhập lại OTP, cho máy mà Claude không chạy; khi đó trang Quản trị cảnh báo rằng tên chưa được kiểm.

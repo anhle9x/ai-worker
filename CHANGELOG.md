@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.68.1 - 2026-12-04
+
+### Added
+- **A switch for screen sharing on the Admin page**, under **View a screen**, so turning it on or off no longer needs the server's command line. Admin role only, with the OTP asked again each time. Each change is written to the audit log (`share-screen-on`, `share-screen-off`) and told to every Telegram chat of an admin. Turning it off makes every share path 404 at once and drops the links and sessions already made. `SHARE_SCREEN=1` in `/etc/ai-worker.env` now only means "on until an admin turns it off", an empty value means off until an admin turns it on, and `SHARE_SCREEN=0` locks it off: the switch is greyed out and the server refuses it.
+
 ## 0.68.0 - 2026-12-04
 
 ### Added
