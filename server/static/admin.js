@@ -613,20 +613,29 @@
     const mcp = mcpConnectLine()
     if (mcp) p.append(mcp)
     const bot = telegramBotLine()
-    if (bot) p.append(bot)
-    // whether the bot's messages may be forwarded, saved and screenshot (Telegram allows all three or none of them)
-    // tin của bot có được chuyển tiếp, lưu và chụp màn hình không (Telegram cho cả ba hoặc không cái nào)
+    // the bot's line and its switch in one block: whether the bot's messages may be forwarded, saved and screenshot
+    // (Telegram allows all three or none of them)
+    // dòng của bot và công tắc của nó trong một khối: tin của bot có được chuyển tiếp, lưu và chụp màn hình không
+    // (Telegram cho cả ba hoặc không cái nào)
+    const botBox = o('div', 'qt-bot-box')
+    if (bot) botBox.append(bot)
     if (snapshot.telegramAsk && snapshot.telegramAsk.on) {
-      const shotRow = o('label', 'qt-row')
+      const shotRow = o('label', 'qt-bot-switch')
       const shot = o('input')
       shot.type = 'checkbox'
       shot.checked = !snapshot.telegramAsk.protect
       shot.addEventListener('change', () => post('/admin/telegram-protect', { protect: !shot.checked }).then(r => {
         if (!r) shot.checked = !shot.checked
       }))
-      shotRow.append(shot, o('span', '', tx('Allow screenshots and forwarding of bot messages')))
-      p.append(shotRow, o('div', 'qt-hint', tx('Turned off, Telegram blocks screenshots, saving and forwarding of what the bot sends, on phones too.')))
+      // the words in one block next to the box, so on a phone they wrap beside it rather than under it
+      // phần chữ gom một khối cạnh ô tích, để trên điện thoại chữ xuống dòng bên cạnh ô chứ không rơi xuống dưới
+      const words = o('span')
+      words.append(o('span', '', tx('Allow screenshots and forwarding of bot messages')), ' ',
+        o('small', 'qt-muted', tx('Turned off, Telegram blocks them for the messages the bot sends next, on phones too.')))
+      shotRow.append(shot, words)
+      botBox.append(shotRow)
     }
+    if (botBox.childNodes.length) p.append(botBox)
     if (tvRequest) {
       const y = tvRequest
       const el = o('div', 'qt-secret qt-tv-card')

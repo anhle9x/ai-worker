@@ -55,6 +55,10 @@ summary{cursor:pointer;color:var(--m);padding:6px 0}
 .qt-secret select,.qt-secret .qt-row{max-width:100%}
 .qt-tv-card{margin-top:10px}
 .qt-bot{margin:2px 0 12px}
+.qt-bot-box{margin:2px 0 12px}
+.qt-bot-box .qt-bot{margin:0}
+.qt-bot-switch{display:flex;align-items:flex-start;gap:8px;margin-top:6px;cursor:pointer}
+.qt-bot-switch input{margin:3px 0 0;flex:none}
 .qt-mcp{margin:10px 0 12px}.qt-mcp .qt-row{margin-top:4px}
 .qt-mcp-link{flex:0 1 auto;min-width:0;color:var(--s);font-size:12.5px;overflow-wrap:anywhere}.qt-mcp-link:hover{text-decoration:underline}
 .qt-secret b{color:#e8fbff}

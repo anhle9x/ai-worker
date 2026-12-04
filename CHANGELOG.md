@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.4 - 2026-12-04
+
+### Changed
+- On the Admin page, **Allow screenshots and forwarding of bot messages** sits right under the line that says the Telegram bot is reading messages, with a short note, instead of a separate hint box.
+- The install guide says the switch acts only on messages the bot sends after it changed, and that on Android a protected message left in the chat blocks screenshots of the whole chat: clear the chat's history after allowing them again.
+
 ## 0.67.3 - 2026-12-03
 
 ### Fixed
