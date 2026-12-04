@@ -100,3 +100,10 @@ summary{cursor:pointer;color:var(--m);padding:6px 0}
 .qt-menu-list.to-left{left:auto;right:0}
 .qt-hint{display:block;margin-top:4px;color:var(--s)}
 .qt-auto{flex:none;padding:0 6px;border-radius:5px;border:1px solid currentColor;color:var(--yellow)}
+/* the screen an admin views: over the whole page, outside #qt so the redraw every 30 seconds does not touch it */
+/* màn hình quản trị đang xem: phủ cả trang, nằm ngoài #qt để lần vẽ lại mỗi 30 giây không đụng tới */
+.qt-share-view{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;gap:6px;padding:12px;background:rgba(3,8,12,.96);overflow:auto}
+.qt-share-view>.qt-row{margin-top:0}
+.qt-share-view small{overflow-wrap:anywhere}
+.qt-share-view video{flex:1;min-height:0;width:100%;object-fit:contain;background:#000;border-radius:6px}
+.qt-share-view video[hidden]{display:none}

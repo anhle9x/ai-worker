@@ -1,0 +1,45 @@
+# TURN relay for "Let IT see my screen" (SHARE_SCREEN=1), for coturn: copy to /etc/turnserver.conf, put your values in place of the
+# examples, then `sudo systemctl restart coturn` (docs/INSTALL.md "Let IT see my screen"). It only passes on the screen's packets,
+# which stay encrypted from browser to browser: it never sees the picture.
+# Trạm chuyển tiếp TURN cho "Cho IT xem màn hình" (SHARE_SCREEN=1), dùng coturn: chép vào /etc/turnserver.conf, thay các giá trị mẫu bằng
+# của bạn, rồi `sudo systemctl restart coturn` (docs/INSTALL.vi.md "Cho IT xem màn hình"). Nó chỉ chuyển tiếp gói tin của màn hình,
+# vốn được mã hoá từ trình duyệt này tới trình duyệt kia: nó không bao giờ thấy hình.
+
+listening-port=3478
+# the server's public IP, as in Caddy's board address
+# IP công khai của máy chủ, như địa chỉ bảng trong Caddy
+external-ip=203.0.113.10
+realm=aiworker.example.com
+# a short range of ports for the relay; open these and 3478 (UDP and TCP) in the firewall
+# một dải cổng hẹp cho việc chuyển tiếp; mở dải này và 3478 (UDP và TCP) trên tường lửa
+min-port=49160
+max-port=49200
+
+# passwords made by the board for each session, good for about 45 minutes: the same secret as SHARE_TURN_SECRET in ai-worker.env
+# mật khẩu do bảng tạo cho từng phiên, dùng được khoảng 45 phút: cùng bí mật với SHARE_TURN_SECRET trong ai-worker.env
+use-auth-secret
+static-auth-secret=CHANGE-ME-same-as-SHARE_TURN_SECRET
+
+# never a way into your own networks: no relay to private, loopback or link-local addresses, nor to the tunnel's range
+# không bao giờ là cửa vào mạng của chính bạn: không chuyển tiếp tới địa chỉ riêng, loopback hay link-local, kể cả dải của Tunnel
+no-multicast-peers
+denied-peer-ip=0.0.0.0-0.255.255.255
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=100.64.0.0-100.127.255.255
+denied-peer-ip=127.0.0.0-127.255.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=::1
+denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+no-tcp-relay
+# a few sessions at most, each with a cap on its speed (bytes per second)
+# tối đa vài phiên, mỗi phiên có trần tốc độ (byte mỗi giây)
+total-quota=20
+user-quota=4
+max-bps=1500000
+no-cli
+no-tlsv1
+no-tlsv1_1
+fingerprint

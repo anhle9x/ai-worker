@@ -73,6 +73,33 @@ aiworker.example.com {
 	# 	}
 	# }
 	# respond @outside "Forbidden" 403
+	# Only for "Let IT see my screen" (SHARE_SCREEN=1) with people away from the office (home, 4G, a café): let the page and its own paths in
+	# from anywhere, each with the one method it uses, and nothing else. The page does nothing without a one-time link, which only a
+	# computer's own key (awd1.) or an admin with the OTP can get; the Admin page stays behind the IP list. It also needs your own TURN
+	# relay so the two browsers can reach each other (docs/INSTALL.md "Let IT see my screen"). Add the three "not" blocks inside your
+	# @outside block, next to the ones it already has, then run `caddy validate` and reload.
+	# Chỉ cho "Cho IT xem màn hình" (SHARE_SCREEN=1) với người ở ngoài văn phòng (ở nhà, 4G, quán cà phê): cho trang và các đường riêng của
+	# nó vào từ mọi nơi, mỗi đường đúng một cách gọi nó dùng, ngoài ra không gì khác. Trang không làm được gì khi không có đường dẫn dùng
+	# một lần, thứ chỉ khoá riêng của một máy (awd1.) hoặc quản trị có OTP mới lấy được; trang Quản trị vẫn nằm sau danh sách IP. Còn cần
+	# trạm chuyển tiếp TURN của chính bạn để hai trình duyệt nối được với nhau (docs/INSTALL.vi.md "Cho IT xem màn hình"). Thêm ba khối
+	# "not" vào trong khối @outside của bạn, cạnh các khối nó đã có, rồi chạy `caddy validate` và reload.
+	# @outside {
+	# 	not remote_ip 203.0.113.0/24 198.51.100.0/24
+	# 	not {
+	# 		method GET
+	# 		path /share /share.js
+	# 	}
+	# 	not {
+	# 		method POST
+	# 		path /share/open /share/poll /share/allow /share/refuse /share/end
+	# 	}
+	# 	not {
+	# 		method POST
+	# 		path /share/ticket
+	# 		header Authorization "Bearer awd1.*"
+	# 	}
+	# }
+	# respond @outside "Forbidden" 403
 	# Gemma on this same server for computers too weak to run it (server/gemma.caddy, docs/INSTALL.md "Gemma on a server"): remove the # below.
 	# Gemma trên cùng máy chủ này cho máy quá yếu không tự chạy được (server/gemma.caddy, docs/INSTALL.vi.md "Gemma trên máy chủ"): bỏ dấu # dưới.
 	# import gemma.caddy

@@ -119,6 +119,31 @@ func writePrivate(_ name: String, _ text: String) {
 }
 func removeFile(_ name: String) { try? FileManager.default.removeItem(at: dataDir.appendingPathComponent(name)) }
 
+/// Staff mode: the staff installer (packaging/install-steps.sh) writes a file named "staff" in the data folder, never in the app, so an
+/// update that replaces the whole app keeps it. The icon then opens a short menu (Let IT see my screen); no panel, no pairing, no count.
+/// Chế độ nhân viên: bộ cài nhân viên (packaging/install-steps.sh) ghi một file tên "staff" trong thư mục dữ liệu, không bao giờ trong app,
+/// nên bản cập nhật thay cả app vẫn giữ nó. Biểu tượng khi đó mở một menu ngắn (Cho IT xem màn hình); không khung, không ghép, không số.
+let staffMode = FileManager.default.fileExists(atPath: dataDir.appendingPathComponent("staff").path)
+
+/// This computer's own key from the team server (deviceKey, "awd1.…"), as the AI Worker plugin keeps it in Claude Code's plugin store.
+/// Several stores (the plugin installed more than once): the newest file with a key of the right shape. Empty when there is none.
+/// Khoá riêng của máy này từ máy chủ nhóm (deviceKey, "awd1.…"), như plugin AI Worker giữ trong kho plugin của Claude Code.
+/// Nhiều kho (plugin cài hơn một lần): file mới nhất có khoá đúng dạng. Rỗng khi không có.
+func deviceKey() -> String {
+  let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/plugins/store", isDirectory: true)
+  let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+  let changed = { (u: URL) in (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
+  for file in files.filter({ $0.lastPathComponent.hasPrefix("ai-worker_") && $0.pathExtension == "json" }).sorted(by: { changed($0) > changed($1) }) {
+    // the key goes into a header, so only the shape the server issues is taken
+    // khoá đi vào một header, nên chỉ nhận đúng dạng máy chủ cấp
+    guard let data = try? Data(contentsOf: file), data.count < 5_000_000,
+          let store = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let key = store["deviceKey"] as? String,
+          key.range(of: "^awd1\\.[A-Za-z0-9._-]{16,2048}$", options: .regularExpression) != nil else { continue }
+    return key
+  }
+  return ""
+}
+
 /// Whether version a is newer than version b, number by number ("1.10" is newer than "1.9"); an empty or odd version is never newer.
 /// Bản a có mới hơn bản b không, so từng số ("1.10" mới hơn "1.9"); số bản rỗng hay sai dạng không bao giờ mới hơn.
 func isNewer(_ a: String, than b: String) -> Bool {
@@ -270,6 +295,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
 
   func applicationDidFinishLaunching(_ note: Notification) {
     vietnamese = loadVietnamese()
+    if staffMode { return startStaff() }
     // a blurred see-through background behind a transparent page
     // nền mờ nhìn xuyên phía sau một trang trong suốt
     let blur = NSVisualEffectView(frame: web.frame)
@@ -441,6 +467,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
   }
 
   @objc func clicked() {
+    if staffMode { return showStaffMenu() }
     if NSApp.currentEvent?.type == .rightMouseUp { return showMenu() }
     if popover.isShown { return popover.performClose(nil) }
     Task { await openPanel() }
@@ -956,6 +983,93 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     }
   }
 
+  // MARK: staff mode
+  // MARK: chế độ nhân viên
+
+  /// While the server is being asked: a second click on the menu line does not ask again.
+  /// Trong lúc đang hỏi máy chủ: bấm dòng menu lần nữa không hỏi lại.
+  var sharing = false
+
+  /// Staff mode starts with only the icon: it asks the server nothing until the person clicks Let IT see my screen.
+  /// This mode does not update itself: /mini/app/mac needs a manager's sign-in, which a staff computer does not have.
+  /// Chế độ nhân viên chỉ khởi động biểu tượng: không hỏi máy chủ gì cho tới khi người dùng bấm Cho IT xem màn hình.
+  /// Chế độ này không tự cập nhật: /mini/app/mac cần phiên đăng nhập của quản lý, máy nhân viên không có.
+  func startStaff() {
+    item.button?.target = self
+    item.button?.action = #selector(clicked)
+    item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+    if readFile("login-set").isEmpty {
+      try? SMAppService.mainApp.register()
+      writePrivate("login-set", "1")
+    }
+    draw()
+  }
+
+  func showStaffMenu() {
+    let menu = NSMenu()
+    let share = menu.addItem(withTitle: sharing ? tx("Connecting…") : tx("Share my screen"), action: sharing ? nil : #selector(shareScreen), keyEquivalent: "")
+    share.target = self
+    share.isEnabled = !sharing
+    menu.addItem(.separator())
+    let login = menu.addItem(withTitle: tx("Start at login"), action: #selector(toggleLogin), keyEquivalent: "")
+    login.target = self
+    login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+    menu.addItem(.separator())
+    menu.addItem(withTitle: tx("Quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+    item.menu = menu
+    item.button?.performClick(nil)
+    item.menu = nil
+  }
+
+  @objc func shareScreen() { Task { await askToShare() } }
+
+  /// The same steps as /ai-worker:share-screen in the plugin (hooks/register.tsx): a one-time link from the team server with this
+  /// computer's own key, then the page in the browser, where the person reads a code to IT. No Origin header: the server refuses one here.
+  /// The app captures nothing: the browser asks, the person picks.
+  /// Cùng các bước như /ai-worker:share-screen của plugin (hooks/register.tsx): một đường dẫn dùng một lần từ máy chủ nhóm bằng khoá riêng
+  /// của máy này, rồi mở trang trong trình duyệt, nơi người dùng đọc mã cho IT. Không gửi header Origin: máy chủ từ chối nó ở đây.
+  /// App không ghi lại gì: trình duyệt hỏi, người dùng tự chọn.
+  @MainActor func askToShare() async {
+    guard !sharing else { return }
+    let askIT = tx("Type /ai-worker:share-screen in Claude, or ask an admin to send you a link.")
+    if server.isEmpty { return staffAlert(tx("Not set up: run the installer again"), "") }
+    let key = deviceKey()
+    if key.isEmpty { return staffAlert(tx("This computer has no key of its own from the team server yet."), askIT) }
+    sharing = true
+    defer { sharing = false }
+    guard let r = await call("POST", "/share/ticket", headers: ["Authorization": "Bearer " + key]) else {
+      return staffAlert(tx("Could not reach the team server."), askIT)
+    }
+    switch r.status {
+    case 200: break
+    case 404: return staffAlert(tx("Screen sharing is not turned on on the team server."), askIT)
+    case 403: return staffAlert(tx("The network you are on is not allowed to reach the team server."), askIT)
+    case 401: return staffAlert(tx("The team server did not accept this computer's key."), askIT)
+    case 429: return staffAlert(tx("Too many people are waiting for an admin right now. Try again in a few minutes."), "")
+    default: return staffAlert(tx("The team server returned {code}.", ["code": String(r.status)]), askIT)
+    }
+    // only a path of the shape the server makes goes into the address, so an answer cannot send the person elsewhere
+    // chỉ đường dẫn đúng dạng máy chủ tạo mới vào địa chỉ, nên câu trả lời không đưa người dùng đi nơi khác được
+    guard let path = r.json["path"] as? String, path.range(of: "^/share#t=[A-Za-z0-9_-]{16,64}$", options: .regularExpression) != nil,
+          let url = URL(string: server + path) else {
+      return staffAlert(tx("The team server gave an answer this app does not understand."), askIT)
+    }
+    if !NSWorkspace.shared.open(url) {
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString(url.absoluteString, forType: .string)
+      staffAlert(tx("Could not open the browser. The link is copied: paste it into your browser within 10 minutes."), "")
+    }
+  }
+
+  func staffAlert(_ title: String, _ detail: String) {
+    let alert = NSAlert()
+    alert.messageText = title
+    alert.informativeText = detail
+    alert.addButton(withTitle: "OK")
+    NSApp.activate(ignoringOtherApps: true)
+    alert.runModal()
+  }
+
   // MARK: the icon
   // MARK: biểu tượng
 
@@ -963,6 +1077,14 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     guard let button = item.button else { return }
     let logo = bundle.image(forResource: "icon-black")
     logo?.size = NSSize(width: 18, height: 18)
+    if staffMode {
+      logo?.isTemplate = true
+      button.image = logo
+      button.alphaValue = 1
+      button.title = ""
+      button.toolTip = appName
+      return
+    }
     switch state {
     case .ok:
       logo?.isTemplate = true

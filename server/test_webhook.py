@@ -790,6 +790,10 @@ class RoutePermissions(unittest.TestCase):
         "/gemma/auth": (401, 401, 401, 401, 401),
         "/login.js": (200, 200, 200, 200, 200),
         "/tv.js": (200, 200, 200, 200, 200),
+        # "Let IT see my screen" is off unless SHARE_SCREEN=1: its paths are not there (ShareScreen turns it on)
+        # "Cho IT xem màn hình" tắt trừ khi SHARE_SCREEN=1: các đường của nó không có mặt (ShareScreen bật nó lên)
+        "/share": (404, 404, 404, 404, 404),
+        "/share.js": (404, 404, 404, 404, 404),
         "/tv-qr.js": (200, 200, 200, 200, 200),
         "/tv/install-windows.bat": (200, 200, 200, 200, 200),
         "/tv/install-mac.zip": (200, 200, 200, 200, 200),
@@ -1605,7 +1609,9 @@ class RoutePermissions(unittest.TestCase):
                                                                        "/ext/request-code", "/ext/poll", "/ext/unpair", "/telegram/start", "/telegram/unlink",
                                                                        "/mcp", "/mcp/request-code", "/mcp/poll", "/bot/telegram", "/tg/session", "/tg/unpair", "/tg/settings",
                                                                        "/projects/ingest", "/admin/project-key", "/admin/project-prices", "/admin/project-delete",
-                                                                       "/internal/rows", "/internal/ingest", "/sse/ticket", "/tunnel/enroll"})
+                                                                       "/internal/rows", "/internal/ingest", "/sse/ticket", "/tunnel/enroll",
+                                                                       "/share/ticket", "/share/open", "/share/poll", "/share/allow", "/share/refuse", "/share/end",
+                                                                       "/admin/share-ticket", "/admin/share-claim", "/admin/share-poll", "/admin/share-answer", "/admin/share-end"})
 
     def test_the_live_feeds_ticket_is_not_there_while_the_receiver_is_off(self):
         # off in the tests, for every role and every origin; test_receiver.LiveTickets turns it on and pins who gets one
@@ -1817,6 +1823,151 @@ class RemoteAccess(unittest.TestCase):
         for _ in range(12):
             status = self.call("POST", "/tunnel/enroll", None, {"code": "y" * 20, "publicKey": self.MAC_PUBLIC})[0]
         self.assertEqual(status, 429)
+
+
+class ShareScreen(unittest.TestCase):
+    """"Let IT see my screen" (board/share.py): a ticket from this computer's own key or from an admin with the OTP, a 4-digit code taken
+    by one admin, the person's yes with an offer, the admin's answer, and either side ending it. Off, every path is 404.
+    "Cho IT xem màn hình" (board/share.py): vé từ khoá riêng của máy này hoặc từ quản trị có OTP, mã 4 số do một quản trị nhận,
+    người dùng đồng ý kèm offer, quản trị gửi answer, và bên nào cũng dừng được. Khi tắt, mọi đường đều 404."""
+    OFFER = "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\n"
+
+    @classmethod
+    def setUpClass(cls):
+        from board import share
+        cls.share = share
+        seed()
+        stores.ACCOUNTS.d = {"accounts": {"adm": {"role": security.ADMIN, "secret": ""}, "adm2": {"role": security.ADMIN, "secret": ""},
+                                          "viewer": {"role": security.VIEWER, "secret": ""}}}
+        for name in ("adm", "adm2", "viewer"):
+            login.SESSIONS.sessions["tok-" + name] = (name, NOW + 3600)
+        cls.old = (settings.SHARE_SCREEN_ENABLED, settings.SHARE_TURN_URLS, settings.SHARE_TURN_SECRET)
+        settings.SHARE_SCREEN_ENABLED = True
+        settings.SHARE_TURN_URLS, settings.SHARE_TURN_SECRET = ["turn:turn.example.com:3478"], "s" * 40
+        cls.key = w.DEVICE_KEYS.issue("device-sharetest", "hoa@example.com", "Hoa", time.time())
+        w.INGEST_GATE.identities["device-sharetest"] = ["hoa@example.com", "Hoa"]
+        cls.server = w.ThreadingHTTPServer(("127.0.0.1", 0), w.Handler)
+        cls.port = cls.server.server_address[1]
+        cls.origin = "http://127.0.0.1:%d" % cls.port
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        settings.SHARE_SCREEN_ENABLED, settings.SHARE_TURN_URLS, settings.SHARE_TURN_SECRET = cls.old
+
+    def setUp(self):
+        security.BOT.__init__()
+        self.share.SHARES.__init__()
+        for name in ("adm", "adm2"):
+            login.SESSIONS.confirmed_at["tok-" + name] = time.time()
+
+    def call(self, method, path, body=None, **headers):
+        headers = {k.replace("_", "-"): v for k, v in headers.items()}
+        conn = http.client.HTTPConnection("127.0.0.1", self.port)
+        try:
+            conn.request(method, path, json.dumps(body) if body is not None else None, headers)
+            r = conn.getresponse()
+            raw = r.read()
+            return r.status, (json.loads(raw) if raw[:1] == b"{" else raw), r.getheader("Set-Cookie") or "", r.getheader("Permissions-Policy") or ""
+        finally:
+            conn.close()
+
+    def admin(self, path, body, who="adm"):
+        return self.call("POST", path, body, Cookie="session=tok-" + who, Origin=self.origin)[:2]
+
+    def staff(self, path, cookie, body=None):
+        return self.call("POST", path, body or {}, Cookie=cookie, Origin=self.origin)[1]
+
+    def open_page(self):
+        status, d, _, _ = self.call("POST", "/share/ticket", {}, Authorization="Bearer " + self.key)
+        self.assertEqual(status, 200, d)
+        self.assertRegex(d["path"], r"^/share#t=[A-Za-z0-9_-]{16,64}$")
+        status, v, cookie, _ = self.call("POST", "/share/open", {"ticket": d["ticket"]}, Origin=self.origin)
+        self.assertEqual((status, v["status"]), (200, "waiting"), v)
+        self.assertRegex(v["code"], r"^\d{4}$")
+        self.assertIn("HttpOnly", cookie)
+        return v["code"], cookie.split(";")[0]
+
+    def test_the_whole_way_and_the_admin_stops(self):
+        code, cookie = self.open_page()
+        status, v = self.admin("/admin/share-claim", {"code": code})
+        self.assertEqual(status, 200, v)
+        self.assertEqual((v["name"], v["account"], v["fromAdmin"]), ("Hoa", "hoa@example.com", False))
+        asked = self.staff("/share/poll", cookie)
+        self.assertEqual((asked["status"], asked["by"], asked["code"]), ("asked", "adm", ""))
+        self.assertEqual(asked["ice"][0]["urls"], ["turn:turn.example.com:3478"])
+        self.assertEqual(self.staff("/share/allow", cookie, {"offer": self.OFFER})["status"], "offered")
+        self.assertEqual(self.admin("/admin/share-poll", {"id": v["id"]})[1]["offer"], self.OFFER)
+        # another admin sees nothing of it and cannot answer
+        # quản trị khác không thấy gì của nó và không answer được
+        self.assertEqual(self.admin("/admin/share-poll", {"id": v["id"]}, who="adm2")[1]["status"], "ended")
+        self.assertEqual(self.admin("/admin/share-answer", {"id": v["id"], "answer": self.OFFER}, who="adm2")[1]["status"], "ended")
+        self.assertEqual(self.admin("/admin/share-answer", {"id": v["id"], "answer": self.OFFER})[1]["status"], "live")
+        live = self.staff("/share/poll", cookie)
+        self.assertEqual((live["status"], live["answer"]), ("live", self.OFFER))
+        self.assertEqual(self.admin("/admin/share-end", {"id": v["id"]})[1]["status"], "ended")
+        self.assertEqual(self.staff("/share/poll", cookie)["reason"], "admin")
+        actions = [r.get("action") for r in all_audit_rows()]
+        for action in ("share-ticket", "share-request", "share-claim", "share-allow", "share-end"):
+            self.assertIn(action, actions)
+        self.assertFalse(any("v=0" in json.dumps(r) for r in all_audit_rows()))
+        self.assertEqual(len(self.share.SHARES.take_told()), 1)
+
+    def test_the_person_refuses(self):
+        code, cookie = self.open_page()
+        v = self.admin("/admin/share-claim", {"code": code})[1]
+        self.assertEqual(self.staff("/share/refuse", cookie)["reason"], "refused")
+        self.assertEqual(self.admin("/admin/share-poll", {"id": v["id"]})[1]["reason"], "refused")
+        self.assertEqual(self.share.SHARES.take_told(), [])
+
+    def test_a_ticket_works_once_and_needs_a_computers_own_key(self):
+        status, d, _, _ = self.call("POST", "/share/ticket", {}, Authorization="Bearer " + self.key)
+        self.assertEqual(self.call("POST", "/share/open", {"ticket": d["ticket"]}, Origin=self.origin)[1]["status"], "waiting")
+        self.assertEqual(self.call("POST", "/share/open", {"ticket": d["ticket"]}, Origin=self.origin)[1], {"status": "ended", "reason": "ticket"})
+        self.assertEqual(self.call("POST", "/share/ticket", {}, Authorization="Bearer " + settings.INGEST_KEY)[0], 401)
+        self.assertEqual(self.call("POST", "/share/ticket", {})[0], 401)
+        # never from a web page, even with the right key
+        # không bao giờ từ trang web, kể cả khi có khoá đúng
+        self.assertEqual(self.call("POST", "/share/ticket", {}, Authorization="Bearer " + self.key, Origin=self.origin)[0], 403)
+        # the person's paths need the board's own page
+        # các đường của người dùng cần chính trang của bảng
+        self.assertEqual(self.call("POST", "/share/open", {"ticket": "x" * 20})[0], 403)
+
+    def test_codes_need_the_otp_and_wrong_ones_are_counted(self):
+        code, _ = self.open_page()
+        login.SESSIONS.confirmed_at.pop("tok-adm", None)
+        status, d = self.admin("/admin/share-claim", {"code": code})
+        self.assertEqual((status, d.get("needsConfirm")), (403, True))
+        self.assertEqual(self.admin("/admin/share-claim", {"code": code}, who="viewer")[0], 403)
+        login.SESSIONS.confirmed_at["tok-adm2"] = time.time()
+        wrong = "%04d" % ((int(code) + 1) % 10000)
+        for _ in range(self.share.CLAIM_TRIES):
+            self.assertEqual(self.admin("/admin/share-claim", {"code": wrong}, who="adm2")[0], 404)
+        self.assertEqual(self.admin("/admin/share-claim", {"code": code}, who="adm2")[0], 403)
+        login.SESSIONS.confirmed_at["tok-adm"] = time.time()
+        self.assertEqual(self.admin("/admin/share-claim", {"code": code})[0], 200)
+        self.assertEqual(self.admin("/admin/share-claim", {"code": code})[1]["error"], "Someone else already took this code.")
+
+    def test_a_ticket_from_an_admin_is_marked_as_not_checked(self):
+        status, d = self.admin("/admin/share-ticket", {})
+        self.assertEqual(status, 200, d)
+        v = self.call("POST", "/share/open", {"ticket": d["ticket"]}, Origin=self.origin)[1]
+        self.assertTrue(self.admin("/admin/share-claim", {"code": v["code"]})[1]["fromAdmin"])
+
+    def test_only_the_share_page_may_capture_the_screen(self):
+        status, page, _, policy = self.call("GET", "/share")
+        self.assertEqual((status, policy), (200, "display-capture=(self)"))
+        self.assertEqual(self.call("GET", "/share.js")[0], 200)
+        self.assertEqual(self.call("GET", "/tv")[3], "display-capture=()")
+
+    def test_sessions_run_out(self):
+        code, cookie = self.open_page()
+        later = time.time() + self.share.CODE_SECONDS + 1
+        ended = self.share.SHARES.sweep(later)
+        self.assertEqual([e["reason"] for e in ended], ["expired"])
+        self.assertEqual(self.share.SHARES.claim(code, "adm", "127.0.0.1", later), (None, "wrong"))
 
 
 class ExtensionPairing(unittest.TestCase):
@@ -4634,6 +4785,8 @@ class PageMatchesServer(unittest.TestCase):
             "/admin/device-delete": body_reads(branch("/admin/device-delete")),
             "/admin/plugin-policy": body_reads(inspect.getsource(pluginpolicy.clean)),
             "/admin/telegram-protect": body_reads(inspect.getsource(chat.set_protected)),
+            **{path: body_reads(inspect.getsource(w.Handler.share_admin)) for path in
+               ("/admin/share-ticket", "/admin/share-claim", "/admin/share-poll", "/admin/share-answer", "/admin/share-end")},
         }
         seen = set()
         for m in re.finditer(r"(?:post|submit)\('(/[\w/-]+)',\s*(\{|\w+)", self.admin_js):
@@ -4643,7 +4796,10 @@ class PageMatchesServer(unittest.TestCase):
             else:
                 text = re.findall(r"const %s = (.*)" % m.group(2), self.admin_js[:m.start()])[-1]
             self.assertIn(route, allowed, "New route on the page, add it to the test")
-            self.assert_subset(object_keys(text), allowed[route], "sent to " + route)
+            # an empty body sends no field at all
+            # thân rỗng không gửi trường nào
+            if text.strip() != "{}":
+                self.assert_subset(object_keys(text), allowed[route], "sent to " + route)
             seen.add(route)
         self.assertEqual(seen, set(allowed))
 

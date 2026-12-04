@@ -99,6 +99,9 @@ from board.devicekeys import DEVICE_KEYS, PREFIX
 from board.devices import BOOT_ID, DEVICES, NEED_FULL, SAVED, SEND_PACE, clean_delegations, clean_payload, key_matches, person_key, refuse_constant, save_ingest, send_kind, state_loop
 from board.lang import REQUEST, lang_from, tx
 from board.login import SESSIONS
+from board.share import COOKIE_SECONDS as SHARE_COOKIE_SECONDS
+from board.share import SDP_MAX as SHARE_SDP_MAX
+from board.share import SHARES, clean_sdp
 from board.telegram import TELEGRAM
 from board.telegram import bot_id as telegram_bot_id
 from board.telegram import enabled as telegram_enabled
@@ -119,6 +122,7 @@ from board.pages import (
     JS_LOGIN,
     MINI_PAIR_JS,
     ext_state,
+    js_share,
     js_tv,
     mini_state,
     page_3d,
@@ -132,6 +136,7 @@ from board.pages import (
     page_mini,
     page_mini_pair,
     page_projects,
+    page_share,
     page_tv,
 )
 from board.security import (
@@ -227,6 +232,10 @@ class Handler(BaseHTTPRequestHandler):
         # TV đang chờ duyệt hỏi đều mỗi 10 giây, nhiều TV chung một IP cũng không tính là dò
         if self.path == "/tv/poll" and self.pending_key() and TV_PAIRING.has_key(self.pending_key()):
             return False
+        # nor is a person whose page shares, or waits to share, their screen: it asks every second or few
+        # người có trang đang chia sẻ, hay đang chờ chia sẻ, màn hình cũng vậy: trang hỏi mỗi giây hay vài giây
+        if self.path.startswith("/share/") and SHARES.has_key(self.share_key()):
+            return False
         # the browser extension holds its key in a header, not a cookie: a paired or waiting extension is not probing either
         # tiện ích trình duyệt giữ khoá trong header, không trong cookie: tiện ích đã ghép hoặc đang chờ cũng không phải đang dò
         bearer = self.bearer()
@@ -297,6 +306,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src %s; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'" % connect)
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
+        # only the page for sharing a screen may ask the browser to capture it
+        # chỉ trang chia sẻ màn hình mới được xin trình duyệt ghi màn hình
+        self.send_header("Permissions-Policy", "display-capture=(self)" if self.path.split("?", 1)[0] == "/share" else "display-capture=()")
         if cookie:
             # reached over HTTPS (through Caddy): the cookie is only sent on an encrypted connection
             # vào bằng HTTPS (qua Caddy): cookie chỉ gửi trên kết nối mã hoá
@@ -383,6 +395,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health" or not LOAD.busy():
             return False
         sending = path in ("/ingest", "/projects/ingest")
+        # a screen being shared stays, like a board being looked at
+        # màn hình đang được chia sẻ được giữ lại, như bảng đang có người xem
+        if path.startswith("/share/") and SHARES.has_key(self.share_key()):
+            return False
         if not sending and (self.headers.get("Authorization") or SESSIONS.user_of(self.headers.get("Cookie", ""), time.time())):
             return False
         LOAD.note_shed(time.time())
@@ -424,6 +440,10 @@ class Handler(BaseHTTPRequestHandler):
             d = None
         # and for the Go receiver's internal paths, which are there only with RECEIVER=1
         # và cho các đường nội bộ của bộ nhận Go, chỉ có mặt khi có RECEIVER=1
+        # and for "Let IT see my screen", which is there only with SHARE_SCREEN=1
+        # và cho "Cho IT xem màn hình", chỉ có mặt khi có SHARE_SCREEN=1
+        if d and d.share and not settings.SHARE_SCREEN_ENABLED:
+            d = None
         off = bool(d and d.receiver and not settings.RECEIVER_ENABLED)
         if off:
             d = None
@@ -935,6 +955,134 @@ class Handler(BaseHTTPRequestHandler):
         tgapp.SESSIONS.end_chat(telegram_id)
         AUDIT_LOG.write(action="telegram-stop", tv=name, id=chat_id, kind=KIND_TELEGRAM, via="window")
         self.reply(200, {"ok": True})
+
+    def share_key(self) -> str:
+        for part in (self.headers.get("Cookie", "") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == "share-key":
+                return v[:64]
+        return ""
+
+    def read_small_json(self, limit: int):
+        """The body as a JSON object of at most limit bytes; None means a refusal has been sent.
+        Phần thân là một đối tượng JSON tối đa limit byte; None nghĩa là đã trả lời từ chối."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n < 0 or n > limit:
+            self.reply(413, {"error": tx("Too large")})
+            return None
+        try:
+            body = json.loads(self.rfile.read(n)) if n else {}
+            if not isinstance(body, dict):
+                raise ValueError
+        except ValueError:
+            self.reply(400, {"error": tx("Not JSON")})
+            return None
+        return body
+
+    def audit_shares(self, ended: list) -> None:
+        for record in ended or ():
+            AUDIT_LOG.write(action="share-end", **record)
+
+    def get_share(self, y: "RequestCtx") -> None:
+        self.reply_page(200, page_share())
+
+    def get_share_js(self, y: "RequestCtx") -> None:
+        self.reply_page(200, js_share(), content_type="text/javascript; charset=utf-8", cache_control="no-cache")
+
+    def share_ticket(self, y: "RequestCtx") -> None:
+        """The plugin asks for a ticket with this computer's own key, from any network Caddy lets through. Never from a web page, never with the
+        shared key: the ticket carries which computer and person asked, so the admin sees a name the server checked.
+        Plugin xin vé bằng khoá riêng của máy này, từ bất kỳ mạng nào Caddy cho qua. Không bao giờ từ trang web, không bao giờ bằng khoá
+        chung: vé mang theo máy và người đã xin, để quản trị thấy một cái tên máy chủ đã kiểm."""
+        if self.headers.get("Origin"):
+            return self.reply(403, {"error": tx("Wrong origin")})
+        token, now = self.bearer(), time.time()
+        claims, reason = DEVICE_KEYS.check(token, now) if token.startswith(PREFIX + ".") else (None, "use this computer's own key")
+        if not claims:
+            return self.reply(401, {"error": reason}, quiet=True)
+        account, name = (INGEST_GATE.identities.get(claims["device"]) or ["", ""])[:2]
+        ticket = SHARES.ticket({"device": claims["device"], "account": account, "name": name, "by": "device"}, now)
+        if not ticket:
+            return self.reply(429, {"error": tx("Too many people are waiting for an admin right now. Try again in a few minutes.")})
+        AUDIT_LOG.write(action="share-ticket", account=account, name=name, clientIp=self.client_ip())
+        self.reply(200, {"ticket": ticket, "path": "/share#t=" + ticket})
+
+    def share_staff(self, y: "RequestCtx") -> None:
+        """The person's page: trade the ticket for a session, ask what is happening, say yes with the browser's offer, say no, or stop.
+        Always 200 with a status, so a page that waits is never counted as probing.
+        Trang của người dùng: đổi vé lấy phiên, hỏi đang thế nào, đồng ý kèm offer của trình duyệt, từ chối, hoặc dừng.
+        Luôn trả 200 kèm trạng thái, để trang đang chờ không bao giờ bị tính là dò."""
+        body = self.read_small_json(SHARE_SDP_MAX + 1024)
+        if body is None:
+            return
+        now, key = time.time(), self.share_key()
+        if self.path == "/share/open":
+            key, view, ended = SHARES.open(str(body.get("ticket") or ""), self.client_ip(), device_label(self.headers.get("User-Agent", "")), now)
+            self.audit_shares(ended)
+            if not key:
+                return self.reply(200, {"status": "ended", "reason": view})
+            AUDIT_LOG.write(action="share-request", clientIp=self.client_ip(), device=device_label(self.headers.get("User-Agent", "")))
+            b = json.dumps(view).encode()
+            return self.reply_page(200, b, cookie="share-key=%s; Path=/share; Max-Age=%d; HttpOnly; SameSite=Strict" % (key, SHARE_COOKIE_SECONDS),
+                                   content_type="application/json; charset=utf-8")
+        if self.path == "/share/allow":
+            offer = clean_sdp(body.get("offer"))
+            if not offer:
+                return self.reply(400, {"error": tx("Not JSON")})
+            if SHARES.allow(key, offer, now):
+                return self.reply(200, {"status": "ended", "reason": "state"})
+            AUDIT_LOG.write(action="share-allow", clientIp=self.client_ip())
+        elif self.path in ("/share/refuse", "/share/end"):
+            record = SHARES.end_by_staff(key, "refused" if self.path == "/share/refuse" else "staff", now)
+            if record:
+                AUDIT_LOG.write(action="share-refuse" if self.path == "/share/refuse" else "share-end", **record)
+        view, ended = SHARES.staff_poll(key, now)
+        self.audit_shares(ended)
+        self.reply(200, view or {"status": "ended", "reason": "gone"})
+
+    def share_admin(self, y: "RequestCtx") -> None:
+        """The admin's side: make a ticket to hand out, take a code, ask what is happening, send the answer, or stop. The code and the
+        ticket need the OTP again; the rest only work on a session this admin took.
+        Phía quản trị: tạo vé để đưa cho người dùng, nhận một mã, hỏi đang thế nào, gửi answer, hoặc dừng. Mã và vé cần nhập lại OTP;
+        phần còn lại chỉ dùng được với phiên chính quản trị này đã nhận."""
+        body = self.read_small_json(SHARE_SDP_MAX + 1024)
+        if body is None:
+            return
+        now, ip = time.time(), self.client_ip()
+        if POST_ROUTES[self.path].require_otp and not SESSIONS.is_confirmed(y.cookie, now):
+            self.audit_request(y, action="confirm-required")
+            return self.reply(403, {"error": tx("Enter the OTP code again"), "needsConfirm": True})
+        if self.path == "/admin/share-ticket":
+            ticket = SHARES.ticket({"by": "admin:" + y.user}, now)
+            if not ticket:
+                return self.reply(429, {"error": tx("Too many people are waiting for an admin right now. Try again in a few minutes.")})
+            self.audit_request(y, action="share-ticket")
+            return self.reply(200, {"ticket": ticket, "path": "/share#t=" + ticket})
+        if self.path == "/admin/share-claim":
+            view, why = SHARES.claim(str(body.get("code") or ""), y.user, ip, now)
+            if not view:
+                self.audit_request(y, action="share-claim-failed", result=why)
+                return self.reply(403 if why == "tries" else 404, {"error": tx("Too many wrong codes. Wait ten minutes.") if why == "tries" else
+                                  tx("Someone else already took this code.") if why == "taken" else tx("Wrong or expired code.")}, quiet=True)
+            self.audit_request(y, action="share-claim", name=view["name"], account=view["account"], device=view["device"], targetIp=view["ip"])
+            return self.reply(200, view)
+        sid = str(body.get("id") or "")[:40]
+        if self.path == "/admin/share-answer":
+            answer = clean_sdp(body.get("answer"))
+            if not answer:
+                return self.reply(400, {"error": tx("Not JSON")})
+            if SHARES.answer(sid, y.user, answer, now):
+                return self.reply(200, {"status": "ended", "reason": "state"})
+        elif self.path == "/admin/share-end":
+            record = SHARES.end_by_admin(sid, y.user, now)
+            if record:
+                AUDIT_LOG.write(action="share-end", **record)
+        view, ended = SHARES.admin_poll(sid, y.user, now)
+        self.audit_shares(ended)
+        self.reply(200, view or {"status": "ended", "reason": "gone"})
 
     def post_tunnel_enroll(self, y: "RequestCtx") -> None:
         """A computer's tunnel service spends a one-time invite from /admin: it sends its public key, gets an address and the server's lines.
@@ -2114,6 +2262,9 @@ class Route(NamedTuple):
     # part of the Go receiver's internal paths: gone (404) unless RECEIVER=1
     # thuộc các đường nội bộ của bộ nhận Go: biến mất (404) trừ khi RECEIVER=1
     receiver: bool = False
+    # part of "Let IT see my screen": gone (404) unless SHARE_SCREEN=1
+    # thuộc "Cho IT xem màn hình": biến mất (404) trừ khi SHARE_SCREEN=1
+    share: bool = False
 
 
 # Every path of the server is listed here; one that is not here is 404. Add a new path to the permission table in test_webhook.py too.
@@ -2130,6 +2281,10 @@ GET_ROUTES = {
     "/gemma/auth": Route(Handler.get_gemma_auth, PERM_INGEST_KEY),
     "/login.js": Route(Handler.get_login_js, PERM_PUBLIC),
     "/tv": Route(Handler.get_tv, PERM_PUBLIC),
+    # "Let IT see my screen": the person's page and its script; nothing on them works without a ticket
+    # "Cho IT xem màn hình": trang của người dùng và script của nó; không gì trên đó chạy được khi không có vé
+    "/share": Route(Handler.get_share, PERM_PUBLIC, share=True),
+    "/share.js": Route(Handler.get_share_js, PERM_PUBLIC, share=True),
     "/tv.js": Route(Handler.get_tv_js, PERM_PUBLIC),
     "/tv-qr.js": Route(Handler.get_tv_qr, PERM_PUBLIC),
     "/tv/install-windows.bat": Route(Handler.get_tv_installer, PERM_PUBLIC),
@@ -2222,6 +2377,13 @@ POST_ROUTES = {
     "/tv/request-code": Route(Handler.tv_pair, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     "/tunnel/enroll": Route(Handler.post_tunnel_enroll, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     "/tv/poll": Route(Handler.tv_pair, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
+    # "Let IT see my screen": the plugin asks for a ticket with this computer's own key (no Origin: never from a web page); the person's
+    # page then holds its session in a cookie, and only from the board's own page
+    # "Cho IT xem màn hình": plugin xin vé bằng khoá riêng của máy này (không có Origin: không bao giờ từ trang web); sau đó trang của
+    # người dùng giữ phiên trong cookie, và chỉ từ chính trang của bảng
+    "/share/ticket": Route(Handler.share_ticket, PERM_PUBLIC, share=True),
+    **{path: Route(Handler.share_staff, PERM_PUBLIC, origin_policy=ORIGIN_REQUIRED, share=True)
+       for path in ("/share/open", "/share/poll", "/share/allow", "/share/refuse", "/share/end")},
     # the extension sends Origin chrome-extension://... and no cookie; a foreign web page is refused like on /tv/...
     # tiện ích gửi Origin chrome-extension://... và không có cookie; trang web lạ bị từ chối như với /tv/...
     "/ext/request-code": Route(Handler.tv_pair, PERM_PUBLIC, origin_policy=ORIGIN_EXTENSION),
@@ -2253,6 +2415,11 @@ POST_ROUTES = {
     # let one computer send numbers and fetch updates from any network, or take that back (OFFICE_NETS)
     # cho một máy gửi số liệu và tải bản cập nhật từ mọi mạng, hoặc thôi cho (OFFICE_NETS)
     "/admin/device-roam": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
+    "/admin/share-ticket": Route(Handler.share_admin, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True, share=True),
+    "/admin/share-claim": Route(Handler.share_admin, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True, share=True),
+    "/admin/share-poll": Route(Handler.share_admin, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, share=True),
+    "/admin/share-answer": Route(Handler.share_admin, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, share=True),
+    "/admin/share-end": Route(Handler.share_admin, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, share=True),
     "/admin/tunnel-invite": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     "/admin/tunnel-revoke": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     # the Gemma server the staff computers are told of: setting it needs the OTP again, checking it only reads (board/gemma.py)

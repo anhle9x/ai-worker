@@ -173,5 +173,34 @@ check "the locate step runs last, before done" '[[ "$OUT" == *"@@steps name copy
 check "the app is copied unchanged" 'cmp -s "$SETUP/locate/AI Worker.app/Contents/MacOS/locate" "$DEST/Contents/MacOS/locate"'
 rm -rf "$SETUP/locate" "$SETUP/ai-worker/web/company.json"
 
+# The menu bar app in staff mode: only on a Mac and only when build.sh put it in setup/menubar/; open and pkill are stand-ins under HOME
+# App thanh menu ở chế độ nhân viên: chỉ trên Mac và chỉ khi build.sh đã đặt nó vào setup/menubar/; open và pkill là bản giả dưới HOME
+if [ "$(uname -s)" = Darwin ]; then
+  fake_open() {
+    printf '#!/bin/bash\necho "$*" >> "$HOME/open-calls.log"\n' > "$H/.local/bin/open"
+    printf '#!/bin/bash\nexit 1\n' > "$H/.local/bin/pkill"
+    chmod +x "$H/.local/bin/open" "$H/.local/bin/pkill"
+  }
+  new_home; fake_open
+  OUT=$(AI_WORKER_NAME=Someone steps install)
+  check "no menubar step without the app" '[[ "$OUT" != *"menubar"* ]] && [ ! -e "$H/Applications" ]'
+  mkdir -p "$SETUP/menubar/Team Board.app/Contents/MacOS" "$SETUP/menubar/Team Board.app/Contents/Resources"
+  echo "signed binary stand-in" > "$SETUP/menubar/Team Board.app/Contents/MacOS/MenuBar"
+  echo '{"server": "https://board.example.com", "name": "Team Board"}' > "$SETUP/menubar/Team Board.app/Contents/Resources/config.json"
+  new_home; fake_open
+  OUT=$(AI_WORKER_NAME=Someone steps install)
+  MB="$H/Library/Application Support/Team Board Menu Bar"
+  check "the menubar step is listed and ends ok" '[[ "$OUT" == *"@@steps name copy network lead skills menubar"* ]] && [[ "$OUT" == *"@@step menubar"* ]] && [[ "$OUT" == *"@@done ok"* ]]'
+  check "the app goes to ~/Applications unchanged" 'cmp -s "$SETUP/menubar/Team Board.app/Contents/MacOS/MenuBar" "$H/Applications/Team Board.app/Contents/MacOS/MenuBar"'
+  check "the staff mark is written in the app's data folder" '[ -f "$MB/staff" ]'
+  check "the app is opened" 'grep -q "$H/Applications/Team Board.app" "$H/open-calls.log"'
+  new_home; fake_open
+  MB="$H/Library/Application Support/Team Board Menu Bar"
+  mkdir -p "$MB" && echo token > "$MB/session"
+  OUT=$(AI_WORKER_NAME=Someone steps install)
+  check "a Mac where a manager paired the app is left as it is" '[ ! -e "$MB/staff" ] && [ ! -e "$H/Applications/Team Board.app" ] && [[ "$OUT" == *"@@done ok"* ]]'
+  rm -rf "$SETUP/menubar"
+fi
+
 echo "$PASS of $((PASS + FAIL)) passed"
 [ "$FAIL" = 0 ]

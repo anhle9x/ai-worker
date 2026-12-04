@@ -33,6 +33,7 @@ for f in lang.sh install-steps.sh helpers.sh install-deps.sh merge-mcp.js check-
   [ -f "$SETUP/$f" ] && cp "$SETUP/$f" "$APP/Contents/Resources/setup/"
 done
 [ -d "$SETUP/locate" ] && ditto "$SETUP/locate" "$APP/Contents/Resources/setup/locate"
+[ -d "$SETUP/menubar" ] && ditto "$SETUP/menubar" "$APP/Contents/Resources/setup/menubar"
 cp "$HERE/vi.json" "$APP/Contents/Resources/vi.json"
 
 # the app's icon: the same outline G as the menu bar app

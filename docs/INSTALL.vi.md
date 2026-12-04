@@ -69,6 +69,7 @@ Khi chạm giới hạn, máy mới bị từ chối (`507 device limit reached`
 - `/update`: kiểm tra và cài bản mới.
 - `/ai-worker:board`: số liệu của cả nhóm lấy từ bảng, ngay trong khung chat.
 - `/ai-worker:voice`: mở phần cài đặt đọc chính tả của máy và chỉ các bước.
+- `/ai-worker:share-screen`: chỉ khi máy chủ đã bật [Cho IT xem màn hình](#cho-it-xem-màn-hình-tuỳ-chọn): mở một trang trong trình duyệt có mã 4 số để đọc cho IT; chỉ xem, bạn tự chọn thứ cho xem.
 - `/ai-worker:help`: plugin làm gì và các lệnh của nó.
 
 ## Codex, Cursor và Gemini CLI trên bảng
@@ -457,6 +458,62 @@ Mỗi ngày tổng chi phí được niêm phong vào nhật ký sau một tuầ
 ### Mạng chưa thuộc địa điểm nào (tự động)
 
 Khi một mạng có từ hai người trở lên (`AUTO_LOCATION_PEOPLE`) chưa thuộc địa điểm nào, mỗi chat liên kết với tài khoản **quản trị** nhận một tin, ví dụ `📍 AI Worker · Một mạng mới có 3 người chưa thuộc địa điểm nào. Mở trang Quản trị, mục Địa điểm, để gắn tên.` Tin có thể thêm văn phòng một người trong đó vừa đi ra, hoặc tỉnh một máy Mac ở đó báo. Không bao giờ là ai hay IP, vì tin đi qua Telegram. Mỗi mạng báo một lần cho mỗi chat, không gửi ban đêm, và mỗi tin là một dòng nhật ký (`telegram-new-place`). Đặt `NEW_PLACE_ALERTS=0` trong `/etc/ai-worker.env` để tắt.
+
+## Cho IT xem màn hình (tuỳ chọn)
+
+Tắt cho tới khi bạn bật. Một người cho một quản trị xem màn hình của mình ngay trong trình duyệt, để vừa gọi điện vừa xử lý sự cố. Chỉ **xem**: không âm thanh, không điều khiển máy, không ghi lại, và không cài gì thêm. Mỗi lần, trình duyệt hỏi người đó muốn cho xem gì (cả màn hình, một cửa sổ hay một tab) và hiện dấu "đang chia sẻ" của chính nó suốt lúc đó.
+
+**Nó thay đổi gì.** Có `SHARE_SCREEN=1` thì máy chủ trả lời một trang `/share`, vài đường dưới `/share` và `/admin/share-*`. Khác đi thì mọi đường đó đều 404 và không gì khác đổi. Hình đi thẳng từ trình duyệt người đó sang trình duyệt quản trị (WebRTC); máy chủ chỉ chuyển hai đoạn mô tả ngắn mà hai trình duyệt trao nhau để tìm ra nhau, giữ trong bộ nhớ và không bao giờ ghi vào nhật ký.
+
+**Bật.** Thêm `SHARE_SCREEN=1` vào `/etc/ai-worker.env`, rồi `sudo systemctl restart ai-worker-webhook`. Trang Quản trị có thêm phần **Xem màn hình**. Cùng một mạng (văn phòng, hoặc quản trị dùng Tunnel cùng dải) thì chỉ cần bấy nhiêu.
+
+**Người dùng và quản trị dùng thế nào:**
+
+1. **Người dùng** gõ `/ai-worker:share-screen` trong Claude trên máy mình. Plugin xin máy chủ một đường dẫn dùng một lần bằng khoá riêng của máy (`awd1.`, không bao giờ là mã gửi dùng chung, không bao giờ từ một trang web) rồi mở `https://<bảng>/share#t=…` trong trình duyệt. Đường dẫn dùng được một lần, trong 10 phút. Trang hiện một mã 4 số và nói rằng chưa chia sẻ gì.
+   Trên máy Mac, người dùng có thể bấm thay vì gõ lệnh: đóng gói nhân viên với `"menuBar": true` trong `"sharing"`, bộ cài Mac sẽ cài thêm app thanh menu vào `~/Applications` ở chế độ nhân viên, menu của nó có **Chia sẻ màn hình**. App đọc cùng khoá trong kho của plugin và mở cùng trang đó. Dựng app trước, cho đúng địa chỉ webhook: `bash server/menubar/macos-app/build.sh https://<bảng>`, rồi `bash packaging/build.sh packaging/company.json`; app dựng cho địa chỉ khác bị bỏ ra kèm một dòng lưu ý. Máy Mac mà quản lý đã ghép app thì giữ nguyên. Chế độ nhân viên không tự cập nhật (đường cập nhật cần phiên đăng nhập của quản lý): gửi gói nhân viên lần sau để có bản mới.
+2. **Người dùng đọc mã cho IT** qua điện thoại. Không ai gõ hộ họ.
+3. **Quản trị** mở trang Quản trị, phần **Xem màn hình**, gõ mã và nhập lại OTP, rồi bấm **Xem**. Chỉ vai trò Admin làm được; mã sai bị đếm, và sau 5 mã sai trong 10 phút thì quản trị đó phải chờ.
+4. **Trang của người dùng giờ nêu tên quản trị** và hỏi **Cho xem** hay **Từ chối**. Chỉ **Cho xem** mới mở hộp chọn của chính trình duyệt. Quản trị thấy màn hình khi người đó đã chọn xong.
+5. **Phiên kết thúc** khi một bên bấm dừng hay đóng trang, tối đa sau 30 phút, hoặc khi một bên im lặng 45 giây (đóng tab, máy ngủ). Mã chưa ai nhận, hay lời xin người đó chưa trả lời, hết hạn sau 10 phút.
+
+**Nếu Claude không chạy được trên máy đó,** quản trị bấm **Tạo đường dẫn cho một người** (hỏi OTP) và gửi đường dẫn cho người đó, họ mở bằng trình duyệt. Đường dẫn cùng loại, dùng một lần trong 10 phút, nhưng chưa có gì chứng minh máy đó của ai, nên trang Quản trị cảnh báo rằng tên chưa được kiểm: hãy chắc đó đúng là người đang nói chuyện điện thoại với bạn.
+
+**Những gì được ghi lại.** Mỗi bước vào nhật ký Quản trị: `share-ticket`, `share-request`, `share-claim`, `share-claim-failed`, `share-allow`, `share-refuse` và `share-end`, kèm ai xem ai, hai địa chỉ IP, thiết bị và số giây. Không bao giờ có hình, cũng không có offer hay answer. Khi người dùng đồng ý, mọi chat Telegram liên kết với tài khoản quản trị nhận tin "{quản trị} đang xem màn hình của {tên}", để một tài khoản quản trị bị chiếm mà đi xem màn hình thì các quản trị khác thấy ngay.
+
+**Trên Mac,** trình duyệt cần được cấp quyền một lần: **Cài đặt hệ thống > Quyền riêng tư & Bảo mật > Ghi màn hình và âm thanh hệ thống**, bật cho trình duyệt rồi mở lại nó. IT làm được việc này khi giao laptop công ty; hồ sơ quản lý thiết bị (MDM) không cấp thay được. Khi Mac từ chối, trang tự nói điều đó. Điện thoại không chia sẻ màn hình được từ trình duyệt; quản trị vẫn xem được từ điện thoại.
+
+### Khác mạng (ở nhà, 4G, quán cà phê, chi nhánh khác)
+
+Cùng một mạng thì hai trình duyệt tự tìm ra nhau. Từ nhà hay 4G thì thường không được, và hình cần một trạm chuyển tiếp do bạn tự chạy: **coturn**, một máy chủ TURN. Nó chỉ chuyển gói tin, vốn vẫn được mã hoá từ trình duyệt này sang trình duyệt kia, nên không bao giờ thấy hình. Thiếu nó, người ở ngoài văn phòng sẽ thấy "không kết nối được". Hãy tự chạy: bảng tạo cho mỗi phiên một mật khẩu từ bí mật mà chỉ máy chủ và coturn của bạn biết, nên không dùng được trạm công cộng của người khác.
+
+1. **Cài** trên máy chủ (hoặc một máy khác có IP công khai): `sudo apt install coturn`. Nếu trong `/etc/default/coturn` dòng `TURNSERVER_ENABLED=1` đang bị comment, bỏ dấu `#`.
+2. **Tạo bí mật** để bảng và coturn dùng chung: `openssl rand -hex 32`.
+3. **Chép** `server/coturn.conf.example` thành `/etc/turnserver.conf` và đổi ba giá trị: `external-ip` (IP công khai của máy chủ), `realm` (tên của bảng) và `static-auth-secret` (bí mật ở bước 2). Giữ nguyên `use-auth-secret` và các dòng `denied-peer-ip`: chúng không cho trạm chuyển tiếp tới được các dải địa chỉ riêng của mạng bạn, kể cả dải của Tunnel. Thiếu chúng, một người có thể dùng trạm của bạn để chạm vào bên trong mạng.
+4. **Mở cổng,** trong ufw và trong tường lửa của nhà cung cấp nếu có: 3478 cả UDP lẫn TCP, và 49160 đến 49200 UDP.
+   ```bash
+   sudo ufw allow 3478/udp
+   sudo ufw allow 3478/tcp
+   sudo ufw allow 49160:49200/udp
+   ```
+5. **Báo cho bảng.** Trong `/etc/ai-worker.env`, với tên bảng của bạn:
+   ```
+   SHARE_TURN_URLS=turn:board.example.com:3478?transport=udp turn:board.example.com:3478?transport=tcp
+   SHARE_TURN_SECRET=<bí mật ở bước 2>
+   ```
+   Các địa chỉ cách nhau bằng dấu cách. Bí mật phải từ 32 ký tự, nếu không dòng này bị bỏ qua (và máy chủ ghi điều đó vào log). `SHARE_STUN_URLS` tuỳ chọn và mặc định để trống: không gì đi ra máy chủ STUN công cộng nếu bạn không điền.
+6. **Khởi động lại cả hai:** `sudo systemctl restart coturn ai-worker-webhook`.
+
+### Người ở ngoài văn phòng: khối Caddy
+
+Mặc định chỉ mạng văn phòng tới được máy chủ, nên người ở nhà nhận *Forbidden* trước khi trang kịp tải. `server/aiworker.caddy` có sẵn một khối comment "Cho IT xem màn hình" cho việc này: ba khối `not` chỉ cho vào `GET /share` và `/share.js`, `POST` tới `/share/open`, `/share/poll`, `/share/allow`, `/share/refuse` và `/share/end`, và `POST /share/ticket` kèm khoá riêng của một máy (`awd1.`). Thêm chúng vào trong khối `@outside` của bạn, cạnh các khối nó đã có (nếu bạn đã cho máy được chọn gửi từ ngoài thì đó là cùng một khối). Rồi `caddy validate --config /etc/caddy/Caddyfile` và `sudo systemctl reload caddy`.
+
+Không có gì khác được mở. Trang Quản trị, trang đăng nhập và các đường quản trị vẫn nằm sau danh sách IP, nên quản trị xem từ văn phòng hoặc qua Tunnel. Trang không làm được gì khi không có đường dẫn dùng một lần, và chỉ khoá riêng của một máy hay một quản trị có OTP mới tạo được nó. Chỉ `/share` được xin trình duyệt quay màn hình: mọi trang khác của máy chủ gửi `Permissions-Policy: display-capture=()`.
+
+### Tắt
+
+Đặt `SHARE_SCREEN=0` (hoặc xoá dòng đó) rồi `sudo systemctl restart ai-worker-webhook`: mọi đường ở trên trả 404, và phiên đang chạy mất theo lần khởi động lại. Trình duyệt đang chia sẻ tự dừng sau khoảng 45 giây, khi trang không còn được máy chủ trả lời. Sau đó gỡ khối Caddy, và nếu không cần nữa thì `sudo systemctl disable --now coturn` rồi đóng các cổng của nó.
+
+**Đã thử tới đâu.** Bộ kiểm thử của máy chủ (`class ShareScreen` trong `server/test_webhook.py`), và một lần chạy giữa hai tab của một trình duyệt nền Chromium trên máy chủ demo, với hộp chọn của trình duyệt được thay bằng một hình thử. Chưa thử: hộp chọn thật của trình duyệt, Safari và Firefox, Windows, coturn trên máy chủ thật, và một lần chạy giữa hai mạng. Hãy thử với một đồng nghiệp, ở mạng văn phòng trước, rồi mới bảo ai dùng từ nhà.
 
 ## Phát hành bản cập nhật
 

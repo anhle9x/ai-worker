@@ -15,7 +15,7 @@ Cùng khung đó, từ cùng `page_mini` và `mini.js`, còn mở trong tiện �
 - **Email, IP nội bộ, tên đầy đủ.** Biểu tượng và khung nhận đúng phần của màn hình treo tường (`role_view`, vai `wall`).
 - **Đổi dữ liệu trên máy chủ**, trừ cài đặt thông báo của chính máy này và việc bỏ ghép nó.
 - **Chạy ngoài mạng của tổ chức.** Máy chủ chỉ trả lời mạng của tổ chức.
-- **Máy nhân viên.** Biểu tượng chỉ dành cho quản lý; máy nhân viên không cài gì thêm.
+- **Máy nhân viên, ngoài một nút.** Trên máy Mac của nhân viên, cùng app đó chạy ở chế độ nhân viên, chỉ khi gói nhân viên được đóng với `"menuBar": true`: menu có **Chia sẻ màn hình**, **Tự chạy khi đăng nhập** và **Thoát**, không gì khác (không khung, không ghép, không số đếm). Chế độ nhân viên không tự cập nhật, vì `/mini/app/mac` cần phiên đăng nhập của quản lý; bản mới đến cùng gói nhân viên lần sau. Máy nhân viên Windows và Ubuntu không cài gì thêm.
 - **App macOS có chữ ký Apple.** App dùng chữ ký tạm, nên lần mở đầu phải bấm "Open Anyway" một lần. Có Apple Developer ID thì hết bước này; `build.sh` đã nhận sẵn.
 
 ## Người dùng

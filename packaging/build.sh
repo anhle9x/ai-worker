@@ -103,6 +103,28 @@ if c.get("viewCode"): sys.exit(13)
       say "Note: \"locate\" is on but packaging/locate-mac/build/ has no app (bash packaging/locate-mac/build-locate.sh on a Mac); the package skips it" "Lưu ý: \"locate\" đang bật nhưng packaging/locate-mac/build/ chưa có app (bash packaging/locate-mac/build-locate.sh trên Mac); gói bỏ qua phần này" >&2
     fi
   fi
+  # "menuBar": true: the Mac installers also put the menu bar app in staff mode (Let IT see my screen). It is the managers' app as
+  # server/menubar/macos-app/build.sh built it, copied as built (ditto keeps its signature); it must be built for the webhook's address,
+  # because the computer's own key works only on that server.
+  # "menuBar": true: bộ cài Mac cài thêm app thanh menu ở chế độ nhân viên (Cho IT xem màn hình). Đó chính là app của quản lý do
+  # server/menubar/macos-app/build.sh dựng, chép nguyên như đã dựng (ditto giữ chữ ký); app phải dựng cho đúng địa chỉ webhook, vì khoá
+  # riêng của máy chỉ dùng được trên máy chủ đó.
+  if grep -q '"menuBar"[[:space:]]*:[[:space:]]*true' "$1"; then
+    MENUBAR_APP=$(ls -d "$ROOT/server/menubar/macos-app/dist/"*.app 2>/dev/null | head -1)
+    if [ -z "$MENUBAR_APP" ] || ! command -v ditto >/dev/null 2>&1; then
+      say "Note: \"menuBar\" is on but server/menubar/macos-app/dist/ has no app (bash server/menubar/macos-app/build.sh <address> on a Mac); the package skips it" "Lưu ý: \"menuBar\" đang bật nhưng server/menubar/macos-app/dist/ chưa có app (bash server/menubar/macos-app/build.sh <địa-chỉ> trên Mac); gói bỏ qua phần này" >&2
+    elif ! python3 -c '
+import json, sys
+a = json.load(open(sys.argv[1]))["server"].rstrip("/")
+b = json.load(open(sys.argv[2]))["sharing"].get("webhook", "").rstrip("/")
+sys.exit(0 if a and a == b else 1)
+' "$MENUBAR_APP/Contents/Resources/config.json" "$1"; then
+      say "Note: the menu bar app in server/menubar/macos-app/dist/ was built for another address than the webhook in $1; the package skips it" "Lưu ý: app thanh menu trong server/menubar/macos-app/dist/ dựng cho địa chỉ khác với webhook trong $1; gói bỏ qua phần này" >&2
+    else
+      mkdir -p "$SETUP/menubar"
+      ditto "$MENUBAR_APP" "$SETUP/menubar/$(basename "$MENUBAR_APP")"
+    fi
+  fi
   NAME="$NAME"; SUFFIX="-company"
 fi
 # Windows needs CRLF for .bat files

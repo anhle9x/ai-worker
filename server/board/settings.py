@@ -239,6 +239,39 @@ TELEGRAM_APP_URL = os.environ.get("TELEGRAM_APP_URL", "").strip()
 TELEGRAM_APP_ENABLED = (TELEGRAM_ASK_ENABLED and os.environ.get("TELEGRAM_APP", "0").strip() == "1" and re.fullmatch(r"[0-9a-f]{64}", TELEGRAM_APP_KEY) is not None
                         and re.fullmatch(r"https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/tg/app", TELEGRAM_APP_URL) is not None)
 TELEGRAM_CHATS_MAX = 50
+# "Let IT see my screen" (board/share.py): a person shares their screen in the browser, view only, with an admin who typed the code the
+# page shows. Off unless SHARE_SCREEN=1: updating the server opens no new path by itself. The picture goes from browser to browser; when the
+# two cannot reach each other (home, 4G, another branch), they need a TURN relay of your own (coturn, docs/INSTALL.md), named in
+# SHARE_TURN_URLS with the secret SHARE_TURN_SECRET it shares with this server. SHARE_STUN_URLS is optional; no address is set by default,
+# so nothing leaves for a third party.
+# "Cho IT xem màn hình" (board/share.py): một người chia sẻ màn hình trong trình duyệt, chỉ xem, cho quản trị đã nhập mã trang hiện ra.
+# Tắt trừ khi SHARE_SCREEN=1: cập nhật máy chủ không tự mở thêm đường nào. Hình đi thẳng giữa hai trình duyệt; khi hai bên không nối
+# thẳng được (ở nhà, 4G, chi nhánh khác) thì cần trạm chuyển tiếp TURN của chính bạn (coturn, docs/INSTALL.vi.md), ghi ở SHARE_TURN_URLS
+# cùng bí mật SHARE_TURN_SECRET dùng chung với máy chủ này. SHARE_STUN_URLS tuỳ chọn; mặc định không đặt địa chỉ nào, nên không gì đi ra
+# bên thứ ba.
+SHARE_SCREEN_ENABLED = os.environ.get("SHARE_SCREEN", "0").strip() == "1"
+
+
+def _ice_urls(name: str, value: str, schemes: str) -> list:
+    """The addresses in one setting, separated by commas or spaces; one that does not read is left out with a line in the log.
+    Các địa chỉ trong một thiết lập, cách nhau bằng dấu phẩy hoặc dấu cách; địa chỉ không đọc được thì bỏ và ghi một dòng vào log."""
+    out = []
+    for part in re.split(r"[,\s]+", value.strip()):
+        if not part:
+            continue
+        if re.fullmatch(r"(%s):[A-Za-z0-9.\-\[\]:]{1,200}(\?transport=(udp|tcp))?" % schemes, part):
+            out.append(part)
+        else:
+            sys.stderr.write("%s: ignoring %r\n" % (name, part[:60]))
+    return out[:6]
+
+
+SHARE_STUN_URLS = _ice_urls("SHARE_STUN_URLS", os.environ.get("SHARE_STUN_URLS", ""), "stun|stuns")
+SHARE_TURN_URLS = _ice_urls("SHARE_TURN_URLS", os.environ.get("SHARE_TURN_URLS", ""), "turn|turns")
+SHARE_TURN_SECRET = os.environ.get("SHARE_TURN_SECRET", "").strip()
+if SHARE_TURN_URLS and len(SHARE_TURN_SECRET) < 32:
+    sys.stderr.write("SHARE_TURN_URLS: ignored, SHARE_TURN_SECRET needs 32 characters or more\n")
+    SHARE_TURN_URLS = []
 # chats waiting for an admin at one time. Counted apart from screens, so strangers who press Start cannot keep a TV from pairing
 # số chat cùng lúc chờ quản trị. Đếm riêng với màn hình, để người lạ bấm Start không làm TV hết chỗ ghép
 TELEGRAM_PENDING_MAX = 10

@@ -103,6 +103,25 @@ What remains:
 - **claude.ai and the Chat tab of Claude Desktop are off by default.** They connect from Anthropic's servers, so the allow-list refuses them. [docs/INSTALL.md](docs/INSTALL.md) shows how to let Anthropic's addresses reach `/mcp` and nothing else. Once you do, `/mcp` answers anyone who comes through claude.ai, and the key is the only thing in the way. Tried once, from the Chat tab of the Claude desktop app: it worked, and Claude called the tool without asking the person first, so the key's scope is what decides what goes out.
 - **Tried in three places, all on macOS:** Claude Code 2.1.318, Codex CLI 0.164.0, and the Chat tab of the Claude desktop app through a claude.ai connector. Cursor, Gemini CLI, and every tool on Windows and Linux have not been tried yet.
 
+### Let IT see my screen
+
+Off unless `SHARE_SCREEN=1`; with anything else every path of it is 404. A person shows their screen to one admin, in the browser. What to know before turning it on:
+
+- **It can show a screen and nothing more.** View only: no sound, no keyboard or mouse, no file, no recording. The browser asks the person each time and picks what is shown (screen, window or tab), and keeps its own sharing mark on while it lasts.
+- **It starts from the person.** The plugin asks for a one-time link with the computer's own key (`awd1.`; the shared send code and web pages cannot), good for 10 minutes. An admin can also make one, with the OTP entered again, for a computer where Claude does not work; the Admin page then warns that the name is not checked.
+- **Who can view:** the Admin role only, with the OTP entered again, and only by typing the 4-digit code the person reads out. Wrong codes are counted, 5 per admin in 10 minutes. The person's page then names the admin, and only a click on **Share** opens the picker; **Refuse** or closing the page shares nothing.
+- **Limits:** one admin per session, 30 minutes at most, 10 sessions at once and 3 per IP. A side silent for 45 seconds ends the session, and either side can stop it. A code nobody took, or a request not answered, ends after 10 minutes.
+- **What is logged:** `share-ticket`, `share-request`, `share-claim`, `share-claim-failed`, `share-allow`, `share-refuse` and `share-end` in the audit log: who viewed whom, both IPs, the device, how many seconds. Never a picture, an offer or an answer. When the person says yes, every Telegram chat linked to an admin account is told who is looking at whose screen (names only), so a taken-over admin account is seen by the others.
+- **The server never sees the picture.** It passes the two short descriptions the browsers trade (kept in memory, never in a log) and the picture goes from browser to browser, encrypted. Only `/share` may capture a screen: every other page sends `Permissions-Policy: display-capture=()`.
+- **Opening it to people away from the office** (the commented block in `aiworker.caddy`) lets in only the page, its own paths with the one method each uses, and a ticket request that carries a computer's own key. The Admin page and everything else stay behind the IP list.
+
+What remains:
+
+- **A taken-over server can lure a person.** Whoever controls the server can serve a fake `/share` page, with an admin's name on it, and ask the person to click **Share**. It still cannot control the computer, and the browser still asks and shows its own mark; but a person who clicks sees their screen shown to someone they did not expect. That is why it is off by default, and why the Telegram notice and the audit log exist: they do not stop it, they make it seen. Tell people to share only after they have read their code to someone they know.
+- **The relay must not be a way in.** Across networks the pictures pass through your own coturn. Keep the `denied-peer-ip` lines of `server/coturn.conf.example` for the private, loopback and link-local ranges and the tunnel's range; without them a person could ask the relay to reach the inside of your network. Give it its own secret (`SHARE_TURN_SECRET`, 32 characters or more), a short port range and a quota.
+- **What a person shows is their choice.** A whole screen can hold anything that is open on it. Say so in the notice to staff ([docs/employee-notice.md](docs/employee-notice.md)).
+- **Tried:** the server's unit tests, and one run between two tabs of a Chromium-based browser on the demo, with the picker replaced by a test picture. Not yet the real picker, Safari, Firefox, Windows, coturn on a real server, or a run across networks.
+
 ### AI projects and applications
 
 Off unless `AI_PROJECTS=1`. A project your team built sends the counts its `ai-cost-report` meter measured to `/projects/ingest`. What to know before turning it on:

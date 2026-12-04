@@ -201,6 +201,7 @@ label() {
     playwright) say "MCP Playwright (web testing)" "MCP Playwright (test web)" ;;
     chromedevtools) say "MCP Chrome DevTools (console, network)" "MCP Chrome DevTools (xem console, mạng)" ;; # i18n-allow
     locate) say "Location app" "App định vị" ;; # i18n-allow
+    menubar) say "Menu bar app (Share my screen)" "App thanh menu (Chia sẻ màn hình)" ;; # i18n-allow
   esac
 }
 echo

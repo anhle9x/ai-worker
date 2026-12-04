@@ -89,5 +89,16 @@
  "Install the ai-worker-tunnel package on this computer (Admin page), then make a new invite.": "Hãy cài gói ai-worker-tunnel trên máy này (tải ở trang Quản trị), rồi tạo mã mời mới.",
  "The tunnel service on this computer is not responding. Install the ai-worker-tunnel package again if it keeps happening.": "Dịch vụ đường hầm trên máy này không phản hồi. Nếu vẫn lỗi, hãy cài lại gói ai-worker-tunnel.",
  "Tunnel turned off": "Tunnel đã tắt",
- "Turned off by itself at {t}: lost the connection to the server": "Tự tắt lúc {t}: mất kết nối máy chủ"
+ "Turned off by itself at {t}: lost the connection to the server": "Tự tắt lúc {t}: mất kết nối máy chủ",
+ "Share my screen": "Chia sẻ màn hình",
+ "Type /ai-worker:share-screen in Claude, or ask an admin to send you a link.": "Gõ /ai-worker:share-screen trong Claude, hoặc nhờ admin gửi đường dẫn cho bạn.",
+ "This computer has no key of its own from the team server yet.": "Máy này chưa có khoá riêng từ máy chủ nhóm.",
+ "Could not reach the team server.": "Không kết nối được máy chủ nhóm.",
+ "Screen sharing is not turned on on the team server.": "Máy chủ nhóm chưa bật tính năng chia sẻ màn hình.",
+ "The network you are on is not allowed to reach the team server.": "Mạng bạn đang dùng không được phép vào máy chủ nhóm.",
+ "The team server did not accept this computer's key.": "Máy chủ nhóm không nhận khoá của máy này.",
+ "Too many people are waiting for an admin right now. Try again in a few minutes.": "Đang có nhiều người chờ admin. Thử lại sau vài phút.",
+ "The team server returned {code}.": "Máy chủ nhóm trả lỗi {code}.",
+ "The team server gave an answer this app does not understand.": "Máy chủ nhóm trả lời theo cách app này không hiểu.",
+ "Could not open the browser. The link is copied: paste it into your browser within 10 minutes.": "Không mở được trình duyệt. Đã chép đường dẫn: dán vào trình duyệt trong vòng 10 phút."
 }

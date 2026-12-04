@@ -11,7 +11,7 @@ import re
 import threading
 from datetime import datetime
 
-from board import ask, lang, settings, tgapp, tunnel
+from board import ask, lang, settings, share, tgapp, tunnel
 from board.alerts import ALERTS, quiet
 from webhook_vi import ALERT_WORDS
 from board.lang import speaking, tx
@@ -107,6 +107,27 @@ def tunnel_due(now: float) -> list:
     return out
 
 
+def share_due(now: float) -> list:
+    """Each time someone lets an admin see their screen (board/share.py), every Telegram chat linked to an admin account is told at once:
+    an admin account taken over that looks at a screen is then seen by the other admins. Only names, never an address.
+    Mỗi lần có người cho một quản trị xem màn hình (board/share.py), mọi chat Telegram liên kết với tài khoản quản trị được báo ngay:
+    tài khoản quản trị bị chiếm mà xem màn hình thì các quản trị khác thấy ngay. Chỉ có tên, không bao giờ có địa chỉ."""
+    events = share.SHARES.take_told()
+    if not events:
+        return []
+    chats = [dict(v, id=k) for k, v in TV.d.items() if v.get("kind") == KIND_TELEGRAM and v["expiresAt"] > now]
+    admins = [c for c in chats if re.fullmatch(r"[0-9]{1,20}", str(c.get("telegramId", ""))) and ACCOUNTS.role_of(ACCOUNTS.find_by_telegram(c["telegramId"]) or "") == ADMIN]
+    out = []
+    for c in admins:
+        language = c.get("notifyLang") if c.get("notifyLang") in ("en", "vi") else (lang.DEFAULT_LANG or "en")
+        with speaking(language):
+            for e in events:
+                said = tx("{by} is looking at the screen of {name}.", by=e["by"], name=e["name"])
+                out.append({"to": int(c["telegramId"]), "text": "👁 AI Worker · " + said + " " + tx("Not you? Check the audit log on the Admin page."), "app": None})
+        AUDIT_LOG.write(action="telegram-share", tv=c["name"], id=c["id"], kind=KIND_TELEGRAM, events=len(events))
+    return out
+
+
 def _say(text: str, keyboard=None, remove_keyboard: bool = False) -> dict:
     """What the bot process should send. An empty text means: send nothing.
     Thứ tiến trình bot cần gửi. Chữ rỗng nghĩa là: không gửi gì."""
@@ -126,7 +147,7 @@ def on_call(msg, now: float) -> dict:
     # mỗi vòng tiến trình bot hỏi cần đổi nút menu của chat nào: khung của bảng cho chat được quản trị cho phép, menu thường cho chat
     # bị bỏ quyền đó (board/tgapp.py)
     if isinstance(msg, dict) and msg.get("tick") is True:
-        return {"ok": True, "menus": tgapp.MENUS.changes(now), "menuText": tgapp.MENU_TEXT, "send": alerts_due(now) + seals_due(now) + places_due(now) + tunnel_due(now)}
+        return {"ok": True, "menus": tgapp.MENUS.changes(now), "menuText": tgapp.MENU_TEXT, "send": alerts_due(now) + seals_due(now) + places_due(now) + tunnel_due(now) + share_due(now)}
     TELEGRAM_BOT.seen(now)
     return on_message(msg, now)
 

@@ -386,6 +386,7 @@ final class Installer: ObservableObject {
     case "playwright": return tx("MCP Playwright (web testing)")
     case "chromedevtools": return tx("MCP Chrome DevTools (console, network)")
     case "locate": return tx("Install the location app")
+    case "menubar": return tx("Menu bar app (Share my screen)")
     default: return nil
     }
   }

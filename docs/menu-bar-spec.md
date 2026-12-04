@@ -15,7 +15,7 @@ The same window, from the same `page_mini` and `mini.js`, also opens in the mana
 - **Emails, internal IPs, full names.** The icon and its window get the wall screen's view (`role_view`, role `wall`).
 - **Changing data on the server**, other than this computer's own notification settings and unpairing it.
 - **Working outside your organisation's network.** The server only answers that network.
-- **Staff computers.** The icon is for managers; staff computers install nothing new.
+- **Staff computers, beyond one button.** On a staff Mac the same app runs in staff mode, only when the staff package was built with `"menuBar": true`: its menu has **Share my screen**, **Start at login** and **Quit**, and nothing else (no window, no pairing, no count). Staff mode does not update itself, because `/mini/app/mac` needs a manager's sign-in; a new version comes with the next staff package. Windows and Ubuntu staff computers install nothing new.
 - **A signed macOS app.** The app has an ad-hoc signature, so the first launch needs "Open Anyway" once. An Apple Developer ID removes that step; `build.sh` already takes one.
 
 ## Who uses it

@@ -69,6 +69,7 @@ When the limit is reached, a new computer is refused (`507 device limit reached`
 - `/update`: checks for a new version and installs it.
 - `/ai-worker:board`: the team's numbers from the board, in the chat.
 - `/ai-worker:voice`: opens the computer's dictation settings and shows the steps.
+- `/ai-worker:share-screen`: only when the server has [Let IT see my screen](#let-it-see-my-screen-optional) on: opens a page in the browser with a 4-digit code to read to IT; view only, you choose what to show.
 - `/ai-worker:help`: what the plugin does and its commands.
 
 ## Codex, Cursor and Gemini CLI on the board
@@ -457,6 +458,62 @@ Each day of cost totals is sealed into the audit log a week later (see [OPERATIO
 ### A network that belongs to no location (automatic)
 
 When a network with two people or more (`AUTO_LOCATION_PEOPLE`) belongs to no location, each chat linked to an **admin** account gets one message, for example `📍 AI Worker · A new network with 3 people belongs to no location yet. Open the Admin page, Locations, to name it.` It may add the office one of them just came from, or the province a Mac there reported. Never who or the IP, since it passes through Telegram. Each network is told once per chat, never at night, and each message is a line of the audit log (`telegram-new-place`). `NEW_PLACE_ALERTS=0` in `/etc/ai-worker.env` turns it off.
+
+## Let IT see my screen (optional)
+
+Off until you turn it on. A person shows their screen to one admin, in the browser, for a phone call about a problem. It is **view only**: no sound, no control of the computer, no recording, and nothing is installed. The browser asks the person each time what to show (the whole screen, a window or a tab) and shows its own "sharing" mark while it lasts.
+
+**What it changes.** With `SHARE_SCREEN=1` the server answers a page, `/share`, and a few paths under `/share` and `/admin/share-*`. With anything else, every one of them is 404 and nothing else changes. The picture goes from the person's browser straight to the admin's (WebRTC); the server only passes the two short descriptions the browsers trade to find each other, keeps them in memory and never writes them to a log.
+
+**Turn it on.** Add `SHARE_SCREEN=1` to `/etc/ai-worker.env`, then `sudo systemctl restart ai-worker-webhook`. The Admin page now has a **View a screen** section. On the same network (the office, or an admin on Tunnel in the same range) this is all it needs.
+
+**How a person and an admin use it:**
+
+1. **The person,** on their computer, types `/ai-worker:share-screen` in Claude. The plugin asks the server for a one-time link with the computer's own key (`awd1.`, never the shared send code, never from a web page) and opens `https://<board>/share#t=…` in the browser. The link works once, for 10 minutes. The page shows a 4-digit code and says nothing is shared yet.
+   On a Mac the person can click instead of typing: build the staff package with `"menuBar": true` inside `"sharing"`, and the Mac installers also put the menu bar app in `~/Applications` in staff mode, where its menu has **Share my screen**. It reads the same key from the plugin's store and opens the same page. Build the app first, for the webhook's own address: `bash server/menubar/macos-app/build.sh https://<board>`, then `bash packaging/build.sh packaging/company.json`; an app built for another address is left out with a note. A Mac where a manager already paired the app keeps it as it is. Staff mode does not update itself (the update path needs a manager's sign-in): send the next staff package to bring a new version.
+2. **The person reads the code to IT,** by phone. Nobody types it for them.
+3. **The admin** opens the Admin page, **View a screen**, types the code and the OTP again, and clicks **View**. Only the Admin role can; wrong codes are counted, and after 5 in 10 minutes that admin has to wait.
+4. **The person's page now names the admin** and asks **Share** or **Refuse**. Only **Share** opens the browser's own picker. The admin sees the screen when the person has chosen.
+5. **It ends** when either side clicks Stop or closes the page, after 30 minutes at most, or when one side has been silent for 45 seconds (a closed tab, a computer asleep). A code nobody took, or a request the person did not answer, ends after 10 minutes.
+
+**If Claude does not work on that computer,** the admin clicks **Make a link for someone** (OTP asked) and sends the link to the person, who opens it in the browser. The link is the same kind, one use and 10 minutes, but nothing has proven whose computer it is, so the Admin page warns that the name is not checked: make sure it is the person on the phone.
+
+**What is written down.** Each step goes into the Admin log: `share-ticket`, `share-request`, `share-claim`, `share-claim-failed`, `share-allow`, `share-refuse` and `share-end`, with who viewed whom, both IPs, the device and how many seconds. Never the picture, and never the offer or the answer. When the person says yes, every Telegram chat linked to an admin account is told "{admin} is looking at the screen of {name}", so an admin account that was taken over and looks at screens is seen by the others at once.
+
+**On a Mac,** the browser needs a right once: **System Settings > Privacy & Security > Screen & System Audio Recording**, switch the browser on, then open it again. IT can do it when handing out a company laptop; a management profile (MDM) cannot grant it. The page says so when the Mac refuses. A phone cannot share its screen from the browser; an admin can still view from a phone.
+
+### Across networks (home, 4G, a coffee shop, another branch)
+
+On one network the two browsers find each other with no help. From home or 4G they usually cannot, and the picture needs a relay that you run: **coturn**, a TURN server. It only forwards packets that stay encrypted from browser to browser, so it never sees the picture. Without it, a person away from the office sees "could not connect". Run your own: the board gives each session a password made from the secret that only your server and your coturn know, so a public relay of someone else's cannot be used.
+
+1. **Install it** on the server (or on another machine with a public IP): `sudo apt install coturn`. If `/etc/default/coturn` has `TURNSERVER_ENABLED=1` commented out, remove the `#`.
+2. **Make the secret** that the board and coturn will share: `openssl rand -hex 32`.
+3. **Copy** `server/coturn.conf.example` to `/etc/turnserver.conf` and change three values: `external-ip` (the server's public IP), `realm` (the board's name) and `static-auth-secret` (the secret of step 2). Leave `use-auth-secret` and the `denied-peer-ip` lines as they are: they stop the relay from ever reaching the private ranges of your own networks, the tunnel's range included. Without them a person could use your relay to reach the inside of your network.
+4. **Open the ports,** in ufw and in the provider's firewall if it has one: 3478 on UDP and TCP, and 49160 to 49200 on UDP.
+   ```bash
+   sudo ufw allow 3478/udp
+   sudo ufw allow 3478/tcp
+   sudo ufw allow 49160:49200/udp
+   ```
+5. **Tell the board.** In `/etc/ai-worker.env`, with your own board name:
+   ```
+   SHARE_TURN_URLS=turn:board.example.com:3478?transport=udp turn:board.example.com:3478?transport=tcp
+   SHARE_TURN_SECRET=<the secret of step 2>
+   ```
+   Addresses are separated by spaces. The secret needs 32 characters or more, or the line is ignored (and the server says so in its log). `SHARE_STUN_URLS` is optional, and empty by default: nothing goes out to a public STUN server unless you fill it in.
+6. **Restart both:** `sudo systemctl restart coturn ai-worker-webhook`.
+
+### People away from the office: the Caddy block
+
+By default only your office networks reach the server, so a person at home gets *Forbidden* before the page loads. `server/aiworker.caddy` has a commented block "Let IT see my screen" for this: three `not` blocks that let in only `GET /share` and `/share.js`, `POST` to `/share/open`, `/share/poll`, `/share/allow`, `/share/refuse` and `/share/end`, and `POST /share/ticket` with a computer's own key (`awd1.`). Add them inside your `@outside` block, next to the ones it has (if you let chosen computers send from outside, it is the same block). Then `caddy validate --config /etc/caddy/Caddyfile` and `sudo systemctl reload caddy`.
+
+Nothing else opens. The Admin page, the login and the admin paths stay behind your IP list, so an admin views from the office or from Tunnel. The page does nothing without a one-time link, and only a computer's own key or an admin with the OTP can make one. Only `/share` may ask the browser to capture the screen: every other page of the server sends `Permissions-Policy: display-capture=()`.
+
+### Turn it off
+
+Set `SHARE_SCREEN=0` (or remove the line) and `sudo systemctl restart ai-worker-webhook`: every path above answers 404, and a session in progress is gone with the restart. A browser that was sharing ends within about 45 seconds, once the page gets no answer. Then remove the Caddy block, and if you no longer need it, `sudo systemctl disable --now coturn` and close its ports.
+
+**Tried so far.** The server's unit tests (`class ShareScreen` in `server/test_webhook.py`), and one run between two tabs of a Chromium-based browser on the demo server, with the browser's own picker replaced by a test picture. Not tried yet: the real browser picker, Safari and Firefox, Windows, coturn on a real server, and a run across two networks. Try it with a colleague, on the office network first, before telling anyone to use it from home.
 
 ## Releasing an update
 

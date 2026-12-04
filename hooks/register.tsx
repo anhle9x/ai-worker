@@ -2198,6 +2198,37 @@ async function runMePane($: EngineInterface): Promise<{ text: string }> {
   return { text: tx('Opened My sessions next to the chat.') }
 }
 
+/** /share-screen: a one-time ticket from the team server with this computer's own key, then the page where the person reads a code to IT. The plugin captures nothing: the browser asks, the person picks. */
+/** /share-screen: một vé dùng một lần từ máy chủ nhóm bằng khoá riêng của máy này, rồi trang nơi người dùng đọc mã cho IT. Plugin không ghi lại gì: trình duyệt hỏi, người dùng tự chọn. */
+async function runShareScreen($: EngineInterface): Promise<{ text: string }> {
+  const askIt = tx('Ask an admin to make a link for you on the Admin page, then open it in your browser.')
+  if (!share.webhook) return { text: `${tx('This computer is not connected to a team server.')} ${askIt}` }
+  const key = await $.store.get(DEVICE_KEY).catch(() => undefined)
+  if (typeof key !== 'string' || !key.startsWith('awd1.')) return { text: `${tx('This computer has no key of its own from the team server yet.')} ${askIt}` }
+  let path = ''
+  try {
+    const r = await net($)(`${share.webhook}/share/ticket`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: '{}' })
+    if (r.status === 404) return { text: `${tx('Screen sharing is not turned on on the team server.')} ${askIt}` }
+    if (r.status === 403) return { text: `${tx('The network you are on is not allowed to reach the team server.')} ${askIt}` }
+    if (!r.ok) return { text: `${tx('server returned {code}', { code: r.status })}. ${askIt}` }
+    const got = JSON.parse(r.text) as { path?: unknown }
+    path = typeof got.path === 'string' && /^\/share#t=[A-Za-z0-9_-]{16,64}$/.test(got.path) ? got.path : ''
+  } catch (e) {
+    return { text: `${tx('Could not reach the team server: {error}', { error: e instanceof Error ? e.message : String(e) })}. ${askIt}` }
+  }
+  if (!path) return { text: `${tx('The team server gave an answer this plugin does not understand.')} ${askIt}` }
+  const url = `${share.webhook.replace(/\/+$/, '')}${path}`
+  for (const argv of [['open', url], ['xdg-open', url], ['rundll32', 'url.dll,FileProtocolHandler', url]]) {
+    try {
+      if ((await $.process.run(argv)).exitCode === 0) return { text: tx('Opened the page in your browser. Read out the code on it; nothing is shared until you click Share.') }
+    } catch {
+      // not this system's opener; try the next
+      // không phải lệnh mở của hệ thống này; thử lệnh kế tiếp
+    }
+  }
+  return { text: `${tx('Could not open the browser. Open this link yourself within 10 minutes:')}\n${url}` }
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     // installWeb reads the language from user.json and config.js, so the commands below are described in it
@@ -2209,6 +2240,7 @@ export const register: Register = on => {
     await $.command.register({ name: 'office-pane', description: tx('Old name of /me-pane') })
     await $.command.register({ name: 'update', description: tx('Check for and install a new version of the plugin from the team server') })
     await $.command.register({ name: 'board', description: tx('For managers: pair this computer with the team board, so Claude can answer questions about the team') })
+    await $.command.register({ name: 'share-screen', description: tx('Share your screen: opens a page with a code to read out; view only, you choose what to show') })
     try {
       await writeLedger(ledgerIo($), await readLedger(storeOf($)))
     } catch {
@@ -2363,6 +2395,8 @@ export const register: Register = on => {
   // no short name either: /voice is Claude Code's own dictation
   // cũng không có tên ngắn: /voice là tính năng đọc chính tả của chính Claude Code
   on('command.run', { command: 'ai-worker:voice' }, $ => runVoice($))
+  on('command.run', { command: 'share-screen' }, $ => runShareScreen($))
+  on('command.run', { command: 'ai-worker:share-screen' }, $ => runShareScreen($))
   on('command.run', { command: 'board' }, ($, e) => runBoard($, e.args))
   on('command.run', { command: 'ai-worker:board' }, ($, e) => runBoard($, e.args))
 

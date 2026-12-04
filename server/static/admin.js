@@ -20,6 +20,8 @@
     'tunnel-enroll-failed': tx('Tunnel invite refused'), 'tunnel-revoke': tx('Revoked a computer from Tunnel'), 'telegram-tunnel': tx('Told admins of a Tunnel change'),
     'telegram-protect-on': tx('Blocked screenshots of bot messages'), 'telegram-protect-off': tx('Allowed screenshots of bot messages'), 'gemma-server-set': tx('Set the Gemma server'), 'gemma-server-off': tx('Turned the Gemma server off'), 'gemma-check': tx('Checked a Gemma server'),
     'account-telegram-unlink': tx('Unlink Telegram'), 'telegram-link': tx('Link Telegram'), 'telegram-unlink': tx('Unlink Telegram'), 'telegram-link-failed': tx('Telegram link failed'),
+    'share-ticket': tx('Made a link to share a screen'), 'share-request': tx('A screen waits for IT'), 'share-claim': tx('Took a code to view a screen'), 'share-claim-failed': tx('Wrong code to view a screen'),
+    'share-allow': tx('A person let IT see their screen'), 'share-refuse': tx('A person refused to share their screen'), 'share-end': tx('Screen viewing ended'), 'telegram-share': tx('Told admins of a screen being viewed'),
     'telegram-app-on': tx('Allowed a chat the window'), 'telegram-app-off': tx('Stopped a chat\'s window'), 'telegram-app-open': tx('Chat opened the window'), 'telegram-app-refused': tx('Window refused'), 'telegram-app-away-on': tx('Let a chat open the window from any network'), 'telegram-app-away-off': tx('Kept a chat\'s window to the office network'),
   }
   // Error text that means "the admin cancelled", so no error toast is shown.
@@ -598,6 +600,170 @@
     p.append(prices)
     return p
   }
+
+  // "Let IT see my screen" (server/board/share.py): the admin types the code the person reads out, waits for them to say yes, then
+  // sees their screen. View only; the viewer lives outside #qt, so the redraw every 30 seconds never touches the picture
+  // "Cho IT xem màn hình" (server/board/share.py): quản trị nhập mã người dùng đọc, chờ họ đồng ý, rồi xem màn hình của họ.
+  // Chỉ xem; khung xem nằm ngoài #qt, nên lần vẽ lại mỗi 30 giây không bao giờ đụng tới hình
+  const shareOn = document.body.dataset.share === '1'
+  let viewing = null, shareLink = null
+  function shareSection() {
+    const p = section(tx('View a screen'), tx('View only: the person picks what to show and can stop at any time.'))
+    p.append(o('p', 'qt-hint', tx('Ask the person to type /ai-worker:share-screen in Claude and read you the code on the page that opens. If Claude does not work on their computer, make a link and send it to them.')))
+    const form = o('form', 'qt-row')
+    const code = o('input')
+    code.inputMode = 'numeric'
+    code.autocomplete = 'off'
+    code.maxLength = 4
+    code.placeholder = tx('4-digit code')
+    code.setAttribute('aria-label', tx('Code the person reads to you'))
+    const go = o('button', 'qt-button', tx('View'))
+    go.type = 'submit'
+    form.append(code, go)
+    form.addEventListener('submit', async e => {
+      e.preventDefault()
+      if (viewing) return toast(tx('Stop viewing the other screen first.'), true)
+      go.disabled = true
+      try {
+        openViewer(await submit('/admin/share-claim', { code: code.value.trim() }))
+        code.value = ''
+      } catch (err) {
+        if (err.message !== CANCELLED) toast(err.message, true)
+      } finally {
+        go.disabled = false
+      }
+    })
+    const out = o('div', 'qt-row')
+    // the link made last stays on show through the redraw every 30 seconds, until it runs out
+    // đường dẫn vừa tạo vẫn hiện qua lần vẽ lại mỗi 30 giây, cho tới khi hết hạn
+    const showLink = () => {
+      if (!shareLink || Date.now() - shareLink.at > 10 * 60 * 1000) return out.replaceChildren()
+      const link = o('input')
+      link.readOnly = true
+      link.value = shareLink.url
+      link.setAttribute('aria-label', tx('Link to send'))
+      const copy = button(tx('Copy'), () => navigator.clipboard.writeText(link.value).then(() => toast(tx('Copied'))).catch(() => link.select()))
+      out.replaceChildren(link, copy, o('small', '', tx('Works once, for 10 minutes. Send it only to the person you are on the phone with.')))
+    }
+    const make = button(tx('Make a link for someone'), async () => {
+      make.disabled = true
+      try {
+        const d = await submit('/admin/share-ticket', {})
+        shareLink = { url: location.origin + d.path, at: Date.now() }
+        showLink()
+      } catch (err) {
+        if (err.message !== CANCELLED) toast(err.message, true)
+      } finally {
+        make.disabled = false
+      }
+    })
+    showLink()
+    const row = o('div', 'qt-row')
+    row.append(make)
+    p.append(form, row, out)
+    return p
+  }
+  const whoOf = v => v.name || v.account || v.device || tx('this computer')
+  function iceDone(pc) {
+    return new Promise(done => {
+      if (pc.iceGatheringState === 'complete') return done()
+      const t = setTimeout(done, 4000)
+      pc.addEventListener('icegatheringstatechange', () => {
+        if (pc.iceGatheringState === 'complete') {
+          clearTimeout(t)
+          done()
+        }
+      })
+    })
+  }
+  function openViewer(v) {
+    const box = o('div', 'qt-share-view')
+    box.setAttribute('role', 'dialog')
+    box.setAttribute('aria-label', tx('Screen of {name}', { name: whoOf(v) }))
+    const head = o('div', 'qt-row')
+    const title = o('span')
+    title.append(o('b', '', tx('Screen of {name}', { name: whoOf(v) })), o('small', '', [v.account, v.device, v.ip].filter(Boolean).join(' · ')))
+    const full = button(tx('Full screen'), () => video.requestFullscreen && video.requestFullscreen().catch(() => {}))
+    const stop = button(tx('Stop viewing'), () => {
+      submit('/admin/share-end', { id: w.id }).catch(() => {})
+      endViewing(w, 'admin')
+    }, 'qt-button critical')
+    full.hidden = true
+    head.append(title, full, stop)
+    const status = o('p', '', tx('Waiting for {name} to say yes…', { name: whoOf(v) }))
+    const video = o('video')
+    video.muted = true
+    video.autoplay = true
+    video.playsInline = true
+    video.hidden = true
+    box.append(head, ...(v.fromAdmin ? [o('p', 'qt-hint', tx('Opened from a link you made, so the name is not checked: make sure it is the person on the phone.'))] : []), status, video)
+    document.body.append(box)
+    const w = { id: v.id, name: whoOf(v), pc: null, timer: 0, box, head, status, video, full, stop }
+    viewing = w
+    sharePoll(w)
+  }
+  async function sharePoll(w) {
+    if (viewing !== w) return
+    let v
+    try {
+      v = await submit('/admin/share-poll', { id: w.id })
+    } catch {
+      w.status.textContent = tx('Connection lost, retrying…')
+      w.timer = setTimeout(() => sharePoll(w), 3000)
+      return
+    }
+    if (viewing !== w) return
+    if (v.status === 'ended') return endViewing(w, v.reason)
+    if (v.status === 'offered' && !w.pc) await answerShare(w, v)
+    if (v.status === 'live') w.status.textContent = tx('{name} is sharing. They can stop at any time.', { name: w.name })
+    if (viewing === w) w.timer = setTimeout(() => sharePoll(w), v.status === 'live' ? 4000 : 1000)
+  }
+  async function answerShare(w, v) {
+    w.status.textContent = tx('Connecting…')
+    try {
+      const pc = new RTCPeerConnection({ iceServers: v.ice || [] })
+      w.pc = pc
+      pc.addEventListener('track', e => {
+        w.video.srcObject = e.streams[0] || new MediaStream([e.track])
+        w.video.hidden = false
+        w.full.hidden = false
+      })
+      pc.addEventListener('connectionstatechange', () => {
+        if (pc.connectionState === 'failed' && viewing === w) {
+          submit('/admin/share-end', { id: w.id }).catch(() => {})
+          endViewing(w, 'failed')
+        }
+      })
+      await pc.setRemoteDescription({ type: 'offer', sdp: v.offer })
+      await pc.setLocalDescription(await pc.createAnswer())
+      await iceDone(pc)
+      await submit('/admin/share-answer', { id: w.id, answer: pc.localDescription.sdp })
+    } catch {
+      submit('/admin/share-end', { id: w.id }).catch(() => {})
+      endViewing(w, 'failed')
+    }
+  }
+  function endViewing(w, reason) {
+    clearTimeout(w.timer)
+    if (w.pc) w.pc.close()
+    w.video.srcObject = null
+    w.video.hidden = true
+    w.full.hidden = true
+    if (viewing === w) viewing = null
+    const say = {
+      refused: tx('{name} refused. Nothing was shared.'), staff: tx('{name} stopped sharing.'), 'staff-gone': tx('The page of {name} was closed.'),
+      expired: tx('The code ran out before {name} said yes.'), admin: tx('You stopped viewing.'), time: tx('Stopped after 30 minutes.'),
+      failed: tx('Could not connect to that computer. When the two of you are on different networks, the server needs its TURN relay (docs/INSTALL.md).'),
+      'no-answer': tx('Could not connect to that computer. When the two of you are on different networks, the server needs its TURN relay (docs/INSTALL.md).'),
+    }[reason] || tx('Viewing has ended.')
+    w.status.textContent = say.replace('{name}', w.name)
+    const close = button(tx('Close'), () => w.box.remove())
+    w.stop.replaceWith(close)
+    close.focus()
+  }
+  addEventListener('pagehide', () => {
+    if (viewing) fetch('/admin/share-end', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: viewing.id }) })
+  })
 
   function tvSection() {
     const p = section(tx('Paired devices and keys'), tx('Every 8-digit code is approved here: TV screens, menu bar icons, browser extensions, Telegram chats and AI tools. A TV also shows a QR code to scan with a phone.'))
@@ -1352,7 +1518,7 @@
     if (snapshot.olderHours && snapshot.olderHours.hours > 0) {
       column.append(o('div', 'qt-hint', tx('Since this server started, {hours} hours sent by {computers} computers came older than the numbers already kept and were left out: a send that arrived late, or a computer whose clock went back. The newer numbers stay, so nothing is lost. If the count keeps growing, check the clock of those computers.', { hours: snapshot.olderHours.hours, computers: snapshot.olderHours.computers })))
     }
-    column.append(accountsSection(), tvSection(), computersSection(), silentSection(), updatesSection(), gemmaSection(), ...(snapshot.projectsOn ? [projectsSection()] : []), ...(snapshot.mcpCalls.length ? [mcpCallsSection()] : []), installSection(), locationsSection(), teamSection(), sessionsSection(), ...(snapshot.blocked7d ? [blockedSection()] : []), ...((snapshot.delegations || []).length ? [delegationsSection()] : []), auditSection())
+    column.append(accountsSection(), ...(shareOn ? [shareSection()] : []), tvSection(), computersSection(), silentSection(), updatesSection(), gemmaSection(), ...(snapshot.projectsOn ? [projectsSection()] : []), ...(snapshot.mcpCalls.length ? [mcpCallsSection()] : []), installSection(), locationsSection(), teamSection(), sessionsSection(), ...(snapshot.blocked7d ? [blockedSection()] : []), ...((snapshot.delegations || []).length ? [delegationsSection()] : []), auditSection())
     root.replaceChildren(head, notice, column)
   }
 

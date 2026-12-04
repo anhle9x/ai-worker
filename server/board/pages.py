@@ -908,10 +908,10 @@ def page_3d(viewer_name: str, role: str) -> bytes:
 def page_admin(viewer_name: str) -> bytes:
     return ('<!doctype html><html lang="' + current_lang() + '" data-lang="' + current_lang() + '"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + html.escape(tx("AI Worker · Admin")) + '</title>'
-            '<link rel="stylesheet" href="/static/admin.css?v=%s"></head><body data-user="%s"><div id="admin"></div>'
+            '<link rel="stylesheet" href="/static/admin.css?v=%s"></head><body data-user="%s"%s><div id="admin"></div>'
             '<script src="/static/i18n.js?v=%s"></script><script src="/static/admin.vi.js?v=%s"></script>'
             '<script src="/static/qrcode.js?v=%s"></script><script src="/static/admin.js?v=%s"></script>'
-            '</body></html>' % (asset_version("admin.css"), html.escape(viewer_name), asset_version("i18n.js"), asset_version("admin.vi.js"), asset_version("qrcode.js"), asset_version("admin.js"))).encode()
+            '</body></html>' % (asset_version("admin.css"), html.escape(viewer_name), ' data-share="1"' if settings.SHARE_SCREEN_ENABLED else "", asset_version("i18n.js"), asset_version("admin.vi.js"), asset_version("qrcode.js"), asset_version("admin.js"))).encode()
 
 
 def window_label(kind: str) -> str:
@@ -1383,3 +1383,198 @@ def page_projects(known: dict, project: str, first: str, last: str, env: str, no
     at = page.rfind('<section class="end">')
     return (page[:at] + table + page[at:]).encode()
 
+
+
+CSS_SHARE = """
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;color:#1d2b36;background:#eef3f6;
+  font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#share{width:100%;max-width:460px;padding:24px;border-radius:14px;background:#fff;box-shadow:0 4px 24px rgba(20,40,60,.1)}
+h1{margin:0 0 16px;font-size:20px}
+p{margin:10px 0}
+.code{font:700 44px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.3em;text-align:center;margin:18px 0 6px;color:#0b5c7a}
+.muted{color:#5c6f7b;font-size:14px}
+.note{padding:10px 12px;border-radius:8px;background:#fff6e0;color:#6b4d00;font-size:14px}
+.row{display:flex;gap:10px;margin-top:18px}
+button{flex:1;font:600 16px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:12px;border-radius:10px;cursor:pointer;border:1px solid #c5d3dc;background:#fff;color:#1d2b36}
+button.go{background:#0b7a5c;border-color:#0b7a5c;color:#fff}
+button.stop{background:#c4314b;border-color:#c4314b;color:#fff}
+button:disabled{opacity:.5;cursor:default}
+.live{padding:12px 14px;border-radius:10px;background:#ffe8ec;color:#8a1a2e;font-weight:600}
+@media (prefers-color-scheme:dark){body{background:#0f171d;color:#dbe6ec}#share{background:#18232b;box-shadow:none}
+  .code{color:#5ed0f0}.muted{color:#93a6b2}button{background:#18232b;color:#dbe6ec;border-color:#36474f}
+  .note{background:#3a2f12;color:#ffd98a}.live{background:#4a1822;color:#ffc2cd}}
+"""
+
+
+def page_share() -> bytes:
+    """The page where a person lets IT see their screen (board/share.py); everything on it is drawn by /share.js.
+    Trang nơi một người cho IT xem màn hình (board/share.py); mọi thứ trên đó do /share.js vẽ."""
+    return ('<!doctype html><html lang="' + current_lang() + '"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + html.escape(tx("Share my screen")) + '</title>'
+            '<style>' + CSS_SHARE + '</style></head><body><main id="share" aria-live="polite"><h1>' + html.escape(tx("Share my screen")) +
+            '</h1><p class="muted">' + html.escape(tx("Opening…")) + '</p></main><script src="/share.js"></script></body></html>').encode()
+
+
+def js_share() -> bytes:
+    """Script of the /share page. Built per request, so the text follows the visitor's language.
+    Script của trang /share. Dựng theo từng yêu cầu, nên chữ theo ngôn ngữ của người xem."""
+    text = {
+        "title": tx("Share my screen"),
+        "noTicket": tx("This link is wrong, ran out or was already used. Type /ai-worker:share-screen in Claude again, or ask an admin for a new link."),
+        "busy": tx("Too many people are waiting for an admin right now. Try again in a few minutes."),
+        "noCapture": tx("This browser cannot share a screen. Open the link in Chrome, Edge or Firefox on a computer."),
+        "code": tx("Read out this code:"),
+        "codeHint": tx("Nothing is shared yet. Once the code is typed in, this page asks you."),
+        "left": tx("The code ends in {time}."),
+        "asked": tx("{name} (admin) wants to see your screen."),
+        "askedHint": tx("The admin can only look, not use your computer. Close anything private first, or choose a single window."),
+        "share": tx("Share"),
+        "refuse": tx("Refuse"),
+        "picking": tx("Choose what to show in the box your browser opened."),
+        "pickCancelled": tx("Nothing was chosen. Click Share again when you are ready."),
+        "macPermission": tx("Your Mac does not let this browser record the screen. Turn it on in System Settings > Privacy & Security > Screen & System Audio Recording, open the browser again, then open this link."),
+        "connecting": tx("Connecting to {name}…"),
+        "live": tx("{name} is looking at your screen."),
+        "liveLeft": tx("Stops by itself in {time}. You can stop at any time."),
+        "stop": tx("Stop"),
+        "ended": tx("Sharing has ended. You can close this tab."),
+        "refused": tx("You refused. Nothing was shared. You can close this tab."),
+        "stopped": tx("You stopped sharing. You can close this tab."),
+        "adminStopped": tx("{name} stopped looking. You can close this tab."),
+        "expired": tx("The code ran out. Type /ai-worker:share-screen in Claude again, or ask an admin for a new link."),
+        "time": tx("Sharing stopped after 30 minutes. You can close this tab."),
+        "failed": tx("Could not connect to the admin's computer. Tell the admin: the server may need its relay (TURN) set up."),
+        "lost": tx("Connection lost, retrying…"),
+    }
+    return JS_SHARE.replace("__TEXT__", json.dumps(text, ensure_ascii=False)).encode()
+
+
+JS_SHARE = """(function () {
+  'use strict'
+  var T = __TEXT__
+  var box = document.getElementById('share')
+  var pc = null, stream = null, answered = false, busy = false, timer = 0, shown = '', by = '', leftEl = null, endsAt = 0, over = false
+  function fill(s, o) { for (var k in o) s = s.split('{' + k + '}').join(o[k]); return s }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e }
+  function show(nodes) { box.replaceChildren.apply(box, [el('h1', '', T.title)].concat(nodes)) }
+  function post(path, body) {
+    return fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json() })
+  }
+  function mmss(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2) }
+  function count() {
+    if (leftEl && endsAt) leftEl.textContent = fill(leftEl.dataset.text, { time: mmss((endsAt - Date.now()) / 1000) })
+  }
+  setInterval(count, 1000)
+  function stopAll() {
+    if (stream) stream.getTracks().forEach(function (t) { t.stop() })
+    if (pc) pc.close()
+    stream = null
+    pc = null
+  }
+  function end(reason) {
+    over = true
+    clearTimeout(timer)
+    stopAll()
+    var say = { ticket: T.noTicket, busy: T.busy, refused: T.refused, staff: T.stopped, expired: T.expired, time: T.time, failed: T.failed,
+                'no-answer': T.failed, admin: fill(T.adminStopped, { name: by || 'Admin' }) }[reason] || T.ended
+    leftEl = null
+    show([el('p', '', say)])
+  }
+  function left(text, seconds) {
+    leftEl = el('p', 'muted')
+    leftEl.dataset.text = text
+    endsAt = Date.now() + seconds * 1000
+    count()
+    return leftEl
+  }
+  function gathered(conn) {
+    return new Promise(function (done) {
+      if (conn.iceGatheringState === 'complete') return done()
+      var t = setTimeout(done, 4000)
+      conn.addEventListener('icegatheringstatechange', function () { if (conn.iceGatheringState === 'complete') { clearTimeout(t); done() } })
+    })
+  }
+  function stop() {
+    post('/share/end').catch(function () {})
+    end('staff')
+  }
+  function askView(ice, note) {
+    var yes = el('button', 'go', T.share), no = el('button', '', T.refuse)
+    yes.type = no.type = 'button'
+    yes.onclick = function () { share(ice) }
+    no.onclick = function () { post('/share/refuse').catch(function () {}); end('refused') }
+    var row = el('div', 'row')
+    row.append(yes, no)
+    show([el('p', '', fill(T.asked, { name: by })), el('p', 'muted', T.askedHint)].concat(note ? [el('p', 'note', note)] : [], [row]))
+  }
+  function share(ice) {
+    busy = true
+    show([el('p', '', T.picking)])
+    navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { max: 15 } }, audio: false }).then(function (s) {
+      stream = s
+      pc = new RTCPeerConnection({ iceServers: ice || [] })
+      s.getTracks().forEach(function (t) {
+        pc.addTrack(t, s)
+        // the browser's own "Stop sharing" bar ends the track
+        // thanh "Dừng chia sẻ" của chính trình duyệt làm track kết thúc
+        t.addEventListener('ended', function () { if (!over) stop() })
+      })
+      pc.addEventListener('connectionstatechange', function () {
+        if (pc && pc.connectionState === 'failed') { post('/share/end').catch(function () {}); end('failed') }
+      })
+      return pc.createOffer().then(function (o) { return pc.setLocalDescription(o) }).then(function () { return gathered(pc) })
+        .then(function () { return post('/share/allow', { offer: pc.localDescription.sdp }) })
+        .then(function (v) { busy = false; render(v) })
+    }).catch(function (e) {
+      busy = false
+      stopAll()
+      if (over) return
+      shown = 'asked'
+      askView(ice, e && e.name === 'NotAllowedError' && /system/i.test(e.message || '') ? T.macPermission : T.pickCancelled)
+    })
+  }
+  function render(v) {
+    if (over) return
+    if (v.by) by = v.by
+    if (v.status === 'ended') return end(v.reason)
+    if (v.status === 'live' && !answered && v.answer && pc) {
+      answered = true
+      pc.setRemoteDescription({ type: 'answer', sdp: v.answer }).catch(function () { post('/share/end').catch(function () {}); end('failed') })
+    }
+    if (busy || v.status === shown) return
+    shown = v.status
+    if (v.status === 'waiting') show([el('p', '', T.code), el('div', 'code', v.code), el('p', 'muted', T.codeHint), left(T.left, v.secondsLeft)])
+    else if (v.status === 'asked') askView(v.ice)
+    else if (v.status === 'offered') show([el('p', '', fill(T.connecting, { name: by }))])
+    else if (v.status === 'live') {
+      var b = el('button', 'stop', T.stop)
+      b.type = 'button'
+      b.onclick = stop
+      var row = el('div', 'row')
+      row.append(b)
+      show([el('p', 'live', fill(T.live, { name: by })), left(T.liveLeft, v.secondsLeft), row])
+    }
+  }
+  function tick() {
+    post('/share/poll').then(function (v) {
+      render(v)
+      if (!over) timer = setTimeout(tick, v.status === 'live' ? 4000 : 1000)
+    }).catch(function () {
+      if (!busy && !over) { shown = ''; show([el('p', 'muted', T.lost)]) }
+      if (!over) timer = setTimeout(tick, 3000)
+    })
+  }
+  addEventListener('pagehide', function () {
+    if (!over) fetch('/share/end', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: '{}' })
+  })
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia || !window.RTCPeerConnection) return show([el('p', '', T.noCapture)])
+  // the ticket sits after the #, so it never reaches the access log; it is taken off the address bar at once
+  // vé nằm sau dấu #, nên không vào nhật ký truy cập; nó được gỡ khỏi thanh địa chỉ ngay
+  var m = /^#t=([A-Za-z0-9_-]{16,64})$/.exec(location.hash)
+  history.replaceState(null, '', location.pathname)
+  if (m) post('/share/open', { ticket: m[1] }).then(function (v) { render(v); if (!over) timer = setTimeout(tick, 1000) }).catch(function () { end('ticket') })
+  else tick()
+})()
+"""

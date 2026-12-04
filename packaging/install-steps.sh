@@ -44,6 +44,13 @@ LOCATE_SRC=$(ls -d locate/*.app 2>/dev/null | head -1)
 LOCATE_DEST="$HOME/Library/Application Support/AI Worker/$(basename "${LOCATE_SRC:-none}")"
 WANTS_LOCATE=""
 if [ -n "$LOCATE_SRC" ] && grep -q '"locate"[[:space:]]*:[[:space:]]*true' "$COMPANY" 2>/dev/null; then WANTS_LOCATE=1; fi
+# The menu bar app in staff mode (Let IT see my screen): only on a Mac, when build.sh put it in setup/menubar/ ("menuBar": true).
+# It goes to ~/Applications, which needs no admin rights, and a file named "staff" in its data folder tells it which mode to start in.
+# App thanh menu ở chế độ nhân viên (Cho IT xem màn hình): chỉ trên Mac, khi build.sh đã đặt nó vào setup/menubar/ ("menuBar": true).
+# App vào ~/Applications, không cần quyền quản trị, và một file tên "staff" trong thư mục dữ liệu của nó cho app biết chạy ở chế độ nào.
+MENUBAR_SRC=$(ls -d menubar/*.app 2>/dev/null | head -1)
+WANTS_MENUBAR=""
+if [ "$OS" = mac ] && [ -n "$MENUBAR_SRC" ]; then WANTS_MENUBAR=1; fi
 # An app opened from Finder or a menu has a short PATH: add the places claude, codex, Node and Homebrew install to
 # App mở từ Finder hay từ menu có PATH ngắn: thêm các chỗ claude, codex, Node và Homebrew cài vào
 export PATH="$HOME/.local/bin:$HOME/.claude/local:$HOME/.local/node/bin:$HOME/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -195,6 +202,7 @@ if [ -f ASK-NAME ] && [ -f check-network.sh ]; then STEPS="$STEPS network"; fi
 STEPS="$STEPS lead skills"
 if [ -z "${AI_WORKER_SKIP_HELPERS:-}" ] && [ -f helpers.sh ]; then STEPS="$STEPS helpers"; fi
 if [ -n "$OTHERS$CLAUDE_ON_BOARD" ]; then STEPS="$STEPS board"; fi
+if [ -n "$WANTS_MENUBAR" ]; then STEPS="$STEPS menubar"; fi
 if [ "$DEVTOOLS" != n ] && [ -f install-deps.sh ]; then STEPS="$STEPS node playwright chromedevtools"; fi
 if [ -n "$WANTS_LOCATE" ]; then STEPS="$STEPS locate"; fi
 echo "@@steps $STEPS"
@@ -361,6 +369,33 @@ if [ -n "$PLUGIN_IN" ] && [ -z "${AI_WORKER_SKIP_HELPERS:-}" ] && mkdir -p "$WEB
   [ -f "$WEB_DIR/config.js" ] || cp "$INSTALL_DIR/ai-worker/web/config.js" "$WEB_DIR/" 2>/dev/null || true
   if [ -f "$WEB_DIR/index.html" ]; then echo "@@page $WEB_DIR/index.html"; fi
 fi
+
+case " $STEPS " in
+  *" menubar "*)
+    echo "@@step menubar"
+    # The app's name is in its config.json, and its data folder is "<name> Menu Bar" (server/menubar/macos-app/main.swift).
+    # A Mac where a manager already paired this app keeps the manager's mode: no staff mark there, and its app is not replaced.
+    # Tên app nằm trong config.json của nó, và thư mục dữ liệu là "<tên> Menu Bar" (server/menubar/macos-app/main.swift).
+    # Máy Mac mà quản lý đã ghép app này thì giữ chế độ quản lý: không đánh dấu nhân viên, và không thay app của họ.
+    MB_NAME=$(plutil -extract name raw -o - "$MENUBAR_SRC/Contents/Resources/config.json" 2>/dev/null || basename "$MENUBAR_SRC" .app)
+    MB_DATA="$HOME/Library/Application Support/$MB_NAME Menu Bar"
+    MB_DEST="$HOME/Applications/$(basename "$MENUBAR_SRC")"
+    if [ -s "$MB_DATA/session" ]; then
+      say "The menu bar app on this Mac is paired with a manager's account; it stays as it is." "App thanh menu trên máy này đang ghép với tài khoản quản lý; giữ nguyên."
+    else
+      say "Installing the menu bar app to $MB_DEST ..." "Cài app thanh menu vào $MB_DEST ..."
+      pkill -f "$MB_DEST/Contents/MacOS/MenuBar" 2>/dev/null || true
+      mkdir -p "$HOME/Applications" "$MB_DATA" && chmod 700 "$MB_DATA" && rm -rf "$MB_DEST" && ditto "$MENUBAR_SRC" "$MB_DEST"
+      if [ -d "$MB_DEST" ]; then
+        xattr -dr com.apple.quarantine "$MB_DEST" 2>/dev/null || true
+        echo 1 > "$MB_DATA/staff"
+        open "$MB_DEST" || true
+      else
+        say "Could not install the menu bar app; the rest of AI Worker works without it." "Chưa cài được app thanh menu; phần còn lại của AI Worker vẫn chạy bình thường."
+      fi
+    fi
+    ;;
+esac
 
 # The coding tools come last: on a slow network everything above is already done
 # Công cụ lập trình chạy sau cùng: mạng chậm thì mọi phần ở trên đã xong trước

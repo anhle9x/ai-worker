@@ -103,6 +103,25 @@ Phần còn lại:
 - **claude.ai và tab Chat của Claude Desktop tắt mặc định.** Chúng kết nối từ máy chủ của Anthropic, nên danh sách cho phép từ chối chúng. [docs/INSTALL.vi.md](docs/INSTALL.vi.md) chỉ cách cho địa chỉ của Anthropic vào được `/mcp` và không gì khác. Khi đã mở, `/mcp` trả lời bất kỳ ai đi qua claude.ai, và khoá là thứ duy nhất chắn đường. Đã thử một lần, từ tab Chat của app Claude trên máy tính: chạy được, và Claude gọi công cụ mà không hỏi người dùng trước, nên phạm vi của khoá là thứ quyết định cái gì đi ra ngoài.
 - **Mới thử ở ba nơi, đều trên macOS:** Claude Code 2.1.318, Codex CLI 0.164.0, và tab Chat của app Claude trên máy tính qua một kết nối của claude.ai. Cursor, Gemini CLI, và mọi công cụ trên Windows và Linux chưa được thử.
 
+### Cho IT xem màn hình
+
+Tắt trừ khi `SHARE_SCREEN=1`; khác đi thì mọi đường của nó đều 404. Một người cho một quản trị xem màn hình của mình trong trình duyệt. Cần biết gì trước khi bật:
+
+- **Nó chỉ cho thấy một màn hình, không hơn.** Chỉ xem: không âm thanh, không bàn phím hay chuột, không file, không ghi lại. Trình duyệt hỏi người đó mỗi lần và họ tự chọn thứ cho xem (màn hình, cửa sổ hay tab), đồng thời giữ dấu chia sẻ của chính nó suốt lúc đó.
+- **Phiên bắt đầu từ người dùng.** Plugin xin đường dẫn dùng một lần bằng khoá riêng của máy (`awd1.`; mã gửi dùng chung và trang web thì không xin được), dùng được trong 10 phút. Quản trị cũng tạo được một đường dẫn, kèm nhập lại OTP, cho máy mà Claude không chạy; khi đó trang Quản trị cảnh báo rằng tên chưa được kiểm.
+- **Ai xem được:** chỉ vai trò Admin, kèm nhập lại OTP, và chỉ bằng cách gõ mã 4 số mà người dùng đọc ra. Mã sai bị đếm, 5 lần cho mỗi quản trị trong 10 phút. Trang của người dùng khi đó nêu tên quản trị, và chỉ bấm **Cho xem** mới mở hộp chọn; **Từ chối** hay đóng trang thì không chia sẻ gì.
+- **Giới hạn:** một quản trị cho mỗi phiên, tối đa 30 phút, 10 phiên cùng lúc và 3 phiên cho mỗi IP. Một bên im lặng 45 giây là phiên kết thúc, và bên nào cũng dừng được. Mã chưa ai nhận, hay lời xin chưa được trả lời, hết hạn sau 10 phút.
+- **Những gì được ghi:** `share-ticket`, `share-request`, `share-claim`, `share-claim-failed`, `share-allow`, `share-refuse` và `share-end` trong nhật ký kiểm toán: ai xem ai, hai địa chỉ IP, thiết bị, số giây. Không bao giờ có hình, offer hay answer. Khi người dùng đồng ý, mọi chat Telegram liên kết với tài khoản quản trị được báo ai đang xem màn hình của ai (chỉ tên), nên tài khoản quản trị bị chiếm sẽ bị các quản trị khác thấy.
+- **Máy chủ không bao giờ thấy hình.** Nó chỉ chuyển hai đoạn mô tả ngắn mà hai trình duyệt trao nhau (giữ trong bộ nhớ, không vào nhật ký nào) và hình đi từ trình duyệt này sang trình duyệt kia, đã mã hoá. Chỉ `/share` được quay màn hình: mọi trang khác gửi `Permissions-Policy: display-capture=()`.
+- **Mở cho người ở ngoài văn phòng** (khối comment trong `aiworker.caddy`) chỉ cho vào trang đó, các đường riêng của nó với đúng một cách gọi mỗi đường, và yêu cầu xin vé mang khoá riêng của một máy. Trang Quản trị và mọi thứ khác vẫn nằm sau danh sách IP.
+
+Những gì còn lại:
+
+- **Máy chủ bị chiếm có thể dụ người dùng.** Ai nắm máy chủ có thể dựng một trang `/share` giả, ghi tên một quản trị, rồi xin người dùng bấm **Cho xem**. Họ vẫn không điều khiển được máy, và trình duyệt vẫn hỏi cùng hiện dấu của nó; nhưng người bấm sẽ để màn hình của mình hiện ra trước một người họ không ngờ tới. Vì vậy nó tắt mặc định, và vì vậy có tin Telegram cùng nhật ký kiểm toán: chúng không ngăn được, chúng làm cho việc đó bị nhìn thấy. Hãy dặn mọi người chỉ cho xem sau khi đã đọc mã cho một người họ biết.
+- **Trạm chuyển tiếp không được thành cửa vào.** Khác mạng thì hình đi qua coturn của chính bạn. Giữ các dòng `denied-peer-ip` của `server/coturn.conf.example` cho dải riêng, loopback, link-local và dải của Tunnel; thiếu chúng, một người có thể bảo trạm đi tới bên trong mạng của bạn. Cho nó một bí mật riêng (`SHARE_TURN_SECRET`, từ 32 ký tự), một dải cổng hẹp và hạn mức.
+- **Thứ người dùng cho xem là do họ chọn.** Cả màn hình có thể chứa mọi thứ đang mở trên đó. Hãy nói rõ điều này trong thông báo cho nhân viên ([docs/employee-notice.vi.md](docs/employee-notice.vi.md)).
+- **Đã thử:** bộ kiểm thử của máy chủ, và một lần chạy giữa hai tab của một trình duyệt nền Chromium trên bản demo, với hộp chọn được thay bằng một hình thử. Chưa thử: hộp chọn thật, Safari, Firefox, Windows, coturn trên máy chủ thật, và một lần chạy giữa các mạng.
+
 ### Dự án hay ứng dụng AI
 
 Tắt trừ khi `AI_PROJECTS=1`. Một dự án nhóm tự làm gửi các số mà bộ đo `ai-cost-report` của nó đã đo tới `/projects/ingest`. Cần biết trước khi bật:
