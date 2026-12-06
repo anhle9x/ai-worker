@@ -34,8 +34,11 @@ class Plugin:
     """A pretend plugin on one computer: its hour book, its state, and what it last had accepted by the server, per hour.
     Plugin giả lập trên một máy: sổ giờ, trạng thái, và bản cuối của từng giờ mà máy chủ đã nhận."""
 
-    def __init__(self, device: str, name: str, account: str, clock_ms: int = 0, numbered: bool = False):
+    def __init__(self, device: str, name: str, account: str, clock_ms: int = 0, numbered: bool = False, remote_id: str = ""):
         self.device, self.name, self.account, self.clock_ms = device, name, account, clock_ms
+        # remote_id: the AI Worker Viewer ID the plugin sends along (hooks/team.ts, remoteId); kept as it is by both cleanings
+        # remote_id: mã AI Worker Viewer plugin gửi kèm (hooks/team.ts, remoteId); cả hai cách làm sạch giữ nguyên
+        self.remote_id = remote_id
         # numbered: the plugin numbers its sends, seq = max(clock, last seq + 1) (hooks/sendv2.ts, nextSeq)
         # numbered: plugin đánh số các lần gửi, seq = max(đồng hồ, seq trước + 1) (hooks/sendv2.ts, nextSeq)
         self.numbered, self.seq = numbered, 0
@@ -81,6 +84,8 @@ class Plugin:
     def base(self, at: int, v: int) -> dict:
         out = dict({"v": v, "device": self.device, "name": self.name, "account": self.account, "updatedAt": at * 1000 + self.clock_ms,
                     "pluginVersion": "0.50.0"}, **self.state)
+        if self.remote_id:
+            out["remoteId"] = self.remote_id
         if self.numbered:
             self.seq = max(out["updatedAt"], self.seq + 1)
             out["seq"] = self.seq
@@ -184,7 +189,7 @@ def cases() -> list:
 
     c = Case("steady-day", "A day of work: a first full send, spend and tasks in the same hour, a send with nothing new, "
                            "the next hour, waiting on and off, work stopped.")
-    a = c.plugin("device-ctra", "Contract A", "contract-a@example.com")
+    a = c.plugin("device-ctra", "Contract A", "contract-a@example.com", remote_id="123456789")
     t = START
     a.spend(t, 123_456, 1000)
     c.send(t, a)

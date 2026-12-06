@@ -3,5 +3,7 @@
 "CHOICE_APP_DESC" = "The AI Worker icon in the menu bar.";
 "CHOICE_TUNNEL" = "AI Worker Tunnel";
 "CHOICE_TUNNEL_DESC" = "A private link to the team board server, to open the board off the office network. It reaches only that server and is not a remote control tool. It runs only once the Admin page invites this Mac.";
+"CHOICE_VIEWER" = "AI Worker Viewer";
+"CHOICE_VIEWER_DESC" = "Control staff computers from this Mac, several at once, after each person accepts. Opened from the Control button on the Admin page. It also lets the AI tools on this Mac see a session, only while you turn that on in the session.";
 "CHOICE_OPEN" = "Open AI Worker when done";
 "CHOICE_OPEN_DESC" = "Opens the app right after installing. If it is already running, the old copy is closed and the new one opened.";

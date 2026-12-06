@@ -12,6 +12,7 @@
     <choices-outline>
         <line choice="com.ai-worker.menubar"/>
         <line choice="com.ai-worker.tunnel"/>
+        <!--VIEWER <line choice="com.ai-worker.viewer"/> VIEWER-->
         <line choice="com.ai-worker.open"/>
     </choices-outline>
     <choice id="com.ai-worker.menubar" title="CHOICE_APP" description="CHOICE_APP_DESC" enabled="false" selected="true"><pkg-ref id="com.ai-worker.menubar"/></choice>
@@ -22,4 +23,8 @@
     <pkg-ref id="com.ai-worker.menubar" version="__APP_VERSION__" onConclusion="none">app.pkg</pkg-ref>
     <pkg-ref id="com.ai-worker.tunnel" version="__VERSION__" onConclusion="none">tunnel.pkg</pkg-ref>
     <pkg-ref id="com.ai-worker.open" version="__APP_VERSION__" onConclusion="none">open.pkg</pkg-ref>
+    <!-- AI Worker Viewer (remote control of staff computers): only in a build that carries it; build-pkg.sh then takes the VIEWER marks away -->
+    <!-- AI Worker Viewer (điều khiển máy nhân viên): chỉ có ở bản dựng mang theo nó; khi đó build-pkg.sh bỏ các dấu VIEWER -->
+    <!--VIEWER <choice id="com.ai-worker.viewer" title="CHOICE_VIEWER" description="CHOICE_VIEWER_DESC" enabled="false" selected="true"><pkg-ref id="com.ai-worker.viewer"/></choice> VIEWER-->
+    <!--VIEWER <pkg-ref id="com.ai-worker.viewer" version="__VIEWER_VERSION__" onConclusion="none">viewer.pkg</pkg-ref> VIEWER-->
 </installer-gui-script>

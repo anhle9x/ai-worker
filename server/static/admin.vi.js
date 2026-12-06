@@ -382,6 +382,8 @@ window.I18n.add({
   'Sends from': 'Gửi từ',
   'Office only': 'Chỉ văn phòng',
   'Any network': 'Mọi mạng',
+  'Control': 'Điều khiển',
+  'Open AI Worker Viewer to this computer': 'Mở AI Worker Viewer tới máy này',
   'Keep {device} of {name} to the office network? From outside the office it stops sending and updating at once.': 'Chỉ cho {device} của {name} gửi từ mạng văn phòng? Ở ngoài văn phòng máy sẽ thôi gửi và thôi cập nhật ngay.',
   '{device} sends from the office only': '{device} chỉ gửi từ văn phòng',
   'Let {device} of {name} send numbers and fetch updates from any network (home, 4G)? Its own key is still checked. The board will show the addresses it sends from.': 'Cho {device} của {name} gửi số liệu và tải bản cập nhật từ mọi mạng (ở nhà, 4G)? Khoá riêng của máy vẫn được kiểm. Bảng sẽ hiện các địa chỉ máy gửi từ đó.',

@@ -126,6 +126,9 @@ def sample_reports(now: float, plugin_version: str = "1.0.0", seed: int = 7) -> 
             # một người chậm một phiên bản, để bảng cho thấy plugin cũ hiện ra sao
             "pluginVersion": "0.9.0" if i == 7 else plugin_version,
             "lanIp": "192.168.%d.%d" % ([o[0] for o in OFFICES].index(office) + 1, 20 + i),
+            # most computers have AI Worker Viewer set up, so the Admin page shows the Control button; a few do not
+            # phần lớn máy đã cài AI Worker Viewer, để trang Quản trị hiện nút Điều khiển; vài máy thì chưa
+            **({"remoteId": str(232134000 + i * 1117)} if i % 4 != 3 else {}),
             "delegating": {"gemini": 1} if i in (0, 5) else ({"gemma": 1} if i == 3 else ({"chatgpt": 1} if i == 8 else {})),
             "subagents": {"Explore (Haiku 4.5)": 1} if i == 1 else ({"Sonnet 5.5": 1} if i == 10 else {}),
             "assistants": {"chatgpt": i % 2 == 0, "gemini": i % 3 != 1, "gemma": "gemma4:26b" if i % 4 != 2 else ""},

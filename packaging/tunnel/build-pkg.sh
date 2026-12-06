@@ -58,6 +58,18 @@ if [ -d "$APP" ]; then
   # ô "Mở AI Worker sau khi cài" trong bộ cài: gói không có tệp, chỉ có một script mở app
   pkgbuild --quiet --nopayload --scripts pkg/scripts-open --identifier com.ai-worker.open --version "$APP_VERSION" "$BUILD/open.pkg"
   sed -e "s/__VERSION__/$VERSION/" -e "s/__APP_VERSION__/$APP_VERSION/" pkg/distribution-menubar.xml > "$BUILD/distribution-menubar.xml"
+  # AI Worker Viewer for admins and managers (control staff computers; its MCP server for the AI tools): part of this installer when
+  # VIEWER_APP names the built AIWorkerViewer.app and VIEWER_SERVER / VIEWER_KEY name the team's ID server. Without them: left out.
+  # AI Worker Viewer cho quản trị và quản lý (điều khiển máy nhân viên; máy chủ MCP cho các công cụ AI): nằm trong bộ cài này khi
+  # VIEWER_APP trỏ tới AIWorkerViewer.app đã dựng và VIEWER_SERVER / VIEWER_KEY là máy chủ ID của nhóm. Thiếu thì bỏ qua.
+  if [ -n "${VIEWER_APP:-}" ]; then
+    bash "$HERE/../viewer/build-mac-pkg.sh" admin "$VIEWER_APP" "$BUILD/viewer.pkg"
+    VIEWER_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$VIEWER_APP/Contents/Info.plist")
+    sed -i '' -e 's/<!--VIEWER //' -e 's/ VIEWER-->//' -e "s/__VIEWER_VERSION__/$VIEWER_VERSION/" "$BUILD/distribution-menubar.xml"
+    echo "With AI Worker Viewer $VIEWER_VERSION"
+  else
+    echo "Without AI Worker Viewer (set VIEWER_APP, VIEWER_SERVER and VIEWER_KEY to include it)"
+  fi
   # the server offers it from next to MENUBAR_MAC_APP (on the company server /opt/ai-worker-mac/AI-Worker.pkg)
   # máy chủ phát nó từ cạnh MENUBAR_MAC_APP (trên máy chủ công ty là /opt/ai-worker-mac/AI-Worker.pkg)
   mkdir -p "$HERE/../../dist"

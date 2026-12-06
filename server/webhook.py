@@ -1168,7 +1168,8 @@ class Handler(BaseHTTPRequestHandler):
         board_url = self.board_url_from_host()
         if not board_url:
             return self.reply(400, {"error": tx("Invalid address")})
-        package = packages.plugin_msi(board_url, settings.INGEST_KEY, packages.release_signers(assets.RELEASES_DIR))
+        package = packages.plugin_msi(board_url, settings.INGEST_KEY, packages.release_signers(assets.RELEASES_DIR),
+                                      {"server": settings.VIEWER_SERVER, "key": settings.VIEWER_KEY})
         if package is None:
             return self.reply(404, {"error": tx("Not found")})
         self.audit_request(y, action="plugin-msi")

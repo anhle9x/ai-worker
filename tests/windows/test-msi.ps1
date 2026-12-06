@@ -35,7 +35,8 @@ import sys
 sys.path.insert(0, sys.argv[1])
 from board import packages
 packages.MENUBAR_DIR = sys.argv[2]
-package = packages.plugin_msi("https://aiworker.example.com/", "TESTSENDKEY234567", "ai-worker ssh-ed25519 AAAAtestkey\n")
+package = packages.plugin_msi("https://aiworker.example.com/", "TESTSENDKEY234567", "ai-worker ssh-ed25519 AAAAtestkey\n",
+                              {"server": "viewer.example.com", "key": "A" * 43 + "="})
 assert package, "the server did not fill the .msi"
 open(sys.argv[3], "wb").write(package)
 '@
@@ -75,7 +76,7 @@ function Setup([string]$name, [string[]]$answers) {
     $outFile = Join-Path $root "out-$name.txt"
     $p = Start-Process cmd.exe -ArgumentList '/d', '/c', "`"$programDir\setup.cmd`"" -RedirectStandardInput $stdin -RedirectStandardOutput $outFile `
       -RedirectStandardError (Join-Path $root "err-$name.txt") -NoNewWindow -PassThru
-    if (-not $p.WaitForExit(240000)) { & taskkill.exe /T /F /PID $p.Id | Out-Null; $code = 'HUNG' } else { $code = $p.ExitCode }
+    if (-not $p.WaitForExit(420000)) { & taskkill.exe /T /F /PID $p.Id | Out-Null; $code = 'HUNG' } else { $code = $p.ExitCode }
   } finally { foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) } }
   return [pscustomobject]@{ ExitCode = $code; Out = (Get-Content -Raw -ErrorAction SilentlyContinue $outFile) + (Get-Content -Raw -ErrorAction SilentlyContinue (Join-Path $root "err-$name.txt")) }
 }
@@ -102,6 +103,44 @@ Check 'the update signing key is in place' { (Get-Content -Raw (Join-Path $plugi
 Check 'the name with accents is saved' { (UserFile).name -eq 'Nguyễn Thị Lan' } # i18n-allow
 Check 'the registry copy of the send code is deleted' { -not (Get-ItemProperty $regKey -Name Company -ErrorAction SilentlyContinue) }
 Check 'the work folder is gone' { -not (Get-ChildItem $env:TEMP -Directory -Filter 'ai-worker-setup-*' -ErrorAction SilentlyContinue) }
+
+Write-Host '== M2b remote support: the Viewer settings are kept for a later run, and always as a staff computer'
+Check 'the Viewer server is kept in the registry' { ((Get-ItemProperty $regKey).Viewer | ConvertFrom-Json).server -eq 'viewer.example.com' }
+$prep = Join-Path $root 'prep'
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$programDir\prepare.ps1" -Zip "$programDir\AI-Worker.zip" -Work $prep | Out-Null
+Check 'prepare.ps1 writes viewer.json for the Viewer step' { $v = Get-Content -Raw "$prep\viewer.json" | ConvertFrom-Json; $v.role -eq 'staff' -and $v.server -eq 'viewer.example.com' -and $v.key.Length -eq 44 }
+$bad = Join-Path $root 'bad-viewer.json'
+Set-Content -Path $bad -Value '{"role":"admin","server":"a b","key":"x"}'
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$programDir\install-viewer.ps1" -Exe "$programDir\install-viewer.ps1" -Config $bad *> (Join-Path $root 'bad-viewer.txt')
+Check 'install-viewer.ps1 refuses odd settings before asking for admin rights' { $LASTEXITCODE -eq 1 -and (Get-Content -Raw (Join-Path $root 'bad-viewer.txt')) -match 'not valid' }
+# only in a build that carries the Viewer (build-msi.ps1 -Viewer): the setup above installed it for real
+# chỉ ở bản dựng có kèm Viewer (build-msi.ps1 -Viewer): bước cài ở trên đã cài thật
+$viewerDir = Join-Path $env:ProgramFiles 'AIWorkerViewer'
+$withViewer = Test-Path "$programDir\AIWorkerViewer-setup.exe"
+if ($withViewer) {
+  if (-not (Test-Path "$viewerDir\AIWorkerViewer.exe")) {
+    # why it did not install: what is on disk, the service, the Viewer's processes and its own log
+    # vì sao chưa cài được: những gì có trên đĩa, dịch vụ, tiến trình của Viewer và log của nó
+    Write-Host '--- Viewer diagnostics'
+    foreach ($d in $viewerDir, "$env:LOCALAPPDATA\AIWorkerViewer", "$env:APPDATA\AIWorkerViewer") { Write-Host "[$d]"; Get-ChildItem -Recurse -Depth 2 -ErrorAction SilentlyContinue $d | Select-Object -First 40 | ForEach-Object { Write-Host "  $($_.FullName) $($_.Length)" } }
+    Get-Service -Name 'AIWorkerViewer' -ErrorAction SilentlyContinue | Out-String | Write-Host
+    Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'viewer|rustdesk' } | ForEach-Object { Write-Host "  process $($_.ProcessId) $($_.CommandLine)" }
+    Get-ChildItem -Recurse -ErrorAction SilentlyContinue "$env:APPDATA\AIWorkerViewer\log" -Filter *.log | ForEach-Object { Write-Host "[$($_.FullName)]"; Get-Content -Tail 40 $_.FullName | ForEach-Object { Write-Host "  $_" } }
+    Write-Host '--- end'
+  }
+  Check 'the Viewer is installed with its service' { (Test-Path "$viewerDir\AIWorkerViewer.exe") -and (Get-Service -Name 'AIWorkerViewer' -ErrorAction SilentlyContinue) } $r.Out
+  Check 'its role file says staff, with the server of the installer' { $v = Get-Content -Raw "$viewerDir\ai-worker-viewer.json" | ConvertFrom-Json; $v.role -eq 'staff' -and $v.server -eq 'viewer.example.com' }
+  Check 'no file of the Viewer carries the original name' { (Test-Path "$viewerDir\RuntimeBroker_aiworkerviewer.exe") -and (Test-Path "$viewerDir\aiworkerviewer.dll") -and -not (Get-ChildItem $viewerDir -Recurse -Filter '*rustdesk*' -ErrorAction SilentlyContinue) } ((Get-ChildItem $viewerDir -Recurse -Filter '*rustdesk*' -ErrorAction SilentlyContinue).FullName -join ', ')
+  Check 'the Viewer has no shortcut of its own' { -not (Test-Path "$env:PUBLIC\Desktop\AIWorkerViewer.lnk") -and -not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\AIWorkerViewer") }
+  # the .msi starts the setup from a 32-bit program: that side must find the same Viewer and have nothing left to ask
+  # .msi mở bước cài từ một chương trình 32-bit: phía đó phải thấy đúng Viewer này và không còn gì để hỏi
+  $ps32 = "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe"
+  $out32 = (& $ps32 -NoProfile -ExecutionPolicy Bypass -File "$programDir\install-viewer.ps1" -Exe "$programDir\AIWorkerViewer-setup.exe" -Config "$prep\viewer.json" *>&1 | Out-String)
+  Check 'from a 32-bit program the Viewer step sees it is already set up' { $LASTEXITCODE -eq 0 -and $out32 -notmatch 'admin rights' } $out32
+  Check 'a staff computer has no MCP' { (Start-Process -FilePath "$viewerDir\AIWorkerViewer.exe" -ArgumentList '--mcp' -Wait -PassThru -WindowStyle Hidden).ExitCode -eq 2 }
+}
+
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $prep
 
 Write-Host '== M3 after /update, running the setup again keeps the newer plugin and the company settings'
 $manifest = Join-Path $pluginDir 'ai-worker\.claude-plugin\plugin.json'
@@ -131,6 +170,12 @@ Check 'msiexec exits 0' { (Uninstall $companyNewer) -eq 0 }
 Check 'LocalAppData\Programs\AI Worker Plugin is gone' { -not (Test-Path $programDir) }
 Check 'the plugin folder with company.json is gone' { -not (Test-Path $pluginDir) } (Get-Content -Raw -ErrorAction SilentlyContinue "$root\uninstall.log" | Select-String -Pattern 'UninstallPlugin' | Out-String)
 Check 'the registry key is gone' { -not (Test-Path $regKey) }
+if ($withViewer) {
+  $until = (Get-Date).AddSeconds(90)
+  while ((Get-Date) -lt $until -and ((Get-Service -Name 'AIWorkerViewer' -ErrorAction SilentlyContinue) -or (Test-Path "$viewerDir\AIWorkerViewer.exe"))) { Start-Sleep -Seconds 3 }
+  $left = "service: $((Get-Service -Name 'AIWorkerViewer' -ErrorAction SilentlyContinue).Status); program still there: $(Test-Path "$viewerDir\AIWorkerViewer.exe"); " + (Get-Content -Raw -ErrorAction SilentlyContinue "$root\uninstall.log" | Select-String -Pattern 'UninstallPlugin' -AllMatches | Out-String)
+  Check 'the Viewer and its service are gone with AI Worker' { -not (Get-Service -Name 'AIWorkerViewer' -ErrorAction SilentlyContinue) -and -not (Test-Path "$viewerDir\AIWorkerViewer.exe") } $left
+}
 Check 'the Start menu entry is gone' { -not (Test-Path $shortcut) }
 Check 'user.json stays' { (UserFile).name -eq 'Nguyễn Thị Lan' } # i18n-allow
 

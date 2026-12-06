@@ -29,4 +29,15 @@ if defined CLAUDE (
 set "DIR=%USERPROFILE%\claude-plugins-ai-worker"
 if exist "%DIR%\.claude-plugin\marketplace.json" rmdir /s /q "%DIR%"
 if exist "%USERPROFILE%\.claude\plugins\cache\ai-worker" rmdir /s /q "%USERPROFILE%\.claude\plugins\cache\ai-worker"
+:: AI Worker Viewer goes with AI Worker: its saved settings, then the program and its service (Windows asks for admin rights; "No" leaves it)
+:: AI Worker Viewer đi cùng AI Worker: xoá thiết lập đã lưu, rồi chương trình và dịch vụ của nó (Windows hỏi quyền quản trị; chọn "No" thì để lại)
+reg delete "HKCU\Software\AI Worker Plugin" /v Viewer /f >nul 2>nul
+:: the .msi removed its own values while Viewer was still there, so it left the key: delete it once nothing is in it
+:: .msi đã xoá các giá trị của nó lúc Viewer còn đó nên để lại khoá: xoá khoá khi không còn gì bên trong
+reg query "HKCU\Software\AI Worker Plugin" 2>nul | findstr /c:"REG_" >nul || reg delete "HKCU\Software\AI Worker Plugin" /f >nul 2>nul
+:: The .msi runs this file from a 32-bit program, where %ProgramFiles% is "Program Files (x86)": the Viewer is in the 64-bit one
+:: .msi chạy file này từ một chương trình 32-bit, ở đó %ProgramFiles% là "Program Files (x86)": Viewer nằm ở thư mục 64-bit
+set "AIW_VIEWER=%ProgramFiles%\AIWorkerViewer\AIWorkerViewer.exe"
+if defined ProgramW6432 set "AIW_VIEWER=%ProgramW6432%\AIWorkerViewer\AIWorkerViewer.exe"
+if exist "%AIW_VIEWER%" powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Start-Process -FilePath $env:AIW_VIEWER -ArgumentList '--uninstall' -Verb RunAs -Wait } catch { }"
 exit /b 0

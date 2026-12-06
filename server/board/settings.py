@@ -272,6 +272,17 @@ def _ice_urls(name: str, value: str, schemes: str) -> list:
 SHARE_STUN_URLS = _ice_urls("SHARE_STUN_URLS", os.environ.get("SHARE_STUN_URLS", ""), "stun|stuns")
 SHARE_TURN_URLS = _ice_urls("SHARE_TURN_URLS", os.environ.get("SHARE_TURN_URLS", ""), "turn|turns")
 SHARE_TURN_SECRET = os.environ.get("SHARE_TURN_SECRET", "").strip()
+
+# AI Worker Viewer (remote control of staff computers): the address of the ID server (hbbs, host or host:port) and its public key
+# (the text of id_ed25519.pub). Both are put into the staff installers the Admin page hands out; empty leaves the Viewer out.
+# AI Worker Viewer (điều khiển máy nhân viên): địa chỉ máy chủ ID (hbbs, host hoặc host:port) và khoá công khai của nó
+# (nội dung id_ed25519.pub). Cả hai được ghi vào bộ cài nhân viên mà trang Quản trị phát; để trống thì bộ cài không cài Viewer.
+VIEWER_SERVER = os.environ.get("VIEWER_SERVER", "").strip()
+VIEWER_KEY = os.environ.get("VIEWER_KEY", "").strip()
+if not (re.fullmatch(r"[A-Za-z0-9.\-]{1,253}(:[0-9]{1,5})?", VIEWER_SERVER) and re.fullmatch(r"[A-Za-z0-9+/]{43}=", VIEWER_KEY)):
+    if VIEWER_SERVER or VIEWER_KEY:
+        sys.stderr.write("VIEWER_SERVER / VIEWER_KEY: ignored, both are needed (host[:port] and the 44-character public key)\n")
+    VIEWER_SERVER = VIEWER_KEY = ""
 if SHARE_TURN_URLS and len(SHARE_TURN_SECRET) < 32:
     sys.stderr.write("SHARE_TURN_URLS: ignored, SHARE_TURN_SECRET needs 32 characters or more\n")
     SHARE_TURN_URLS = []

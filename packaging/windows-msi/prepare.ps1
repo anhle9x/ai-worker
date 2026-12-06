@@ -31,6 +31,22 @@ try {
     if ($payload.company.sharing.webhook -notmatch '^https?://[A-Za-z0-9.:\[\]-]+$') { throw 'the company settings in this installer are not valid' }
     $company = $payload.company | ConvertTo-Json -Depth 10 -Compress
     $signers = [string]$payload.signers
+    # AI Worker Viewer (remote support): the server and its public key. Kept in the registry, since setup.cmd deletes Company after the first run
+    # AI Worker Viewer (hỗ trợ từ xa): máy chủ và khoá công khai. Giữ trong registry, vì setup.cmd xoá Company sau lần chạy đầu
+    # and the Viewer step may be run again later; they are an address and a public key, not secrets.
+    # mà bước cài Viewer có thể chạy lại sau; đây là một địa chỉ và một khoá công khai, không phải bí mật.
+    if ($payload.viewer -and [string]$payload.viewer.server -match '^[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$' -and [string]$payload.viewer.key -match '^[A-Za-z0-9+/]{43}=$') {
+      $viewerText = [ordered]@{ server = [string]$payload.viewer.server; key = [string]$payload.viewer.key } | ConvertTo-Json -Compress
+      Set-ItemProperty -Path 'HKCU:\Software\AI Worker Plugin' -Name Viewer -Value $viewerText
+    }
+  }
+  # the Viewer settings for install-viewer.ps1, when this is a company install that has them
+  # thiết lập Viewer cho install-viewer.ps1, khi đây là bản cài công ty có thiết lập đó
+  $viewerSaved = (Get-ItemProperty -Path 'HKCU:\Software\AI Worker Plugin' -Name Viewer -ErrorAction SilentlyContinue).Viewer
+  if ($viewerSaved) {
+    $v = $viewerSaved | ConvertFrom-Json
+    $role = [ordered]@{ role = 'staff'; server = [string]$v.server; key = [string]$v.key } | ConvertTo-Json -Compress
+    [IO.File]::WriteAllText((Join-Path $Work 'viewer.json'), $role, (New-Object Text.UTF8Encoding $false))
   }
 
   # a plugin folder already newer than the package (updated with /update): set up that one instead of the older copy

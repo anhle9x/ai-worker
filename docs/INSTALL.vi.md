@@ -497,10 +497,10 @@ Không có trạm chuyển tiếp thì hai trình duyệt chỉ tìm ra nhau khi
    ```
 5. **Báo cho bảng.** Trong `/etc/ai-worker.env`, với tên bảng của bạn:
    ```
-   SHARE_TURN_URLS=turn:board.example.com:3478?transport=udp turn:board.example.com:3478?transport=tcp
+   SHARE_TURN_URLS=turn:board.example.com:3478?transport=udp,turn:board.example.com:3478?transport=tcp
    SHARE_TURN_SECRET=<bí mật ở bước 2>
    ```
-   Các địa chỉ cách nhau bằng dấu cách. Bí mật phải từ 32 ký tự, nếu không dòng này bị bỏ qua (và máy chủ ghi điều đó vào log). `SHARE_STUN_URLS` tuỳ chọn và mặc định để trống: không gì đi ra máy chủ STUN công cộng nếu bạn không điền.
+   Các địa chỉ cách nhau bằng dấu phẩy, không có dấu cách: `install.sh` đọc file này như các dòng lệnh shell, có dấu cách là hỏng ở bước 4. Bí mật phải từ 32 ký tự, nếu không dòng này bị bỏ qua (và máy chủ ghi điều đó vào log). `SHARE_STUN_URLS` tuỳ chọn và mặc định để trống: không gì đi ra máy chủ STUN công cộng nếu bạn không điền.
 6. **Khởi động lại cả hai:** `sudo systemctl restart coturn ai-worker-webhook`.
 
 ### Người ở ngoài văn phòng: khối Caddy

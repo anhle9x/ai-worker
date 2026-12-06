@@ -90,6 +90,10 @@ def files_of(setup: str, installer: str, icon: str) -> list:
             if os.path.islink(full):
                 continue
             rel = os.path.relpath(full, setup).replace(os.sep, "/")
+            # the AI Worker Viewer part in setup/viewer/ is the one for Macs (a .pkg and its uninstall script): no use on Ubuntu
+            # phần AI Worker Viewer trong setup/viewer/ là của Mac (một file .pkg và script gỡ): không dùng trên Ubuntu
+            if rel.startswith("viewer/") and (n.endswith(".pkg") or n == "uninstall-mac.sh"):
+                continue
             with open(full, "rb") as f:
                 data = f.read()
             executable = n.endswith(".sh") or os.access(full, os.X_OK)

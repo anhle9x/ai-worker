@@ -238,7 +238,7 @@ def release_signers(releases_dir: str) -> str:
     return text if re.search(r"(?m)^\s*ai-worker\s+ssh-", text) else ""
 
 
-def plugin_msi(board_url: str, ingest_key: str, signers: str):
+def plugin_msi(board_url: str, ingest_key: str, signers: str, viewer: dict | None = None):
     """The plugin .msi with this server's address, the send code and the signing keys filled in; None without a package or a send code,
     with an odd address, settings too long for the placeholder, or a placeholder not found exactly once.
     Gói .msi plugin đã điền địa chỉ máy chủ này, mã gửi và khoá ký; None khi không có gói hay mã gửi,
@@ -250,6 +250,10 @@ def plugin_msi(board_url: str, ingest_key: str, signers: str):
     # the same company.json as packaging/company.example.json; prepare.ps1 on the computer writes it into the plugin folder
     # đúng company.json như packaging/company.example.json; prepare.ps1 trên máy ghi nó vào thư mục plugin
     settings = {"company": {"sharing": {"enabled": True, "webhook": board_url, "ingestKey": ingest_key}}, "signers": signers}
+    # AI Worker Viewer: the ID server and its public key, for the remote-control part the setup installs (it asks for the computer's admin rights)
+    # AI Worker Viewer: máy chủ ID và khoá công khai, cho phần điều khiển từ xa mà bước cài đặt cài (bước này hỏi quyền quản trị máy)
+    if viewer and viewer.get("server") and viewer.get("key"):
+        settings["viewer"] = {"server": viewer["server"], "key": viewer["key"]}
     filled = base64.b64encode(json.dumps(settings, separators=(",", ":")).encode("utf-8"))
     if len(filled) > len(PLUGIN_MSI_PLACEHOLDER):
         return None

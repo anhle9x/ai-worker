@@ -4,7 +4,9 @@
 # Chạy: pwsh packaging/windows-msi/build-msi.ps1 -Package <AI-Worker-x.y.z.zip do packaging/build.sh dựng, bản thường> -Version x.y.z -Out <file.msi>
 # Needs: dotnet tool wix 5.0.2 with WixToolset.UI.wixext and WixToolset.Util.wixext. The package must hold no company settings: the server fills them.
 # Cần: dotnet tool wix 5.0.2 với WixToolset.UI.wixext và WixToolset.Util.wixext. Gói không được có thiết lập công ty: máy chủ điền sau.
-param([Parameter(Mandatory = $true)][string]$Package, [Parameter(Mandatory = $true)][string]$Version, [Parameter(Mandatory = $true)][string]$Out)
+# -Viewer <AI Worker Viewer setup .exe> (optional): the .msi then also carries the Viewer, for remote support of staff computers.
+# -Viewer <file .exe cài AI Worker Viewer> (tuỳ chọn): .msi mang thêm Viewer, để hỗ trợ từ xa máy nhân viên.
+param([Parameter(Mandatory = $true)][string]$Package, [Parameter(Mandatory = $true)][string]$Version, [Parameter(Mandatory = $true)][string]$Out, [string]$Viewer = '')
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
@@ -27,14 +29,16 @@ try {
   Copy-Item (Resolve-Path $Package) (Join-Path $stage 'AI-Worker.zip')
   # Windows files: CRLF line ends; PowerShell 5 reads Vietnamese in a .ps1 correctly only with a UTF-8 BOM
   # File cho Windows: xuống dòng CRLF; PowerShell 5 chỉ đọc đúng tiếng Việt trong .ps1 khi có BOM UTF-8
-  foreach ($name in 'setup.cmd', 'uninstall.cmd', 'prepare.ps1') {
+  $hasViewer = 0
+  if ($Viewer) { Copy-Item (Resolve-Path $Viewer) (Join-Path $stage 'AIWorkerViewer-setup.exe'); $hasViewer = 1 }
+  foreach ($name in 'setup.cmd', 'uninstall.cmd', 'prepare.ps1', 'install-viewer.ps1') {
     $text = [IO.File]::ReadAllText((Join-Path $here $name)) -replace "`r?`n", "`r`n"
     [IO.File]::WriteAllText((Join-Path $stage $name), $text, (New-Object Text.UTF8Encoding ($name -like '*.ps1')))
   }
   $menubar = Join-Path $here '..\..\server\menubar\windows-app'
   Push-Location $here
   try {
-    & wix build AIWorkerPlugin.wxs -d "Version=$Version" -d "StageDir=$stage" -d "MenubarDir=$menubar" -d "CompanyPlaceholder=$placeholder" `
+    & wix build AIWorkerPlugin.wxs -d "Version=$Version" -d "StageDir=$stage" -d "MenubarDir=$menubar" -d "CompanyPlaceholder=$placeholder" -d "HasViewer=$hasViewer" `
       -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -o $Out
     if ($LASTEXITCODE -ne 0) { throw "wix build failed ($LASTEXITCODE)" }
   } finally { Pop-Location }

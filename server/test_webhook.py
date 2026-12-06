@@ -439,6 +439,20 @@ class BoardPage(unittest.TestCase):
         self.assertNotIn(mark, pages.page_board("adm", NOW).decode())
         self.assertNotIn("hardwareMark", devices.clean_payload(dict(new, hardwareMark="NOT-HEX"), NOW))
 
+    def test_the_viewer_id_is_kept_only_in_its_shape(self):
+        # the AI Worker Viewer ID goes into a link on the Admin page: 6 to 16 letters, digits, _ or -, nothing else
+        # mã AI Worker Viewer đi vào một đường link ở trang Quản trị: 6 tới 16 chữ, số, _ hay -, không gì khác
+        sent = {"v": 1, "device": "device-viewer1", "name": "Viewer", "account": "viewer@example.com", "updatedAt": int(NOW * 1000)}
+        for good in ("123456789", "ab_CD-12", "123456", "abcdefghij123456"):
+            self.assertEqual(devices.clean_payload(dict(sent, remoteId=good), NOW).get("remoteId"), good)
+        for bad in ("12 34", "../x", "abcdefghij1234567", "12345", "123456789\n", "12345678\u00e9", "", 123456789, None, ["123456789"]):
+            self.assertNotIn("remoteId", devices.clean_payload(dict(sent, remoteId=bad), NOW), repr(bad))
+        # loaded again from the table, the ID stays
+        # nạp lại từ bảng, mã vẫn còn
+        cleaned = devices.clean_payload(dict(sent, remoteId="123456789"), NOW)
+        self.assertEqual(devices._clean_again(cleaned, NOW).get("remoteId"), "123456789")
+        self.assertIn("remoteId", devices.IDENTITY_FIELDS)
+
     def test_data_gives_the_versions_of_computers_still_sending(self):
         # a reinstall leaves the old device id behind on the same hardware, and a retired computer stops sending:
         # neither old version may show in /data, which the Operations page, the menu bar and Telegram read
@@ -663,6 +677,16 @@ class PluginMsiPackage(unittest.TestCase):
         settings_ = json.loads(base64.b64decode(filled))
         self.assertEqual(settings_["company"], {"sharing": {"enabled": True, "webhook": "https://aiworker.example.com", "ingestKey": "k" * 32}})
         self.assertEqual(settings_["signers"], signers)
+        self.assertNotIn("viewer", settings_)  # no Viewer server set: the installer leaves the Viewer out
+
+    def test_fills_the_viewer_server(self):
+        self.write(b"head" + packages.PLUGIN_MSI_PLACEHOLDER + b"tail")
+        key = "A" * 43 + "="
+        package = packages.plugin_msi("https://aiworker.example.com", "k" * 32, "", {"server": "rd.example.com", "key": key})
+        settings_ = json.loads(base64.b64decode(package[4:-4].rstrip(b" ")))
+        self.assertEqual(settings_["viewer"], {"server": "rd.example.com", "key": key})
+        package = packages.plugin_msi("https://aiworker.example.com", "k" * 32, "", {"server": "", "key": ""})
+        self.assertNotIn("viewer", json.loads(base64.b64decode(package[4:-4].rstrip(b" "))))
 
     def test_refuses(self):
         self.assertIsNone(packages.plugin_msi("https://aiworker.example.com", "k", ""))  # no package yet
@@ -6388,6 +6412,26 @@ class DeviceKeys(unittest.TestCase):
         self.assertNotEqual(self.admin("/admin/device-revoke", {"device": "../etc"})[0], 200)
         self.assertEqual(self.admin("/admin/device-forget", {"device": "device-k12"})[0], 200)
         self.assertTrue(self.enrol("device-k12").startswith("awd1."))
+
+    def test_the_admin_page_gets_the_viewer_id_of_a_computer(self):
+        key = self.enrol("device-k31")
+        self.assertEqual(self.send("device-k31", key, remoteId="987654321")[0], 200)
+        listed = {c["device"]: c for c in views.computer_keys(time.time())["computers"]}
+        self.assertEqual(listed["device-k31"]["remoteId"], "987654321")
+        # an ID that does not fit is dropped at ingest, so the row has none
+        # mã không đúng dạng bị bỏ lúc nhận, nên dòng không có mã
+        key = self.enrol("device-k32")
+        self.assertEqual(self.send("device-k32", key, remoteId="../x")[0], 200)
+        listed = {c["device"]: c for c in views.computer_keys(time.time())["computers"]}
+        self.assertNotIn("remoteId", listed["device-k32"])
+        # and /admin/data carries it to the page
+        # và /admin/data mang nó tới trang
+        stores.ACCOUNTS.d = {"accounts": {"adm": {"role": security.ADMIN, "secret": ""}}}
+        login.SESSIONS.sessions["tok-key-adm"] = ("adm", time.time() + 3600)
+        r = urllib.request.Request("http://127.0.0.1:%d/admin/data" % self.port, headers={"Cookie": "session=tok-key-adm"})
+        with urllib.request.urlopen(r) as x:
+            shown = {c["device"]: c for c in json.loads(x.read())["computerKeys"]["computers"]}
+        self.assertEqual(shown["device-k31"]["remoteId"], "987654321")
 
     def release(self, token, ip=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)

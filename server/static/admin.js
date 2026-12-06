@@ -508,6 +508,14 @@
       const h = o('tr', x.state === 'revoked' ? 'qt-bad-row' : '')
       const who = x.name || x.account || '—'
       const act = o('td', 'qt-action')
+      // the computer sent the ID of its AI Worker Viewer: a plain link that opens the Viewer on this computer at it
+      // máy đã gửi mã AI Worker Viewer của nó: một đường link thường mở Viewer trên máy này tới máy đó
+      if (x.remoteId) {
+        const control = o('a', 'qt-button', tx('Control'))
+        control.href = 'aiworkerviewer://connection/new/' + encodeURIComponent(x.remoteId)
+        control.title = tx('Open AI Worker Viewer to this computer')
+        act.append(control)
+      }
       if (x.state === 'revoked') {
         act.append(button(tx('Let back'), () => {
           if (confirm(tx('Let {device} of {name} send again? It enrols with the key in the install package at its next send.', { device: x.device, name: who }))) post('/admin/device-forget', { device: x.device }, () => toast(tx('{device} may send again', { device: x.device })))

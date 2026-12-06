@@ -3,5 +3,7 @@
 "CHOICE_APP_DESC" = "Biểu tượng AI Worker trên thanh menu.";
 "CHOICE_TUNNEL" = "AI Worker Tunnel";
 "CHOICE_TUNNEL_DESC" = "Đường kết nối riêng tới máy chủ bảng nhóm, để mở bảng khi không ở mạng công ty. Nó chỉ nối tới máy chủ đó, không phải công cụ điều khiển máy từ xa. Chỉ chạy khi trang Quản trị mời máy này.";
+"CHOICE_VIEWER" = "AI Worker Viewer";
+"CHOICE_VIEWER_DESC" = "Điều khiển máy nhân viên từ máy Mac này, nhiều máy cùng lúc, sau khi từng người chấp nhận. Mở bằng nút Điều khiển ở trang Quản trị. Các công cụ AI trên máy này cũng xem được phiên, chỉ khi bạn bật trong phiên đó.";
 "CHOICE_OPEN" = "Mở AI Worker sau khi cài";
 "CHOICE_OPEN_DESC" = "Cài xong thì mở app ngay. Nếu app đang chạy, bản cũ được đóng và mở lại bản mới.";

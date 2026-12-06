@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { buildHelp, skillLine } from '../hooks/help'
 import { claudeCandidate, isClaudeCodeVersion, findHostApp, parseLinuxHost, parseWindowsHost, hasSigningKeys, parseHash, parseSignatureResult, parseManifest, releaseKeys, shouldOfferUpdate, versionOlder, policyIn, autoInstallDue, AUTO_UPDATE_AFTER_MS } from '../hooks/update'
 import { WEBHOOK_BACKOFF_FIRST_MS, WEBHOOK_BACKOFF_MAX_MS, backoff, webhookDown, ROUTE_REST_FIRST_MS, ROUTE_REST_MAX_MS, ROUTE_TTL_DEFAULT_MS, ROUTE_TTL_MAX_MS, ROUTE_TTL_MIN_MS, receiverAllowed, receiverOutcome, routeFrom, routeRested, routeTarget } from '../hooks/team'
-import { BUSY_MAX_MS, DEVICE_ID_LENGTH, OPEN_MS, PACE_MAX_MS, PACE_MIN_MS, paceFrom, permissionPrompted, REFUSED_FIRST_MS, REFUSED_MAX_MS, buildMachineSummary, deviceKeyIn, refusalAfter, newDeviceId, hardwareMark, parseHardwareId, parseDefaultGateway, parseNeighborMac, parseLocate, placeHintAsked, routerMark, routerMarkAsked, sha256Hex, isLanIp, mergeShare, mergeTeam, parseLanIp, parseSessionFile, readShareConfig, summarySignature, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, answerModel, toQuota, quotaForecast, quotaWarning, spanLabel } from '../hooks/team'
+import { BUSY_MAX_MS, DEVICE_ID_LENGTH, OPEN_MS, PACE_MAX_MS, PACE_MIN_MS, paceFrom, permissionPrompted, REFUSED_FIRST_MS, REFUSED_MAX_MS, buildMachineSummary, parseViewerId, viewerPrograms, deviceKeyIn, refusalAfter, newDeviceId, hardwareMark, parseHardwareId, parseDefaultGateway, parseNeighborMac, parseLocate, placeHintAsked, routerMark, routerMarkAsked, sha256Hex, isLanIp, mergeShare, mergeTeam, parseLanIp, parseSessionFile, readShareConfig, summarySignature, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, answerModel, toQuota, quotaForecast, quotaWarning, spanLabel } from '../hooks/team'
 
 const H = 3_600_000
 const NOW = 500_000 * H
@@ -376,6 +376,18 @@ test('parseHardwareId reads macOS, Windows and Linux output, and the mark hides 
   expect(m).not.toContain('1a2b3c4d')
   const s = buildMachineSummary([], undefined, 1, { device: 'device-a', name: 'A', account: 'a@b', hardwareMark: m })
   expect(s.hardwareMark).toBe(m)
+})
+
+test('the AI Worker Viewer ID is sent only in its shape, and only from where the Viewer is installed', () => {
+  expect(parseViewerId('123456789\n')).toBe('123456789')
+  expect(parseViewerId(' ab_CD-12 ')).toBe('ab_CD-12')
+  for (const bad of ['', '12345', '12 34', '../x', 'abcdefghij1234567', 'error: no id']) expect(parseViewerId(bad)).toBeUndefined()
+  expect(viewerPrograms(true, 'C:\\Program Files')).toEqual(['C:\\Program Files\\AIWorkerViewer\\AIWorkerViewer.exe'])
+  expect(viewerPrograms(true, '')).toEqual([])
+  expect(viewerPrograms(false, '')[0]).toBe('/Applications/AIWorkerViewer.app/Contents/MacOS/AIWorkerViewer')
+  expect(buildMachineSummary([], undefined, 1, { device: 'device-a', name: 'A', account: 'a@b', remoteId: '123456789' }).remoteId).toBe('123456789')
+  expect(buildMachineSummary([], undefined, 1, { device: 'device-a', name: 'A', account: 'a@b', remoteId: '../x' }).remoteId).toBeUndefined()
+  expect('remoteId' in buildMachineSummary([], undefined, 1, { device: 'device-a', name: 'A', account: 'a@b' })).toBe(false)
 })
 
 test('parseNeighborMac reads the router MAC of macOS, Linux and Windows, and skips made-up or shared ones', () => {

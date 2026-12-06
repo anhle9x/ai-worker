@@ -2,6 +2,14 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.69.0 - 2026-12-06
+
+### Added
+- **Remote support with AI Worker Viewer, as part of the AI Worker installers (not rolled out by default).** When the server has `VIEWER_SERVER` and `VIEWER_KEY` set, the staff installers for Windows and Mac also set up AI Worker Viewer; a staff computer can only be controlled, and each session must be accepted with a click. `AI-Worker.pkg` gives an admin's Mac the controlling side, and the Admin page shows a "Control" button next to each computer that reported its Viewer ID. On Windows the step asks for the computer's administrator rights once; saying No skips only this step. The Viewer build is pinned in `packaging/viewer-lock.json` and checked by SHA-256. Without the two settings nothing changes.
+
+### Fixed
+- **The TURN addresses in the install guide and `server/ai-worker.env.example` are separated by commas.** The example had a space between them, and `install.sh` reads `/etc/ai-worker.env` as shell lines, so a server set up from it stopped at step 4 with `command not found`. The board reads both forms. If yours has a space, change it to a comma and run `install.sh` again.
+
 ## 0.68.2 - 2026-12-04
 
 ### Fixed

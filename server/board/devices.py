@@ -252,6 +252,11 @@ def _clean_seq(d: dict, out: dict, now_ms: float) -> None:
         out["seq"] = min(seq, int(now_ms) + 86_400_000)
 
 
+# an AI Worker Viewer ID as the plugin sends it (hooks/team.ts, REMOTE_ID_RE)
+# mã AI Worker Viewer như plugin gửi (hooks/team.ts, REMOTE_ID_RE)
+REMOTE_ID_RE = re.compile(r"[A-Za-z0-9_-]{6,16}")
+
+
 def clean_payload(d, now: float):
     """Rebuild what a device sent from a fixed list of fields, types and sizes; None if it is not a device report.
     Runs on /ingest and again when a row is loaded from the table into memory, so one bad row cannot take down the pages for everyone.
@@ -297,6 +302,10 @@ def clean_payload(d, now: float):
     # máy Mac báo đang ở tỉnh nào trong 34 tỉnh (board/provinces.py), chỉ gửi khi máy chủ xin (PLACE_HINT=1); không bao giờ là toạ độ
     if type(d.get("placeHint")) is int and 0 <= d["placeHint"] < 34:
         out["placeHint"] = d["placeHint"]
+    # the ID of AI Worker Viewer on the computer, for the Control button of the Admin page; letters, digits, _ and - only, as it goes into a link
+    # mã AI Worker Viewer của máy, cho nút Điều khiển ở trang Quản trị; chỉ chữ, số, _ và -, vì nó được đưa vào một đường link
+    if isinstance(d.get("remoteId"), str) and REMOTE_ID_RE.fullmatch(d["remoteId"]):
+        out["remoteId"] = d["remoteId"]
     # IP history written by the server (ingest replaces whatever the device sent)
     # lịch sử IP do máy chủ ghi (ingest ghi đè phần máy gửi lên)
     history = []
@@ -370,7 +379,7 @@ def _clean_again(d: dict, now: float):
             out[field] = text
     for field in SESSION_COUNTS:
         out[field] = d[field]
-    for field in ("tools", "hardwareMark", "routerMark", "placeHint"):
+    for field in ("tools", "hardwareMark", "routerMark", "placeHint", "remoteId"):
         if field in d:
             out[field] = d[field]
     history = []
@@ -574,7 +583,7 @@ def _steady(m: dict) -> tuple:
 # why a computer is not on the newest plugin yet: installed and waiting for the app to open again, unable to check the signature, put off
 # vì sao một máy chưa ở bản plugin mới nhất: đã cài và chờ mở lại app, không kiểm được chữ ký, đã để sau
 UPDATE_STATES = ("installed", "unverified", "dismissed")
-IDENTITY_FIELDS = ("device", "name", "account", "enteredAccount", "lanIp", "ip", "pluginVersion", "updateState", "hardwareMark", "routerMark", "placeHint", "assistants")
+IDENTITY_FIELDS = ("device", "name", "account", "enteredAccount", "lanIp", "ip", "pluginVersion", "updateState", "hardwareMark", "routerMark", "placeHint", "remoteId", "assistants")
 # how often state_loop writes the devices rows held back (see late)
 # state_loop ghi các dòng devices đang để sau bao lâu một lần (xem late)
 LATE_WRITE_SECONDS = 30

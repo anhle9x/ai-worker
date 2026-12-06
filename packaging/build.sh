@@ -125,6 +125,41 @@ sys.exit(0 if a and a == b else 1)
       ditto "$MENUBAR_APP" "$SETUP/menubar/$(basename "$MENUBAR_APP")"
     fi
   fi
+  # "viewer": {"server": "host[:port]", "key": "<public key of the ID server>"}: the Mac installers also set up AI Worker Viewer, so an
+  # admin can help on the computer once the person accepts (staff computers can only be controlled). The part is built here from the
+  # Viewer app as built: VIEWER_APP_ARM64 / VIEWER_APP_X64 name one for each kind of Mac, else the build packaging/viewer-lock.json pins
+  # is fetched and checked. It asks for the Mac's admin password once during the install. Nothing to build from: skipped, not an error.
+  # "viewer": {"server": "host[:port]", "key": "<khoá công khai của máy chủ ID>"}: bộ cài Mac cài thêm AI Worker Viewer, để quản trị
+  # hỗ trợ được trên máy khi người dùng chấp nhận (máy nhân viên chỉ bị điều khiển). Phần này dựng ở đây từ app Viewer nguyên như đã
+  # dựng: VIEWER_APP_ARM64 / VIEWER_APP_X64 trỏ tới app cho từng loại Mac, không có thì tải và kiểm bản packaging/viewer-lock.json ghim.
+  # Lúc cài nó hỏi mật khẩu quản trị máy một lần. Không có gì để dựng thì bỏ qua, không báo lỗi.
+  VIEWER_SETTINGS=$(python3 -c '
+import json, re, sys
+v = json.load(open(sys.argv[1])).get("viewer") or {}
+s, k = str(v.get("server", "")), str(v.get("key", ""))
+if re.fullmatch(r"[A-Za-z0-9.\-]{1,253}(:[0-9]{1,5})?", s) and re.fullmatch(r"[A-Za-z0-9+/]{43}=", k): print(s, k)
+' "$1")
+  if [ -n "$VIEWER_SETTINGS" ] && command -v pkgbuild >/dev/null 2>&1; then
+    VIEWER_TMP=$(mktemp -d)
+    for VIEWER_ARCH in arm64 x86_64; do
+      case "$VIEWER_ARCH" in arm64) VIEWER_SRC="${VIEWER_APP_ARM64:-}"; VIEWER_PIN=mac-arm64 ;; *) VIEWER_SRC="${VIEWER_APP_X64:-}"; VIEWER_PIN=mac-x64 ;; esac
+      if [ -z "$VIEWER_SRC" ] && bash "$ROOT/packaging/fetch-viewer.sh" "$VIEWER_PIN" "$VIEWER_TMP/$VIEWER_ARCH.dmg" 2>/dev/null; then
+        mkdir -p "$VIEWER_TMP/mnt-$VIEWER_ARCH"
+        if hdiutil attach -quiet -nobrowse -readonly -mountpoint "$VIEWER_TMP/mnt-$VIEWER_ARCH" "$VIEWER_TMP/$VIEWER_ARCH.dmg"; then
+          ditto "$VIEWER_TMP/mnt-$VIEWER_ARCH/AIWorkerViewer.app" "$VIEWER_TMP/$VIEWER_ARCH/AIWorkerViewer.app" && VIEWER_SRC="$VIEWER_TMP/$VIEWER_ARCH/AIWorkerViewer.app"
+          hdiutil detach -quiet "$VIEWER_TMP/mnt-$VIEWER_ARCH" || true
+        fi
+      fi
+      if [ -n "$VIEWER_SRC" ]; then
+        VIEWER_SERVER="${VIEWER_SETTINGS% *}" VIEWER_KEY="${VIEWER_SETTINGS#* }" \
+          bash "$ROOT/packaging/viewer/build-mac-pkg.sh" staff "$VIEWER_SRC" "$SETUP/viewer/AI-Worker-Viewer-$VIEWER_ARCH.pkg"
+      else
+        say "Note: \"viewer\" is set but there is no AI Worker Viewer for $VIEWER_ARCH Macs (VIEWER_APP_ARM64 / VIEWER_APP_X64, or a pin in packaging/viewer-lock.json); the package skips it" "Lưu ý: đã đặt \"viewer\" nhưng chưa có AI Worker Viewer cho Mac $VIEWER_ARCH (VIEWER_APP_ARM64 / VIEWER_APP_X64, hoặc bản ghim trong packaging/viewer-lock.json); gói bỏ qua phần này" >&2
+      fi
+    done
+    rm -rf "$VIEWER_TMP"
+    [ -d "$SETUP/viewer" ] && cp "$ROOT/packaging/viewer/uninstall-mac.sh" "$SETUP/viewer/"
+  fi
   NAME="$NAME"; SUFFIX="-company"
 fi
 # Windows needs CRLF for .bat files

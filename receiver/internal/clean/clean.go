@@ -181,6 +181,10 @@ func isLowHex(c byte) bool   { return isDigit(c) || (c >= 'a' && c <= 'f') }
 func isLowAlnum(c byte) bool { return isDigit(c) || (c >= 'a' && c <= 'z') }
 func isLetter(c byte) bool   { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
 
+// isRemoteIDChar is a character of REMOTE_ID_RE in server/board/devices.py: a letter, a digit, _ or -.
+// isRemoteIDChar là một ký tự của REMOTE_ID_RE trong server/board/devices.py: chữ, số, _ hay -.
+func isRemoteIDChar(c byte) bool { return isDigit(c) || isLetter(c) || c == '_' || c == '-' }
+
 // IsDeviceID is DEVICE_NAME_RE: device- and 1 to 40 small letters or digits.
 // IsDeviceID là DEVICE_NAME_RE: device- và 1 tới 40 chữ thường hay chữ số.
 func IsDeviceID(s string) bool {
@@ -417,6 +421,11 @@ func Payload(d pyjson.Value, now float64) *obj {
 	// chỉ số tỉnh từ 0 tới 33, số nguyên và không bao giờ là true hay 1.0, như clean_payload giữ
 	if n, ok := get(o, "placeHint").(num); ok && n.Int && n.Big == nil && n.I >= 0 && n.I < 34 {
 		out.Set("placeHint", n)
+	}
+	// the ID of AI Worker Viewer on the computer: 6 to 16 letters, digits, _ or -, as clean_payload keeps it
+	// mã AI Worker Viewer của máy: 6 tới 16 chữ, số, _ hay -, như clean_payload giữ
+	if id, ok := get(o, "remoteId").(string); ok && allIn(id, 6, 16, isRemoteIDChar) {
+		out.Set("remoteId", id)
 	}
 	if list, ok := get(o, "ipHistory").([]pyjson.Value); ok {
 		var history []pyjson.Value

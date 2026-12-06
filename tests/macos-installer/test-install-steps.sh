@@ -200,6 +200,31 @@ if [ "$(uname -s)" = Darwin ]; then
   OUT=$(AI_WORKER_NAME=Someone steps install)
   check "a Mac where a manager paired the app is left as it is" '[ ! -e "$MB/staff" ] && [ ! -e "$H/Applications/Team Board.app" ] && [[ "$OUT" == *"@@done ok"* ]]'
   rm -rf "$SETUP/menubar"
+
+  # Remote support (AI Worker Viewer): only when build.sh put the part for this kind of Mac in setup/viewer/. The step that needs the
+  # admin password is a stand-in here (AI_WORKER_VIEWER_INSTALL), so nothing is installed on this computer.
+  # Hỗ trợ từ xa (AI Worker Viewer): chỉ khi build.sh đã đặt phần cho loại Mac này vào setup/viewer/. Bước cần mật khẩu quản trị
+  # ở đây là bản thế chỗ (AI_WORKER_VIEWER_INSTALL), nên không cài gì lên máy này.
+  new_home
+  OUT=$(AI_WORKER_NAME=Someone steps install)
+  check "no viewer step without the part" '[[ "$OUT" != *"viewer"* ]]'
+  mkdir -p "$SETUP/viewer"
+  echo "package stand-in" > "$SETUP/viewer/AI-Worker-Viewer-$(uname -m).pkg"
+  printf '#!/bin/sh\necho "$1" >> "$HOME/viewer-calls.log"\nexit ${FAKE_VIEWER_EXIT:-0}\n' > "$WORK/fake-viewer-install"
+  chmod +x "$WORK/fake-viewer-install"
+  new_home
+  OUT=$(AI_WORKER_NAME=Someone AI_WORKER_VIEWER_INSTALL="$WORK/fake-viewer-install" steps install)
+  check "the viewer step is listed, after the plugin, and ends ok" '[[ "$OUT" == *"@@steps name copy network lead skills viewer"* ]] && [[ "$OUT" == *"@@step viewer"* ]] && [[ "$OUT" == *"@@done ok"* ]]'
+  check "it installs the part for this kind of Mac, by its full path" 'grep -qx "$SETUP/viewer/AI-Worker-Viewer-$(uname -m).pkg" "$H/viewer-calls.log"'
+  check "it says what macOS will ask at the first connection" '[[ "$OUT" == *"@@note "*"Screen Recording"* ]]'
+  new_home
+  OUT=$(AI_WORKER_NAME=Someone AI_WORKER_VIEWER_INSTALL="$WORK/fake-viewer-install" FAKE_VIEWER_EXIT=1 steps install)
+  check "no password given: the step is skipped and the install still ends ok" '[[ "$OUT" == *"Remote support was skipped"* ]] && [[ "$OUT" == *"@@done ok"* ]] && [[ "$OUT" != *"@@note "*"Screen Recording"* ]]'
+  mv "$SETUP/viewer/AI-Worker-Viewer-$(uname -m).pkg" "$SETUP/viewer/AI-Worker-Viewer-other.pkg"
+  new_home
+  OUT=$(AI_WORKER_NAME=Someone AI_WORKER_VIEWER_INSTALL="$WORK/fake-viewer-install" steps install)
+  check "a part for another kind of Mac is not used" '[[ "$OUT" != *"@@step viewer"* ]]'
+  rm -rf "$SETUP/viewer"
 fi
 
 echo "$PASS of $((PASS + FAIL)) passed"

@@ -13,8 +13,11 @@ AI Worker's own code is under the MIT License in [LICENSE](LICENSE). These parts
 | wireguard-go (`golang.zx2c4.com/wireguard`), unchanged | built into `aiw-tunnel` (`packaging/tunnel`, remote access) | WireGuard LLC | MIT, `packaging/tunnel/LICENSES.txt` |
 | wintun Go binding (`golang.zx2c4.com/wintun`) | built into `aiw-tunnel` for Windows | WireGuard LLC | MIT, `packaging/tunnel/LICENSES.txt` |
 | `golang.org/x/crypto`, `golang.org/x/net`, `golang.org/x/sys` | built into `aiw-tunnel` | The Go Authors | BSD-3-Clause, `packaging/tunnel/LICENSES.txt` |
+| AI Worker Viewer, a renamed build of RustDesk 1.5.3 with changes | carried inside the installers when a team turns on remote support (`packaging/viewer`, `packaging/windows-msi/install-viewer.ps1`); not part of the plugin | Purslane Tech Pte. Ltd. and the RustDesk contributors; changes by the AI Worker authors | AGPL-3.0; source at <https://github.com/anhle9x/ai-worker-viewer>, branch `ai-worker-viewer`, `LICENCE` in that repository |
 
 The tunnel packages (`AI-Worker-tunnel.pkg`, `ai-worker-tunnel_*.deb`) carry `LICENSES.txt` with them. "WireGuard" is a registered trademark of Jason A. Donenfeld; AI Worker does not use the name for its own program and is not made or endorsed by the WireGuard project.
+
+AI Worker Viewer is a separate program under the GNU AGPL-3.0, not under AI Worker's MIT License. AI Worker's installers only carry the build that `packaging/viewer-lock.json` pins and start it; they do not link to its code. Its full source, with every change made for AI Worker, is public in the repository above, and the program itself shows the license notice (Settings > About > Open source licenses). "RustDesk" is a trademark of its owner; AI Worker does not use the name for its own program.
 
 ## Skills in the plugin
 

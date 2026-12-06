@@ -241,6 +241,11 @@ jobs:
         with:
           name: package
           path: package
+      # AI Worker Viewer (remote support): the exact build packaging/viewer-lock.json pins, checked by SHA-256. No pin: the .msi is built without it.
+      # AI Worker Viewer (hỗ trợ từ xa): đúng bản dựng packaging/viewer-lock.json ghim, kiểm bằng SHA-256. Chưa ghim: .msi dựng không kèm nó.
+      - name: Fetch the pinned AI Worker Viewer
+        shell: bash
+        run: bash packaging/fetch-viewer.sh windows viewer/AIWorkerViewer-setup.exe || [ "$?" -eq 3 ]
       - name: Build AI Worker plugin.msi
         shell: pwsh
         run: |
@@ -251,12 +256,13 @@ jobs:
           # a copy one version higher, for the upgrade and downgrade cases of the test
           # một bản cao hơn một số, cho các tình huống nâng cấp và hạ cấp của bài thử
           $v = [version]$version; $newer = "$($v.Major).$($v.Minor).$($v.Build + 1)"
-          pwsh -NoProfile -File packaging/windows-msi/build-msi.ps1 -Package $zip -Version $version -Out "dist-msi\AI Worker plugin.msi"
-          pwsh -NoProfile -File packaging/windows-msi/build-msi.ps1 -Package $zip -Version $newer -Out "dist-msi\AI Worker plugin newer.msi"
+          $viewer = if (Test-Path viewer\AIWorkerViewer-setup.exe) { (Resolve-Path viewer\AIWorkerViewer-setup.exe).Path } else { '' }
+          pwsh -NoProfile -File packaging/windows-msi/build-msi.ps1 -Package $zip -Version $version -Out "dist-msi\AI Worker plugin.msi" -Viewer $viewer
+          pwsh -NoProfile -File packaging/windows-msi/build-msi.ps1 -Package $zip -Version $newer -Out "dist-msi\AI Worker plugin newer.msi" -Viewer $viewer
       - name: Test install, setup, update, upgrade and removal
         shell: pwsh
         run: pwsh -NoProfile -File tests/windows/test-msi.ps1 -Msi "dist-msi\AI Worker plugin.msi" -NewerMsi "dist-msi\AI Worker plugin newer.msi"
-        timeout-minutes: 15
+        timeout-minutes: 25
       - name: Keep AI Worker plugin.msi
         uses: actions/upload-artifact@v4
         with:

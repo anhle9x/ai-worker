@@ -387,6 +387,7 @@ final class Installer: ObservableObject {
     case "chromedevtools": return tx("MCP Chrome DevTools (console, network)")
     case "locate": return tx("Install the location app")
     case "menubar": return tx("Menu bar app (Share my screen)")
+    case "viewer": return tx("Remote support (asks for the admin password)")
     default: return nil
     }
   }

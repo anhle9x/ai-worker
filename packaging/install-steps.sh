@@ -51,6 +51,15 @@ if [ -n "$LOCATE_SRC" ] && grep -q '"locate"[[:space:]]*:[[:space:]]*true' "$COM
 MENUBAR_SRC=$(ls -d menubar/*.app 2>/dev/null | head -1)
 WANTS_MENUBAR=""
 if [ "$OS" = mac ] && [ -n "$MENUBAR_SRC" ]; then WANTS_MENUBAR=1; fi
+# Remote support (AI Worker Viewer): only on a Mac, when build.sh put the part for this kind of Mac in setup/viewer/ ("viewer" in the
+# company package). It runs as a service of the Mac, so this one step asks for the Mac's admin password. The Viewer on a staff
+# computer can only be controlled, and each session must be accepted with a click.
+# Hỗ trợ từ xa (AI Worker Viewer): chỉ trên Mac, khi build.sh đã đặt phần cho loại Mac này vào setup/viewer/ ("viewer" trong gói
+# công ty). Nó chạy như một dịch vụ của máy, nên riêng bước này hỏi mật khẩu quản trị máy. Viewer trên máy nhân viên chỉ bị điều
+# khiển, và mỗi phiên phải bấm chấp nhận.
+VIEWER_PKG="viewer/AI-Worker-Viewer-$(uname -m).pkg"
+WANTS_VIEWER=""
+if [ "$OS" = mac ] && [ -f "$VIEWER_PKG" ]; then WANTS_VIEWER=1; fi
 # An app opened from Finder or a menu has a short PATH: add the places claude, codex, Node and Homebrew install to
 # App mở từ Finder hay từ menu có PATH ngắn: thêm các chỗ claude, codex, Node và Homebrew cài vào
 export PATH="$HOME/.local/bin:$HOME/.claude/local:$HOME/.local/node/bin:$HOME/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -203,6 +212,7 @@ STEPS="$STEPS lead skills"
 if [ -z "${AI_WORKER_SKIP_HELPERS:-}" ] && [ -f helpers.sh ]; then STEPS="$STEPS helpers"; fi
 if [ -n "$OTHERS$CLAUDE_ON_BOARD" ]; then STEPS="$STEPS board"; fi
 if [ -n "$WANTS_MENUBAR" ]; then STEPS="$STEPS menubar"; fi
+if [ -n "$WANTS_VIEWER" ]; then STEPS="$STEPS viewer"; fi
 if [ "$DEVTOOLS" != n ] && [ -f install-deps.sh ]; then STEPS="$STEPS node playwright chromedevtools"; fi
 if [ -n "$WANTS_LOCATE" ]; then STEPS="$STEPS locate"; fi
 echo "@@steps $STEPS"
@@ -393,6 +403,27 @@ case " $STEPS " in
       else
         say "Could not install the menu bar app; the rest of AI Worker works without it." "Chưa cài được app thanh menu; phần còn lại của AI Worker vẫn chạy bình thường."
       fi
+    fi
+    ;;
+esac
+
+case " $STEPS " in
+  *" viewer "*)
+    echo "@@step viewer"
+    say "Remote support: macOS now asks for this Mac's admin password once." "Hỗ trợ từ xa: macOS sẽ hỏi mật khẩu quản trị của máy này một lần."
+    VIEWER_ABS="$(pwd)/$VIEWER_PKG"
+    # AI_WORKER_VIEWER_INSTALL: the tests name a stand-in for the step that needs the password
+    # AI_WORKER_VIEWER_INSTALL: bài thử đặt một chương trình thế chỗ cho bước cần mật khẩu
+    if [ -n "${AI_WORKER_VIEWER_INSTALL:-}" ]; then
+      "$AI_WORKER_VIEWER_INSTALL" "$VIEWER_ABS"
+    else
+      VIEWER_PKG_PATH="$VIEWER_ABS" /usr/bin/osascript -e 'do shell script "/usr/sbin/installer -pkg " & quoted form of (system attribute "VIEWER_PKG_PATH") & " -target /" with prompt "AI Worker: remote support" with administrator privileges' >/dev/null
+    fi
+    if [ $? -eq 0 ] && [ -d /Applications/AIWorkerViewer.app -o -n "${AI_WORKER_VIEWER_INSTALL:-}" ]; then
+      say "Remote support is set up." "Đã cài xong phần hỗ trợ từ xa."
+      echo "@@note $(say "The first time your admin connects, macOS asks to allow Screen Recording and Accessibility for AI Worker Viewer: allow both." "Lần đầu quản trị kết nối, macOS hỏi cho phép AI Worker Viewer Ghi màn hình (Screen Recording) và Trợ năng (Accessibility): cho phép cả hai.")" # i18n-allow
+    else
+      say "Remote support was skipped (no admin password given); the rest of AI Worker works without it. Run the installer again to set it up." "Đã bỏ qua phần hỗ trợ từ xa (chưa nhập mật khẩu quản trị); phần còn lại của AI Worker vẫn chạy bình thường. Chạy lại bộ cài để cài phần này."
     fi
     ;;
 esac

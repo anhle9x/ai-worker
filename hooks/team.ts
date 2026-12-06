@@ -155,6 +155,9 @@ export type MachineSummary = {
   /** Which of the 34 provinces (server/board/provinces.py) the computer is in, from macOS location through the AI Worker location app, only while the server asks (`PLACE_HINT=1`); never the coordinates. */
   /** Máy đang ở tỉnh nào trong 34 tỉnh (server/board/provinces.py), từ định vị của macOS qua the AI Worker location app, chỉ khi máy chủ xin (`PLACE_HINT=1`); không bao giờ là toạ độ. */
   placeHint?: number
+  /** The ID of AI Worker Viewer on this computer, so an admin can open a remote session to it from the Admin page; absent when the Viewer is not installed. */
+  /** Mã AI Worker Viewer của máy này, để quản trị mở phiên điều khiển từ xa tới nó từ trang Quản trị; không có khi máy chưa cài Viewer. */
+  remoteId?: string
 }
 
 /** The rate-limit windows worth keeping from a reading: the known kinds, the percent clamped, the reset as ms. */
@@ -384,6 +387,24 @@ export function hardwareMark(id: string): string {
   return sha256Hex(`ai-worker-hardware-mark|${id}`).slice(0, 32)
 }
 
+/** The shape of an AI Worker Viewer ID the server keeps (server/board/devices.py, clean_payload). */
+/** Dạng mã AI Worker Viewer mà máy chủ giữ (server/board/devices.py, clean_payload). */
+export const REMOTE_ID_RE = /^[A-Za-z0-9_-]{6,16}$/
+
+/** Where AI Worker Viewer is installed on each system, the first that exists is asked for its ID; programFiles is %ProgramFiles% on Windows, '' elsewhere. */
+/** Nơi cài AI Worker Viewer trên từng hệ, chương trình đầu tiên có thật sẽ được hỏi mã; programFiles là %ProgramFiles% trên Windows, '' ở hệ khác. */
+export function viewerPrograms(windows: boolean, programFiles: string): string[] {
+  if (windows) return programFiles ? [`${programFiles}\\AIWorkerViewer\\AIWorkerViewer.exe`] : []
+  return ['/Applications/AIWorkerViewer.app/Contents/MacOS/AIWorkerViewer', '/usr/bin/aiworkerviewer', '/usr/share/aiworkerviewer/aiworkerviewer']
+}
+
+/** The ID in what `--get-id` printed, or undefined when it is not one. */
+/** Mã trong thứ `--get-id` in ra, hoặc undefined khi đó không phải mã. */
+export function parseViewerId(out: string): string | undefined {
+  const id = out.trim()
+  return REMOTE_ID_RE.test(id) ? id : undefined
+}
+
 /** SHA-256 of a string's UTF-8 bytes, in hex. Plain code: the plugin engine has no crypto module. */
 /** SHA-256 của chuỗi (byte UTF-8), dạng hex. Viết tay vì engine plugin không có thư viện mã hoá. */
 export function sha256Hex(text: string): string {
@@ -498,7 +519,7 @@ export function buildMachineSummary(
   sessions: readonly (TeamState & { seenAt?: number })[],
   ledger: Ledger | undefined,
   now: number,
-  who: { device: string; name: string; account: string; lanIp?: string; enteredAccount?: string; assistants?: Assistants; pluginVersion?: string; updateState?: UpdateState; hardwareMark?: string; routerMark?: string; placeHint?: number },
+  who: { device: string; name: string; account: string; lanIp?: string; enteredAccount?: string; assistants?: Assistants; pluginVersion?: string; updateState?: UpdateState; hardwareMark?: string; routerMark?: string; placeHint?: number; remoteId?: string },
   delegations: readonly Delegation[] = [],
 ): MachineSummary {
   const fromHour = Math.floor(now / 3_600_000) - LEDGER_HOURS
@@ -540,7 +561,7 @@ export function buildMachineSummary(
       c[j.worker]++
     }
   }
-  const { lanIp, enteredAccount, assistants, pluginVersion, updateState, hardwareMark, routerMark, placeHint, ...id } = who
+  const { lanIp, enteredAccount, assistants, pluginVersion, updateState, hardwareMark, routerMark, placeHint, remoteId, ...id } = who
   return {
     v: 1, ...id, ...(lanIp ? { lanIp } : {}), ...(enteredAccount ? { enteredAccount } : {}), ...(assistants ? { assistants } : {}), ...(quota ? { quota } : {}),
     ...(pluginVersion ? { pluginVersion } : {}),
@@ -548,6 +569,7 @@ export function buildMachineSummary(
     ...(hardwareMark ? { hardwareMark } : {}),
     ...(routerMark ? { routerMark } : {}),
     ...(placeHint !== undefined ? { placeHint } : {}),
+    ...(remoteId && REMOTE_ID_RE.test(remoteId) ? { remoteId } : {}),
     ...(Object.keys(subagents).length ? { subagents } : {}),
     ...(Object.keys(waitingFor).length ? { waitingFor } : {}),
     ...(Object.keys(blocks).length ? { blocks } : {}),

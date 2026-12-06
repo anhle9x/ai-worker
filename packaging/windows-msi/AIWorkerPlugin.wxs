@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- AI Worker plugin.msi (WiX 5): a thin shell around the normal package for staff computers on Windows. It installs for this user only, -->
-<!-- no admin rights, into %LOCALAPPDATA%\Programs\AI Worker Plugin: the package zip and three small scripts, nothing else. -->
+<!-- no admin rights, into %LOCALAPPDATA%\Programs\AI Worker Plugin: the package zip, a few small scripts and, in a build with it, the Viewer setup program. -->
+<!-- (The Viewer itself is set up by "Finish AI Worker setup", which asks for the computer's admin rights once: install-viewer.ps1.) -->
 <!-- The plugin folder itself (%USERPROFILE%\claude-plugins-ai-worker) is not owned by the .msi: INSTALL-Windows.bat writes it and /update replaces it. -->
 <!-- The company settings: the COMPANY property, by default a fixed-length placeholder; the server replaces it with base64 text of its address, -->
 <!-- the send code and the update signing keys (padded with spaces) when an admin downloads the file. Left as the placeholder, the install is a personal one. -->
 <!-- AI Worker plugin.msi (WiX 5): vỏ mỏng bọc gói thường cho máy nhân viên Windows. Cài cho riêng người dùng, -->
-<!-- không cần quyền quản trị, vào %LOCALAPPDATA%\Programs\AI Worker Plugin: gói zip và ba script nhỏ, không gì khác. -->
+<!-- không cần quyền quản trị, vào %LOCALAPPDATA%\Programs\AI Worker Plugin: gói zip, vài script nhỏ và, ở bản dựng có kèm, chương trình cài Viewer. -->
+<!-- (Bản thân Viewer do "Finish AI Worker setup" cài, bước này hỏi quyền quản trị máy một lần: install-viewer.ps1.) -->
 <!-- Thư mục plugin (%USERPROFILE%\claude-plugins-ai-worker) không thuộc .msi: INSTALL-Windows.bat ghi nó và /update thay nó. -->
 <!-- Thiết lập công ty: thuộc tính COMPANY, mặc định là chuỗi giữ chỗ dài cố định; máy chủ thay bằng chữ base64 của địa chỉ, -->
 <!-- mã gửi và khoá ký bản cập nhật (đệm dấu cách) khi quản trị tải file. Để nguyên chuỗi giữ chỗ thì là bản cài cá nhân. -->
@@ -37,6 +39,12 @@
         <File Id="PackageZip" Source="$(var.StageDir)\AI-Worker.zip" />
         <File Id="SetupCmd" Source="$(var.StageDir)\setup.cmd" />
         <File Source="$(var.StageDir)\prepare.ps1" />
+        <!-- remote support: the script is always there; the Viewer setup program only when the .msi was built with one (build-msi.ps1 -Viewer) -->
+        <!-- hỗ trợ từ xa: script luôn có; chương trình cài Viewer chỉ có khi .msi được dựng kèm nó (build-msi.ps1 -Viewer) -->
+        <File Source="$(var.StageDir)\install-viewer.ps1" />
+        <?if $(var.HasViewer) = 1 ?>
+        <File Id="ViewerSetup" Source="$(var.StageDir)\AIWorkerViewer-setup.exe" />
+        <?endif?>
         <File Id="UninstallCmd" Source="$(var.StageDir)\uninstall.cmd" />
         <RegistryValue Root="HKCU" Key="Software\AI Worker Plugin" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
         <RemoveFolder Id="RemoveInstallDir" On="uninstall" />

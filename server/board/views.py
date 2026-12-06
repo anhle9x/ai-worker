@@ -1044,7 +1044,12 @@ def computer_keys(now: float) -> dict:
         # tên như máy gửi lần gần nhất (bảng gắn máy với người giữ nó dạng chữ thường)
         last = DEVICES.get(r["device"]) or {}
         account, name = people.get(r["device"], ["", ""])
-        rows.append(dict(r, account=last.get("account") or account, name=last.get("name") or name))
+        row = dict(r, account=last.get("account") or account, name=last.get("name") or name)
+        # the AI Worker Viewer ID the computer last sent, for the Control button; cleaned at ingest (devices.REMOTE_ID_RE)
+        # mã AI Worker Viewer máy gửi lần gần nhất, cho nút Điều khiển; đã làm sạch lúc nhận (devices.REMOTE_ID_RE)
+        if last.get("remoteId"):
+            row["remoteId"] = last["remoteId"]
+        rows.append(row)
     rows.sort(key=lambda r: (r["state"] != "revoked", (r["name"] or r["account"] or r["device"]).lower()))
     # officeNets: how many office networks the server knows (OFFICE_NETS); with none, only Caddy tells the office from outside
     # officeNets: máy chủ biết bao nhiêu mạng văn phòng (OFFICE_NETS); không có mạng nào thì chỉ Caddy phân biệt văn phòng với bên ngoài

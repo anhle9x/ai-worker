@@ -72,6 +72,7 @@
       "name": "Contract A",
       "openSessions": 1,
       "pluginVersion": "0.50.0",
+      "remoteId": "123456789",
       "tasks": {},
       "updatedAt": 1791165600000,
       "v": 1,
@@ -98,6 +99,7 @@
       "name": "Contract A",
       "openSessions": 1,
       "pluginVersion": "0.50.0",
+      "remoteId": "123456789",
       "updatedAt": 1791165600000,
       "v": 2,
       "waiting": 0,
@@ -125,6 +127,7 @@
       "name": "Contract A",
       "openSessions": 1,
       "pluginVersion": "0.50.0",
+      "remoteId": "123456789",
       "tasks": {
        "497546": {
         "chatgpt": 0,
@@ -163,6 +166,7 @@
       "name": "Contract A",
       "openSessions": 1,
       "pluginVersion": "0.50.0",
+      "remoteId": "123456789",
       "updatedAt": 1791165602000,
       "v": 2,
       "waiting": 0,
@@ -190,6 +194,7 @@
       "name": "Contract A",
       "openSessions": 1,
       "pluginVersion": "0.50.0",
+      "remoteId": "123456789",
       "tasks": {
        "497546": {
         "chatgpt": 0,
@@ -214,6 +219,7 @@
       "name": "Contract A",
       "openSessions": 1,
       "pluginVersion": "0.50.0",
+      "remoteId": "123456789",
       "updatedAt": 1791165604000,
       "v": 2,
       "waiting": 0,
@@ -241,6 +247,7 @@
       "name": "Contract A",
       "openSessions": 1,
       "pluginVersion": "0.50.0",
+      "remoteId": "123456789",
       "tasks": {
        "497546": {
         "chatgpt": 0,
@@ -265,6 +272,7 @@
       "name": "Contract A",
       "openSessions": 1,
       "pluginVersion": "0.50.0",
+      "remoteId": "123456789",
       "updatedAt": 1791165604000,
       "v": 2,
       "waiting": 0,
@@ -299,6 +307,7 @@
       "name": "Contract A",
       "openSessions": 1,
       "pluginVersion": "0.50.0",
+      "remoteId": "123456789",
       "tasks": {
        "497546": {
         "chatgpt": 0,
@@ -342,6 +351,7 @@
       "name": "Contract A",
       "openSessions": 1,
       "pluginVersion": "0.50.0",
+      "remoteId": "123456789",
       "updatedAt": 1791169200000,
       "v": 2,
       "waiting": 0,
@@ -376,6 +386,7 @@
       "name": "Contract A",
       "openSessions": 1,
       "pluginVersion": "0.50.0",
+      "remoteId": "123456789",
       "tasks": {
        "497546": {
         "chatgpt": 0,
@@ -405,6 +416,7 @@
       "name": "Contract A",
       "openSessions": 1,
       "pluginVersion": "0.50.0",
+      "remoteId": "123456789",
       "updatedAt": 1791169202000,
       "v": 2,
       "waiting": 1,
@@ -439,6 +451,7 @@
       "name": "Contract A",
       "openSessions": 1,
       "pluginVersion": "0.50.0",
+      "remoteId": "123456789",
       "tasks": {
        "497546": {
         "chatgpt": 0,
@@ -468,6 +481,7 @@
       "name": "Contract A",
       "openSessions": 1,
       "pluginVersion": "0.50.0",
+      "remoteId": "123456789",
       "updatedAt": 1791169210000,
       "v": 2,
       "waiting": 0,

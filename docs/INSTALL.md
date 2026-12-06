@@ -497,10 +497,10 @@ Without a relay the two browsers find each other only on the very same network s
    ```
 5. **Tell the board.** In `/etc/ai-worker.env`, with your own board name:
    ```
-   SHARE_TURN_URLS=turn:board.example.com:3478?transport=udp turn:board.example.com:3478?transport=tcp
+   SHARE_TURN_URLS=turn:board.example.com:3478?transport=udp,turn:board.example.com:3478?transport=tcp
    SHARE_TURN_SECRET=<the secret of step 2>
    ```
-   Addresses are separated by spaces. The secret needs 32 characters or more, or the line is ignored (and the server says so in its log). `SHARE_STUN_URLS` is optional, and empty by default: nothing goes out to a public STUN server unless you fill it in.
+   Separate the addresses with commas and no spaces: `install.sh` reads this file as shell lines, and a space breaks it at step 4. The secret needs 32 characters or more, or the line is ignored (and the server says so in its log). `SHARE_STUN_URLS` is optional, and empty by default: nothing goes out to a public STUN server unless you fill it in.
 6. **Restart both:** `sudo systemctl restart coturn ai-worker-webhook`.
 
 ### People away from the office: the Caddy block

@@ -12,7 +12,7 @@ import type { EngineInterface, Register, ToolCallResult } from 'claude-code'
 import type { Activity, BlockKind, Job, TeamState, WorkerId } from '../types'
 import { MAX_SHOT_BYTES, applyPlan, describeTool, finishPlan, folderName, mergeActivity, savedActivity, sayEntry, shotFile, shotName, staleSessionFiles, unusedShots, youEntry } from './activity'
 import { EDIT_TOOLS, addUsage, buildFileEdit, compactKeepInstructions, compactedNotice, contextAdvice, contextFill, contextNoteForClaude, contextWarning, costDelta, formatUsd, shortCount, toUsage } from './edits'
-import { answerModel, buildMachineSummary, PACE_MIN_MS, quotaWarning, HARDWARE_ID_PROBES, hardwareMark, LAN_IP_PROBES, mergeShare, parseDefaultGateway, parseLocate, parseNeighborMac, ROUTER_PROBES, routerMark, mergeTeam, newDeviceId, OPEN_MS, parseHardwareId, parseLanIp, parseSessionFile, permissionPrompted, readShareConfig, SHARE_OFF, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, toQuota } from './team'
+import { answerModel, buildMachineSummary, parseViewerId, viewerPrograms, PACE_MIN_MS, quotaWarning, HARDWARE_ID_PROBES, hardwareMark, LAN_IP_PROBES, mergeShare, parseDefaultGateway, parseLocate, parseNeighborMac, ROUTER_PROBES, routerMark, mergeTeam, newDeviceId, OPEN_MS, parseHardwareId, parseLanIp, parseSessionFile, permissionPrompted, readShareConfig, SHARE_OFF, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, toQuota } from './team'
 import { chatTitle, cleanTitle, newTitles, nextTitle, notePrompt, noteRename, titleDue } from './titles'
 import { lastCost, logSpend, readLedger, rememberCost, repairLedgerOnce, writeLedger, writeLongSpend, type LedgerIo } from './ledger'
 import { DEVICE_KEY, GEMMA_BOARD_KEY, PLACE_ASKED_KEY, POLICY_BOARD_KEY, ROUTER_ASKED_KEY, send, type SendMem, type SendTarget } from './send'
@@ -821,6 +821,30 @@ async function machineMark($: EngineInterface): Promise<string | undefined> {
   return mark || undefined
 }
 
+let viewer: { at: number; id?: string } | undefined
+/** How often the Viewer is asked for its ID again: it may be installed, or its ID change, while Claude runs. */
+/** Bao lâu thì hỏi lại mã của Viewer: Viewer có thể được cài, hay đổi mã, trong lúc Claude đang chạy. */
+const VIEWER_RECHECK_MS = 60 * 60_000
+/** The ID of AI Worker Viewer on this computer, from its `--get-id`, asked at most once an hour; undefined when it is not installed or does not answer within 3 s. */
+/** Mã AI Worker Viewer trên máy này, lấy từ `--get-id`, hỏi tối đa mỗi giờ một lần; undefined khi chưa cài hay không trả lời trong 3 giây. */
+async function viewerIdNow($: EngineInterface, now: number): Promise<string | undefined> {
+  if (viewer && now - viewer.at < VIEWER_RECHECK_MS) return viewer.id
+  viewer = { at: now }
+  try {
+    const windows = (await $.env.get('OS')) === 'Windows_NT'
+    for (const program of viewerPrograms(windows, (await $.env.get('ProgramFiles')) || '')) {
+      if (!(await $.fs.exists(program))) continue
+      const r = await $.process.run([program, '--get-id'], { timeoutMs: 3_000 })
+      viewer.id = r.exitCode === 0 ? parseViewerId(r.stdout) : undefined
+      break
+    }
+  } catch {
+    // no Viewer, or it did not answer: the computer is sent without it
+    // không có Viewer, hay nó không trả lời: máy được gửi đi không kèm mã
+  }
+  return viewer.id
+}
+
 let version: string | undefined
 /** This plugin's version from its manifest, read once. */
 /** Phiên bản của plugin này theo manifest, đọc một lần. */
@@ -880,7 +904,7 @@ async function shareOnce($: EngineInterface) {
       const device = await machineId($)
       const lanIp = await officeAddress($, now)
       const summary = buildMachineSummary(sessions, ledger, now, {
-        device, name: share.name, account, lanIp, enteredAccount, pluginVersion: await pluginVersion($), updateState: await updateStateNow($), hardwareMark: await machineMark($), routerMark: await routerMarkNow($, now),
+        device, name: share.name, account, lanIp, enteredAccount, pluginVersion: await pluginVersion($), updateState: await updateStateNow($), hardwareMark: await machineMark($), routerMark: await routerMarkNow($, now), remoteId: await viewerIdNow($, now),
         placeHint: await placeHintNow($, now, `${lanIp ?? ''}|${router?.mark ?? ''}`),
         ...(own
           ? {
