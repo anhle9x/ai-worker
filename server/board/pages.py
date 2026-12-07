@@ -500,7 +500,7 @@ __LANG_SWITCH__
 """
 
 
-def mini_state(token: str, now: float) -> dict:
+def mini_state(token: str, now: float, invite: bool = True) -> dict:
     """What the menu bar script needs each minute: who is waiting and since when, and this computer's notification settings.
     Only names as the wall screen shows them.
     Những gì script thanh menu cần mỗi phút: ai đang chờ và từ lúc nào, cùng cài đặt thông báo của máy này. Chỉ có tên như màn hình treo tường."""
@@ -515,7 +515,9 @@ def mini_state(token: str, now: float) -> dict:
     # a remote access invite an admin made for this very computer on /admin, handed out once (board/tunnel.py)
     # mã mời truy cập từ xa mà quản trị tạo cho chính máy này trên /admin, trao một lần (board/tunnel.py)
     tv_id = TV.id_of(token)
-    invite = tunnel.pending_for(tv_id, now) if tunnel.ready(now) else ""
+    # invite=False for the panel page inside the app: the code is handed out once, so the page must not take it from the app itself
+    # invite=False cho trang khung bên trong app: mã chỉ trao một lần, nên trang không được lấy mất của chính app
+    invite = tunnel.pending_for(tv_id, now) if invite and tunnel.ready(now) else ""
     if invite:
         AUDIT_LOG.write(action="tunnel-invite-fetched", id=tv_id)
     return {"waiting": waiting, "working": working, "apps": menubar_updates(), **TV.mini_settings(token, now),
@@ -540,7 +542,7 @@ def page_mini_pair() -> bytes:
     The pairing code comes in the address after #, so it never reaches the server's logs.
     Trang thanh menu chưa ghép mở ra: quản lý nhập tài khoản và OTP của chính mình để ghép máy này.
     Mã ghép nằm sau dấu # trong địa chỉ, nên không bao giờ vào nhật ký của máy chủ."""
-    words = {"done": tx("Paired. The icon changes within a minute; you can close this window."),
+    words = {"done": tx("Signed in. The icon changes within a minute; you can close this window."),
              "nocode": tx("Open this page from the menu bar icon."), "sending": tx("Checking…"),
              "fail": tx("Could not reach the server, try again.")}
     return ('<!doctype html><html lang="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -558,10 +560,10 @@ def page_mini_pair() -> bytes:
             '<label for="otp">%s</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>'
             '<button type="submit">%s</button></form><div id="msg" role="status"></div><small>%s</small></main>'
             '<script src="/mini-pair.js"></script></body></html>' % (
-                current_lang(), html.escape(tx("Pair this computer")), html.escape(json.dumps(words, ensure_ascii=False), quote=True),
-                html.escape(tx("Pair this computer")), html.escape(tx("Use your own account and the 6-digit code in Google Authenticator. No admin needs to approve.")),
+                current_lang(), html.escape(tx("Sign in to AI Worker")), html.escape(json.dumps(words, ensure_ascii=False), quote=True),
+                html.escape(tx("Sign in to AI Worker")), html.escape(tx("Use your own account and the 6-digit code in Google Authenticator. No admin needs to approve.")),
                 html.escape(tx("This computer's code (no need to type it)")),
-                html.escape(tx("Account")), html.escape(tx("6-digit code")), html.escape(tx("This computer is mine")),
+                html.escape(tx("Account")), html.escape(tx("6-digit code")), html.escape(tx("Sign in")),
                 html.escape(tx("The computer will see short names, status and costs, like a wall screen. An admin can see and revoke it on the Admin page.")))).encode()
 
 
@@ -585,7 +587,12 @@ MINI_PAIR_JS = """
       .then(function (x) {
         msg.textContent = x.ok ? words.done : (x.d && x.d.error) || words.fail
         msg.className = x.ok ? '' : 'bad'
-        if (x.ok) document.getElementById('pair').hidden = true
+        if (x.ok) {
+          document.getElementById('pair').hidden = true
+          // the Mac app then asks the server at once and turns this panel into the board
+          // app Mac khi đó hỏi máy chủ ngay và chuyển khung này sang bảng
+          try { window.webkit.messageHandlers.app.postMessage({ action: 'paired' }) } catch (err) {}
+        }
         else document.getElementById('otp').value = ''
       })
       .catch(function () { msg.textContent = words.fail; msg.className = 'bad' })
@@ -660,8 +667,8 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
         "Unpair this computer": unpair,
         "Remove the app": tx("Remove the app"),
         "Cancel": tx("Cancel"),
-        "Unpair this computer? You will need a new code from an admin.": tx("Disconnect this chat? It reads nothing more until an admin approves it again.") if telegram
-        else tx("Unpair this browser? You will need a new code from an admin.") if browser else tx("Unpair this computer? You will need a new code from an admin."),
+        "Unpair this computer? You will need to sign in again to use it.": tx("Disconnect this chat? It reads nothing more until an admin approves it again.") if telegram
+        else tx("Unpair this browser? You will need a new code from an admin.") if browser else tx("Unpair this computer? You will need to sign in again to use it."),
         **({"Close this window and open it again from the chat.": tx("Close this window and open it again from the chat."),
             "Open this window from the bot's menu button in Telegram.": tx("Open this window from the bot's menu button in Telegram.")} if telegram else {}),
         "Saved": tx("Saved"),
@@ -683,8 +690,11 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
             % (current_lang(), html.escape(tx("AI Worker")), "/tg/mini.css" if telegram else "/static/mini.css")).replace("__V_MINI_CSS__", asset_version("mini.css"))
     if not paired:
         return (head + '<body><main class="mini" style="font:14px -apple-system,Segoe UI,sans-serif;padding:16px"><header><span class="logo" aria-hidden="true"></span><b>%s</b></header>'
-                '<p class="empty">%s</p></main></body></html>' % (
-                    html.escape(tx("AI Worker")), html.escape(tx("This computer is not paired. Click the menu bar icon to see the pairing code, and ask an admin to approve it."))
+                '<p class="empty">%s</p></main>'
+                # the Mac app turns to the sign-in form at once instead of showing this; other apps and browsers ignore it
+                # app Mac chuyển ngay sang màn đăng nhập thay vì hiện trang này; app khác và trình duyệt bỏ qua
+                '<script>try{window.webkit.messageHandlers.app.postMessage({action:"unpaired"})}catch(e){}</script></body></html>' % (
+                    html.escape(tx("AI Worker")), html.escape(tx("This computer is signed out. Click the menu bar icon again to sign in."))
                 )).encode()
     # the menu bar apps' recent changes, short and in the page's language, for What's new (shown in the window, no link out)
     # các thay đổi gần đây của app thanh menu, ngắn gọn theo ngôn ngữ của trang, cho nút Có gì mới (hiện trong khung, không dẫn ra ngoài)

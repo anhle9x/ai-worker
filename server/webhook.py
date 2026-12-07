@@ -762,7 +762,7 @@ class Handler(BaseHTTPRequestHandler):
         # the menu bar script asks every minute: a computer still in use is renewed like a TV screen, up to TV_CEILING_SECONDS
         # script thanh menu hỏi mỗi phút: máy còn dùng thì gia hạn như màn hình TV, tới TV_CEILING_SECONDS thì phải ghép lại
         TV.touch(token, self.client_ip(), y.now)
-        self.reply(200, mini_state(token, y.now))
+        self.reply(200, mini_state(token, y.now, invite=not self.headers.get("X-Mini-Panel")))
 
     def get_app_update(self, y: "RequestCtx") -> None:
         """A paired menu bar app updating itself. /mini/app/mac gives the signed manifest; /mini/app/mac/package gives the package,

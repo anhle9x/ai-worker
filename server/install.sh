@@ -457,7 +457,7 @@ fi
 # 10.99.0.128 tới .254, và ghi trạng thái đường hầm cho bảng. Nó chỉ giữ CAP_NET_ADMIN (để sửa wg0) và CAP_DAC_READ_SEARCH (để đọc
 # danh sách của bảng), không có mạng. Không có wg0 thì dịch vụ bị gỡ và truy cập từ xa trên /admin vẫn tắt.
 step
-say "Setting up Tunnel, if WireGuard is available…" "Đang cài Tunnel, nếu có WireGuard…"
+say "Setting up Tunnel…" "Đang cài Tunnel…"
 PEERS_UNIT=/etc/systemd/system/ai-worker-wg-peers
 PEERS_BIN=/usr/local/lib/ai-worker/wg-peers.sh
 if [ -f /etc/wireguard/wg0.conf ] && command -v wg >/dev/null && [ -f wg-peers.sh ]; then

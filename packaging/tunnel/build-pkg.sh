@@ -59,16 +59,42 @@ if [ -d "$APP" ]; then
   pkgbuild --quiet --nopayload --scripts pkg/scripts-open --identifier com.ai-worker.open --version "$APP_VERSION" "$BUILD/open.pkg"
   sed -e "s/__VERSION__/$VERSION/" -e "s/__APP_VERSION__/$APP_VERSION/" pkg/distribution-menubar.xml > "$BUILD/distribution-menubar.xml"
   # AI Worker Viewer for admins and managers (control staff computers; its MCP server for the AI tools): part of this installer when
-  # VIEWER_APP names the built AIWorkerViewer.app and VIEWER_SERVER / VIEWER_KEY name the team's ID server. Without them: left out.
+  # VIEWER_SERVER / VIEWER_KEY name the team's ID server. VIEWER_APP names the built AIWorkerViewer.app; without it the Mac build
+  # packaging/viewer-lock.json pins is fetched and checked. A Mac of the other kind (Apple silicon or Intel) skips this part.
+  # Without the settings or a build: left out.
   # AI Worker Viewer cho quản trị và quản lý (điều khiển máy nhân viên; máy chủ MCP cho các công cụ AI): nằm trong bộ cài này khi
-  # VIEWER_APP trỏ tới AIWorkerViewer.app đã dựng và VIEWER_SERVER / VIEWER_KEY là máy chủ ID của nhóm. Thiếu thì bỏ qua.
-  if [ -n "${VIEWER_APP:-}" ]; then
-    bash "$HERE/../viewer/build-mac-pkg.sh" admin "$VIEWER_APP" "$BUILD/viewer.pkg"
-    VIEWER_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$VIEWER_APP/Contents/Info.plist")
-    sed -i '' -e 's/<!--VIEWER //' -e 's/ VIEWER-->//' -e "s/__VIEWER_VERSION__/$VIEWER_VERSION/" "$BUILD/distribution-menubar.xml"
-    echo "With AI Worker Viewer $VIEWER_VERSION"
+  # VIEWER_SERVER / VIEWER_KEY là máy chủ ID của nhóm. VIEWER_APP trỏ tới AIWorkerViewer.app đã dựng; không có thì tải và kiểm bản
+  # Mac mà packaging/viewer-lock.json ghim. Máy Mac khác loại (chip Apple hay Intel) bỏ qua phần này. Thiếu cài đặt hay bản dựng thì bỏ qua.
+  VIEWER_SRC="${VIEWER_APP:-}"
+  if [ -z "$VIEWER_SRC" ] && [ -n "${VIEWER_SERVER:-}" ] && [ -n "${VIEWER_KEY:-}" ]; then
+    for VIEWER_PIN in mac-arm64 mac-x64; do
+      if bash "$HERE/../fetch-viewer.sh" "$VIEWER_PIN" "$BUILD/viewer.dmg" 2>/dev/null; then
+        mkdir -p "$BUILD/mnt" "$BUILD/viewer-app"
+        if hdiutil attach -quiet -nobrowse -readonly -mountpoint "$BUILD/mnt" "$BUILD/viewer.dmg"; then
+          ditto "$BUILD/mnt/AIWorkerViewer.app" "$BUILD/viewer-app/AIWorkerViewer.app" && VIEWER_SRC="$BUILD/viewer-app/AIWorkerViewer.app"
+          hdiutil detach -quiet "$BUILD/mnt" || true
+        fi
+        rm -f "$BUILD/viewer.dmg"
+        break
+      fi
+    done
+  fi
+  if [ -n "$VIEWER_SRC" ]; then
+    bash "$HERE/../viewer/build-mac-pkg.sh" admin "$VIEWER_SRC" "$BUILD/viewer.pkg"
+    VIEWER_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$VIEWER_SRC/Contents/Info.plist")
+    # the Macs the build runs on: both kinds for a universal app, else only its own kind
+    # máy Mac bản dựng chạy được: cả hai loại với app universal, không thì chỉ loại của nó
+    VIEWER_ARCHS=$(lipo -archs "$VIEWER_SRC/Contents/MacOS/AIWorkerViewer")
+    case " $VIEWER_ARCHS " in
+      *" arm64 "*" x86_64 "*|*" x86_64 "*" arm64 "*) VIEWER_FITS="true" ;;
+      *" arm64 "*) VIEWER_FITS="system.sysctl('hw.optional.arm64') == 1" ;;
+      *) VIEWER_FITS="system.sysctl('hw.optional.arm64') != 1" ;;
+    esac
+    sed -i '' -e 's/<!--VIEWER //' -e 's/ VIEWER-->//' -e "s/__VIEWER_VERSION__/$VIEWER_VERSION/" \
+      -e "s/__VIEWER_FITS__/$VIEWER_FITS/" "$BUILD/distribution-menubar.xml"
+    echo "With AI Worker Viewer $VIEWER_VERSION ($VIEWER_ARCHS)"
   else
-    echo "Without AI Worker Viewer (set VIEWER_APP, VIEWER_SERVER and VIEWER_KEY to include it)"
+    echo "Without AI Worker Viewer (set VIEWER_SERVER and VIEWER_KEY, and VIEWER_APP or a Mac pin in packaging/viewer-lock.json)"
   fi
   # the server offers it from next to MENUBAR_MAC_APP (on the company server /opt/ai-worker-mac/AI-Worker.pkg)
   # máy chủ phát nó từ cạnh MENUBAR_MAC_APP (trên máy chủ công ty là /opt/ai-worker-mac/AI-Worker.pkg)

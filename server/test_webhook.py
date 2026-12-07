@@ -1725,9 +1725,9 @@ class RemoteAccess(unittest.TestCase):
         elif os.path.exists(settings.TUNNEL_STATUS):
             os.remove(settings.TUNNEL_STATUS)
 
-    def call(self, method, path, token=None, body=None):
+    def call(self, method, path, token=None, body=None, extra=None):
         security.BOT.__init__()
-        headers = {"Origin": "http://aiworker.example.com", "Host": "aiworker.example.com"}
+        headers = {"Origin": "http://aiworker.example.com", "Host": "aiworker.example.com", **(extra or {})}
         if token:
             headers["Cookie"] = "session=" + token
         conn = http.client.HTTPConnection("127.0.0.1", self.port)
@@ -1790,6 +1790,31 @@ class RemoteAccess(unittest.TestCase):
             json.dump({"publicKey": self.SERVER_PUBLIC, "port": 51820, "at": time.time(), "handshakes": {self.MAC_PUBLIC: int(time.time()) + 1}}, f)
         self.assertEqual(views.admin_data(time.time(), "", "")["tunnel"]["invites"], [])
 
+    def test_panel_page_never_takes_the_invite(self):
+        # the panel page inside the app asks /mini/state with the app's own cookie: the invite waits for the app, not the page
+        # trang khung bên trong app hỏi /mini/state bằng chính cookie của app: mã mời chờ app, không vào tay trang
+        code = self.invite()[1]["code"]
+        panel = self.call("GET", "/mini/state", self.mine_token, extra={"X-Mini-Panel": "1"})
+        self.assertEqual(panel[0], 200)
+        self.assertNotIn("tunnelInvite", panel[1])
+        self.assertEqual(self.call("GET", "/mini/state", self.mine_token)[1]["tunnelInvite"], code)
+
+    def test_enrolling_again_replaces_the_old_key(self):
+        # a computer reinstalled has a new key: enrolling it again takes its old row out instead of leaving a dead one
+        # máy cài lại có khoá mới: ghép lại thì gỡ dòng cũ của nó thay vì để lại một dòng chết
+        other_key = base64.b64encode(b"\x02" * 32).decode()
+        code = self.invite()[1]["code"]
+        self.assertEqual(self.call("POST", "/tunnel/enroll", None, {"code": code, "publicKey": self.MAC_PUBLIC})[0], 200)
+        code = self.invite(self.other)[1]["code"]
+        self.assertEqual(self.call("POST", "/tunnel/enroll", None, {"code": code, "publicKey": other_key})[0], 200)
+        new_key = base64.b64encode(b"\x03" * 32).decode()
+        code = self.invite()[1]["code"]
+        status, lines = self.call("POST", "/tunnel/enroll", None, {"code": code, "publicKey": new_key})
+        self.assertEqual(status, 200, lines)
+        self.assertEqual(lines["address"], "10.99.0.128/32")
+        self.assertEqual(sorted(self.peers().splitlines()), ["10.99.0.128 " + new_key, "10.99.0.129 " + other_key])
+        self.assertEqual(len(views.admin_data(time.time(), "", "")["tunnel"]["devices"]), 2)
+
     def test_unpairing_a_computer_turns_its_tunnel_off(self):
         # the Admin page unpairs a menu bar computer on its own row: its Tunnel goes with it, peers file and invites alike
         # trang Quản trị gỡ ghép máy thanh menu trên chính dòng của nó: Tunnel của máy đi theo, cả file peer lẫn mã mời
@@ -1839,8 +1864,13 @@ class RemoteAccess(unittest.TestCase):
 
     def test_full_and_limited(self):
         keys = [base64.b64encode(bytes([i]) * 32).decode() for i in range(1, self.tunnel.MAX_DEVICES + 1)]
-        for k in keys:
-            code = self.invite()[1]["code"]
+        # one computer each: the same computer enrolling again would replace its own key
+        # mỗi khoá một máy: cùng một máy ghép lại sẽ thay khoá của chính nó
+        made = []
+        self.addCleanup(lambda: [stores.TV.revoke(tv) for tv in made])
+        for n, k in enumerate(keys):
+            made.append(stores.TV.create({"name": "Mac %d" % n, "approvedBy": "adm", "owner": "fill%d" % n, "ip": IP_PUBLIC, "device": "menubar"}, time.time())[0])
+            code = self.invite(made[-1])[1]["code"]
             self.assertEqual(self.call("POST", "/tunnel/enroll", None, {"code": code, "publicKey": k})[0], 200)
         self.assertEqual(len(self.peers().splitlines()), self.tunnel.MAX_DEVICES)
         self.assertEqual(self.invite()[0], 400)

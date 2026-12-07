@@ -26,7 +26,9 @@
   }
   var server = api || {
     data: function () { return fetch('/data', { credentials: 'same-origin', cache: 'no-store' }).then(json) },
-    state: function () { return fetch('/mini/state', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null }) },
+    // X-Mini-Panel: this page never takes the Tunnel invite meant for the app around it (board/pages.py mini_state)
+    // X-Mini-Panel: trang này không bao giờ lấy mã mời Tunnel dành cho app bao quanh nó (board/pages.py mini_state)
+    state: function () { return fetch('/mini/state', { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Mini-Panel': '1' } }).then(function (r) { return r.ok ? r.json() : null }) },
     save: function (next) {
       return fetch('/mini/settings', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next) })
         .then(function (r) { return r.ok })
@@ -609,8 +611,10 @@
     else toHost('quit')
   })
   $('unpair').addEventListener('click', function () {
-    ask(t('Unpair this computer? You will need a new code from an admin.'), t('Unpair this computer'), false, function () {
-      Promise.resolve().then(server.unpair).then(function () { window.location.reload() })
+    ask(t('Unpair this computer? You will need to sign in again to use it.'), t('Unpair this computer'), false, function () {
+      // the Mac app is told at once and shows the sign-in form; the page reload is for the other windows
+      // app Mac được báo ngay và hiện màn đăng nhập; tải lại trang là cho các khung khác
+      Promise.resolve().then(server.unpair).then(function () { if (toApp) toApp.postMessage({ action: 'unpaired' }); window.location.reload() })
     })
   })
   // drop-downs drawn in the window's own style: a rounded list on the glass, a tick on the chosen line; the real select still holds the value

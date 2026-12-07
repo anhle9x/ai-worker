@@ -25,6 +25,9 @@
     <pkg-ref id="com.ai-worker.open" version="__APP_VERSION__" onConclusion="none">open.pkg</pkg-ref>
     <!-- AI Worker Viewer (remote control of staff computers): only in a build that carries it; build-pkg.sh then takes the VIEWER marks away -->
     <!-- AI Worker Viewer (điều khiển máy nhân viên): chỉ có ở bản dựng mang theo nó; khi đó build-pkg.sh bỏ các dấu VIEWER -->
-    <!--VIEWER <choice id="com.ai-worker.viewer" title="CHOICE_VIEWER" description="CHOICE_VIEWER_DESC" enabled="false" selected="true"><pkg-ref id="com.ai-worker.viewer"/></choice> VIEWER-->
+    <!-- a Viewer built for one kind of Mac is left out, unseen, on the other kind -->
+    <!-- bản Viewer dựng cho một loại Mac thì bị bỏ qua, không hiện, trên loại kia -->
+    <!--VIEWER <script>function viewer_fits() { return __VIEWER_FITS__; }</script> VIEWER-->
+    <!--VIEWER <choice id="com.ai-worker.viewer" title="CHOICE_VIEWER" description="CHOICE_VIEWER_DESC" enabled="false" selected="viewer_fits()" visible="viewer_fits()"><pkg-ref id="com.ai-worker.viewer"/></choice> VIEWER-->
     <!--VIEWER <pkg-ref id="com.ai-worker.viewer" version="__VIEWER_VERSION__" onConclusion="none">viewer.pkg</pkg-ref> VIEWER-->
 </installer-gui-script>

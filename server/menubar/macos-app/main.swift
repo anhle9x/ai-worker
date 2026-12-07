@@ -434,8 +434,9 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     if message.name == "app", let body = message.body as? [String: Any], let action = body["action"] as? String {
       // only the panel's own page, in the main frame, may ask the app for anything (removing the app, start at login)
       // chỉ chính trang của khung, ở khung chính, mới được nhờ app làm gì (gỡ app, tự chạy khi đăng nhập)
-      guard !server.isEmpty, message.frameInfo.isMainFrame,
-            (message.frameInfo.request.url?.absoluteString ?? "").hasPrefix(server + N.mini) else { return }
+      let from = message.frameInfo.request.url?.absoluteString ?? ""
+      NSLog("AI Worker panel asks: %@ (main frame %d)", action, message.frameInfo.isMainFrame ? 1 : 0)
+      guard !server.isEmpty, message.frameInfo.isMainFrame, from.hasPrefix(server + N.mini) else { return }
       return appAction(action, body)
     }
     guard message.name == "size", let h = message.body as? Double ?? (message.body as? Int).map(Double.init) else { return }
@@ -517,6 +518,22 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       Task { await uninstall() }
     case "quit":
       NSApp.terminate(nil)
+    case "paired":
+      // the pairing page took the account and code: ask the server now instead of at the next minute, so the panel turns into the board
+      // trang ghép đã nhận tài khoản và mã: hỏi máy chủ ngay thay vì đợi phút sau, để khung chuyển sang bảng
+      if state == .pair { Task { await pairing() } }
+    case "unpaired":
+      // the board says this computer's session is gone (unpaired from Telegram or /admin): ask the server now, and the panel turns
+      // into the sign-in form instead of a page that only says so
+      // bảng báo phiên của máy này đã mất (bỏ ghép từ Telegram hay /admin): hỏi máy chủ ngay, và khung chuyển sang màn đăng nhập
+      // thay vì một trang chỉ báo như vậy
+      // the app may have noticed by itself a moment before (its minute check): the form is shown either way
+      // app có thể đã tự biết trước đó một chút (lượt hỏi mỗi phút): đằng nào cũng hiện màn đăng nhập
+      Task {
+        if state != .pair { await refresh() }
+        NSLog("AI Worker unpaired: signed out now %d, panel open %d", state == .pair ? 1 : 0, popover.isShown ? 1 : 0)
+        if state == .pair && popover.isShown { await openPanel(retry: true) }
+      }
     case "checkUpdate":
       Task { await refresh(); sendState() }
     case "getUpdate":
@@ -616,8 +633,12 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     if let st, st["configured"] as? Bool == false {
       menu.addItem(withTitle: tx("Tunnel: not set up"), action: nil, keyEquivalent: "").isEnabled = false
       menu.addItem(withTitle: tx("Enter Tunnel code"), action: #selector(enterTunnelCode), keyEquivalent: "").target = self
-      menu.addItem(withTitle: tx("Copy public key"), action: #selector(copyTunnelKey), keyEquivalent: "").target = self
-      menu.addItem(withTitle: tx("Paste server settings"), action: #selector(pasteTunnelSettings), keyEquivalent: "").target = self
+      // joining by hand (a server where wg-phone.sh adds each computer, docs/INSTALL.md) only with Option held: the invite is the usual way
+      // nối bằng tay (máy chủ mà wg-phone.sh thêm từng máy, docs/INSTALL.vi.md) chỉ khi giữ Option: mã mời là cách thường dùng
+      if NSEvent.modifierFlags.contains(.option) {
+        menu.addItem(withTitle: tx("Copy public key"), action: #selector(copyTunnelKey), keyEquivalent: "").target = self
+        menu.addItem(withTitle: tx("Paste server settings"), action: #selector(pasteTunnelSettings), keyEquivalent: "").target = self
+      }
       menu.addItem(.separator())
       return
     }
@@ -747,6 +768,12 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
       popover.contentViewController?.view.window?.makeKey()
     }
+    // paired a moment ago from this form: ask the server first, or the panel would show the empty form again until the next minute
+    // vừa ghép từ chính khung này: hỏi máy chủ trước, không thì khung lại hiện ô trống cho tới phút sau
+    if state == .pair && !retry && !readFile("pending").isEmpty {
+      await pairing()
+      if state != .pair { return }
+    }
     var target = ""
     if state == .pair, pairCode.range(of: "^[0-9]{8}$", options: .regularExpression) != nil {
       target = "\(server)\(N.pair)#c=\(pairCode)"
@@ -756,7 +783,14 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       // mã dùng một lần để khung nhận phiên của máy này; dùng xong là hết
       // the code goes into the address only when it looks like one the server issues
       // mã chỉ vào địa chỉ khi đúng dạng máy chủ cấp
-      if let r = await call("POST", N.handoff, cookie: N.session + "=" + token), let code = r.json[N.code] as? String ?? r.json["code"] as? String,
+      let r = await call("POST", N.handoff, cookie: N.session + "=" + token)
+      // the board says the session is gone (unpaired from Telegram or /admin): check now and show the sign-in form, not the board
+      // bảng báo phiên đã mất (bỏ ghép từ Telegram hay /admin): hỏi lại ngay và hiện màn đăng nhập, không mở bảng
+      if let r = r, (r.status == 401 || r.status == 403) && r.json["error"] != nil {
+        await refresh()
+        if state == .pair { return await openPanel(retry: true) }
+      }
+      if let r = r, let code = r.json[N.code] as? String ?? r.json["code"] as? String,
          code.range(of: "^[A-Za-z0-9_-]{8,128}$", options: .regularExpression) != nil {
         target = "\(server)\(N.mini)?h=\(code)"
       } else {
@@ -870,8 +904,10 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
         if r.json[N.status] as? String == N.done, let token = r.cookies[N.session], !token.isEmpty {
           writePrivate("session", token)
           removeFile("pending")
-          if popover.isShown { popover.performClose(nil) }
-          return await refresh()
+          let open = popover.isShown
+          await refresh()
+          if open && (state == .ok || state == .long) { await openPanel() }
+          return
         }
         if r.json[N.status] as? String == N.waitingStatus { pairCode = code; state = .pair; return draw() }
       }

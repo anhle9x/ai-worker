@@ -2,6 +2,20 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.70.1 - 2026-12-07
+
+### Changed
+- **AI-Worker.pkg sets up AI Worker Viewer without a hand-built app.** With `VIEWER_SERVER` and `VIEWER_KEY` set, `packaging/tunnel/build-pkg.sh` fetches and checks the Mac build pinned in `packaging/viewer-lock.json` (`VIEWER_APP` still names one built by hand). The Viewer build runs on one kind of Mac (Apple silicon for now), so on the other kind the installer leaves the Viewer part out and does not show it.
+- **A shorter Tunnel menu on the Mac** (menu bar app Mac 1.12). Before Tunnel is set up, the menu offers only **Enter Tunnel code**; **Copy public key** and **Paste server settings**, for a server where `wg-phone.sh` adds each computer by hand, show only while Option is held.
+
+### Fixed
+- **A computer that enrolls in Tunnel again replaces its old row.** After AI Worker was removed and installed again on a Mac, the new Tunnel key was added next to the old one, which could no longer connect, and the Admin page kept both until an admin revoked the old row by hand. Enrolling now takes out the earlier key of the same computer.
+- **Pairing the Mac menu bar app shows that it worked** (menu bar app Mac 1.13). After the account and 6-digit code were accepted, the app only noticed at its next check, up to a minute later, and opening the panel again in that time showed the empty pairing form, as if nothing had happened. The pairing page now tells the app at once, and the panel turns into the board; opening the panel while a pairing waits asks the server first.
+- **The menu bar app's pairing form says Sign in**, title and button, since it asks for an account and a 6-digit code like any sign-in. The server installer no longer names WireGuard in its Tunnel step.
+- **A network that may not open the board sees a short page in the board's colours**, with the AI Worker logo, a VI | EN switch and a Reload button, saying to use an allowed network or turn on Tunnel, instead of a bare "Forbidden" (`server/aiworker.caddy`; on a running server, put the new `header @outside` and `respond @outside` lines in your own Caddy block).
+- **An unpaired Mac menu bar app opens the sign-in form** (menu bar app Mac 1.16). After the computer was unpaired, from Telegram or the Admin page, the panel showed a tall, mostly empty page saying it was not paired and to ask an admin for a code. The page now tells the app, which checks with the server and shows the sign-in form; other apps see a short line saying the computer is signed out.
+- **Turning Tunnel on for a computer works while its menu bar panel is open.** The panel's page asks the server with the app's own sign-in, and the Tunnel invite is handed out only once, so a page that asked first took the invite and did nothing with it: the computer never connected until someone pasted the code by hand. The panel's page now says it is the panel (`X-Mini-Panel`) and never gets the invite.
+
 ## 0.70.0 - 2026-12-07
 
 ### Changed

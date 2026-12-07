@@ -118,9 +118,11 @@ def pending_for(tv_id: str, now: float) -> str:
 
 
 def enroll(code: str, public_key: str, board_ip: str, now: float) -> tuple:
-    """Spend an invite: (device record, the lines for the computer). ValueError("invite") when the code is unknown or used,
+    """Spend an invite: (device record, the lines for the computer). A device the same computer enrolled before is replaced.
+    ValueError("invite") when the code is unknown or used,
     ValueError("key") for a malformed key or one already in use, ValueError("full"), ValueError("not-ready").
-    Dùng một mã mời: (bản ghi thiết bị, các dòng cho máy). ValueError("invite") khi mã lạ hay đã dùng, ValueError("key") khi khoá
+    Dùng một mã mời: (bản ghi thiết bị, các dòng cho máy). Thiết bị mà cùng máy đã ghép trước đó bị thay.
+    ValueError("invite") khi mã lạ hay đã dùng, ValueError("key") khi khoá
     sai dạng hay đã có, ValueError("full"), ValueError("not-ready")."""
     status = server_status(now)
     if not status:
@@ -136,6 +138,10 @@ def enroll(code: str, public_key: str, board_ip: str, now: float) -> tuple:
         inv = d["invites"].pop(h, None)
         if not inv:
             raise ValueError("invite")
+        # the same computer enrolling again (reinstalled, so a new key): its old key can no longer connect, so the new one takes its place
+        # cùng một máy ghép lại (cài lại nên có khoá mới): khoá cũ không kết nối được nữa, nên khoá mới thế chỗ
+        for old in [k for k, v in d["devices"].items() if inv.get("tv") and v.get("tv") == inv["tv"]]:
+            d["devices"].pop(old)
         if any(v["publicKey"] == public_key for v in d["devices"].values()) or public_key in (status.get("otherKeys") or []):
             raise ValueError("key")
         if len(d["devices"]) >= MAX_DEVICES:
