@@ -2,7 +2,7 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.70.2 - 2026-12-07
 
 ### Added
 - **`server/viewer-server.sh` sets up the server side of AI Worker Viewer in one command,** and `docs/INSTALL.md` has a new part, "Remote support with AI Worker Viewer", that walks a team through it from the server to the Control button. `sudo bash viewer-server.sh <board name>` runs the ID server and the relay in Docker (pinned version, containers `ai-worker-viewer-id` and `ai-worker-viewer-relay`, both refusing a computer without the server's key), opens their ports in ufw only to `OFFICE_NETS` and Tunnel (`--nets` for chosen networks, `--everywhere` for every network, and a note when `OFFICE_NETS` holds a whole provider range), writes `VIEWER_SERVER` and `VIEWER_KEY` into `/etc/ai-worker.env` and restarts the webhook, saying first that the installers will now set up the Viewer (`--server-only` runs the servers and leaves the installers as they are); `--remove` takes it all away and keeps the key unless `--purge`. Tried with stand-in commands on a Mac and on one production server that ran the servers by hand before: the key stayed the same.
