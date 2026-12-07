@@ -1,14 +1,14 @@
 {
   "repo": "anhle9x/ai-worker-viewer",
-  "tag": "aw-1.5.3-4",
+  "tag": "aw-1.5.3-5",
   "files": {
     "windows": {
       "name": "ai-worker-viewer-1.5.3-x86_64.exe",
-      "sha256": "1c608f5947390c813ea61ad3dbddbc94b35765b0ba5c1c0dd3f0c10da5e7c3da"
+      "sha256": "69ed05cc48833ae39c66a56634df509deb2a3581e6d2fd8ec6cd6ac7711cb84a"
     },
     "mac-arm64": {
       "name": "ai-worker-viewer-1.5.3-aarch64.dmg",
-      "sha256": "7f9bafb262e9b837acda6f7123042e1e02d18ed624408162bd1e744914dc1b1e"
+      "sha256": "b47e1c1e696bed3fdf47c54272a377a9c8ea3523db614da76a3b3873d5556537"
     },
     "mac-x64": {
       "name": "",

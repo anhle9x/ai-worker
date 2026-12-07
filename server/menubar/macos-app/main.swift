@@ -221,6 +221,9 @@ enum State { case ok, long, off, blocked, pair, setup }
 /// The admin tunnel's background service (packaging/tunnel): one word in, one JSON line out. Nil when it is not there or does not answer.
 /// Dịch vụ nền của đường hầm quản trị (packaging/tunnel): gửi một chữ, nhận một dòng JSON. Nil khi chưa cài hay không trả lời.
 let tunnelSocket = "/var/run/ai-worker-tunnel.sock"
+/// AI Worker Viewer's bundle identifier (its Info.plist, packaging/viewer): the menu offers it only when macOS knows an app by it.
+/// Mã gói của AI Worker Viewer (Info.plist của nó, packaging/viewer): menu chỉ đưa ra khi macOS biết một app mang mã này.
+let viewerBundleID = "io.github.anhle9x.aiworkerviewer"
 func tunnelAsk(_ cmd: String, body: String? = nil) -> [String: Any]? {
   let fd = socket(AF_UNIX, SOCK_STREAM, 0)
   guard fd >= 0 else { return nil }
@@ -259,7 +262,16 @@ func tunnelAsk(_ cmd: String, body: String? = nil) -> [String: Any]? {
 final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKUIDelegate {
   let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
   let popover = NSPopover()
-  let web: WKWebView
+  var web: WKWebView
+  /// Whether this opening of the panel already moved to a fresh web data store after a 403 page from the proxy.
+  /// Lần mở khung này đã chuyển sang kho dữ liệu web mới sau một trang 403 của proxy hay chưa.
+  var freshTried = false
+  /// Whether the panel shows one of its own short messages: then it is just wide enough for its first line and hugs the text, instead of the pages'
+  /// 360 points and 220-point minimum height.
+  /// Khung có đang hiện một câu báo ngắn của chính nó không: khi đó khung vừa đủ rộng cho dòng đầu và ôm sát chữ, thay vì 360 điểm và chiều
+  /// cao tối thiểu 220 điểm của các trang.
+  var showingMessage = false
+  var messageWidth: CGFloat = 280
   /// Shown over the panel from the click until the page has loaded: a spinner and "Connecting…", so the panel is never blank.
   /// Hiện trên khung từ lúc bấm tới khi trang tải xong: vòng quay và "Đang kết nối…", để khung không bao giờ trống.
   let loading = NSVisualEffectView()
@@ -279,18 +291,77 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
   var timer: Timer?
 
   override init() {
+    web = App.makeWeb(.default())
+    super.init()
+    web.configuration.userContentController.add(self, name: "size")
+    web.configuration.userContentController.add(self, name: "app")
+  }
+
+  /// The panel's web view. carry: the page's saved settings (localStorage, as JSON) to put back into a fresh store before the page runs.
+  /// Khung web của bảng. carry: các thiết lập trang đã lưu (localStorage, dạng JSON) để đặt lại vào kho mới trước khi trang chạy.
+  static func makeWeb(_ store: WKWebsiteDataStore, carry: String = "") -> WKWebView {
     let conf = WKWebViewConfiguration()
-    conf.websiteDataStore = .default()
+    conf.websiteDataStore = store
     conf.applicationNameForUserAgent = "AIWorkerApp/1"
+    if carry.hasPrefix("{") {
+      let put = "(function(){try{var d=\(carry);for(var k in d){if(localStorage.getItem(k)===null)localStorage.setItem(k,d[k])}}catch(e){}})()"
+      conf.userContentController.addUserScript(WKUserScript(source: put, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
     // the page reports its height whenever it changes (the lists fill in after the page loads), and the panel follows
     // trang báo chiều cao mỗi khi đổi (danh sách được điền sau khi trang tải xong), và khung co giãn theo
     let measure = "(function(){var last=0;function send(){var m=document.querySelector('main');var h=Math.ceil((m?m.getBoundingClientRect().bottom:document.body.scrollHeight)+14);" +
       "if(h!==last){last=h;window.webkit.messageHandlers.size.postMessage(h)}}new ResizeObserver(send).observe(document.documentElement);send()})()"
     conf.userContentController.addUserScript(WKUserScript(source: measure, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-    web = WKWebView(frame: NSRect(x: 0, y: 0, width: 360, height: 480), configuration: conf)
-    super.init()
-    conf.userContentController.add(self, name: "size")
-    conf.userContentController.add(self, name: "app")
+    return WKWebView(frame: NSRect(x: 0, y: 0, width: 360, height: 480), configuration: conf)
+  }
+
+  /// A web data store keeps its connections to the server: one opened outside the tunnel (while it was off or reconnecting) stays on
+  /// the outside network after the tunnel is back, so the proxy keeps answering 403, and a reload, a new web view on the same store
+  /// or removing its data does not change that (tried on macOS 26 with the tunnel turned off and on). Only a new store opens new
+  /// connections, so the panel moves to one, keeping the page's saved settings.
+  /// Kho dữ liệu web giữ các kết nối tới máy chủ: kết nối mở ngoài đường hầm (lúc nó tắt hay đang nối lại) vẫn đi mạng ngoài sau khi
+  /// đường hầm có lại, nên proxy cứ trả 403, và tải lại, khung web mới cùng kho hay xoá dữ liệu kho đều không đổi được (đã thử trên
+  /// macOS 26, tắt rồi bật đường hầm). Chỉ kho mới mở kết nối mới, nên khung chuyển sang kho mới, giữ các thiết lập trang đã lưu.
+  func moveToFreshStore(carry: String) {
+    let old = web
+    let fresh = App.makeWeb(.nonPersistent(), carry: carry)
+    fresh.configuration.userContentController.add(self, name: "size")
+    fresh.configuration.userContentController.add(self, name: "app")
+    fresh.setValue(false, forKey: "drawsBackground")
+    fresh.navigationDelegate = self
+    fresh.uiDelegate = self
+    fresh.autoresizingMask = [.width, .height]
+    fresh.frame = old.frame
+    if let parent = old.superview { parent.addSubview(fresh, positioned: .below, relativeTo: loading.superview === parent ? loading : old) }
+    old.removeFromSuperview()
+    old.configuration.userContentController.removeAllScriptMessageHandlers()
+    old.navigationDelegate = nil
+    old.uiDelegate = nil
+    web = fresh
+  }
+
+  /// A 403 page from the proxy in front of the board (not the board's own JSON): once per opening, move to a fresh store and load
+  /// again; if that is refused too, this network may really not reach the board, and the panel says so instead of "Forbidden".
+  /// Trang 403 của proxy đứng trước bảng (không phải lỗi JSON của chính bảng): mỗi lần mở một lần, chuyển sang kho mới rồi tải lại;
+  /// nếu vẫn bị từ chối thì có lẽ mạng này thật sự không được tới bảng, và khung nói vậy thay cho "Forbidden".
+  func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+    guard response.isForMainFrame, let h = response.response as? HTTPURLResponse, h.statusCode == 403, !(h.mimeType ?? "").contains("json") else {
+      return decisionHandler(.allow)
+    }
+    decisionHandler(.cancel)
+    if freshTried {
+      // once the cancel above has run, so the message is not a load inside the one being cancelled
+      // sau khi lệnh huỷ ở trên đã chạy xong, để câu báo không phải là một lần tải nằm trong lần đang bị huỷ
+      DispatchQueue.main.async {
+        self.showMessage(self.blockedMessage)
+      }
+      return
+    }
+    freshTried = true
+    web.evaluateJavaScript("JSON.stringify(Object.assign({},localStorage))") { value, _ in
+      self.moveToFreshStore(carry: value as? String ?? "")
+      Task { await self.openPanel(retry: true) }
+    }
   }
 
   func applicationDidFinishLaunching(_ note: Notification) {
@@ -374,14 +445,45 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       ctx.duration = 0.24
       ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
       ctx.allowsImplicitAnimation = true
-      popover.contentSize = NSSize(width: 360, height: min(max(h, 220), 640))
+      popover.contentSize = NSSize(width: showingMessage ? messageWidth : 360, height: min(max(h, showingMessage ? 40 : 220), 640))
     }
+  }
+
+  /// One short message from the panel itself, inside <main> so the page reports its own small height and the panel shrinks to it.
+  /// Một câu báo ngắn của chính khung, nằm trong <main> để trang báo chiều cao nhỏ của nó và khung co lại theo.
+  func showMessage(_ text: String) {
+    showingMessage = true
+    // the first sentence says what happened, a little brighter; the rest says what to do
+    // câu đầu nói chuyện gì xảy ra, sáng hơn một chút; phần còn lại nói cần làm gì
+    // the app's name never breaks across two lines ("AI" / "Worker")
+    // tên app không bao giờ bị ngắt sang hai dòng ("AI" / "Worker")
+    let full = tx(text, ["name": appName.replacingOccurrences(of: " ", with: "\u{00A0}")])
+    let cut = full.range(of: ". ")
+    let head = cut.map { String(full[..<$0.lowerBound]) + "." } ?? full
+    let rest = cut.map { String(full[$0.upperBound...]) } ?? ""
+    // the bold line stays on one line: the panel is as wide as it needs, measured with the same font, between 280 and 420 points
+    // dòng đậm nằm trên một dòng: khung rộng đúng mức nó cần, đo bằng cùng phông chữ, từ 280 tới 420 điểm
+    let headWidth = (head as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 14, weight: .medium)]).width
+    messageWidth = min(max(ceil(headWidth) + 36 + 4, 280), 420)
+    let p = "margin:0;text-wrap:balance"
+    web.loadHTMLString("<body style='margin:0;font:14px -apple-system;color:#888;background:transparent'><main style='padding:14px 18px 2px;line-height:1.45'>" +
+      "<p style='margin:0;white-space:nowrap;color:#ccc;font-weight:500'>\(head)</p>" + (rest.isEmpty ? "" : "<p style='\(p);margin-top:4px'>\(rest)</p>") + "</main></body>", baseURL: nil)
+  }
+  /// What to do when this network may not reach the board: turn on Tunnel where this Mac has it, otherwise go to the office network.
+  /// Cần làm gì khi mạng này không được tới bảng: bật Tunnel nếu máy có, không thì vào mạng văn phòng.
+  var blockedMessage: String {
+    FileManager.default.fileExists(atPath: tunnelSocket)
+      ? "{name} can't open on this network. Turn on Tunnel (right-click the menu bar icon), then try again."
+      : "{name} can't open on this network. Connect to the office network, then try again."
   }
 
   /// Links that leave the panel (Open board) go to the normal browser; the panel only shows this server's pages.
   /// Đường dẫn rời khỏi khung (Mở bảng) mở bằng trình duyệt thường; khung chỉ hiện trang của máy chủ này.
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
     guard let url = action.request.url else { return decisionHandler(.cancel) }
+    // the panel's own short messages (loadHTMLString: "Cannot reach the server"…) load as about:blank in the main frame
+    // các câu báo ngắn của chính khung (loadHTMLString: "Không tới được máy chủ"…) được nạp dưới dạng about:blank ở khung chính
+    if url.absoluteString == "about:blank", action.targetFrame?.isMainFrame == true { return decisionHandler(.allow) }
     let mine = url.absoluteString.hasPrefix(server + N.mini)
     if action.targetFrame == nil || !mine {
       if opensInBrowser(url) { NSWorkspace.shared.open(url) }
@@ -483,6 +585,13 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       menu.addItem(.separator())
     }
     if !server.isEmpty { menu.addItem(withTitle: tx("Open board"), action: #selector(openBoard), keyEquivalent: "").target = self }
+    // AI Worker Viewer, only where it is installed (AI-Worker.pkg built with the Viewer): the admin controls staff computers from it
+    // AI Worker Viewer, chỉ khi đã cài (AI-Worker.pkg dựng kèm Viewer): quản trị điều khiển máy nhân viên từ đó
+    if let viewer = NSWorkspace.shared.urlForApplication(withBundleIdentifier: viewerBundleID) {
+      let open = menu.addItem(withTitle: tx("Open AI Worker Viewer"), action: #selector(openViewer(_:)), keyEquivalent: "")
+      open.target = self
+      open.representedObject = viewer
+    }
     addTunnelItems(menu)
     let login = menu.addItem(withTitle: tx("Start at login"), action: #selector(toggleLogin), keyEquivalent: "")
     login.target = self
@@ -492,6 +601,10 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     item.menu = menu
     item.button?.performClick(nil)
     item.menu = nil
+  }
+  @objc func openViewer(_ sender: NSMenuItem) {
+    guard let url = sender.representedObject as? URL else { return }
+    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
   }
   /// Remote access (the tunnel to the board server), only on a Mac where its background service is installed: a switch, and one line saying how it is.
   /// Truy cập từ xa (đường hầm tới máy chủ bảng), chỉ trên máy Mac đã cài dịch vụ nền của nó: một công tắc, và một dòng cho biết tình trạng.
@@ -628,7 +741,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
   /// Mở khung ngay với "Đang kết nối…", rồi tải trang. retry: thử lại sau khi trang lỗi, chỉ khi khung còn mở.
   @MainActor func openPanel(retry: Bool = false) async {
     guard let button = item.button else { return }
-    if retry { guard popover.isShown else { return } } else { retries = 0 }
+    if retry { guard popover.isShown else { return } } else { retries = 0; freshTried = false }
     loading.isHidden = false
     if !popover.isShown {
       popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
@@ -651,12 +764,13 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       }
     }
     if target.isEmpty || server.isEmpty {
-      let text = server.isEmpty ? "Not set up: run the installer again" : state == .blocked ? "This network may not reach the board" : "Cannot reach the server"
-      web.loadHTMLString("<body style='font:14px -apple-system;color:#888;padding:20px;background:transparent'>\(tx(text))</body>", baseURL: nil)
+      let text = server.isEmpty ? "Not set up: run the installer again" : state == .blocked ? blockedMessage : "Cannot reach the server"
+      showMessage(text)
     } else if let u = URL(string: target) {
       // closed while the server was asked for the code: nothing to load
       // khung đã đóng trong lúc hỏi mã máy chủ: không tải gì
       guard popover.isShown else { return }
+      showingMessage = false
       web.load(URLRequest(url: u))
     }
   }
@@ -686,7 +800,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       DispatchQueue.main.asyncAfter(deadline: .now() + 2) { Task { await self.openPanel(retry: true) } }
       return
     }
-    web.loadHTMLString("<body style='font:14px -apple-system;color:#888;padding:20px;background:transparent'>\(tx("Cannot reach the server"))</body>", baseURL: nil)
+    showMessage("Cannot reach the server")
   }
 
   // MARK: one round every minute

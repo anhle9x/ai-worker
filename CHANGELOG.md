@@ -2,6 +2,17 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.70.0 - 2026-12-07
+
+### Changed
+- **Simpler AI Worker Viewer screens** (Viewer aw-1.5.3-5, pinned in `packaging/viewer-lock.json`). The staff edition shows only its ID and a tip to click Accept: no Settings, About or one-time password box. The admin edition is titled Admin, its connect menus keep Connect, Transfer file, View camera and Terminal, and the Discovered tab is gone. The Language menu offers Default, English and Vietnamese, and the Help link macOS could not open is gone.
+
+### Added
+- **"Open AI Worker Viewer" in the Mac menu bar menu** (menu bar app Mac 1.11), on an admin's Mac where AI Worker Viewer is installed: right-click the menu bar icon to open it, instead of looking for it in Applications.
+
+### Fixed
+- **The Mac menu bar panel no longer stays on "Forbidden" after Tunnel reconnects** (menu bar app Mac 1.11). A page opened while the tunnel was off or reconnecting kept its connection on the outside network, so the panel showed the proxy's "Forbidden" until the app was quit, even with the tunnel back. Reloading, a new web view or clearing its data did not help; only a fresh web data store did. On a 403 page from the proxy the panel now moves to a fresh store once and loads again, keeping its saved settings; if it is still refused, a small panel says AI Worker can't open on this network and to turn on Tunnel (or, without Tunnel, to use the office network). The panel's short messages ("Cannot reach the server", this one) now show at all; before, the panel kept "Connecting…".
+
 ## 0.69.0 - 2026-12-06
 
 ### Added
