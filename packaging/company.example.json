@@ -3,5 +3,9 @@
     "enabled": true,
     "webhook": "https://<your-domain>",
     "ingestKey": "<INGEST_KEY printed by install.sh>"
+  },
+  "viewer": {
+    "server": "<your-domain>",
+    "key": "<VIEWER_KEY printed by server/viewer-server.sh; leave as is for no remote support>"
   }
 }

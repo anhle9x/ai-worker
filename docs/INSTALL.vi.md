@@ -39,7 +39,7 @@ Khi chạm giới hạn, máy mới bị từ chối (`507 device limit reached`
    ssh-keygen -t ed25519 -C ai-worker-backup -f ~/.ai-worker-keys/backup
    ```
    Đưa hai khoá công khai vào `~/.ai-worker-keys/allowed_signers`, mỗi dòng dạng `ai-worker ssh-ed25519 AAAA...`. `build.sh` và `release.sh` chép file đó vào gói; `keys/allowed_signers` trong git chỉ có chú thích, nên repo công khai không bao giờ mang khoá của bạn. Khoá riêng không lên máy chủ, không vào git; cất bản dự phòng ở ngoài máy.
-4. **Đóng gói.** Chép `packaging/company.example.json` thành `packaging/company.json` (file này không vào git), điền `webhook` và `ingestKey`, rồi:
+4. **Đóng gói.** Chép `packaging/company.example.json` thành `packaging/company.json` (file này không vào git), điền `webhook` và `ingestKey` (phần `viewer` chỉ điền khi dùng [hỗ trợ từ xa](#hỗ-trợ-từ-xa-bằng-ai-worker-viewer-tuỳ-chọn); để nguyên như mẫu thì được bỏ qua), rồi:
    ```bash
    bash packaging/build.sh packaging/company.json
    ```
@@ -514,6 +514,36 @@ Không có gì khác được mở. Trang Quản trị, trang đăng nhập và 
 Bỏ tích **Chia sẻ màn hình** trên trang Quản trị: mọi đường ở trên trả 404 ngay, và các đường dẫn cùng phiên đã tạo bị bỏ. Muốn khoá hẳn để không ai bật lại từ trang được, đặt `SHARE_SCREEN=0` rồi `sudo systemctl restart ai-worker-webhook`. Trình duyệt đang chia sẻ tự dừng sau khoảng 45 giây, khi trang không còn được máy chủ trả lời. Sau đó gỡ khối Caddy, và nếu không cần nữa thì `sudo systemctl disable --now coturn` rồi đóng các cổng của nó.
 
 **Đã thử tới đâu.** Bộ kiểm thử của máy chủ (`class ShareScreen` trong `server/test_webhook.py`), và một lần chạy giữa hai tab của một trình duyệt nền Chromium trên máy chủ demo, với hộp chọn của trình duyệt được thay bằng một hình thử. Ngày 2026-12-04, trên máy chủ công ty có coturn: một máy ảo Windows 11 chia sẻ màn hình qua hộp chọn thật của trình duyệt cho một admin dùng Truy cập từ xa, và hình đã tới. Chưa thử: Safari và Firefox, và người ở nhà hay dùng 4G. Hãy thử với một đồng nghiệp, ở mạng văn phòng trước, rồi mới bảo ai dùng từ nhà.
+
+## Hỗ trợ từ xa bằng AI Worker Viewer (tuỳ chọn)
+
+Tắt cho tới khi bạn dựng. Quản trị xem và điều khiển máy nhân viên để xử lý sự cố, và chỉ vào được sau khi người ngồi ở máy đó bấm **Chấp nhận**. Đây là một chương trình riêng, AI Worker Viewer: bản đổi tên của một chương trình điều khiển máy từ xa mã nguồn mở, theo giấy phép AGPL-3.0, mã nguồn nằm ở repo riêng ([THIRD-PARTY.md](../THIRD-PARTY.md)). Bộ cài AI Worker mang đúng bản dựng mà `packaging/viewer-lock.json` ghim và kiểm bằng SHA-256: không phải biên dịch gì.
+
+**Thay đổi những gì.** Hai máy tìm nhau qua một **máy chủ ID**, và khi không nối thẳng được thì hình đi vòng qua một **máy chủ chuyển tiếp**. Cả hai chạy trên máy chủ bảng nhóm của bạn bằng Docker, ở cổng 21115–21117/tcp và 21116/udp, và từ chối mọi máy không có khoá công khai của máy chủ; không đi qua máy chủ công cộng nào. Máy nhân viên chỉ bị điều khiển, không điều khiển được máy khác. Chừng nào chưa có `VIEWER_SERVER` và `VIEWER_KEY`, các bộ cài giữ nguyên.
+
+1. **Cài Docker** trên máy chủ: `sudo apt install docker.io`.
+2. **Dựng máy chủ ID và máy chủ chuyển tiếp.** Trên máy chủ, trong thư mục `server/`, với tên của bảng:
+   ```bash
+   sudo bash viewer-server.sh aiworker.example.com
+   ```
+   Script dừng, chưa sửa gì, khi chưa có `/etc/ai-worker.env`, hoặc khi file đó chưa có `OFFICE_NETS` mà máy chủ cũng chưa có Tunnel. Nếu không, nó tải ảnh máy chủ (số bản ghim trong script) và gắn tên `ai-worker-viewer-server`, mở cổng trong ufw chỉ cho các mạng trong `OFFICE_NETS` và cho Tunnel (`10.99.0.0/24`) khi máy chủ có (luật ghi chú `ai-worker-viewer`), chạy hai container `ai-worker-viewer-id` và `ai-worker-viewer-relay` (tự chạy lại khi máy chủ khởi động), chờ khoá công khai ở `/var/lib/ai-worker-viewer-server/id_ed25519.pub`, ghi `VIEWER_SERVER` và `VIEWER_KEY` vào `/etc/ai-worker.env` rồi khởi động lại webhook. Kết quả đúng: hai container đều báo `running` và mấy dòng cuối in khoá công khai. Nếu nhà cung cấp có tường lửa riêng trước máy chủ, mở cùng các cổng đó ở đó nữa.
+   Nhân viên làm ở nhà hay dùng 4G không tới được các cổng chỉ mở cho văn phòng. Muốn hỗ trợ cả họ, chạy thêm `--everywhere` ở cuối: cổng mở cho mọi mạng, còn khoá của máy chủ và cú bấm **Chấp nhận** vẫn chặn từng phiên.
+   `OFFICE_NETS` hay chứa cả dải của nhà mạng (một dải `/16` là 65.536 địa chỉ) để IP văn phòng có đổi vẫn nằm trong đó. Script báo khi thấy dải IPv4 công khai từ `/20` trở lên (IPv6 từ `/40` trở lên). Muốn chỉ mở cổng cho chính văn phòng, ghi rõ các mạng: `--nets "203.0.113.10,10.99.0.0/24"` (dải của Tunnel tự được thêm khi máy chủ có Tunnel).
+   Ngay khi `VIEWER_SERVER` và `VIEWER_KEY` được ghi, các bộ cài bảng phát ra sẽ cài Viewer trên máy nhân viên; script báo điều này trước khi chạy. Muốn chạy máy chủ trước và phát Viewer sau, thêm `--server-only`: script giữ nguyên `/etc/ai-worker.env`. Khi sẵn sàng thì chạy lại không có tuỳ chọn này.
+3. **Máy nhân viên Windows:** tải lại file `.msi` ở trang Quản trị (**Cài đặt**, thẻ **Máy nhân viên**, **Tải cho Windows**): máy chủ ghi cài đặt Viewer vào đó. Khi cài, bộ cài hỏi quyền quản trị của máy một lần cho Viewer; bấm Không thì chỉ bỏ qua phần Viewer.
+4. **Máy nhân viên Mac:** điền phần `viewer` trong `packaging/company.json` của bạn (có sẵn trong `packaging/company.example.json`), rồi dựng lại gói nhân viên và chép file `.dmg` lên máy chủ như ở [Triển khai lần đầu](#triển-khai-lần-đầu):
+   ```json
+   "viewer": {"server": "aiworker.example.com", "key": "<khoá công khai script đã in>"}
+   ```
+   Máy nhân viên Ubuntu chưa có Viewer.
+5. **Máy Mac của quản trị** (phía điều khiển): dựng `AI-Worker.pkg` với cùng hai giá trị, `VIEWER_SERVER=aiworker.example.com VIEWER_KEY=<khoá> bash packaging/tunnel/build-pkg.sh`, rồi chép lên máy chủ cạnh `MENUBAR_MAC_APP` ([Biểu tượng thanh menu cho quản lý](#biểu-tượng-thanh-menu-cho-quản-lý)). Hiện bản dựng Viewer chỉ chạy trên Mac chip Apple; trên Mac Intel bộ cài bỏ phần Viewer. Cài xong, bấm chuột phải vào biểu tượng AI Worker trên thanh menu sẽ có **Mở AI Worker Viewer**.
+6. **Kiểm tra.** Khi máy nhân viên đã cài bộ cài mới, nó gửi mã Viewer của mình cùng lần gửi số liệu kế tiếp. Trên trang Quản trị, mục **Máy nhân viên và khoá riêng**, dòng của máy đó có nút **Điều khiển**. Bấm nút đó trên máy Mac của quản trị: Viewer mở ra, người ở máy kia thấy yêu cầu và bấm **Chấp nhận**, quản trị thấy màn hình.
+
+**Chạy lại** để cập nhật: khoá và mã các máy giữ nguyên, vì chúng nằm trong `/var/lib/ai-worker-viewer-server`. Hãy giữ thư mục này: đổi khoá thì phải phát lại mọi bộ cài. Khi đổi tên của bảng, chạy lại với tên mới và cũng phát lại các bộ cài.
+
+**Tắt đi.** `sudo bash viewer-server.sh --remove` dừng hai container, xoá các luật ufw của nó, bỏ `VIEWER_SERVER` và `VIEWER_KEY` khỏi `/etc/ai-worker.env` rồi khởi động lại webhook; khoá vẫn giữ (thêm `--purge` để xoá). Bộ cài phát ra từ lúc đó không cài Viewer nữa; máy đã có Viewer vẫn giữ cho tới khi gỡ ở máy đó.
+
+**Đã thử.** Script với các lệnh `docker`, `ufw` và `systemctl` giả trên máy Mac: dựng, các trường hợp từ chối, `--everywhere`, `--nets`, `--server-only`, lời báo dải lớn, chạy lại, và `--remove`. Ngày 2026-12-07, trên một máy chủ thật đã chạy sẵn máy chủ ID và chuyển tiếp dựng tay: khoá giữ nguyên, các luật ufw cũ được thay bằng luật của script, hai container chạy và webhook khởi động lại. Chưa thử: mạng IPv6 trên máy chủ thật, và máy nhân viên ở nhà nối qua máy chủ chuyển tiếp.
 
 ## Phát hành bản cập nhật
 

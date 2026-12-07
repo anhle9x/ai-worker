@@ -39,7 +39,7 @@ When the limit is reached, a new computer is refused (`507 device limit reached`
    ssh-keygen -t ed25519 -C ai-worker-backup -f ~/.ai-worker-keys/backup
    ```
    Put the two public keys into `~/.ai-worker-keys/allowed_signers`, one per line like `ai-worker ssh-ed25519 AAAA...`. `build.sh` and `release.sh` copy that file into the package; `keys/allowed_signers` in git stays comments only, so the public repository never carries your keys. Private keys do not go to the server or into git; keep the backup one off this computer.
-4. **Build the package.** Copy `packaging/company.example.json` to `packaging/company.json` (this file does not go into git), fill in `webhook` and `ingestKey`, then run:
+4. **Build the package.** Copy `packaging/company.example.json` to `packaging/company.json` (this file does not go into git), fill in `webhook` and `ingestKey` (and the `viewer` part only for [remote support](#remote-support-with-ai-worker-viewer-optional); left as in the example, it is skipped), then run:
    ```bash
    bash packaging/build.sh packaging/company.json
    ```
@@ -514,6 +514,36 @@ Nothing else opens. The Admin page, the login and the admin paths stay behind yo
 Untick **Screen sharing** on the Admin page: every path above answers 404 at once, and the links and sessions already made are dropped. To lock it off so that nobody can turn it on from the page, set `SHARE_SCREEN=0` and `sudo systemctl restart ai-worker-webhook`. A browser that was sharing ends within about 45 seconds, once the page gets no answer. Then remove the Caddy block, and if you no longer need it, `sudo systemctl disable --now coturn` and close its ports.
 
 **Tried so far.** The server's unit tests (`class ShareScreen` in `server/test_webhook.py`), and one run between two tabs of a Chromium-based browser on the demo server, with the browser's own picker replaced by a test picture. On 2026-12-04, on the company server with coturn: a Windows 11 virtual machine shared its screen with the browser's own picker to an admin on Tunnel, and the picture came through. Not tried yet: Safari and Firefox, and a person at home or on 4G. Try it with a colleague, on the office network first, before telling anyone to use it from home.
+
+## Remote support with AI Worker Viewer (optional)
+
+Off until you set it up. An admin sees and controls a staff computer to fix a problem, and gets in only after the person at that computer clicks **Accept**. This is a separate program, AI Worker Viewer: a renamed build of an open-source remote desktop program, under the AGPL-3.0, with its source in its own repository ([THIRD-PARTY.md](../THIRD-PARTY.md)). The AI Worker installers carry the build that `packaging/viewer-lock.json` pins and check it by SHA-256: there is nothing to compile.
+
+**What it changes.** Two computers find each other through an **ID server**, and when they cannot reach each other directly the picture goes through a **relay**. Both run on your board's server in Docker, on ports 21115–21117/tcp and 21116/udp, and refuse any computer that does not hold the server's public key; nothing goes through a public server. A staff computer can only be controlled, never control another. Until `VIEWER_SERVER` and `VIEWER_KEY` are set, the installers stay as they are.
+
+1. **Install Docker** on the server: `sudo apt install docker.io`.
+2. **Set up the ID server and the relay.** On the server, in the `server/` folder, with the board's name:
+   ```bash
+   sudo bash viewer-server.sh aiworker.example.com
+   ```
+   It stops with nothing changed when `/etc/ai-worker.env` is missing, or when it has no `OFFICE_NETS` and the server has no Tunnel. Otherwise it downloads the server image (the version is pinned in the script) and tags it `ai-worker-viewer-server`, opens the ports in ufw only to the networks in `OFFICE_NETS` and to Tunnel (`10.99.0.0/24`) when the server has it (rules marked `ai-worker-viewer`), starts the containers `ai-worker-viewer-id` and `ai-worker-viewer-relay` (they start again with the server), waits for the public key in `/var/lib/ai-worker-viewer-server/id_ed25519.pub`, writes `VIEWER_SERVER` and `VIEWER_KEY` into `/etc/ai-worker.env` and restarts the webhook. Correct result: both containers say `running` and the last lines show the public key. If your provider has a firewall of its own in front of the server, open the same ports there too.
+   Staff who work from home or 4G cannot reach the ports opened only to the office. To support them too, run it with `--everywhere` at the end: the ports open to every network, and the server's key and the **Accept** click still guard each session.
+   `OFFICE_NETS` often holds a provider's whole range (a `/16` is 65,536 addresses) so that an office's changing IP stays inside. The script says so when it sees a public IPv4 range of `/20` or wider (IPv6 `/40` or wider). To open the ports only to the office itself, give the networks: `--nets "203.0.113.10,10.99.0.0/24"` (Tunnel's range is added by itself when the server has Tunnel).
+   From the moment `VIEWER_SERVER` and `VIEWER_KEY` are written, the installers the board hands out set up the Viewer on staff computers; the script says so before it starts. To run the servers first and hand out the Viewer later, add `--server-only`: it leaves `/etc/ai-worker.env` as it is. Run it again without it when you are ready.
+3. **Staff computers on Windows:** download the `.msi` again from the Admin page (**Installers**, tab **Staff computers**, **Download for Windows**): the server writes the Viewer settings into it. Installed, it asks once for the computer's administrator rights for the Viewer; saying No skips only the Viewer.
+4. **Staff computers on a Mac:** fill in the `viewer` part of your `packaging/company.json` (it is in `packaging/company.example.json`), then build the staff package again and copy the `.dmg` to the server, as in [First deployment](#first-deployment):
+   ```json
+   "viewer": {"server": "aiworker.example.com", "key": "<the public key the script printed>"}
+   ```
+   Ubuntu staff computers do not get the Viewer yet.
+5. **The admin's Mac** (the side that controls): build `AI-Worker.pkg` with the same two values, `VIEWER_SERVER=aiworker.example.com VIEWER_KEY=<the key> bash packaging/tunnel/build-pkg.sh`, and copy it next to `MENUBAR_MAC_APP` on the server ([Menu bar icon for managers](#menu-bar-icon-for-managers)). For now the Viewer build runs on Apple silicon Macs only; on an Intel Mac the installer leaves the Viewer out. Installed, a right click on the AI Worker icon in the menu bar offers **Open AI Worker Viewer**.
+6. **Check.** Once a staff computer has the new installer, it sends its Viewer ID with its next numbers. On the Admin page, **Computers and their keys**, its row shows a **Control** button. Click it on the admin's Mac: the Viewer opens, the person sees the request and clicks **Accept**, and the admin sees the screen.
+
+**Run it again** to update: the key and the computers' IDs stay, since they live in `/var/lib/ai-worker-viewer-server`. Keep that folder: with a new key, every installer has to be handed out again. After changing the board's name, run it with the new name and hand out the installers again too.
+
+**Turn it off.** `sudo bash viewer-server.sh --remove` stops both containers, deletes its ufw rules, takes `VIEWER_SERVER` and `VIEWER_KEY` out of `/etc/ai-worker.env` and restarts the webhook; the key is kept (add `--purge` to delete it). The installers handed out from then on no longer set up the Viewer; computers that have it keep it until it is uninstalled there.
+
+**Tried so far.** The script with stand-in `docker`, `ufw` and `systemctl` commands on a Mac: setup, the refusals, `--everywhere`, `--nets`, `--server-only`, the note on wide ranges, running again, and `--remove`. On 2026-12-07, on one production server that already ran the ID server and relay by hand: the key stayed the same, the old ufw rules were replaced by the script's, both containers ran and the webhook restarted. Not tried: IPv6 networks on a real server, and a staff computer reached through the relay from home.
 
 ## Releasing an update
 
