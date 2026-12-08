@@ -37,7 +37,7 @@ $SkillsDir = Join-Path $UserHome '.agents\skills'
 $SkillsSource = Join-Path $Here '..\skills'
 # skills that work in any of these tools; two more lean on Claude Code and stay out
 # các skill chạy được trong mọi công cụ này; còn hai skill dựa vào Claude Code nên không chép
-$PortableSkills = 'ai-cost-report browser-testing-with-devtools ce-noslop codebase-design commit-trail diagnosing-bugs domain-modeling draw-flow grilling handoff interview-me keep-lesson lesson-generator meeting-notes qa-site qa-test security-audit tdd ui-ux-pro-max write-paper write-patent write-spec wtf'
+$PortableSkills = 'ai-cost-report browser-testing-with-devtools ce-noslop codebase-design commit-trail diagnosing-bugs domain-modeling draw-flow grilling handoff interview-me keep-lesson lesson-generator meeting-notes prove-it qa-site qa-test security-audit tdd ui-ux-pro-max write-paper write-patent write-spec wtf'
 $Mark = 'ai-worker-hook'
 $TomlBegin = '# >>> ai-worker connector: added by connectors/install.ps1, removed by install.ps1 -Uninstall >>>'
 $TomlEnd = '# <<< ai-worker connector <<<'

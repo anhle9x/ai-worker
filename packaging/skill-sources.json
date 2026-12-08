@@ -98,6 +98,13 @@
       "path": "skills/ce-noslop",
       "commit": "89b2766b22daad0d4c10ca36f8a0ef68c8cc9c57",
       "pinned": "same content"
+    },
+    {
+      "skill": "prove-it",
+      "repo": "DeadInternetStudios/100x-engineer-skill",
+      "path": "standalone/prove-it",
+      "commit": "db57003588b2dd3804b77534eeb21252738b9e93",
+      "pinned": "same content"
     }
   ]
 }

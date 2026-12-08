@@ -36,7 +36,7 @@ HOOK="$DIR/ai-worker-hook.sh"
 SKILLS_DIR="$HOME/.agents/skills"
 # skills that work in any of these tools; make-skill, improve-codebase-architecture and session-retro lean on Claude Code and stay out
 # các skill chạy được trong mọi công cụ này; make-skill, improve-codebase-architecture và session-retro dựa vào Claude Code nên không chép
-PORTABLE_SKILLS="ai-cost-report browser-testing-with-devtools ce-noslop codebase-design commit-trail diagnosing-bugs domain-modeling draw-flow grilling handoff interview-me keep-lesson lesson-generator meeting-notes qa-site qa-test security-audit tdd ui-ux-pro-max write-paper write-patent write-spec wtf"
+PORTABLE_SKILLS="ai-cost-report browser-testing-with-devtools ce-noslop codebase-design commit-trail diagnosing-bugs domain-modeling draw-flow grilling handoff interview-me keep-lesson lesson-generator meeting-notes prove-it qa-site qa-test security-audit tdd ui-ux-pro-max write-paper write-patent write-spec wtf"
 MARK="ai-worker-hook"
 TOML_BEGIN="# >>> ai-worker connector: added by connectors/install.sh, removed by install.sh --uninstall >>>"
 TOML_END="# <<< ai-worker connector <<<"

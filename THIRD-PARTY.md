@@ -37,10 +37,12 @@ AI Worker Viewer is a separate program under the GNU AGPL-3.0, not under AI Work
 | `security-audit` | see `skills/SOURCES.md` | Cloudflare, Inc. | MIT, `LICENSE` in the folder |
 | the commit message check (`hooks/committrail.ts`, rewritten in TypeScript from `commit-trail.mjs`) | kennetvn/nextcore-skills | NextCore | MIT, `hooks/committrail.LICENSE` |
 | `wtf`, `ce-noslop` | EveryInc/compound-engineering-plugin | Every (Kieran Klaassen, Trevin Chow) | MIT, `LICENSE` in each folder |
+| three rules of `ce-noslop/references/patterns.vi.md` (written for this project; no text copied) | blader/humanizer | Siqi Chen | MIT |
 | `keep-lesson` (a short version written for this project, after `ce-compound`) | EveryInc/compound-engineering-plugin | Every (Kieran Klaassen, Trevin Chow) | MIT, `LICENSE` in the folder |
 | `session-retro` (a short version written for this project, after `ce-retro`) | EveryInc/compound-engineering-plugin | Every (Kieran Klaassen, Trevin Chow) | MIT, `LICENSE` in the folder |
 | `write-paper`, `write-patent` (written for this project, after its staged flow; no code or prompt copied) | google-research/paper-orchestra | Google LLC (Yiwen Song, Yale Song, Tomas Pfister, Jinsung Yoon) | The original is Apache-2.0; these skills are MIT |
 | `commit-trail` (the same rules as a skill, written for this project) | kennetvn/nextcore-skills | NextCore | MIT, `LICENSE` in the folder |
+| `prove-it` | DeadInternetStudios/100x-engineer-skill | Dead Internet Studios | MIT, `LICENSE` in the folder |
 
 ## Optional download, not included
 

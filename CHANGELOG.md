@@ -2,6 +2,14 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.72.0 - 2026-12-08
+
+### Added
+- **A new skill, `prove-it`, from DeadInternetStudios/100x-engineer-skill (MIT).** Before Claude says a job is done, fixed, working or passing, or before a commit or a pull request, it runs the smallest real check that could prove the claim wrong, after the last edit, shows the output, and ends with one sentence on what was checked and what was not. It goes to Codex, Cursor and Gemini CLI with the other portable skills. `commit-trail` still writes the commit message.
+
+### Changed
+- **`ce-noslop` now knows Vietnamese.** Before, on Vietnamese text it applied only its general tests. It now reads `references/patterns.vi.md`: 23 Vietnamese tells (stock phrases that claim a role or importance without naming it, adverb-plus-adjective padding, ready-made metaphors and conclusions, words translated from English AI prose, set-up openers and recap closers, assistant phrases), each with its fix, and three rules that keep it from over-editing: informal text such as chats and comments stays as written unless two different tells show, a sample of the writer's own text wins over every rule, and the forms of address and formality stay. The three rules follow blader/humanizer (MIT).
+
 ## 0.71.0 - 2026-12-08
 
 ### Changed
