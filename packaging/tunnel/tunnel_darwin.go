@@ -9,9 +9,9 @@ import (
 	"regexp"
 	"time"
 
+	"aiworker/tunnel/internal/core/conn"
+	"aiworker/tunnel/internal/core/tun"
 	"golang.org/x/sys/unix"
-	"golang.zx2c4.com/wireguard/conn"
-	"golang.zx2c4.com/wireguard/tun"
 )
 
 // macOS: a utun card; the encrypted packets are tied to the physical card with IP_BOUND_IF (bind_darwin.go), and follow it when the

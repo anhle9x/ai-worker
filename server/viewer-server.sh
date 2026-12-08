@@ -14,10 +14,10 @@
 #   sudo bash viewer-server.sh <tên của bảng> --server-only chạy máy chủ nhưng giữ nguyên bộ cài (không ghi dòng VIEWER_*)
 #   sudo bash viewer-server.sh --remove [--purge]           gỡ đi; --purge xoá cả khoá
 # See docs/INSTALL.md, "Remote support with AI Worker Viewer". Xem docs/INSTALL.vi.md, "Hỗ trợ từ xa bằng AI Worker Viewer".
-# The two programs (hbbs, the ID server, and hbbr, the relay) come from the open-source server image of the program the Viewer is built
-# from (THIRD-PARTY.md), pinned to one version and tagged ai-worker-viewer-server here.
-# Hai chương trình (hbbs, máy chủ ID, và hbbr, máy chủ chuyển tiếp) lấy từ ảnh máy chủ mã nguồn mở của chương trình mà Viewer dựng từ đó
-# (THIRD-PARTY.md), ghim một bản và gắn tên ai-worker-viewer-server ở đây.
+# The two programs (aiwv-id, the ID server, and aiwv-relay, the relay) are built here into the image ai-worker-viewer-server from
+# viewer-server/Dockerfile: the open-source server programs the Viewer works with (THIRD-PARTY.md), pinned by digest, only renamed.
+# Hai chương trình (aiwv-id, máy chủ ID, và aiwv-relay, máy chủ chuyển tiếp) được dựng tại đây thành ảnh ai-worker-viewer-server từ
+# viewer-server/Dockerfile: các chương trình máy chủ mã nguồn mở mà Viewer làm việc cùng (THIRD-PARTY.md), ghim theo mã băm, chỉ đổi tên.
 set -euo pipefail
 
 case "${AI_WORKER_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in
@@ -27,8 +27,9 @@ esac
 say() { if [ "$AI_WORKER_LANG" = vi ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi; }
 
 VERSION=1.1.16
-UPSTREAM_IMG="rustdesk/rustdesk-server:$VERSION"
-IMG="ai-worker-viewer-server:$VERSION"
+IMG_REPO=ai-worker-viewer-server
+IMG="$IMG_REPO:$VERSION"
+DOCKERFILE="$(cd "$(dirname "$0")" && pwd)/viewer-server/Dockerfile"
 DATA=${VIEWER_DATA:-/var/lib/ai-worker-viewer-server}
 ENV=${AI_WORKER_ENV:-/etc/ai-worker.env}
 ID_NAME=ai-worker-viewer-id
@@ -91,7 +92,10 @@ restart_webhook() {
 
 if [ "$MODE" = remove ]; then
   say "== Taking AI Worker Viewer's server away" "== Gỡ máy chủ của AI Worker Viewer"
-  command -v docker >/dev/null 2>&1 && docker rm -f "$ID_NAME" "$RELAY_NAME" >/dev/null 2>&1 || true
+  if command -v docker >/dev/null 2>&1; then
+    docker rm -f "$ID_NAME" "$RELAY_NAME" >/dev/null 2>&1 || true
+    docker image ls -q "$IMG_REPO" | sort -u | xargs -r docker image rm -f >/dev/null 2>&1 || true
+  fi
   remove_ufw_rules
   remove_env_lines
   restart_webhook
@@ -146,7 +150,11 @@ if [ "$EVERYWHERE" = 0 ]; then
   else
     NETS=$(sed -n 's/^OFFICE_NETS=//p' "$ENV" | tail -1 | nets_of)
   fi
-  [ -f /etc/wireguard/wg0.conf ] && NETS=$(printf '%s\n%s\n' "$NETS" "$TUNNEL_NET")
+  # Tunnel: the older WireGuard setup, or the Tunnel server
+  # Tunnel: kiểu WireGuard cũ, hoặc máy chủ Tunnel
+  if [ -f /etc/wireguard/wg0.conf ] || [ -f /etc/ai-worker-tunnel-server/server.conf ]; then
+    NETS=$(printf '%s\n%s\n' "$NETS" "$TUNNEL_NET")
+  fi
   NETS=$(printf '%s\n' "$NETS" | sed '/^$/d' | sort -u)
   if [ -z "$NETS" ]; then
     say "$ENV has no OFFICE_NETS and the server has no Tunnel, so there is no network to open the ports to. Add OFFICE_NETS (docs/INSTALL.md, \"Sending from outside the office\"), or run with --everywhere. Nothing changed." "$ENV chưa có OFFICE_NETS và máy chủ chưa có Tunnel, nên không có mạng nào để mở cổng. Hãy thêm OFFICE_NETS (docs/INSTALL.vi.md, \"Gửi từ ngoài văn phòng\"), hoặc chạy với --everywhere. Chưa sửa gì."
@@ -166,10 +174,32 @@ if [ "$SERVER_ONLY" = 0 ]; then
 fi
 
 say "== 1/4 The server image" "== 1/4 Ảnh máy chủ"
-if ! docker image inspect "$IMG" >/dev/null 2>&1; then
-  docker pull -q "$UPSTREAM_IMG" >/dev/null
-  docker image tag "$UPSTREAM_IMG" "$IMG"
-  docker image rm "$UPSTREAM_IMG" >/dev/null
+# built here, not downloaded ready-made, so nothing on the server carries the original program's name; built again only when
+# the Dockerfile changed (its SHA-256 is a label of the image), and the images it started from are taken away afterwards
+# dựng tại chỗ chứ không tải ảnh dựng sẵn, để trên máy chủ không còn gì mang tên chương trình gốc; chỉ dựng lại khi Dockerfile đổi
+# (mã SHA-256 của nó là một nhãn của ảnh), và các ảnh dùng để dựng được gỡ đi sau đó
+if [ ! -f "$DOCKERFILE" ]; then
+  say "$DOCKERFILE is missing: copy the whole server folder of AI Worker, not only this script. Nothing changed." "Thiếu $DOCKERFILE: hãy chép cả thư mục server của AI Worker, không chỉ script này. Chưa sửa gì."
+  exit 1
+fi
+RECIPE=$(sha256sum "$DOCKERFILE" | cut -d' ' -f1)
+OLD_ID=$(docker image inspect -f '{{.Id}}' "$IMG" 2>/dev/null || true)
+if [ "$(docker image inspect -f '{{index .Config.Labels "ai-worker-viewer.recipe"}}' "$IMG" 2>/dev/null || true)" != "$RECIPE" ]; then
+  say "  building $IMG (it downloads a few MB)" "  đang dựng $IMG (tải vài MB)"
+  BUILD_LOG=$(mktemp)
+  if ! docker build --pull --label "ai-worker-viewer.recipe=$RECIPE" -t "$IMG" - < "$DOCKERFILE" > "$BUILD_LOG" 2>&1; then
+    cat "$BUILD_LOG"
+    rm -f "$BUILD_LOG"
+    say "Could not build $IMG (the lines above say why). Nothing else changed." "Không dựng được $IMG (các dòng trên nói vì sao). Chưa sửa gì khác."
+    exit 1
+  fi
+  rm -f "$BUILD_LOG"
+  # the classic builder keeps the steps of the renaming stage as untagged images; BuildKit keeps them only in its build cache
+  # trình dựng cũ giữ các bước của bước đổi tên thành ảnh không tên; BuildKit chỉ giữ trong bộ nhớ đệm dựng của nó
+  docker image prune -f --filter label=ai-worker-viewer.stage=rename >/dev/null 2>&1 || true
+  for base in $(sed -n 's/^FROM \([^ ]*@sha256:[0-9a-f]*\).*/\1/p' "$DOCKERFILE"); do
+    docker image rm "$base" >/dev/null 2>&1 || true
+  done
 fi
 say "  $IMG" "  $IMG"
 
@@ -198,8 +228,14 @@ chmod 700 "$DATA"
 docker rm -f "$ID_NAME" "$RELAY_NAME" >/dev/null 2>&1 || true
 # -k _ makes both refuse a computer that does not hold the server's public key
 # -k _ khiến cả hai từ chối máy không có khoá công khai của máy chủ
-docker run -d --name "$RELAY_NAME" --network host --restart unless-stopped -v "$DATA:/root" "$IMG" hbbr -k _ >/dev/null
-docker run -d --name "$ID_NAME" --network host --restart unless-stopped -v "$DATA:/root" "$IMG" hbbs -r "$BOARD:21117" -k _ >/dev/null
+docker run -d --name "$RELAY_NAME" --network host --restart unless-stopped -v "$DATA:/root" "$IMG" aiwv-relay -k _ >/dev/null
+docker run -d --name "$ID_NAME" --network host --restart unless-stopped -v "$DATA:/root" "$IMG" aiwv-id -r "$BOARD:21117" -k _ >/dev/null
+# the image the containers ran on before, when it was built again (or was the earlier, downloaded one)
+# ảnh mà container chạy trước đó, khi ảnh vừa được dựng lại (hoặc là ảnh tải về của bản trước)
+NEW_ID=$(docker image inspect -f '{{.Id}}' "$IMG")
+if [ -n "$OLD_ID" ] && [ "$OLD_ID" != "$NEW_ID" ]; then
+  docker image rm "$OLD_ID" >/dev/null 2>&1 || true
+fi
 
 say "== 4/4 Checking" "== 4/4 Kiểm tra"
 KEY=""

@@ -5,19 +5,19 @@ import (
 	"os"
 	"strconv"
 
-	"golang.zx2c4.com/wireguard/conn"
-	"golang.zx2c4.com/wireguard/tun"
+	"aiworker/tunnel/internal/core/conn"
+	"aiworker/tunnel/internal/core/tun"
 )
 
 // Linux: a TUN card named aiw0. The library marks its encrypted packets (fwmark, SO_MARK); one rule sends every unmarked packet to a
 // table of our own that holds only the server's /32 through aiw0, so the encrypted packets themselves never enter the tunnel. This is
-// the way wg-quick does it, and it needs no watcher: the kernel picks the new card by itself when the network changes.
+// the way the library's own Linux scripts do it, and it needs no watcher: the kernel picks the new card by itself when the network changes.
 // Linux: một card TUN tên aiw0. Thư viện đánh dấu gói đã mã hoá (fwmark, SO_MARK); một luật đưa mọi gói không có dấu vào một bảng
-// riêng chỉ có /32 của máy chủ qua aiw0, nên chính gói đã mã hoá không bao giờ đi vào đường hầm. wg-quick làm đúng như vậy, và không
+// riêng chỉ có /32 của máy chủ qua aiw0, nên chính gói đã mã hoá không bao giờ đi vào đường hầm. Script Linux của chính thư viện làm đúng như vậy, và không
 // cần bộ theo dõi: khi đổi mạng, kernel tự chọn card mới.
 
-// one number for the mark, the table and (offset) the rule's priority; far from wg-quick's 51820
-// một số cho dấu, cho bảng và (cộng thêm) cho độ ưu tiên của luật; cách xa 51820 của wg-quick
+// one number for the mark, the table and (offset) the rule's priority; far from the 51820 those scripts use
+// một số cho dấu, cho bảng và (cộng thêm) cho độ ưu tiên của luật; cách xa số 51820 mà các script đó dùng
 const mark = 51871
 
 var deviceExtra = "fwmark=" + strconv.Itoa(mark) + "\n"
@@ -51,8 +51,8 @@ func (t *tunnel) configure(c *config) error {
 	if err := run("ip", "-4", "rule", "add", "not", "fwmark", table, "table", table, "priority", strconv.Itoa(mark-46000)); err != nil {
 		return err
 	}
-	// the answers come back on the physical card: with a strict reverse-path check they need the mark taken into account, as wg-quick sets
-	// câu trả lời quay về trên card vật lý: khi kernel kiểm đường ngược chặt, cần tính tới dấu, như wg-quick đặt
+	// the answers come back on the physical card: with a strict reverse-path check they need the mark taken into account, as those scripts set
+	// câu trả lời quay về trên card vật lý: khi kernel kiểm đường ngược chặt, cần tính tới dấu, như các script đó đặt
 	_ = os.WriteFile("/proc/sys/net/ipv4/conf/all/src_valid_mark", []byte("1"), 0o644)
 	t.phys = "kernel"
 	return nil

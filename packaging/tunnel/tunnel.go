@@ -9,8 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"golang.zx2c4.com/wireguard/conn"
-	"golang.zx2c4.com/wireguard/device"
+	"aiworker/tunnel/internal/core/conn"
+	"aiworker/tunnel/internal/core/device"
 )
 
 // tunnel is one running tunnel: the card, the library's device, the routes, and (on macOS) the watcher that follows network changes.

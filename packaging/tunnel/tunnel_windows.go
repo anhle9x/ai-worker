@@ -5,16 +5,16 @@ import (
 	"net"
 	"time"
 
+	"aiworker/tunnel/internal/core/conn"
+	"aiworker/tunnel/internal/core/tun"
 	"golang.org/x/sys/windows"
-	"golang.zx2c4.com/wireguard/conn"
-	"golang.zx2c4.com/wireguard/tun"
 )
 
 // Windows: a Wintun card named "AI Worker" (wintun.dll, the official signed driver, sits next to the program). The encrypted packets are
-// tied to the card the default route uses with the library's own BindSocketToInterface4 (IP_UNICAST_IF), as wireguard-windows does,
+// tied to the card the default route uses with the library's own BindSocketToInterface4 (IP_UNICAST_IF), as the library's own Windows client does,
 // and tied again when that card changes; address and route with netsh.
 // Windows: một card Wintun tên "AI Worker" (wintun.dll, driver chính thức đã ký, nằm cạnh chương trình). Gói đã mã hoá được buộc vào
-// card mà route mặc định đang dùng bằng chính BindSocketToInterface4 của thư viện (IP_UNICAST_IF), như wireguard-windows làm, và buộc
+// card mà route mặc định đang dùng bằng chính BindSocketToInterface4 của thư viện (IP_UNICAST_IF), như app Windows của chính thư viện làm, và buộc
 // lại khi card đó đổi; địa chỉ và route bằng netsh.
 
 const cardName = "AI Worker"

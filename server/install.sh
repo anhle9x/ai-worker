@@ -450,33 +450,113 @@ elif [ -f "$BOT_UNIT" ]; then
 else
   say "  Off (TELEGRAM_ASK=1 is not in $ENV): nothing to do." "  Đang tắt (không có TELEGRAM_ASK=1 trong $ENV): không có gì để làm."
 fi
-# Remote access (board/tunnel.py): when wg-phone.sh has set up wg0, a small root service applies the computers the board lets in to wg0,
-# only in 10.99.0.128 to .254, and writes the tunnel's state for the board. It keeps only CAP_NET_ADMIN (to change wg0) and
-# CAP_DAC_READ_SEARCH (to read the board's list), with no network. Without wg0 it is removed and remote access stays off on /admin.
-# Truy cập từ xa (board/tunnel.py): khi wg-phone.sh đã dựng wg0, một dịch vụ root nhỏ áp các máy mà bảng cho vào lên wg0, chỉ trong
-# 10.99.0.128 tới .254, và ghi trạng thái đường hầm cho bảng. Nó chỉ giữ CAP_NET_ADMIN (để sửa wg0) và CAP_DAC_READ_SEARCH (để đọc
-# danh sách của bảng), không có mạng. Không có wg0 thì dịch vụ bị gỡ và truy cập từ xa trên /admin vẫn tắt.
+# Tunnel (board/tunnel.py): the server's end of the tunnel is AI Worker's own program, run by the service ai-worker-tunnel-server
+# (tunnel-server.sh sets it up; a user of its own with only CAP_NET_ADMIN). It reads the computers the board lets in, only 10.99.0.128 to
+# .254, and writes the tunnel's state for the board. Each run puts the program of this copy of server/ (tunnel-bin/) in place.
+# A server set up before 0.71.0 (a kernel card from /etc/wireguard/wg0.conf, and the root service ai-worker-tunnel-peers) is moved to it
+# here by itself, with the same key and port, apart from this session, and goes back by itself if the program does not come up.
+# Tunnel (board/tunnel.py): đầu máy chủ của đường hầm là chương trình của chính AI Worker, do dịch vụ ai-worker-tunnel-server chạy
+# (tunnel-server.sh dựng; người dùng riêng chỉ có CAP_NET_ADMIN). Nó đọc các máy mà bảng cho vào, chỉ 10.99.0.128 tới .254, và ghi trạng
+# thái đường hầm cho bảng. Mỗi lần chạy đặt chương trình của bản server/ này (tunnel-bin/) vào chỗ.
+# Máy chủ dựng trước 0.71.0 (một card kernel từ /etc/wireguard/wg0.conf, và dịch vụ root ai-worker-tunnel-peers) được tự chuyển sang nó
+# ở đây, giữ khoá và cổng, tách khỏi phiên này, và tự quay lại nếu chương trình không lên.
 step
 say "Setting up Tunnel…" "Đang cài Tunnel…"
-PEERS_UNIT=/etc/systemd/system/ai-worker-wg-peers
-PEERS_BIN=/usr/local/lib/ai-worker/wg-peers.sh
-if [ -f /etc/wireguard/wg0.conf ] && command -v wg >/dev/null && [ -f wg-peers.sh ]; then
+TUNNEL_CONF=/etc/ai-worker-tunnel-server/server.conf
+LEGACY_CONF=/etc/wireguard/wg0.conf
+TUNNEL_HELD=/var/lib/ai-worker-tunnel-server/held
+TUNNEL_STATUS_NEW=/run/ai-worker-tunnel-server/status
+# before 0.71.0 the root service was ai-worker-wg-peers, run from wg-peers.sh, writing to /run/ai-worker-wg: take it away once. The peers it
+# put on the card stay there, and the service below takes them over at once, so the tunnel never drops.
+# trước 0.71.0 dịch vụ root tên ai-worker-wg-peers, chạy wg-peers.sh, ghi vào /run/ai-worker-wg: gỡ một lần. Các peer nó đã đặt lên card
+# vẫn ở đó, và dịch vụ bên dưới nhận lại ngay, nên đường hầm không bị rớt.
+OLD_PEERS_UNIT=/etc/systemd/system/ai-worker-wg-peers
+if [ -f "$OLD_PEERS_UNIT.service" ] || [ -f /usr/local/lib/ai-worker/wg-peers.sh ]; then
+  systemctl disable --now ai-worker-wg-peers.path ai-worker-wg-peers.timer >/dev/null 2>&1 || true
+  systemctl stop ai-worker-wg-peers.service >/dev/null 2>&1 || true
+  rm -f "$OLD_PEERS_UNIT.service" "$OLD_PEERS_UNIT.path" "$OLD_PEERS_UNIT.timer" /usr/local/lib/ai-worker/wg-peers.sh
+  rm -rf /run/ai-worker-wg
+  systemctl daemon-reload
+  say "  The Tunnel service has a new name: the old one is removed." "  Dịch vụ Tunnel đổi tên: đã gỡ dịch vụ cũ."
+fi
+# the board reads the state where the Tunnel server writes it (and finds the older place by itself while a server still runs the older
+# setup); a line copied from an older ai-worker.env.example is moved along
+# bảng đọc trạng thái ở chỗ máy chủ Tunnel ghi (và tự tìm chỗ cũ khi máy chủ còn chạy cách dựng cũ); dòng chép từ ai-worker.env.example
+# cũ được đổi theo
+if grep -qxE 'TUNNEL_STATUS=/run/ai-worker-(wg|tunnel-peers)/status' "$ENV" 2>/dev/null; then
+  sed -i -E "s#^TUNNEL_STATUS=/run/ai-worker-(wg|tunnel-peers)/status\$#TUNNEL_STATUS=$TUNNEL_STATUS_NEW#" "$ENV"
+  restart_webhook
+fi
+# the firewall rule for the tunnel's port, opened before 0.71.0 with an older note: the same rule again with the new note, which ufw takes
+# as an update; the port stays open throughout
+# luật tường lửa cho cổng đường hầm, mở trước 0.71.0 với ghi chú cũ: thêm lại đúng luật đó với ghi chú mới, ufw coi là cập nhật; cổng mở suốt
+if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '# wireguard admin phone'; then
+  TUNNEL_PORT=$(sed -n 's/^ListenPort *= *\([0-9]*\).*/\1/p' "$TUNNEL_CONF" "$LEGACY_CONF" 2>/dev/null | head -1)
+  ufw allow "${TUNNEL_PORT:-51820}/udp" comment 'ai-worker tunnel' >/dev/null 2>&1 || true
+  if ufw status 2>/dev/null | grep -q '# wireguard admin phone'; then
+    say "  The firewall note of the tunnel port is unchanged (old ufw): rename it by hand if you want." "  Ghi chú tường lửa của cổng đường hầm chưa đổi (ufw cũ): muốn thì đổi tay."
+  fi
+fi
+# the board's list: its folder and file for the board's user, readable by its group, which the Tunnel server's user is in
+# danh sách của bảng: thư mục và file thuộc người dùng của bảng, nhóm của nó đọc được, người dùng của máy chủ Tunnel ở trong nhóm đó
+install -d -m 0750 -o ai-worker -g ai-worker "$APP_DIR/data/tunnel"
+if [ -f "$APP_DIR/data/tunnel/peers" ]; then chmod 640 "$APP_DIR/data/tunnel/peers"; fi
+tunnel_program_here() {
+  case "$(uname -m)" in
+    x86_64|amd64) [ -f tunnel-bin/aiw-tunnel-linux-amd64 ] ;;
+    aarch64|arm64) [ -f tunnel-bin/aiw-tunnel-linux-arm64 ] ;;
+    *) false ;;
+  esac
+}
+if [ -f "$TUNNEL_CONF" ]; then
+  if bash tunnel-server.sh --update-service; then
+    say "✔ Tunnel is ready: add computers on the Admin page. Caddy must let 10.99.0.0/24 in, see docs/INSTALL.md." "✔ Tunnel đã sẵn sàng: thêm máy ở trang Quản trị. Caddy cần cho 10.99.0.0/24 vào, xem docs/INSTALL.vi.md."
+  else
+    say "✘ Tunnel did not start: see 'journalctl -u ai-worker-tunnel-server'" "✘ Tunnel chưa chạy: xem 'journalctl -u ai-worker-tunnel-server'"
+  fi
+elif [ -f "$LEGACY_CONF" ] && [ -f tunnel-server.sh ] && tunnel_program_here && [ ! -f "$TUNNEL_HELD" ]; then
+  # apart from this session (systemd-run): when this SSH session itself goes through the tunnel, it freezes for the seconds of the
+  # switch, and the switch, or its way back, goes on to the end whatever happens to the session
+  # tách khỏi phiên này (systemd-run): khi chính phiên SSH này đi qua đường hầm, nó đứng khoảng 15 giây lúc chuyển, và việc chuyển, hay việc
+  # quay lại, vẫn chạy tới cùng dù phiên có ra sao
+  say "  Tunnel moves to AI Worker's own server program now: same key, same port, the phones and computers need nothing. The tunnel drops for about 15 seconds while each device connects again; if this SSH session goes through Tunnel it may freeze meanwhile, and the switch goes on by itself either way." "  Tunnel chuyển sang chương trình máy chủ của chính AI Worker ngay bây giờ: giữ khoá, giữ cổng, điện thoại và máy tính không phải làm gì. Đường hầm rớt khoảng 15 giây trong lúc từng thiết bị nối lại; nếu phiên SSH này đi qua Tunnel, nó có thể đứng trong lúc đó, và việc chuyển vẫn tự chạy tới cùng."
+  install -d -m 0700 /var/lib/ai-worker-tunnel-server
+  SWITCH_LOG=/var/lib/ai-worker-tunnel-server/switch.log
+  : > "$SWITCH_LOG"
+  SWITCH_OK=0
+  if systemd-run --wait --collect --quiet --unit="ai-worker-tunnel-switch-$$" -E AI_WORKER_LANG="$AI_WORKER_LANG" -E AIW_TUNNEL_LOG="$SWITCH_LOG" \
+       ${AIW_TUNNEL_SWITCH_WAIT:+-E AIW_TUNNEL_SWITCH_WAIT="$AIW_TUNNEL_SWITCH_WAIT"} bash "$PWD/tunnel-server.sh" --migrate; then
+    SWITCH_OK=1
+  fi
+  sed 's/^/  /' "$SWITCH_LOG"
+  if [ "$SWITCH_OK" = 1 ]; then
+    say "✔ Tunnel is ready on the new program. Caddy must let 10.99.0.0/24 in, see docs/INSTALL.md." "✔ Tunnel đã sẵn sàng trên chương trình mới. Caddy cần cho 10.99.0.0/24 vào, xem docs/INSTALL.vi.md."
+  else
+    say "✘ Tunnel stays on the older setup (see above); install.sh will not try again by itself. Log: $SWITCH_LOG" "✘ Tunnel vẫn ở cách dựng cũ (xem phía trên); install.sh sẽ không tự thử lại. Nhật ký: $SWITCH_LOG"
+  fi
+fi
+# A server still on the older setup (no program in this copy of server/, or a switch held back): its root service is kept as it was.
+# It keeps only CAP_NET_ADMIN (to change the card) and CAP_DAC_READ_SEARCH (to read the board's list), with no network.
+# Máy chủ còn ở cách dựng cũ (bản server/ này chưa có chương trình, hoặc việc chuyển đang bị giữ lại): dịch vụ root của nó giữ như cũ.
+# Nó chỉ giữ CAP_NET_ADMIN (để sửa card) và CAP_DAC_READ_SEARCH (để đọc danh sách của bảng), không có mạng.
+PEERS_UNIT=/etc/systemd/system/ai-worker-tunnel-peers
+PEERS_BIN=/usr/local/lib/ai-worker/tunnel-peers.sh
+if [ ! -f "$TUNNEL_CONF" ] && [ -f "$LEGACY_CONF" ] && command -v wg >/dev/null && [ -f tunnel-peers.sh ]; then
   # out of $APP_DIR, owned by root: the board's own user can change nothing the root service runs
   # nằm ngoài $APP_DIR, thuộc root: người dùng của bảng không sửa được gì mà dịch vụ root chạy
   install -d -m 0755 /usr/local/lib/ai-worker
-  install -m 0755 -o root -g root wg-peers.sh "$PEERS_BIN"
-  install -d -m 0750 -o ai-worker -g ai-worker "$APP_DIR/data/tunnel"
+  install -m 0755 -o root -g root tunnel-peers.sh "$PEERS_BIN"
   cat > "$PEERS_UNIT.service" <<UNIT
 [Unit]
-Description=AI Worker Tunnel: apply the board's computers to wg0
+Description=AI Worker Tunnel (older setup): apply the board's computers to the tunnel card
 After=wg-quick@wg0.service
 Requisite=wg-quick@wg0.service
 
 [Service]
 Type=oneshot
-Environment=WG_PEERS_FILE=$APP_DIR/data/tunnel/peers WG_STATUS_DIR=/run/ai-worker-wg
+Environment=TUNNEL_PEERS_FILE=$APP_DIR/data/tunnel/peers TUNNEL_STATUS_DIR=/run/ai-worker-tunnel-peers
 ExecStart=$PEERS_BIN
-RuntimeDirectory=ai-worker-wg
+RuntimeDirectory=ai-worker-tunnel-peers
 RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_READ_SEARCH
@@ -492,7 +572,7 @@ RestrictAddressFamilies=AF_NETLINK AF_UNIX
 UNIT
   cat > "$PEERS_UNIT.path" <<UNIT
 [Unit]
-Description=AI Worker Tunnel: the board's list changed
+Description=AI Worker Tunnel (older setup): the board's list changed
 
 [Path]
 PathChanged=$APP_DIR/data/tunnel/peers
@@ -502,7 +582,7 @@ WantedBy=multi-user.target
 UNIT
   cat > "$PEERS_UNIT.timer" <<UNIT
 [Unit]
-Description=AI Worker Tunnel: each minute, and after wg0 starts
+Description=AI Worker Tunnel (older setup): each minute, and after the tunnel card starts
 
 [Timer]
 OnBootSec=30
@@ -512,20 +592,25 @@ OnUnitActiveSec=60
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload
-  systemctl enable --now ai-worker-wg-peers.path ai-worker-wg-peers.timer >/dev/null 2>&1
-  systemctl start ai-worker-wg-peers.service || true
-  if [ -s /run/ai-worker-wg/status ]; then
-    say "✔ Tunnel is ready: add computers on the Admin page. Caddy must let 10.99.0.0/24 in, see docs/INSTALL.md." "✔ Tunnel đã sẵn sàng: thêm máy ở trang Quản trị. Caddy cần cho 10.99.0.0/24 vào, xem docs/INSTALL.vi.md."
+  systemctl enable --now ai-worker-tunnel-peers.path ai-worker-tunnel-peers.timer >/dev/null 2>&1
+  systemctl start ai-worker-tunnel-peers.service || true
+  if [ -s /run/ai-worker-tunnel-peers/status ]; then
+    say "✔ Tunnel is ready (older setup): add computers on the Admin page. Caddy must let 10.99.0.0/24 in, see docs/INSTALL.md." "✔ Tunnel đã sẵn sàng (cách dựng cũ): thêm máy ở trang Quản trị. Caddy cần cho 10.99.0.0/24 vào, xem docs/INSTALL.vi.md."
   else
-    say "✘ Tunnel did not start: see 'journalctl -u ai-worker-wg-peers'" "✘ Tunnel chưa chạy: xem 'journalctl -u ai-worker-wg-peers'"
+    say "✘ Tunnel did not start: see 'journalctl -u ai-worker-tunnel-peers'" "✘ Tunnel chưa chạy: xem 'journalctl -u ai-worker-tunnel-peers'"
   fi
-elif [ -f "$PEERS_UNIT.service" ]; then
-  systemctl disable --now ai-worker-wg-peers.path ai-worker-wg-peers.timer >/dev/null 2>&1 || true
+  if [ -f "$TUNNEL_HELD" ]; then
+    say "  An earlier switch to the Tunnel server program was undone ($(cat "$TUNNEL_HELD")): the older setup stays. To switch again: sudo bash tunnel-server.sh --migrate" "  Một lần chuyển sang chương trình máy chủ Tunnel trước đây đã được hoàn lại ($(cat "$TUNNEL_HELD")): giữ cách dựng cũ. Muốn chuyển lại: sudo bash tunnel-server.sh --migrate"
+  elif ! tunnel_program_here; then
+    say "  To move to AI Worker's own Tunnel server program, put it in server/tunnel-bin/ (sh packaging/build-tunnel-server.sh, or the files of your version from the project's Releases page on GitHub) and run install.sh again." "  Muốn chuyển sang chương trình máy chủ Tunnel của chính AI Worker, đặt nó vào server/tunnel-bin/ (sh packaging/build-tunnel-server.sh, hoặc các file của phiên bản bạn dùng ở trang Releases của dự án trên GitHub) rồi chạy lại install.sh."
+  fi
+elif [ ! -f "$TUNNEL_CONF" ] && [ -f "$PEERS_UNIT.service" ] && [ ! -f "$LEGACY_CONF" ]; then
+  systemctl disable --now ai-worker-tunnel-peers.path ai-worker-tunnel-peers.timer >/dev/null 2>&1 || true
   rm -f "$PEERS_UNIT.service" "$PEERS_UNIT.path" "$PEERS_UNIT.timer" "$PEERS_BIN"
   systemctl daemon-reload
-  say "  No wg0 any more: the Tunnel service is removed." "  Không còn wg0: dịch vụ Tunnel đã bị gỡ."
-else
-  say "  Off (no tunnel: set one up with wg-phone.sh first)." "  Đang tắt (chưa có đường hầm: dựng bằng wg-phone.sh trước)."
+  say "  No tunnel card any more: the Tunnel service is removed." "  Không còn card đường hầm: dịch vụ Tunnel đã bị gỡ."
+elif [ ! -f "$TUNNEL_CONF" ] && [ ! -f "$LEGACY_CONF" ]; then
+  say "  Off (no tunnel: set one up with tunnel-server.sh first)." "  Đang tắt (chưa có đường hầm: dựng bằng tunnel-server.sh trước)."
 fi
 # The Go receiver, when install-receiver.sh set it up: it takes the program of this copy of server/ too. Nothing otherwise.
 # Bộ nhận Go, khi install-receiver.sh đã cài nó: nó cũng nhận file chạy của bản server/ này. Không thì không làm gì.

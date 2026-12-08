@@ -1,10 +1,10 @@
 // An AI Worker tunnel for macOS: only the board server's own IP goes through it, so /admin opens from any network.
 // Đường hầm AI Worker cho macOS: chỉ IP của chính máy chủ bảng đi qua nó, nên /admin mở được từ mọi mạng.
 //
-// The protocol and the cryptography are the official wireguard-go library, pinned in go.mod and not modified.
+// The protocol and the cryptography come from an open-source library (LICENSES.txt), pinned in go.mod and not modified.
 // This program reads a config, opens a utun card, hands the keys to the library over its UAPI text,
 // adds one route for the server's IP, and removes both when it stops.
-// Giao thức và mã hoá là thư viện wireguard-go chính thức, ghim trong go.mod, không sửa.
+// Giao thức và mã hoá lấy từ một thư viện mã nguồn mở (LICENSES.txt), ghim trong go.mod, không sửa.
 // Chương trình này đọc cấu hình, mở một card utun, đưa khoá cho thư viện qua chuỗi UAPI của nó,
 // thêm một route cho IP của máy chủ, và gỡ cả hai khi dừng.
 //
@@ -13,8 +13,17 @@
 //	aiw-tunnel serve <config>       the background service (LaunchDaemon), switched on and off over a local socket
 //	aiw-tunnel on | off | status    talk to that service (an admin of this Mac, or root)
 //	aiw-tunnel pubkey               the service makes its key the first time and prints the public half
-//	aiw-tunnel setup < lines        give the service the Address and [Peer] lines wg-phone.sh printed
+//	aiw-tunnel setup < lines        give the service the Address and [Peer] lines tunnel-server.sh printed
 //	aiw-tunnel enroll <board> < invite   join with a one-time invite from /admin, then switch on
+//
+// On the board server (Linux), run by tunnel-server.sh and the ai-worker-tunnel-server service:
+// Trên máy chủ bảng (Linux), do tunnel-server.sh và dịch vụ ai-worker-tunnel-server chạy:
+//
+//	aiw-tunnel server <folder>               the server's end of the tunnel (server_linux.go), until stopped
+//	aiw-tunnel server-check <folder> [file]  read the folder as the service would (file: a devices.conf to try instead), print the facts
+//	aiw-tunnel server-show <folder>          each admin device with its last handshake
+//	aiw-tunnel genkey                        print a new private key
+//	aiw-tunnel pubkey - < private key        print the public key of a private key read on stdin
 package main
 
 import (
@@ -28,6 +37,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -68,10 +78,42 @@ func main() {
 		}
 	case len(os.Args) == 2 && os.Args[1] == "version":
 		fmt.Println(version)
+	case len(os.Args) == 3 && os.Args[1] == "server":
+		err = runServer(os.Args[2])
+	case (len(os.Args) == 3 || len(os.Args) == 4) && os.Args[1] == "server-check":
+		devices := ""
+		if len(os.Args) == 4 {
+			devices = os.Args[3]
+		}
+		err = serverCheck(os.Args[2], devices, os.Stdout)
+	case len(os.Args) == 3 && os.Args[1] == "server-show":
+		dir := os.Getenv("AIW_TUNNEL_STATUS_DIR")
+		if dir == "" {
+			dir = defaultStatusDir
+		}
+		err = serverShow(os.Args[2], filepath.Join(dir, "status"), time.Now().Unix(), os.Stdout)
+	case len(os.Args) == 2 && os.Args[1] == "genkey":
+		// for a phone's keys and the server's own, in place of other tools; printed for a pipe, never for a file left behind
+		// cho khoá của điện thoại và của chính máy chủ, thay cho công cụ khác; in ra cho một đường ống, không để lại file nào
+		var priv []byte
+		if priv, err = newPrivateKey(); err == nil {
+			fmt.Println(base64.StdEncoding.EncodeToString(priv))
+		}
+	case len(os.Args) == 3 && os.Args[1] == "pubkey" && os.Args[2] == "-":
+		var in []byte
+		if in, err = io.ReadAll(io.LimitReader(os.Stdin, 256)); err == nil {
+			var priv []byte
+			if priv, err = decodeKey(strings.TrimSpace(string(in))); err == nil {
+				var pub string
+				if pub, err = publicOf(priv); err == nil {
+					fmt.Println(pub)
+				}
+			}
+		}
 	case len(os.Args) == 2 && (os.Args[1] == "on" || os.Args[1] == "off" || os.Args[1] == "status" || os.Args[1] == "pubkey" || os.Args[1] == "setup"):
 		var body []byte
 		if os.Args[1] == "setup" {
-			// the lines wg-phone.sh printed, pasted or piped in / các dòng wg-phone.sh in ra, dán hoặc đưa vào qua ống
+			// the lines tunnel-server.sh printed, pasted or piped in / các dòng tunnel-server.sh in ra, dán hoặc đưa vào qua ống
 			if body, err = io.ReadAll(io.LimitReader(os.Stdin, 16<<10)); err != nil {
 				break
 			}
@@ -82,7 +124,7 @@ func main() {
 			fmt.Println(reply)
 		}
 	default:
-		fmt.Fprintln(os.Stderr, "Usage: aiw-tunnel init <config> | sudo aiw-tunnel up <config> | aiw-tunnel serve <config> | aiw-tunnel on|off|status|pubkey|version | aiw-tunnel setup < lines from the server | aiw-tunnel enroll <board address> < invite")
+		fmt.Fprintln(os.Stderr, "Usage: aiw-tunnel init <config> | sudo aiw-tunnel up <config> | aiw-tunnel serve <config> | aiw-tunnel on|off|status|pubkey|version | aiw-tunnel setup < lines from the server | aiw-tunnel enroll <board address> < invite | aiw-tunnel server <folder> | aiw-tunnel server-check <folder> [devices file] | aiw-tunnel server-show <folder> | aiw-tunnel genkey | aiw-tunnel pubkey - < private key")
 		os.Exit(2)
 	}
 	if err != nil {
@@ -116,7 +158,7 @@ func initKey(path string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println("Public key (paste it into wg-phone.sh --add ... --key):")
+	fmt.Println("Public key (paste it into tunnel-server.sh --add ... --key):")
 	fmt.Println(pub)
 	return nil
 }
@@ -185,7 +227,7 @@ func parse(path string) (*config, error) {
 		return nil, err
 	}
 	if c.privateKey == "" || !c.address.IsValid() || c.peerKey == "" || c.endpoint == "" || len(c.allowed) == 0 {
-		return nil, errors.New("Not set up yet: add this computer on the Admin page, Remote access.")
+		return nil, errors.New("Not set up yet: ask an admin to click Turn Tunnel on for this computer on the Admin page.")
 	}
 	return c, nil
 }

@@ -1034,7 +1034,7 @@
     }
     const r = snapshot.tunnel
     if (r) {
-      if (!r.ready && r.devices.length) p.append(o('div', 'qt-hint', tx('Tunnel is not running on the server: set it up with wg-phone.sh, then run install.sh again.')))
+      if (!r.ready && r.devices.length) p.append(o('div', 'qt-hint', tx('Tunnel is not running on the server: set it up with tunnel-server.sh, then run install.sh again.')))
       if (tunnelCode) p.append(o('div', 'qt-hint', tx('If {name} does not connect, on that computer choose Enter Tunnel code in the AI Worker menu and paste: {code}', tunnelCode)))
       // a computer in Tunnel whose menu bar row is gone (from before unpairing turned Tunnel off too): only a way out
       // máy trong Tunnel mà dòng thanh menu đã mất (từ trước khi gỡ ghép tự tắt Tunnel): chỉ còn đường gỡ ra
@@ -1443,15 +1443,15 @@
   function menubarPart(p) {
     part(p, tx('Menu bar icon'), tx('For admins and managers: who is waiting for an answer, without opening the board. On Mac and Ubuntu it brings Tunnel too, off until an admin turns it on for that computer in Paired devices and keys.'))
     const row = o('div', 'qt-row')
-    // one button per system with its one installer; a system that also has remote access gets a drop-down, the app first.
+    // one button per system with its one installer; a system that also has Tunnel gets a drop-down, the app first.
     // The old .zip installers are offered only on a server that has no .dmg or .msi (the routes stay for older servers' links)
-    // mỗi hệ điều hành một nút với đúng một bộ cài; hệ có thêm truy cập từ xa thì thành menu xổ xuống, app đứng đầu.
+    // mỗi hệ điều hành một nút với đúng một bộ cài; hệ có thêm Tunnel thì thành menu xổ xuống, app đứng đầu.
     // Bộ cài .zip cũ chỉ hiện khi máy chủ không có .dmg hay .msi (đường tải vẫn giữ cho liên kết của máy chủ cũ)
     const mac = [], windows = []
     // the built macOS app as a disk image when the server has one (drag it into Applications), else the .zip
     // app macOS đã đóng gói dạng ổ đĩa ảo khi máy chủ có (kéo vào Applications), không thì gói .zip
-    // the app and remote access in one installer (packaging/tunnel/build-pkg.sh) when the server has it; else the app alone, then the tunnel
-    // app và truy cập từ xa trong một bộ cài (packaging/tunnel/build-pkg.sh) khi máy chủ có; không thì app riêng, rồi tới đường hầm
+    // the app and Tunnel in one installer (packaging/tunnel/build-pkg.sh) when the server has it; else the app alone, then the tunnel
+    // app và Tunnel trong một bộ cài (packaging/tunnel/build-pkg.sh) khi máy chủ có; không thì app riêng, rồi tới đường hầm
     if (snapshot.menubarMacPkg) mac.push(['AI-Worker.pkg', '/install/AI-Worker.pkg', 'AI-Worker.pkg'])
     else {
       if (snapshot.menubarDmg) mac.push(['AI-Worker.dmg', '/menubar/install-mac.dmg', 'AI-Worker.dmg'])
@@ -1462,9 +1462,9 @@
     // Windows: gói AI Worker.msi khi máy chủ có; chỉ khi không có mới dùng gói .zip cũ (file .bat)
     if (snapshot.menubarMsi) windows.push(['AI-Worker.msi', '/menubar/install-windows.msi', 'AI-Worker.msi'])
     else windows.push(['AI-Worker-windows.zip', '/menubar/install-windows.zip', 'AI-Worker-windows.zip'])
-    // Ubuntu: the icon with remote access, one package for each architecture the server has a tunnel for (packaging/tunnel/build-deb.py);
+    // Ubuntu: the icon with Tunnel, one package for each architecture the server has a tunnel for (packaging/tunnel/build-deb.py);
     // without one, the icon alone
-    // Ubuntu: biểu tượng kèm truy cập từ xa, mỗi kiến trúc máy chủ có đường hầm một gói (packaging/tunnel/build-deb.py); không có thì
+    // Ubuntu: biểu tượng kèm Tunnel, mỗi kiến trúc máy chủ có đường hầm một gói (packaging/tunnel/build-deb.py); không có thì
     // chỉ biểu tượng
     const archName = { amd64: tx('Intel or AMD computer'), arm64: tx('ARM computer') }
     const ubuntu = (snapshot.menubarTunnelDeb || []).map(arch => [archName[arch] + ' (' + arch + ')', '/install/ai-worker_' + arch + '.deb', 'ai-worker_' + arch + '.deb'])

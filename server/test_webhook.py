@@ -353,8 +353,8 @@ class ViaHttp(unittest.TestCase):
                                        headers={"Cookie": "session=tok-adm", "X-Forwarded-For": ip, "X-AiWorker-Away": "1"})
             with urllib.request.urlopen(r) as x:
                 return json.loads(x.read())["computerKeys"]
-        # through the tunnel: outside the office on purpose, and the page says it is Remote access
-        # qua đường hầm: ở ngoài văn phòng một cách cố ý, và trang nói đó là Truy cập từ xa
+        # through the tunnel: outside the office on purpose, and the page says it is Tunnel
+        # qua đường hầm: ở ngoài văn phòng một cách cố ý, và trang nói đó là Tunnel
         self.assertEqual((keys("10.99.0.130")["viewerAway"], keys("10.99.0.130")["viewerTunnel"]), (True, True))
         self.assertFalse(keys("198.51.100.9")["viewerTunnel"])
 
@@ -1696,8 +1696,11 @@ class RemoteAccess(unittest.TestCase):
         cls.mine, cls.mine_token = stores.TV.create({"name": "Menu bar · adm", "approvedBy": "adm", "owner": "adm", "ip": IP_PUBLIC, "device": "AIWorkerApp/1 menubar"}, time.time())
         cls.other, cls.other_token = stores.TV.create({"name": "Menu bar · adm2", "approvedBy": "adm2", "owner": "adm2", "ip": IP_PUBLIC, "device": "menubar"}, time.time())
         cls.dir = tempfile.mkdtemp()
-        cls.old = (settings.TUNNEL_STATUS, settings.DATA_DIR, tunnel.board_ip)
+        cls.old = (settings.TUNNEL_STATUS, settings.DATA_DIR, tunnel.board_ip, tunnel.STATUS_PLACES)
         settings.TUNNEL_STATUS, settings.DATA_DIR = os.path.join(cls.dir, "status"), cls.dir
+        # the other place the board looks at: the older setup's, here in the test's own folder
+        # chỗ còn lại bảng xem: chỗ của cách dựng cũ, ở đây nằm trong thư mục riêng của bài thử
+        tunnel.STATUS_PLACES = (os.path.join(cls.dir, "status"), os.path.join(cls.dir, "status-older"))
         tunnel.board_ip = lambda host: "203.0.113.10"
         cls.server = w.ThreadingHTTPServer(("127.0.0.1", 0), w.Handler)
         cls.port = cls.server.server_address[1]
@@ -1708,7 +1711,7 @@ class RemoteAccess(unittest.TestCase):
     def tearDownClass(cls):
         cls.server.shutdown()
         cls.server.server_close()
-        settings.TUNNEL_STATUS, settings.DATA_DIR, cls.tunnel.board_ip = cls.old
+        settings.TUNNEL_STATUS, settings.DATA_DIR, cls.tunnel.board_ip, cls.tunnel.STATUS_PLACES = cls.old
 
     def setUp(self):
         security.BOT.__init__()
@@ -1861,6 +1864,22 @@ class RemoteAccess(unittest.TestCase):
                 self.assertEqual(self.call("POST", "/tunnel/enroll", None, {"code": code, "publicKey": self.MAC_PUBLIC})[0], 404)
                 self.assertNotIn("tunnelInvite", self.call("GET", "/mini/state", self.mine_token)[1])
                 self.assertEqual(self.invite()[0], 400)
+
+    def test_status_found_at_the_older_place(self):
+        # a server switched back to the setup from before 0.71.0 (or not switched yet): its status is at the older place, and the board
+        # takes it there without a change to TUNNEL_STATUS; a stale one there counts for nothing
+        # máy chủ quay lại cách dựng trước 0.71.0 (hoặc chưa chuyển): trạng thái của nó ở chỗ cũ, và bảng nhận ở đó mà không phải sửa
+        # TUNNEL_STATUS; trạng thái cũ ở đó không tính
+        self.running(False)
+        older = self.tunnel.STATUS_PLACES[1]
+        try:
+            for at, ready in ((time.time() - 3600, False), (time.time(), True)):
+                with open(older, "w") as f:
+                    json.dump({"publicKey": self.SERVER_PUBLIC, "port": 51820, "at": at, "handshakes": {}}, f)
+                self.assertEqual(self.tunnel.ready(time.time()), ready)
+            self.assertEqual(self.invite()[0], 200)
+        finally:
+            os.remove(older)
 
     def test_full_and_limited(self):
         keys = [base64.b64encode(bytes([i]) * 32).decode() for i in range(1, self.tunnel.MAX_DEVICES + 1)]

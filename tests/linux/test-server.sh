@@ -147,7 +147,29 @@ check 'turned off: the path is gone' '[ "$(bot_path "$ASK_KEY")" = 404 ]'
 check 'it says where the token still is' 'grep -q "$BOT_ENV" /tmp/server-ask.txt && [ -f $BOT_ENV ]'
 check 'the webhook is still active' '[ "$(systemctl is-active $SERVICE)" = active ]'
 
-rm -f /tmp/server-first.txt /tmp/server-second.txt /tmp/server-ask.txt
+echo '== S6 a server from before 0.71.0: the Tunnel service under its old name'
+# what an older install.sh left: the old unit, its program, its state folder, and the old status line in the settings
+# những gì install.sh cũ để lại: unit cũ, chương trình của nó, thư mục trạng thái, và dòng trạng thái cũ trong cấu hình
+OLD=/etc/systemd/system/ai-worker-wg-peers
+printf '[Unit]\nDescription=old\n[Service]\nType=oneshot\nExecStart=/bin/true\n' > "$OLD.service"
+printf '[Unit]\nDescription=old\n[Timer]\nOnUnitActiveSec=60\n[Install]\nWantedBy=timers.target\n' > "$OLD.timer"
+install -d /usr/local/lib/ai-worker /run/ai-worker-wg
+printf '#!/bin/sh\n' > /usr/local/lib/ai-worker/wg-peers.sh
+sed -i '/^TUNNEL_STATUS=/d' "$ENV_FILE"
+echo 'TUNNEL_STATUS=/run/ai-worker-wg/status' >> "$ENV_FILE"
+systemctl daemon-reload
+AI_WORKER_LANG=en bash server/install.sh > /tmp/server-tunnel.txt 2>&1
+RESULT=$?
+sleep 2
+check 'tunnel rename: exit 0' '[ "$RESULT" = 0 ]'
+check 'tunnel rename: the old unit, program and folder are gone' '[ ! -e "$OLD.service" ] && [ ! -e "$OLD.timer" ] && [ ! -e /usr/local/lib/ai-worker/wg-peers.sh ] && [ ! -e /run/ai-worker-wg ]'
+check 'tunnel rename: it says so' 'grep -q "The Tunnel service has a new name" /tmp/server-tunnel.txt'
+check 'tunnel rename: the status line points to the new folder, once' '[ "$(grep -c "^TUNNEL_STATUS=" "$ENV_FILE")" = 1 ] && grep -qx "TUNNEL_STATUS=/run/ai-worker-tunnel-server/status" "$ENV_FILE"'
+check 'tunnel rename: the webhook is still active' '[ "$(systemctl is-active $SERVICE)" = active ]'
+AI_WORKER_LANG=en bash server/install.sh > /tmp/server-tunnel.txt 2>&1
+check 'tunnel rename: a second run has nothing to do' '! grep -q "The Tunnel service has a new name" /tmp/server-tunnel.txt'
+
+rm -f /tmp/server-first.txt /tmp/server-tunnel.txt /tmp/server-second.txt /tmp/server-ask.txt
 if [ "$errors" != 0 ]; then
   echo "$errors checks FAILED"
   journalctl -u "$SERVICE" -n 20 --no-pager | sed -E 's/(Bearer )[^ ]+/\1***/'

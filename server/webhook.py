@@ -1086,10 +1086,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def post_tunnel_enroll(self, y: "RequestCtx") -> None:
         """A computer's tunnel service spends a one-time invite from /admin: it sends its public key, gets an address and the server's lines.
-        Gone (404) while the root service wg-peers.sh is not running. Behind Caddy's office gate like the rest of the board, unless the admin
+        Gone (404) while the Tunnel server is not running. Behind Caddy's office gate like the rest of the board, unless the admin
         opened this one path for computers away from the office (docs/INSTALL.md); so it is limited per IP and answers the same to every bad invite.
         Dịch vụ đường hầm của một máy dùng mã mời một lần từ /admin: gửi khoá công khai, nhận một địa chỉ và các dòng của máy chủ.
-        Biến mất (404) khi dịch vụ root wg-peers.sh không chạy. Nằm sau cổng văn phòng của Caddy như phần còn lại của bảng, trừ khi quản trị
+        Biến mất (404) khi máy chủ Tunnel không chạy. Nằm sau cổng văn phòng của Caddy như phần còn lại của bảng, trừ khi quản trị
         mở riêng đường này cho máy ở ngoài văn phòng (docs/INSTALL.vi.md); nên có giới hạn theo IP và trả lời giống nhau cho mọi mã sai."""
         ip = self.client_ip()
         if not tunnel.ready(y.now):
@@ -1193,16 +1193,16 @@ class Handler(BaseHTTPRequestHandler):
         board_url = self.board_url_from_host()
         if not board_url:
             return self.reply(400, {"error": tx("Invalid address")})
-        # remote access for Ubuntu first: its path also ends in .deb
-        # truy cập từ xa cho Ubuntu trước: đường của nó cũng kết thúc bằng .deb
+        # Tunnel for Ubuntu first: its path also ends in .deb
+        # Tunnel cho Ubuntu trước: đường của nó cũng kết thúc bằng .deb
         if "-tunnel-" in self.path and self.path.endswith(".deb"):
             tunnel = menubar_tunnel_deb(self.path.rsplit("-", 1)[1][:-4])
             if not tunnel:
                 return self.reply(404, {"error": tx("Not found")})
             with open(tunnel, "rb") as f:
                 return self.reply_page(200, f.read(), content_type="application/vnd.debian.binary-package")
-        # the icon with remote access for one architecture: the installer for admins and managers
-        # biểu tượng kèm truy cập từ xa cho một kiến trúc: bộ cài cho quản trị và quản lý
+        # the icon with Tunnel for one architecture: the installer for admins and managers
+        # biểu tượng kèm Tunnel cho một kiến trúc: bộ cài cho quản trị và quản lý
         arch = re.fullmatch(r"/menubar/install-ubuntu-(amd64|arm64)\.deb|/install/ai-worker_(amd64|arm64)\.deb", self.path)
         if arch:
             chip = arch.group(1) or arch.group(2)
@@ -1222,8 +1222,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(404, {"error": tx("Not found")})
             with open(extension, "rb") as f:
                 return self.reply_page(200, f.read(), content_type="application/zip")
-        # the menu bar app and remote access in one installer, for admins and managers
-        # app thanh menu và truy cập từ xa trong một bộ cài, cho quản trị và quản lý
+        # the menu bar app and Tunnel in one installer, for admins and managers
+        # app thanh menu và Tunnel trong một bộ cài, cho quản trị và quản lý
         if self.path in ("/install/AI-Worker.pkg", "/menubar/install-mac.pkg"):
             both = packages.menubar_mac_pkg()
             if not both:
@@ -1271,13 +1271,13 @@ class Handler(BaseHTTPRequestHandler):
         # quản trị đang xem có bị tính là ở ngoài văn phòng không: một địa chỉ văn phòng bị tính là ở ngoài cho thấy danh sách trong
         # OFFICE_NETS và trong Caddy lệch nhau, trước khi máy nào bị chặn vì nó
         data["computerKeys"]["viewerAway"] = self.from_away()
-        # through Remote access (the WireGuard tunnel, board/tunnel.py) an admin counts as outside on purpose (docs/INSTALL.md): the page
+        # through Tunnel (the tunnel, board/tunnel.py) an admin counts as outside on purpose (docs/INSTALL.md): the page
         # says so plainly instead of pointing at OFFICE_NETS
-        # qua Truy cập từ xa (đường hầm WireGuard, board/tunnel.py) quản trị được tính là ở ngoài một cách cố ý (docs/INSTALL.vi.md): trang
+        # qua Tunnel (đường hầm, board/tunnel.py) quản trị được tính là ở ngoài một cách cố ý (docs/INSTALL.vi.md): trang
         # nói rõ điều đó thay vì chỉ vào OFFICE_NETS
         data["computerKeys"]["viewerTunnel"] = self.client_ip().startswith(tunnel.NET)
-        # the address this page is opened from, so the Remote access list can mark the computer the admin is on
-        # địa chỉ đang mở trang này, để danh sách Truy cập từ xa đánh dấu được máy quản trị đang dùng
+        # the address this page is opened from, so the Tunnel list can mark the computer the admin is on
+        # địa chỉ đang mở trang này, để danh sách Tunnel đánh dấu được máy quản trị đang dùng
         data["tunnel"]["viewerIp"] = self.client_ip()
         self.reply(200, data)
 

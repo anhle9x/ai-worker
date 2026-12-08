@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-// what wg-phone.sh --add <name> <IP> --key prints, sentences included
-// những gì wg-phone.sh --add <tên> <IP> --key in ra, kể cả các câu chữ
-const printed = `=== On the computer: in the WireGuard app, edit the tunnel that made this key. Keep its PrivateKey line, add the Address line under [Interface], and the [Peer] block after it, then save: ===
+// what tunnel-server.sh --add <name> <IP> --key prints, sentences included
+// những gì tunnel-server.sh --add <tên> <IP> --key in ra, kể cả các câu chữ
+const printed = `=== On the computer: in its tunnel app, edit the tunnel that made this key. Keep its PrivateKey line, add the Address line under [Interface], and the [Peer] block after it, then save: ===
 Address = 10.99.0.4/32
 
 [Peer]

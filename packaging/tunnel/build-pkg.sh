@@ -22,8 +22,8 @@ trap 'rm -rf "$BUILD"' EXIT
 # postinstall chép file dịch vụ vào /Library/LaunchDaemons
 ROOT="$BUILD/root"
 mkdir -p "$ROOT"
-# LICENSES.txt: the licenses of the Go libraries built into aiw-tunnel (wireguard-go and golang.org/x), which must travel with it
-# LICENSES.txt: giấy phép của các thư viện Go dựng vào aiw-tunnel (wireguard-go và golang.org/x), bắt buộc đi kèm chương trình
+# LICENSES.txt: the licenses of the Go code built into aiw-tunnel (its core in internal/core and golang.org/x), which must travel with it
+# LICENSES.txt: giấy phép của mã Go dựng vào aiw-tunnel (lõi trong internal/core và golang.org/x), bắt buộc đi kèm chương trình
 cp dist/aiw-tunnel uninstall.sh pkg/com.ai-worker.tunnel.plist LICENSES.txt "$ROOT/"
 chmod 755 "$ROOT" "$ROOT/aiw-tunnel" "$ROOT/uninstall.sh"
 chmod 644 "$ROOT/com.ai-worker.tunnel.plist" "$ROOT/LICENSES.txt"
@@ -43,9 +43,9 @@ echo "Done: $HERE/$OUT"
 cp "$OUT" "$HERE/../../server/menubar/AI-Worker-tunnel.pkg"
 echo "Copied to server/menubar/AI-Worker-tunnel.pkg"
 
-# The menu bar app and remote access in one installer: the app goes to /Applications (or over the copy already there), the
+# The menu bar app and Tunnel in one installer: the app goes to /Applications (or over the copy already there), the
 # service is installed switched off and runs only once the Admin page invites this Mac
-# App thanh menu và truy cập từ xa trong một bộ cài: app vào /Applications (hoặc đè lên bản đã có), dịch vụ được cài ở trạng
+# App thanh menu và Tunnel trong một bộ cài: app vào /Applications (hoặc đè lên bản đã có), dịch vụ được cài ở trạng
 # thái tắt và chỉ chạy khi trang Quản trị mời máy Mac này
 APP="${1:-$HERE/../../server/menubar/macos-app/dist/AI Worker.app}"
 if [ -d "$APP" ]; then
@@ -105,5 +105,5 @@ if [ -d "$APP" ]; then
   shasum -a 256 "$BOTH"
   echo "Built the app with Tunnel: $BOTH"
 else
-  echo "No menu bar app at $APP: built remote access alone"
+  echo "No menu bar app at $APP: built Tunnel alone"
 fi

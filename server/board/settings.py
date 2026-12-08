@@ -273,9 +273,9 @@ SHARE_STUN_URLS = _ice_urls("SHARE_STUN_URLS", os.environ.get("SHARE_STUN_URLS",
 SHARE_TURN_URLS = _ice_urls("SHARE_TURN_URLS", os.environ.get("SHARE_TURN_URLS", ""), "turn|turns")
 SHARE_TURN_SECRET = os.environ.get("SHARE_TURN_SECRET", "").strip()
 
-# AI Worker Viewer (remote control of staff computers): the address of the ID server (hbbs, host or host:port) and its public key
+# AI Worker Viewer (remote control of staff computers): the address of the ID server (aiwv-id, host or host:port) and its public key
 # (the text of id_ed25519.pub). Both are put into the staff installers the Admin page hands out; empty leaves the Viewer out.
-# AI Worker Viewer (điều khiển máy nhân viên): địa chỉ máy chủ ID (hbbs, host hoặc host:port) và khoá công khai của nó
+# AI Worker Viewer (điều khiển máy nhân viên): địa chỉ máy chủ ID (aiwv-id, host hoặc host:port) và khoá công khai của nó
 # (nội dung id_ed25519.pub). Cả hai được ghi vào bộ cài nhân viên mà trang Quản trị phát; để trống thì bộ cài không cài Viewer.
 VIEWER_SERVER = os.environ.get("VIEWER_SERVER", "").strip()
 VIEWER_KEY = os.environ.get("VIEWER_KEY", "").strip()
@@ -385,11 +385,11 @@ PLACE_HINT = os.environ.get("PLACE_HINT", "0").strip() == "1"
 # 1 (mặc định) báo một lần cho mỗi chat Telegram đã liên kết với tài khoản quản trị khi một mạng có từ AUTO_LOCATION_PEOPLE người trở lên
 # chưa thuộc địa điểm nào: bao nhiêu người, không bao giờ là ai hay IP. 0 là tắt.
 NEW_PLACE_ALERTS = os.environ.get("NEW_PLACE_ALERTS", "1").strip() != "0"
-# Remote access (board/tunnel.py): where the root service wg-peers.sh writes the server's public key, port and last handshakes.
-# Missing or stale, remote access is off and /tunnel/enroll answers 404.
-# Truy cập từ xa (board/tunnel.py): nơi dịch vụ root wg-peers.sh ghi khoá công khai, cổng và lần bắt tay gần nhất của máy chủ.
-# Thiếu hay đã cũ thì truy cập từ xa tắt và /tunnel/enroll trả 404.
-TUNNEL_STATUS = os.environ.get("TUNNEL_STATUS", "/run/ai-worker-wg/status")
+# Tunnel (board/tunnel.py): where the Tunnel server (ai-worker-tunnel-server) writes the server's public key, port and last handshakes;
+# board/tunnel.py also looks at the place of the setup from before 0.71.0. Missing or stale, Tunnel is off and /tunnel/enroll answers 404.
+# Tunnel (board/tunnel.py): nơi máy chủ Tunnel (ai-worker-tunnel-server) ghi khoá công khai, cổng và lần bắt tay gần nhất của máy chủ;
+# board/tunnel.py cũng xem chỗ của cách dựng trước 0.71.0. Thiếu hay đã cũ thì Tunnel tắt và /tunnel/enroll trả 404.
+TUNNEL_STATUS = os.environ.get("TUNNEL_STATUS", "/run/ai-worker-tunnel-server/status")
 # The live feed of the board from the receiver (docs/RECEIVER.md, section 3): RECEIVER_LIVE_URL is the receiver's address as the boards
 # reach it (https://ingest.example.com), RECEIVER_BOARD_ORIGIN the board's own (https://aiworker.example.com), the only page the receiver lets
 # open the feed. Both, with RECEIVER=1, open POST /sse/ticket and add the receiver to the pages' connect-src; either missing, neither happens.

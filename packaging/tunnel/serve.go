@@ -133,7 +133,7 @@ func (s *service) handle(c net.Conn) {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
 	if !allowed(c) {
-		fmt.Fprintln(c, `{"error":"Only an admin of this Mac can turn remote access on or off."}`)
+		fmt.Fprintln(c, `{"error":"Only an admin of this Mac can turn Tunnel on or off."}`)
 		return
 	}
 	r := bufio.NewReader(io.LimitReader(c, 16<<10))

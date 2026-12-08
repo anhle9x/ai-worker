@@ -1,0 +1,37 @@
+# Each Monday: is there a newer commit of the library under Tunnel's core (packaging/tunnel/core-lock.json), or a known vulnerability
+# in the pinned version (OSV)? When there is, open one issue, so someone reads the change and moves the pin with
+# packaging/tunnel/update-core.sh --to <rev>. It never changes the code itself: that is cryptography run as root.
+# Mỗi thứ Hai: thư viện dưới lõi của Tunnel (packaging/tunnel/core-lock.json) có commit mới hơn, hay bản đang ghim có lỗ hổng đã biết
+# (OSV) không? Có thì mở một issue, để có người đọc thay đổi rồi dời bản ghim bằng packaging/tunnel/update-core.sh --to <rev>.
+# Workflow không tự sửa mã: đó là phần mật mã chạy bằng quyền root.
+name: Tunnel core watch
+on:
+  schedule:
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the pin with the library, ask OSV
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          MODULE=$(python3 -c 'import json; print(json.load(open("packaging/tunnel/core-lock.json"))["module"])')
+          PINNED=$(python3 -c 'import json; print(json.load(open("packaging/tunnel/core-lock.json"))["version"])')
+          LATEST=$(curl -fsS "https://proxy.golang.org/$MODULE/@latest" | python3 -c 'import json, sys; print(json.load(sys.stdin)["Version"])')
+          VULNS=$(curl -fsS -X POST https://api.osv.dev/v1/query -d "{\"package\": {\"name\": \"$MODULE\", \"ecosystem\": \"Go\"}, \"version\": \"$PINNED\"}" \
+            | python3 -c 'import json, sys; print(" ".join(v["id"] for v in json.load(sys.stdin).get("vulns", [])))')
+          echo "pinned $PINNED, latest $LATEST, vulnerabilities: ${VULNS:-none}"
+          if [ "$LATEST" = "$PINNED" ] && [ -z "$VULNS" ]; then exit 0; fi
+          TITLE="Tunnel core: library $LATEST available${VULNS:+, vulnerabilities $VULNS}"
+          if gh issue list --state open --search "in:title \"Tunnel core:\"" --json number --jq 'length' | grep -qx 0; then
+            gh issue create --title "$TITLE" --body "Pinned: \`$PINNED\`. Latest: \`$LATEST\`. Known vulnerabilities in the pinned version: ${VULNS:-none}.
+
+          Read the library's changes since the pin, then in \`packaging/tunnel\`: \`bash update-core.sh --to $LATEST\`, \`go mod tidy\`, \`go vet ./...\`, \`go test ./...\`, and the Tunnel tests in docs/TEST-PLAN.md."
+          fi

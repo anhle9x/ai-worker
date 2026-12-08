@@ -15,10 +15,10 @@ import (
 )
 
 // Setting the tunnel up on a Mac without typing a command: the service makes the private key itself and gives out only the
-// public one (to paste into wg-phone.sh --add <name> <IP> --key on the server); the lines the script prints back
+// public one (to paste into tunnel-server.sh --add <name> <IP> --key on the server); the lines the script prints back
 // (Address and the [Peer] block) are then pasted into the service. A private key is never accepted from outside and never leaves.
 // Dựng đường hầm trên máy Mac mà không gõ lệnh: dịch vụ tự tạo khoá riêng và chỉ đưa ra khoá công khai (để dán vào
-// wg-phone.sh --add <tên> <IP> --key trên máy chủ); các dòng script in lại (Address và khối [Peer]) được dán vào dịch vụ.
+// tunnel-server.sh --add <tên> <IP> --key trên máy chủ); các dòng script in lại (Address và khối [Peer]) được dán vào dịch vụ.
 // Khoá riêng không bao giờ được nhận từ ngoài vào và không bao giờ đi ra.
 
 func newPrivateKey() ([]byte, error) {

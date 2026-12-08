@@ -50,6 +50,11 @@ jobs:
       - name: Test the Go receiver
         working-directory: receiver
         run: go vet ./... && go test ./...
+      # the Tunnel program; its core must be exactly the pinned library with only the import paths changed (update-core.sh)
+      # chương trình Tunnel; lõi của nó phải đúng thư viện đã ghim, chỉ đổi đường dẫn import (update-core.sh)
+      - name: Test the Tunnel program and its core
+        working-directory: packaging/tunnel
+        run: bash update-core.sh --check && go vet ./... && go test ./...
       - name: Test the connector for Codex, Cursor and Gemini CLI
         run: python3 tests/connectors/test_connectors.py
       - name: Test the meter for AI projects and applications, and its report
@@ -127,8 +132,14 @@ jobs:
           go-version-file: receiver/go.mod
       - name: Test the Go receiver install
         run: sh packaging/build-receiver.sh && sudo bash tests/linux/test-receiver.sh
-      - name: Test the WireGuard script for an admin's phone
-        run: sudo bash tests/linux/test-wg-phone.sh
+      # the Tunnel server program (server/tunnel-bin/), then the server end to end with a phone and a computer, then the move from the older setup
+      # chương trình máy chủ Tunnel (server/tunnel-bin/), rồi máy chủ từ đầu đến cuối với một điện thoại và một máy tính, rồi việc chuyển từ cách dựng cũ
+      - name: Build the Tunnel server program
+        run: sh packaging/build-tunnel-server.sh
+      - name: Test the Tunnel server
+        run: sudo bash tests/linux/test-tunnel-server.sh
+      - name: Test the move from the older Tunnel setup
+        run: sudo bash tests/linux/test-tunnel-migrate.sh
       - name: Test the menu bar script
         run: bash tests/menubar/test-menubar.sh
       - name: Test the steps behind the Mac installer app

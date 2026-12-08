@@ -1,11 +1,12 @@
-Third-party software in aiw-tunnel (AI Worker remote access)
+Third-party software in aiw-tunnel (AI Worker Tunnel)
 
 aiw-tunnel is AI Worker's own code under the MIT License (see LICENSE in the AI Worker repository).
-It is built with the Go libraries below, unchanged. Each keeps its own license, copied here in full.
+It is built with the Go libraries below. Each keeps its own license, copied here in full. The first one is copied into the program's
+source as packaging/tunnel/internal/core, with only its import paths changed (packaging/tunnel/update-core.sh); the others are unchanged.
 "WireGuard" is a registered trademark of Jason A. Donenfeld; this program is not made or endorsed by the WireGuard project.
 
 ==============================================================================
-golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee (all systems)
+golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee (all systems; in packaging/tunnel/internal/core, import paths changed)
 ==============================================================================
 
 Copyright (C) 2017-2025 WireGuard LLC. All Rights Reserved.

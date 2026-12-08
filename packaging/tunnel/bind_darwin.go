@@ -20,8 +20,8 @@ import (
 	"sync/atomic"
 	"syscall"
 
+	"aiworker/tunnel/internal/core/conn"
 	"golang.org/x/sys/unix"
-	"golang.zx2c4.com/wireguard/conn"
 )
 
 type boundBind struct {

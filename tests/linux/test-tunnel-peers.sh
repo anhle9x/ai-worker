@@ -1,10 +1,12 @@
 #!/bin/bash
-# Tries server/wg-peers.sh against a fake `wg` that keeps wg0's peers in a file: peers added and removed from the board's list, a
-# wg-phone.sh peer never touched, every bad list refused whole, the server's key and a wg-phone.sh key skipped, the status file.
-# Needs bash 4 or newer (Ubuntu's); no root, no WireGuard. Run from the repository root: bash tests/linux/test-wg-peers.sh
-# Thử server/wg-peers.sh với một `wg` giả giữ các peer của wg0 trong một file: peer được thêm và gỡ theo danh sách của bảng, peer
-# của wg-phone.sh không bao giờ bị đụng, mọi danh sách sai bị từ chối cả, khoá của máy chủ và khoá của wg-phone.sh bị bỏ qua, file trạng thái.
-# Cần bash 4 trở lên (của Ubuntu); không cần root hay WireGuard. Chạy ở thư mục gốc repo: bash tests/linux/test-wg-peers.sh
+# Tries server/tunnel-peers.sh against a fake `wg` that keeps the tunnel card's peers in a file: peers added and removed from the board's list, a
+# tunnel-server.sh peer never touched, every bad list refused whole, the server's key and a tunnel-server.sh key skipped, the status file.
+# tunnel-peers.sh serves only a server still on the older setup (before 0.71.0); the new server program does the same in Go (packaging/tunnel/server_test.go).
+# Needs bash 4 or newer (Ubuntu's); no root, no tunnel. Run from the repository root: bash tests/linux/test-tunnel-peers.sh
+# Thử server/tunnel-peers.sh với một `wg` giả giữ các peer của card đường hầm trong một file: peer được thêm và gỡ theo danh sách của bảng, peer
+# của tunnel-server.sh không bao giờ bị đụng, mọi danh sách sai bị từ chối cả, khoá của máy chủ và khoá của tunnel-server.sh bị bỏ qua, file trạng thái.
+# tunnel-peers.sh chỉ còn phục vụ máy chủ vẫn ở cách dựng cũ (trước 0.71.0); chương trình máy chủ mới làm cùng việc bằng Go (packaging/tunnel/server_test.go).
+# Cần bash 4 trở lên (của Ubuntu); không cần root hay đường hầm. Chạy ở thư mục gốc repo: bash tests/linux/test-tunnel-peers.sh
 set -u
 errors=0
 D=$(mktemp -d)
@@ -14,8 +16,8 @@ PHONE=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 MAC1=gKjafXbB8VXBrOxm/U/eV1XppAU5lFU9WDOLN8bqa2U=
 MAC2=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA=
 
-# the fake wg: wg0's peers are lines "key<TAB>ips" in $D/peers
-# wg giả: các peer của wg0 là các dòng "khoá<TAB>địa chỉ" trong $D/peers
+# the fake wg: the card's peers are lines "key<TAB>ips" in $D/peers
+# wg giả: các peer của card là các dòng "khoá<TAB>địa chỉ" trong $D/peers
 cat > "$D/wg" <<'EOF'
 #!/bin/bash
 P="$(dirname "$0")/peers"
@@ -32,7 +34,7 @@ case "$1 $3" in
 esac
 EOF
 chmod +x "$D/wg"
-run() { WG="$D/wg" WG_PEERS_FILE="$D/want" WG_STATUS_DIR="$D/run" bash server/wg-peers.sh 2> "$D/err"; }
+run() { WG="$D/wg" TUNNEL_PEERS_FILE="$D/want" TUNNEL_STATUS_DIR="$D/run" bash server/tunnel-peers.sh 2> "$D/err"; }
 peers() { sort "$D/peers" | tr '\t' ' '; }
 check() { if eval "$2"; then echo "  PASS  $1"; else echo "  FAIL  $1"; errors=$((errors + 1)); echo "---- peers"; cat "$D/peers"; cat "$D/err"; fi; }
 

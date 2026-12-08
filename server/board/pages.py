@@ -512,8 +512,8 @@ def mini_state(token: str, now: float, invite: bool = True) -> dict:
     working = sum(1 for p in view["people"] if p.get("working") and p.get("status") != "offline")
     # the menu bar apps compare "apps" with their own version to say a new one is ready; an app older than this field skips it
     # app thanh menu so "apps" với số bản của mình để báo có bản mới; app cũ hơn trường này thì bỏ qua
-    # a remote access invite an admin made for this very computer on /admin, handed out once (board/tunnel.py)
-    # mã mời truy cập từ xa mà quản trị tạo cho chính máy này trên /admin, trao một lần (board/tunnel.py)
+    # a Tunnel invite an admin made for this very computer on /admin, handed out once (board/tunnel.py)
+    # mã mời Tunnel mà quản trị tạo cho chính máy này trên /admin, trao một lần (board/tunnel.py)
     tv_id = TV.id_of(token)
     # invite=False for the panel page inside the app: the code is handed out once, so the page must not take it from the app itself
     # invite=False cho trang khung bên trong app: mã chỉ trao một lần, nên trang không được lấy mất của chính app

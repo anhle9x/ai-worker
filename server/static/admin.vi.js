@@ -463,7 +463,7 @@ window.I18n.add({
   'Tunnel on, not connected yet': 'Tunnel bật, chưa kết nối lần nào',
   'Tunnel: received its invite, connecting': 'Tunnel: máy đã nhận mã mời, đang kết nối',
   'Tunnel: invite waiting until {time}': 'Tunnel: mã mời chờ tới {time}',
-  'Tunnel is not running on the server: set it up with wg-phone.sh, then run install.sh again.': 'Tunnel chưa chạy trên máy chủ: cài bằng wg-phone.sh rồi chạy lại install.sh.',
+  'Tunnel is not running on the server: set it up with tunnel-server.sh, then run install.sh again.': 'Tunnel chưa chạy trên máy chủ: cài bằng tunnel-server.sh rồi chạy lại install.sh.',
   'If {name} does not connect, on that computer choose Enter Tunnel code in the AI Worker menu and paste: {code}': 'Nếu {name} không tự kết nối, trên máy đó chọn Nhập mã Tunnel trong menu AI Worker rồi dán: {code}',
   'Connecting…': 'Đang kết nối…',
   'Waiting for the computer…': 'Đang chờ máy…',

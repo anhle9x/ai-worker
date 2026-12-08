@@ -6,8 +6,8 @@ import (
 	"os"
 	"time"
 
+	"aiworker/tunnel/internal/core/ipc/namedpipe"
 	"golang.org/x/sys/windows"
-	"golang.zx2c4.com/wireguard/ipc/namedpipe"
 )
 
 // The control channel and private files on Windows: a named pipe that interactive users may open but whose caller must be an

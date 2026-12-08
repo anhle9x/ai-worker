@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The installer for admins and managers: the AI Worker menu bar app and remote access (the tunnel's background service) in one go. -->
-<!-- Bộ cài cho quản trị và quản lý: app thanh menu AI Worker và truy cập từ xa (dịch vụ nền của đường hầm) trong một lần cài. -->
+<!-- The installer for admins and managers: the AI Worker menu bar app and Tunnel (the tunnel's background service) in one go. -->
+<!-- Bộ cài cho quản trị và quản lý: app thanh menu AI Worker và Tunnel (dịch vụ nền của đường hầm) trong một lần cài. -->
 <installer-gui-script minSpecVersion="2">
     <title>SU_TITLE</title>
     <background file="background-light.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>

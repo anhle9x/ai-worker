@@ -477,8 +477,8 @@ def menubar_deb(board_url: str, arch: str = "") -> bytes:
                "Icon=%s\nTerminal=false\nCategories=Office;\n" % (MENUBAR_DEB_NAME, MENUBAR_DEB_NAME))
     add("usr/share/applications/%s.desktop" % MENUBAR_DEB_NAME, desktop.encode())
     add("etc/xdg/autostart/%s.desktop" % MENUBAR_DEB_NAME, (desktop + "X-GNOME-Autostart-enabled=true\n").encode())
-    # with remote access the package replaces a separate ai-worker-tunnel already on the computer, files and service included
-    # có truy cập từ xa thì gói thay cho gói ai-worker-tunnel riêng đã có trên máy, cả file lẫn dịch vụ
+    # with Tunnel the package replaces a separate ai-worker-tunnel already on the computer, files and service included
+    # có Tunnel thì gói thay cho gói ai-worker-tunnel riêng đã có trên máy, cả file lẫn dịch vụ
     with_tunnel = ("Conflicts: ai-worker-tunnel\nReplaces: ai-worker-tunnel\nProvides: ai-worker-tunnel\n" if arch else "")
     control = (
         "Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: AI Worker <noreply@localhost>\nSection: utils\nPriority: optional\n"

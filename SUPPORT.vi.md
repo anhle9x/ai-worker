@@ -15,7 +15,7 @@ Câu hỏi và lỗi thông thường: mở issue trên GitHub. Lỗi bảo mậ
 
 AI Worker miễn phí, và mọi thứ dưới đây bạn đều tự làm được theo tài liệu. Nếu nhóm bạn không có người làm Linux, hoặc cần xong nhanh, có hợp đồng và hoá đơn, tác giả nhận làm giúp:
 
-- **Cài bảng nhóm** lên máy chủ của bạn: HTTPS, danh sách IP văn phòng, gói cài cho nhân viên, và tuỳ chọn Telegram, WireGuard, app thanh menu. Khoá ký bản cập nhật do bạn giữ, không phải do người cài.
+- **Cài bảng nhóm** lên máy chủ của bạn: HTTPS, danh sách IP văn phòng, gói cài cho nhân viên, và tuỳ chọn Telegram, Tunnel, app thanh menu. Khoá ký bản cập nhật do bạn giữ, không phải do người cài.
 - **Giữ cho hệ thống chạy**, theo năm: theo dõi, sao lưu, nâng cấp, xử lý sự cố trong giờ hành chính.
 - **Kèm một phòng tự biến SOP thành skill** bằng `make-skill`, kèm bộ việc mẫu để kiểm skill có làm đúng không.
 - **Đặt hàng tính năng:** bạn trả tiền để có sớm một tính năng còn thiếu; tính năng đó vào bản công khai cho mọi người.

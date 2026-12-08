@@ -1,15 +1,17 @@
-# Remote access: admins' computers join the server's WireGuard tunnel (wg0, set up by wg-phone.sh) without anyone running a command.
+# Tunnel: admins' computers join the server's tunnel (the Tunnel server, set up by tunnel-server.sh) without anyone running a command.
 # An admin makes a one-time invite on /admin for one of their paired menu bar computers; the computer gets it through /mini/state,
 # its tunnel service sends only its public key with the invite to /tunnel/enroll, and gets back an address and the server's lines.
-# The web process never touches wg0: it writes the wanted peers to DATA_DIR/tunnel/peers, and a small root service
-# (wg-peers.sh, installed by install.sh when wg0 exists) applies them to its own range of addresses only, and reports the server's
-# public key, port and last handshakes in TUNNEL_STATUS.
-# Truy cập từ xa: máy của quản trị vào đường hầm WireGuard của máy chủ (wg0, do wg-phone.sh dựng) mà không ai phải chạy lệnh.
+# The web process never touches the tunnel: it writes the wanted peers to DATA_DIR/tunnel/peers, and the Tunnel server
+# (aiw-tunnel server, the service ai-worker-tunnel-server) applies them to its own range of addresses only, and reports the server's
+# public key, port and last handshakes in TUNNEL_STATUS. A server still on the setup from before 0.71.0 has the root service
+# tunnel-peers.sh doing the same, with the same files; server_status reads whichever of the two is running.
+# Tunnel: máy của quản trị vào đường hầm của máy chủ (máy chủ Tunnel, do tunnel-server.sh dựng) mà không ai phải chạy lệnh.
 # Quản trị tạo một mã mời dùng một lần trên /admin cho một máy thanh menu đã ghép của mình; máy nhận mã qua /mini/state,
 # dịch vụ đường hầm của máy chỉ gửi khoá công khai kèm mã tới /tunnel/enroll, và nhận lại một địa chỉ cùng các dòng của máy chủ.
-# Tiến trình web không bao giờ đụng wg0: nó ghi các peer mong muốn vào DATA_DIR/tunnel/peers, và một dịch vụ root nhỏ
-# (wg-peers.sh, install.sh cài khi có wg0) áp chúng chỉ vào dải địa chỉ riêng của nó, rồi báo khoá công khai, cổng và lần bắt tay
-# gần nhất của máy chủ trong TUNNEL_STATUS.
+# Tiến trình web không bao giờ đụng đường hầm: nó ghi các peer mong muốn vào DATA_DIR/tunnel/peers, và máy chủ Tunnel
+# (aiw-tunnel server, dịch vụ ai-worker-tunnel-server) áp chúng chỉ vào dải địa chỉ riêng của nó, rồi báo khoá công khai, cổng và lần
+# bắt tay gần nhất của máy chủ trong TUNNEL_STATUS. Máy chủ còn ở cách dựng trước 0.71.0 có dịch vụ root tunnel-peers.sh làm cùng việc,
+# với cùng các file; server_status đọc bên nào đang chạy.
 import json
 import os
 import re
@@ -21,16 +23,16 @@ from board import settings
 from board.db import data_db
 from board.stores import DocumentStore, sha256_hex
 
-# the range wg-peers.sh manages; wg-phone.sh hands out the lowest free numbers from .2, so the two never meet
-# dải wg-peers.sh quản; wg-phone.sh cấp số trống nhỏ nhất từ .2, nên hai bên không bao giờ gặp nhau
+# the range the Tunnel server takes from the board; tunnel-server.sh hands out the lowest free numbers from .2 to .127, so the two never meet
+# dải máy chủ Tunnel nhận từ bảng; tunnel-server.sh cấp số trống nhỏ nhất từ .2 tới .127, nên hai bên không bao giờ gặp nhau
 NET = "10.99.0."
 FIRST, LAST = 128, 254
-# at most this many computers through invites; wg-peers.sh holds its own ceiling and does not trust this one
-# tối đa bấy nhiêu máy qua mã mời; wg-peers.sh giữ trần riêng của nó, không tin con số này
+# at most this many computers through invites; the Tunnel server holds its own ceiling and does not trust this one
+# tối đa bấy nhiêu máy qua mã mời; máy chủ Tunnel giữ trần riêng của nó, không tin con số này
 MAX_DEVICES = 16
 INVITE_SECONDS = 15 * 60
-# the status is written each minute by the timer: older than this, the root service is taken as not running
-# trạng thái được bộ hẹn giờ ghi mỗi phút: cũ hơn mức này thì coi như dịch vụ root không chạy
+# the status is written every few seconds (each minute on the older setup): older than this, the service is taken as not running
+# trạng thái được ghi mỗi vài giây (mỗi phút ở cách dựng cũ): cũ hơn mức này thì coi như dịch vụ không chạy
 STATUS_FRESH_SECONDS = 5 * 60
 KEY = re.compile(r"^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$")
 
@@ -41,19 +43,38 @@ def peers_path() -> str:
     return os.path.join(settings.DATA_DIR, "tunnel", "peers")
 
 
-def server_status(now: float) -> dict:
-    """What wg-peers.sh last wrote, or {} when it is missing, unreadable or stale.
-    Những gì wg-peers.sh ghi gần nhất, hoặc {} khi thiếu, không đọc được hay đã cũ."""
+# where each kind of server writes its state: the Tunnel server, then the setup from before 0.71.0
+# nơi mỗi kiểu máy chủ ghi trạng thái: máy chủ Tunnel, rồi cách dựng trước 0.71.0
+STATUS_PLACES = ("/run/ai-worker-tunnel-server/status", "/run/ai-worker-tunnel-peers/status")
+
+
+def _read_status(path: str, now: float) -> dict:
     try:
-        with open(settings.TUNNEL_STATUS) as f:
+        with open(path) as f:
             s = json.load(f)
     except (OSError, ValueError):
         return {}
     if not isinstance(s, dict) or not KEY.match(str(s.get("publicKey", ""))) or not isinstance(s.get("port"), int):
         return {}
-    if now - float(s.get("at", 0)) > STATUS_FRESH_SECONDS:
+    try:
+        at = float(s.get("at", 0))
+    except (TypeError, ValueError):
+        return {}
+    if now - at > STATUS_FRESH_SECONDS:
         return {}
     return s
+
+
+def server_status(now: float) -> dict:
+    """What the Tunnel server last wrote, or {} when it is missing, unreadable or stale. TUNNEL_STATUS first, then the other known
+    place, so the board follows a server switched to the Tunnel server program, or back, without a change to its settings.
+    Những gì máy chủ Tunnel ghi gần nhất, hoặc {} khi thiếu, không đọc được hay đã cũ. TUNNEL_STATUS trước, rồi chỗ đã biết còn lại,
+    để bảng theo được máy chủ đã chuyển sang chương trình máy chủ Tunnel, hay quay lại, mà không phải sửa cấu hình."""
+    for path in dict.fromkeys((settings.TUNNEL_STATUS,) + STATUS_PLACES):
+        s = _read_status(path, now)
+        if s:
+            return s
+    return {}
 
 
 def ready(now: float) -> bool:
@@ -69,8 +90,10 @@ def _live(d: dict, now: float) -> dict:
 
 
 def write_peers(devices: dict) -> None:
-    """The file wg-peers.sh reads: one line per computer, address then public key, replaced whole.
-    File wg-peers.sh đọc: mỗi máy một dòng, địa chỉ rồi khoá công khai, thay nguyên file."""
+    """The file the Tunnel server reads: one line per computer, address then public key, replaced whole; mode 640, for the group the
+    Tunnel server's user is in.
+    File máy chủ Tunnel đọc: mỗi máy một dòng, địa chỉ rồi khoá công khai, thay nguyên file; quyền 640, cho nhóm mà người dùng của máy
+    chủ Tunnel ở trong."""
     path = peers_path()
     os.makedirs(os.path.dirname(path), mode=0o750, exist_ok=True)
     text = "".join("%s %s\n" % (v["address"], v["publicKey"]) for v in sorted(devices.values(), key=lambda v: v["address"]))
@@ -162,8 +185,8 @@ def enroll(code: str, public_key: str, board_ip: str, now: float) -> tuple:
 
 
 def revoke(dev_id: str) -> str:
-    """Take one computer out; wg-peers.sh removes it from wg0 within a minute. Returns its name.
-    Gỡ một máy; wg-peers.sh gỡ nó khỏi wg0 trong vòng một phút. Trả tên của nó."""
+    """Take one computer out; the Tunnel server removes it within seconds. Returns its name.
+    Gỡ một máy; máy chủ Tunnel gỡ nó trong vài giây. Trả tên của nó."""
     def edit(d):
         d.setdefault("devices", {})
         dev = d["devices"].pop(dev_id, None)

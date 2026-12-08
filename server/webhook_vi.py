@@ -430,7 +430,7 @@ VI = {
     "The version must look like 0.63.1": "Số bản phải có dạng 0.63.1",
     "The number of days must be from 0 to {n}": "Số ngày phải từ 0 tới {n}",
     "Below the lowest version the admin asks for ({version})": "Thấp hơn bản tối thiểu quản trị yêu cầu ({version})",
-    # remote access (board/tunnel.py) / truy cập từ xa (board/tunnel.py)
+    # Tunnel (board/tunnel.py)
     "Give the computer a name": "Hãy đặt tên cho máy",
     "Invalid request": "Yêu cầu không hợp lệ",
     "Pick a paired menu bar computer": "Hãy chọn một máy thanh menu đã ghép",

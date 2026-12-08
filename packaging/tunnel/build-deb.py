@@ -100,7 +100,7 @@ def deb(arch: str, version: str) -> str:
     control = ("Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: AI Worker <noreply@localhost>\nSection: net\nPriority: optional\n"
                "Depends: iproute2, systemd\nInstalled-Size: %d\nDescription: AI Worker Tunnel\n"
                " Opens the AI Worker Admin page from outside the office through a tunnel to the board server only,\n"
-               " built on the official wireguard-go library. Switched on and off from the AI Worker icon.\n"
+               " built on an open-source tunnel library (licence in /usr/share/doc). Switched on and off from the AI Worker icon.\n"
                ) % (NAME, version, arch, max(1, sum(len(d) for _, d, _ in files) // 1024))
     md5 = "".join("%s  %s\n" % (hashlib.md5(d).hexdigest(), p) for p, d, _ in files)
     members = [("debian-binary", b"2.0\n"),

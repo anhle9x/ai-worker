@@ -15,7 +15,7 @@ Questions and ordinary bugs: open an issue on GitHub. Security problems: see [SE
 
 AI Worker is free, and you can do everything below yourself from the docs. If your team has no one who runs Linux, or you need it done quickly with a contract and an invoice, the author does this work for hire:
 
-- **Set up the team board** on your own server: HTTPS, the office IP list, the install package for staff, and optionally Telegram, WireGuard and the menu bar app. You keep the key that signs updates, not the person who sets it up.
+- **Set up the team board** on your own server: HTTPS, the office IP list, the install package for staff, and optionally Telegram, Tunnel and the menu bar app. You keep the key that signs updates, not the person who sets it up.
 - **Keep it running**, by the year: monitoring, backups, upgrades, and fixing problems during business hours.
 - **Coach a team to turn its SOPs into skills** with `make-skill`, with a set of sample jobs to check each skill does the job right.
 - **Order a feature:** pay to get a missing feature sooner; it goes into the public version for everyone.

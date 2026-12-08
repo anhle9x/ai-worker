@@ -93,7 +93,7 @@ def main():
         except UnicodeDecodeError:
             continue
         ext = os.path.splitext(path)[1]
-        marker = "#" if os.path.basename(path) in (".gitignore", ".gitattributes", "allowed_signers") else LINE_COMMENT.get(ext)
+        marker = "#" if os.path.basename(path) in (".gitignore", ".gitattributes", "allowed_signers", "Dockerfile") else LINE_COMMENT.get(ext)
         if not DICT.search(path):
             in_block = False
             for n, line in enumerate(lines, 1):

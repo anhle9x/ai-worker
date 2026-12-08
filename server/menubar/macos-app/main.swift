@@ -623,8 +623,8 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     guard let url = sender.representedObject as? URL else { return }
     NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
   }
-  /// Remote access (the tunnel to the board server), only on a Mac where its background service is installed: a switch, and one line saying how it is.
-  /// Truy cập từ xa (đường hầm tới máy chủ bảng), chỉ trên máy Mac đã cài dịch vụ nền của nó: một công tắc, và một dòng cho biết tình trạng.
+  /// Tunnel (the tunnel to the board server), only on a Mac where its background service is installed: a switch, and one line saying how it is.
+  /// Tunnel (đường hầm tới máy chủ bảng), chỉ trên máy Mac đã cài dịch vụ nền của nó: một công tắc, và một dòng cho biết tình trạng.
   func addTunnelItems(_ menu: NSMenu) {
     guard FileManager.default.fileExists(atPath: tunnelSocket) else { return }
     let st = tunnelAsk("status")
@@ -633,8 +633,8 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     if let st, st["configured"] as? Bool == false {
       menu.addItem(withTitle: tx("Tunnel: not set up"), action: nil, keyEquivalent: "").isEnabled = false
       menu.addItem(withTitle: tx("Enter Tunnel code"), action: #selector(enterTunnelCode), keyEquivalent: "").target = self
-      // joining by hand (a server where wg-phone.sh adds each computer, docs/INSTALL.md) only with Option held: the invite is the usual way
-      // nối bằng tay (máy chủ mà wg-phone.sh thêm từng máy, docs/INSTALL.vi.md) chỉ khi giữ Option: mã mời là cách thường dùng
+      // joining by hand (a server where tunnel-server.sh adds each computer, docs/INSTALL.md) only with Option held: the invite is the usual way
+      // nối bằng tay (máy chủ mà tunnel-server.sh thêm từng máy, docs/INSTALL.vi.md) chỉ khi giữ Option: mã mời là cách thường dùng
       if NSEvent.modifierFlags.contains(.option) {
         menu.addItem(withTitle: tx("Copy public key"), action: #selector(copyTunnelKey), keyEquivalent: "").target = self
         menu.addItem(withTitle: tx("Paste server settings"), action: #selector(pasteTunnelSettings), keyEquivalent: "").target = self
@@ -695,9 +695,9 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       }
     }
   }
-  /// Joins remote access with an invite: aiw-tunnel enroll sends only the public key with it and takes the server's answer.
+  /// Joins Tunnel with an invite: aiw-tunnel enroll sends only the public key with it and takes the server's answer.
   /// The code goes on the program's input, never on its command line.
-  /// Vào truy cập từ xa bằng mã mời: aiw-tunnel enroll chỉ gửi khoá công khai kèm mã và nhận câu trả lời của máy chủ.
+  /// Vào Tunnel bằng mã mời: aiw-tunnel enroll chỉ gửi khoá công khai kèm mã và nhận câu trả lời của máy chủ.
   /// Mã đi vào đầu vào của chương trình, không bao giờ nằm trên dòng lệnh.
   func joinTunnel(_ code: String) {
     let tool = "/Library/Application Support/AI Worker Tunnel/aiw-tunnel"
@@ -745,7 +745,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     }
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(key, forType: .string)
-    notify(tx("Public key copied"), tx("On the server, paste it into wg-phone.sh --add <name> <IP> --key, then copy the Address line and the [Peer] block it prints"), id: "tunnel")
+    notify(tx("Public key copied"), tx("On the server, paste it into tunnel-server.sh --add <name> <IP> --key, then copy the Address line and the [Peer] block it prints"), id: "tunnel")
   }
   @objc func pasteTunnelSettings() {
     let text = NSPasteboard.general.string(forType: .string) ?? ""

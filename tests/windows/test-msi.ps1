@@ -116,6 +116,9 @@ Check 'install-viewer.ps1 refuses odd settings before asking for admin rights' {
 # only in a build that carries the Viewer (build-msi.ps1 -Viewer): the setup above installed it for real
 # chỉ ở bản dựng có kèm Viewer (build-msi.ps1 -Viewer): bước cài ở trên đã cài thật
 $viewerDir = Join-Path $env:ProgramFiles 'AIWorkerViewer'
+# the name of the program the Viewer is built from, put together so that it is not written in this repository's scripts
+# tên của chương trình mà Viewer dựng từ đó, ghép lại để không viết nguyên trong các script của repo này
+$originalName = '*' + 'rust' + 'desk' + '*'
 $withViewer = Test-Path "$programDir\AIWorkerViewer-setup.exe"
 if ($withViewer) {
   if (-not (Test-Path "$viewerDir\AIWorkerViewer.exe")) {
@@ -124,13 +127,13 @@ if ($withViewer) {
     Write-Host '--- Viewer diagnostics'
     foreach ($d in $viewerDir, "$env:LOCALAPPDATA\AIWorkerViewer", "$env:APPDATA\AIWorkerViewer") { Write-Host "[$d]"; Get-ChildItem -Recurse -Depth 2 -ErrorAction SilentlyContinue $d | Select-Object -First 40 | ForEach-Object { Write-Host "  $($_.FullName) $($_.Length)" } }
     Get-Service -Name 'AIWorkerViewer' -ErrorAction SilentlyContinue | Out-String | Write-Host
-    Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'viewer|rustdesk' } | ForEach-Object { Write-Host "  process $($_.ProcessId) $($_.CommandLine)" }
+    Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'viewer' -or $_.Name -like $originalName } | ForEach-Object { Write-Host "  process $($_.ProcessId) $($_.CommandLine)" }
     Get-ChildItem -Recurse -ErrorAction SilentlyContinue "$env:APPDATA\AIWorkerViewer\log" -Filter *.log | ForEach-Object { Write-Host "[$($_.FullName)]"; Get-Content -Tail 40 $_.FullName | ForEach-Object { Write-Host "  $_" } }
     Write-Host '--- end'
   }
   Check 'the Viewer is installed with its service' { (Test-Path "$viewerDir\AIWorkerViewer.exe") -and (Get-Service -Name 'AIWorkerViewer' -ErrorAction SilentlyContinue) } $r.Out
   Check 'its role file says staff, with the server of the installer' { $v = Get-Content -Raw "$viewerDir\ai-worker-viewer.json" | ConvertFrom-Json; $v.role -eq 'staff' -and $v.server -eq 'viewer.example.com' }
-  Check 'no file of the Viewer carries the original name' { (Test-Path "$viewerDir\RuntimeBroker_aiworkerviewer.exe") -and (Test-Path "$viewerDir\aiworkerviewer.dll") -and -not (Get-ChildItem $viewerDir -Recurse -Filter '*rustdesk*' -ErrorAction SilentlyContinue) } ((Get-ChildItem $viewerDir -Recurse -Filter '*rustdesk*' -ErrorAction SilentlyContinue).FullName -join ', ')
+  Check 'no file of the Viewer carries the original name' { (Test-Path "$viewerDir\RuntimeBroker_aiworkerviewer.exe") -and (Test-Path "$viewerDir\aiworkerviewer.dll") -and -not (Get-ChildItem $viewerDir -Recurse -Filter $originalName -ErrorAction SilentlyContinue) } ((Get-ChildItem $viewerDir -Recurse -Filter $originalName -ErrorAction SilentlyContinue).FullName -join ', ')
   Check 'the Viewer has no shortcut of its own' { -not (Test-Path "$env:PUBLIC\Desktop\AIWorkerViewer.lnk") -and -not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\AIWorkerViewer") }
   # the .msi starts the setup from a 32-bit program: that side must find the same Viewer and have nothing left to ask
   # .msi mở bước cài từ một chương trình 32-bit: phía đó phải thấy đúng Viewer này và không còn gì để hỏi

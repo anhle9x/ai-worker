@@ -1,21 +1,21 @@
 #!/bin/bash
-# Remote access: applies the computers the board let in (board/tunnel.py) to the running wg0, and reports the tunnel's state back.
-# Run as root by ai-worker-wg-peers.service (install.sh sets it up when the server has wg0), each minute and whenever the list changes.
-# The web process cannot touch wg0; this script is the only thing between its list and wg0, and it trusts nothing in that list:
+# Tunnel: applies the computers the board let in (board/tunnel.py) to the running tunnel card (wg0), and reports the tunnel's state back.
+# Run as root by ai-worker-tunnel-peers.service (install.sh sets it up when the server has the card), each minute and whenever the list
+# changes. The web process cannot touch the card; this script is the only thing between its list and the card, and it trusts nothing in it:
 #   - only addresses 10.99.0.128 to .254, a /32 each, one line each, at most MAX lines; one bad line and nothing is changed;
-#   - only peers it manages are removed (all their addresses in that range); a peer added by wg-phone.sh is never touched;
-#   - a key that is the server's own, or one a wg-phone.sh peer already has, is skipped;
-#   - wg0.conf and Caddy are never written: after a restart of wg0 the next run puts the peers back.
-# Truy cập từ xa: áp các máy mà bảng cho vào (board/tunnel.py) lên wg0 đang chạy, và báo lại trạng thái đường hầm.
-# Chạy bằng root bởi ai-worker-wg-peers.service (install.sh dựng khi máy chủ có wg0), mỗi phút và mỗi khi danh sách đổi.
-# Tiến trình web không đụng được wg0; script này là thứ duy nhất đứng giữa danh sách của nó và wg0, và không tin gì trong danh sách đó:
+#   - only peers it manages are removed (all their addresses in that range); a peer added by tunnel-server.sh is never touched;
+#   - a key that is the server's own, or one a tunnel-server.sh peer already has, is skipped;
+#   - the card's config file and Caddy are never written: after a restart of the card the next run puts the peers back.
+# Tunnel: áp các máy mà bảng cho vào (board/tunnel.py) lên card đường hầm đang chạy (wg0), và báo lại trạng thái đường hầm.
+# Chạy bằng root bởi ai-worker-tunnel-peers.service (install.sh dựng khi máy chủ có card), mỗi phút và mỗi khi danh sách đổi.
+# Tiến trình web không đụng được card; script này là thứ duy nhất đứng giữa danh sách của nó và card, và không tin gì trong danh sách đó:
 #   - chỉ địa chỉ 10.99.0.128 tới .254, mỗi địa chỉ một /32, mỗi dòng một máy, tối đa MAX dòng; sai một dòng là không đổi gì;
-#   - chỉ gỡ peer do nó quản (mọi địa chỉ của peer đó nằm trong dải này); peer do wg-phone.sh thêm không bao giờ bị đụng;
-#   - khoá là khoá của chính máy chủ, hay khoá mà một peer của wg-phone.sh đang dùng, thì bỏ qua;
-#   - không bao giờ ghi wg0.conf hay Caddy: wg0 khởi động lại thì lần chạy kế tiếp đưa các peer trở lại.
+#   - chỉ gỡ peer do nó quản (mọi địa chỉ của peer đó nằm trong dải này); peer do tunnel-server.sh thêm không bao giờ bị đụng;
+#   - khoá là khoá của chính máy chủ, hay khoá mà một peer của tunnel-server.sh đang dùng, thì bỏ qua;
+#   - không bao giờ ghi file cấu hình của card hay Caddy: card khởi động lại thì lần chạy kế tiếp đưa các peer trở lại.
 set -uo pipefail
-WANT=${WG_PEERS_FILE:-/opt/ai-worker/data/tunnel/peers}
-OUT=${WG_STATUS_DIR:-/run/ai-worker-wg}
+WANT=${TUNNEL_PEERS_FILE:-/opt/ai-worker/data/tunnel/peers}
+OUT=${TUNNEL_STATUS_DIR:-/run/ai-worker-tunnel-peers}
 WG=${WG:-wg}
 IFACE=wg0
 MAX=16
@@ -24,7 +24,7 @@ ADDR='^10\.99\.0\.(12[89]|1[3-9][0-9]|2[0-4][0-9]|25[0-4])/32$'
 
 log() { printf '%s\n' "$*" >&2; }
 
-SERVER_PUB=$("$WG" show "$IFACE" public-key 2>/dev/null) || { log "wg0 is not running"; exit 0; }
+SERVER_PUB=$("$WG" show "$IFACE" public-key 2>/dev/null) || { log "the tunnel card is not running"; exit 0; }
 PORT=$("$WG" show "$IFACE" listen-port)
 
 # the wanted list: a regular file, not a link, small; every line well formed, no address or key twice
@@ -45,8 +45,8 @@ if [ -e "$WANT" ]; then
   fi
 fi
 
-# the peers there now: managed = every address in the range; the others belong to wg-phone.sh
-# các peer đang có: do script quản = mọi địa chỉ nằm trong dải; còn lại là của wg-phone.sh
+# the peers there now: managed = every address in the range; the others belong to tunnel-server.sh
+# các peer đang có: do script quản = mọi địa chỉ nằm trong dải; còn lại là của tunnel-server.sh
 declare -A MANAGED OTHER
 while IFS=$'\t' read -r key ips; do
   [ -n "$key" ] || continue

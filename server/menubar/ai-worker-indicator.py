@@ -43,9 +43,9 @@ def set_language(code):
     return True
 tx = core.tx
 
-# Remote access (packaging/tunnel, the ai-worker-tunnel package): the service holds the key and the tunnel; this icon only asks it,
+# Tunnel (packaging/tunnel, the ai-worker-tunnel package): the service holds the key and the tunnel; this icon only asks it,
 # through /usr/bin/aiw-tunnel, which a person in the sudo group may run. Without the package none of these lines show.
-# Truy cập từ xa (packaging/tunnel, gói ai-worker-tunnel): dịch vụ giữ khoá và đường hầm; biểu tượng này chỉ hỏi nó, qua
+# Tunnel (packaging/tunnel, gói ai-worker-tunnel): dịch vụ giữ khoá và đường hầm; biểu tượng này chỉ hỏi nó, qua
 # /usr/bin/aiw-tunnel, mà người trong nhóm sudo được chạy. Không có gói đó thì không dòng nào hiện ra.
 TUNNEL_TOOL = "/usr/bin/aiw-tunnel"
 TUNNEL_SOCKET = "/run/ai-worker-tunnel.sock"

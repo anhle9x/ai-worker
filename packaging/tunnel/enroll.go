@@ -15,10 +15,10 @@ import (
 )
 
 // enroll joins this computer to the board server with a one-time invite an admin made on /admin:
-// the service gives its public key, the board answers with the lines wg-phone.sh would have printed, the service takes them.
+// the service gives its public key, the board answers with the lines tunnel-server.sh would have printed, the service takes them.
 // It runs as the person (the menu bar app calls it), never as root; the private key stays inside the service.
 // enroll nối máy này với máy chủ bảng bằng mã mời dùng một lần mà quản trị tạo trên /admin:
-// dịch vụ đưa khoá công khai, bảng trả lại các dòng mà wg-phone.sh lẽ ra in ra, dịch vụ nhận chúng.
+// dịch vụ đưa khoá công khai, bảng trả lại các dòng mà tunnel-server.sh lẽ ra in ra, dịch vụ nhận chúng.
 // Chạy bằng quyền người dùng (app thanh menu gọi), không bao giờ bằng root; khoá riêng ở yên trong dịch vụ.
 
 type enrollReply struct {
