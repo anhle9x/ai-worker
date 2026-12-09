@@ -53,7 +53,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
     auto = $null
     # winget installing Claude Desktop in the background, and why it could not ('' = no failure)
     # winget đang cài Claude Desktop ở nền, và vì sao không cài được ('' = chưa hỏng)
-    winget = $null; wingetFail = ''; wingetLog = ''
+    winget = $null; wingetFail = ''; wingetLog = ''; wingetStart = [datetime]::MinValue
     # the helper assistants ticked on the helpers page, and opening My sessions at the end
     # các trợ lý được tích ở trang trợ lý, và mở trang Phiên của tôi lúc cuối
     help = @{ codex = $true; gemma = $true; gemini = $false; open = $true }
@@ -611,6 +611,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
     $psi.FileName = $env:ComSpec
     # winget's output goes to a file: its "45 MB / 130 MB" lines give the download percent
     # đầu ra của winget ghi vào file: dòng "45 MB / 130 MB" cho biết % đã tải
+    $W.wingetStart = Get-Date
     $W.wingetLog = Join-Path ([IO.Path]::GetTempPath()) ("ai-worker-winget-" + [guid]::NewGuid().ToString('N') + '.txt')
     $psi.Arguments = '/d /c ""' + $wg + '" install --id Anthropic.Claude --exact --silent --accept-package-agreements --accept-source-agreements > "' + $W.wingetLog + '" 2>&1"'
     $psi.UseShellExecute = $false
@@ -651,8 +652,26 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
     }
     return -1
   }
+  # Bytes of Claude's installer downloaded so far: winget saves it under %TEMP%\WinGet\Anthropic.Claude.<version>\
+  # (winget run hidden prints no "MB / MB" line, seen on a real computer 2026-12-09); 0 when there is no such file yet
+  # Số byte bộ cài Claude đã tải: winget lưu nó trong %TEMP%\WinGet\Anthropic.Claude.<bản>\
+  # (winget chạy ẩn không in dòng "MB / MB", thấy trên máy thật ngày 2026-12-09); 0 khi chưa có file
+  function Read-WingetDownloaded {
+    try {
+      $f = Get-ChildItem -Path (Join-Path ([IO.Path]::GetTempPath()) 'WinGet') -Directory -Filter 'Anthropic.Claude*' -ErrorAction SilentlyContinue |
+        Get-ChildItem -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $W.wingetStart } |
+        Sort-Object Length | Select-Object -Last 1
+      if ($f) { return [long]$f.Length }
+    } catch { }
+    return 0
+  }
   function Show-WingetProgress {
     $p = Read-WingetPercent
+    if ($p -lt 0) {
+      $mb = [Math]::Floor((Read-WingetDownloaded) / 1MB)
+      if ($mb -gt 0) { $busyLabel.Text = (T 'Downloading Claude…' 'Đang tải Claude…') + " $mb MB" } # i18n-allow
+      return
+    }
     if ($p -ge 0 -and $p -lt 100) {
       if ($busyBar.Style -ne 'Continuous') { $busyBar.Style = 'Continuous' }
       $busyBar.Value = $p

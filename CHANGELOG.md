@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.74.3 - 2026-12-09
+
+### Fixed
+- **Windows: ChatGPT (Codex) installs even when OpenAI's installer stops at its last step.** On Windows PowerShell 5.1 the official installer downloaded and checked Codex, then failed to make its folder on PATH (`Cannot find path ...\.codex\packages\standalone\current\bin`), so the helpers step said Codex could not be installed. AI Worker now finishes that step itself: it links `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin` to the downloaded release and adds it to the user's PATH, then goes on to the ChatGPT sign-in. Tried by hand on a real Windows computer: `codex --version` then printed 0.175.0 in a new window.
+- **Windows: Install Claude shows how much is downloaded.** Run hidden, winget prints no "MB / MB" line, so the progress bar only moved back and forth; the line under it now counts the megabytes of the installer winget is downloading.
+
 ## 0.74.2 - 2026-12-09
 
 ### Changed

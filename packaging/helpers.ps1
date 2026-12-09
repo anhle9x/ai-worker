@@ -72,6 +72,45 @@ function Reload-Path {
   $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 }
 
+# OpenAI's installer can stop at its last step on Windows PowerShell 5.1: Codex is downloaded and checked in
+# %USERPROFILE%\.codex\packages\standalone\releases\<version>\bin, but making the folder on PATH
+# (%LOCALAPPDATA%\Programs\OpenAI\Codex\bin, a junction to current\bin) fails with "Cannot find path ...current\bin"
+# (seen 2026-12-09, Codex 0.175.0). Then do that last step here: the junction to the newest release, and the folder on the user's PATH.
+# Bộ cài của OpenAI có thể dừng ở bước cuối trên Windows PowerShell 5.1: Codex đã tải và kiểm xong trong
+# %USERPROFILE%\.codex\packages\standalone\releases\<bản>\bin, nhưng bước tạo thư mục trên PATH
+# (%LOCALAPPDATA%\Programs\OpenAI\Codex\bin, một junction tới current\bin) hỏng với lỗi "Cannot find path ...current\bin"
+# (gặp ngày 2026-12-09, Codex 0.175.0). Khi đó làm nốt bước cuối ở đây: junction tới bản mới nhất, và thêm thư mục vào PATH của người dùng.
+function Finish-CodexInstall {
+  $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+  $release = Get-ChildItem -Path (Join-Path $codexHome 'packages\standalone\releases') -Directory -ErrorAction SilentlyContinue |
+    Where-Object { Test-Path (Join-Path $_.FullName 'bin\codex.exe') } | Sort-Object LastWriteTime | Select-Object -Last 1
+  if (-not $release) { return '' }
+  $bin = Join-Path $release.FullName 'bin'
+  $visible = Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin'
+  try {
+    if (-not (Test-Path (Join-Path $visible 'codex.exe'))) {
+      # a junction OpenAI's installer left half made, or an empty folder: replaced; a real folder with files in it is left alone
+      # junction bộ cài OpenAI làm dở, hoặc thư mục rỗng: thay; thư mục thật có file thì để nguyên
+      $old = Get-Item -LiteralPath $visible -Force -ErrorAction SilentlyContinue
+      if ($old -and ($old.Attributes -band [IO.FileAttributes]::ReparsePoint)) { cmd /d /c rmdir "$visible" | Out-Null }
+      elseif ($old -and -not (Get-ChildItem -LiteralPath $visible -Force)) { Remove-Item -LiteralPath $visible -Force }
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $visible) | Out-Null
+      cmd /d /c mklink /J "$visible" "$bin" | Out-Null
+    }
+    $exe = Join-Path $visible 'codex.exe'
+    if (-not (Test-Path $exe)) { return '' }
+    $userPath = [string][Environment]::GetEnvironmentVariable('Path', 'User')
+    if (-not (($userPath -split ';') | Where-Object { $_.TrimEnd('\') -ieq $visible })) {
+      [Environment]::SetEnvironmentVariable('Path', $(if ($userPath) { "$visible;$userPath" } else { $visible }), 'User')
+    }
+    Reload-Path
+    Say-Text 'Finished the Codex install that the OpenAI installer left half done.' 'Đã làm nốt phần cài Codex mà bộ cài OpenAI bỏ dở.'
+    return $exe
+  } catch {
+    return ''
+  }
+}
+
 Write-Host ''
 $leadName = @{ codex = 'Codex'; cursor = 'Cursor' }[[string]$env:AI_WORKER_LEAD]
 if (-not $leadName) { $leadName = 'Claude Code' }
@@ -95,6 +134,7 @@ if (-not $wantCodex) {
   Remove-Item Env:CODEX_NON_INTERACTIVE -ErrorAction SilentlyContinue
   Reload-Path
   $codex = Find 'codex' $codexDirs
+  if (-not $codex) { $codex = Finish-CodexInstall }
 }
 if ($wantCodex -and $codex) {
   & $codex login status *> $null
