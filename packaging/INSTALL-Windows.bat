@@ -40,6 +40,9 @@ if not defined CLAUDE for /f "delims=" %%F in ('dir /s /b /o:d "%APPDATA%\Claude
 :: The app from the Microsoft Store (MSIX) keeps Claude Code in %LOCALAPPDATA%\Claude-Data\<package>\claude-code\
 :: App cài từ Microsoft Store (MSIX) để Claude Code trong %LOCALAPPDATA%\Claude-Data\<gói>\claude-code\
 if not defined CLAUDE for /f "delims=" %%F in ('dir /s /b /o:d "%LOCALAPPDATA%\Claude-Data\claude.exe" 2^>nul') do set "CLAUDE=%%F"
+:: and the MSIX app's own copy of AppData, in case a later app writes there
+:: và bản AppData riêng của app MSIX, phòng khi app sau này ghi vào đó
+if not defined CLAUDE for /d %%D in ("%LOCALAPPDATA%\Packages\Claude_*") do for /f "delims=" %%F in ('dir /s /b /o:d "%%D\LocalCache\Roaming\Claude\claude-code\claude.exe" 2^>nul') do set "CLAUDE=%%F"
 set "HAS_APP="
 if exist "%APPDATA%\Claude" set "HAS_APP=1"
 if exist "%LOCALAPPDATA%\AnthropicClaude" set "HAS_APP=1"

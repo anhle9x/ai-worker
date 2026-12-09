@@ -53,7 +53,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
     auto = $null
     # winget installing Claude Desktop in the background, and why it could not ('' = no failure)
     # winget đang cài Claude Desktop ở nền, và vì sao không cài được ('' = chưa hỏng)
-    winget = $null; wingetFail = ''
+    winget = $null; wingetFail = ''; wingetLog = ''
     # the helper assistants ticked on the helpers page, and opening My sessions at the end
     # các trợ lý được tích ở trang trợ lý, và mở trang Phiên của tôi lúc cuối
     help = @{ codex = $true; gemma = $true; gemini = $false; open = $true }
@@ -317,6 +317,15 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
   $bClaudePage = New-Button $noteRow 'Claude download page' 'Trang tải Claude' # i18n-allow
   $busyLabel = New-Label $noteRow 'Downloading and installing Claude…' 'Đang tải và cài Claude…' -Muted # i18n-allow
   $busyLabel.Margin = New-Object Windows.Forms.Padding(4, 6, 0, 0)
+  # progress while winget runs: a real percent while it downloads, a moving bar while it installs
+  # tiến trình khi winget chạy: % thật lúc tải, thanh chạy qua lại lúc cài
+  $busyBar = New-Object Windows.Forms.ProgressBar
+  $busyBar.Size = New-Object Drawing.Size(200, 18)
+  $busyBar.Margin = New-Object Windows.Forms.Padding(0, 6, 6, 0)
+  $busyBar.Style = 'Marquee'
+  $busyBar.MarqueeAnimationSpeed = 30
+  $noteRow.Controls.Add($busyBar)
+  $noteRow.Controls.SetChildIndex($busyBar, $noteRow.Controls.GetChildIndex($busyLabel))
   $bLater = New-Button $noteRow 'Later' 'Để sau' # i18n-allow
   $bCursorPage = New-Button $noteRow 'Cursor download page' 'Trang tải Cursor' # i18n-allow
   $bLook = New-Button $noteRow 'Look again' 'Xem lại' # i18n-allow
@@ -477,7 +486,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
     $noteRow.Visible = $show.signIn -or $show.cursorPage -or $show.install -or $show.claudePage -or $show.busy
     $bSignIn.Visible = $show.signIn; $bLater.Visible = $show.later; $waitLabel.Visible = $show.wait
     $bCursorPage.Visible = $show.cursorPage; $bLook.Visible = $show.look
-    $bInstallClaude.Visible = $show.install; $bClaudePage.Visible = $show.claudePage; $busyLabel.Visible = $show.busy
+    $bInstallClaude.Visible = $show.install; $bClaudePage.Visible = $show.claudePage; $busyLabel.Visible = $show.busy; $busyBar.Visible = $show.busy
 
     # the helpers page: never the Lead itself; a Gemini already installed stays ticked
     # trang trợ lý: không bao giờ có chính Lead; Gemini đã cài thì luôn được tích
@@ -600,12 +609,65 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
     if (-not $wg) { $W.wingetFail = T 'this computer has no winget' 'máy này không có winget'; Update-View; return } # i18n-allow
     $psi = New-Object Diagnostics.ProcessStartInfo
     $psi.FileName = $env:ComSpec
-    $psi.Arguments = '/d /c ""' + $wg + '" install --id Anthropic.Claude --exact --silent --accept-package-agreements --accept-source-agreements"'
+    # winget's output goes to a file: its "45 MB / 130 MB" lines give the download percent
+    # đầu ra của winget ghi vào file: dòng "45 MB / 130 MB" cho biết % đã tải
+    $W.wingetLog = Join-Path ([IO.Path]::GetTempPath()) ("ai-worker-winget-" + [guid]::NewGuid().ToString('N') + '.txt')
+    $psi.Arguments = '/d /c ""' + $wg + '" install --id Anthropic.Claude --exact --silent --accept-package-agreements --accept-source-agreements > "' + $W.wingetLog + '" 2>&1"'
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
+    $busyBar.Style = 'Marquee'
+    $busyLabel.Text = T 'Downloading and installing Claude…' 'Đang tải và cài Claude…' # i18n-allow
     try { $W.winget = [Diagnostics.Process]::Start($psi) } catch { $W.wingetFail = [string]$_.Exception.Message }
     Update-View
   })
+
+  # The last "X MB / Y MB" (or "NN%") winget wrote, as a percent; -1 when it wrote none.
+  # % theo dòng "X MB / Y MB" (hoặc "NN%") cuối cùng winget ghi; -1 khi chưa có.
+  function Read-WingetPercent {
+    if (-not $W.wingetLog -or -not (Test-Path -LiteralPath $W.wingetLog)) { return -1 }
+    try {
+      $fs = [IO.File]::Open($W.wingetLog, 'Open', 'Read', 'ReadWrite')
+      try { $text = (New-Object IO.StreamReader($fs)).ReadToEnd() } finally { $fs.Dispose() }
+    } catch { return -1 }
+    # UTF-16 output read as UTF-8 has a NUL between letters; a comma can be the decimal mark
+    # đầu ra UTF-16 đọc như UTF-8 có NUL xen giữa; dấu phẩy có thể là dấu thập phân
+    $text = $text -replace "`0", ''
+    # whichever comes last wins: a size line ("45 MB / 130 MB") or a percent ("80%", "12.5%")
+    # dòng nào ghi sau cùng thì dùng: dòng dung lượng ("45 MB / 130 MB") hay % ("80%", "12.5%")
+    $unit = @{ KB = 1KB; MB = 1MB; GB = 1GB }
+    $sizes = [regex]::Matches($text, '([\d.,]+)\s*(KB|MB|GB)\s*/\s*([\d.,]+)\s*(KB|MB|GB)')
+    $pcts = [regex]::Matches($text, '(?<![\d.,])(\d{1,3})(?:[.,]\d+)?\s*%')
+    $size = if ($sizes.Count) { $sizes[$sizes.Count - 1] } else { $null }
+    $pct = if ($pcts.Count) { $pcts[$pcts.Count - 1] } else { $null }
+    if ($pct -and (-not $size -or $pct.Index -gt $size.Index)) { return [int][Math]::Min(100, [int]$pct.Groups[1].Value) }
+    if ($size) {
+      $g = $size.Groups
+      $num = { param($v) [double]::Parse(($v -replace ',', '.'), [Globalization.CultureInfo]::InvariantCulture) }
+      try {
+        $done = (& $num $g[1].Value) * $unit[$g[2].Value.ToUpper()]
+        $all = (& $num $g[3].Value) * $unit[$g[4].Value.ToUpper()]
+        if ($all -gt 0) { return [int][Math]::Min(100, [Math]::Floor(100 * $done / $all)) }
+      } catch { }
+    }
+    return -1
+  }
+  function Show-WingetProgress {
+    $p = Read-WingetPercent
+    if ($p -ge 0 -and $p -lt 100) {
+      if ($busyBar.Style -ne 'Continuous') { $busyBar.Style = 'Continuous' }
+      $busyBar.Value = $p
+      $busyLabel.Text = (T 'Downloading Claude…' 'Đang tải Claude…') + " $p%" # i18n-allow
+    } elseif ($p -ge 100) {
+      if ($busyBar.Style -ne 'Marquee') { $busyBar.Style = 'Marquee' }
+      $busyLabel.Text = T 'Installing Claude…' 'Đang cài Claude…' # i18n-allow
+    }
+  }
+  # the bar moves every half second, apart from the 3-second check below
+  # thanh tiến trình cập nhật nửa giây một lần, riêng với lượt kiểm 3 giây bên dưới
+  $progTimer = New-Object Windows.Forms.Timer
+  $progTimer.Interval = 500
+  $progTimer.add_Tick({ if ($W.winget) { Show-WingetProgress } })
+  $progTimer.Start()
 
   # every 3 seconds on the AI Lead page: did the user sign in, did Cursor arrive (no Check again button needed)
   # 3 giây một lần ở trang AI Lead: người dùng đã đăng nhập chưa, đã có Cursor chưa (không cần nút Kiểm tra lại)
@@ -617,6 +679,10 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
       if ($W.winget.HasExited) {
         $code = $W.winget.ExitCode
         $W.winget.Dispose(); $W.winget = $null
+        # tests read the last progress the window understood from winget's output
+        # bài kiểm đọc % cuối cùng cửa sổ hiểu được từ đầu ra winget
+        if ($env:AI_WORKER_WINDOW_AUTO) { Write-Host "[window] winget exit $code, progress $(Read-WingetPercent)" }
+        if ($W.wingetLog) { Remove-Item -LiteralPath $W.wingetLog -Force -ErrorAction SilentlyContinue; $W.wingetLog = '' }
         if ($code -eq 0) { $script:HasApp = '1' } else { $W.wingetFail = T "winget stopped with code $code" "winget dừng với mã $code" } # i18n-allow
         Update-View
       }
@@ -664,7 +730,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
   }
 
   $form.add_Shown({ $form.Activate() })
-  $form.add_FormClosed({ $timer.Stop(); if ($auto) { $auto.Stop() }; if ($W.probe) { try { $W.probe.Kill() } catch { } }; if ($W.winget) { try { $W.winget.Dispose() } catch { } } })
+  $form.add_FormClosed({ $timer.Stop(); $progTimer.Stop(); if ($auto) { $auto.Stop() }; if ($W.probe) { try { $W.probe.Kill() } catch { } }; if ($W.winget) { try { $W.winget.Dispose() } catch { } } })
   Update-View
   # the console window behind is not needed while the window asks: minimized, and back when the install goes on in it
   # cửa sổ dòng lệnh phía sau không cần khi cửa sổ đang hỏi: thu nhỏ lại, và hiện lại khi việc cài chạy tiếp trong nó

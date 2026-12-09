@@ -45,6 +45,20 @@ function Run([string]$name, [hashtable]$opts) {
   if ($opts.MsixApp) { New-Item -ItemType Directory -Force -Path "$userHome\AppData\Local\Claude-Data\claude_test" | Out-Null }
   # the email the app's Code tab wrote into .claude.json
   # email mà tab Code của app ghi vào .claude.json
+  # the Claude app from the usual installer, with the claude.exe its Code tab downloaded: that one says "not signed in", the sign-in lives in the app
+  # app Claude từ bộ cài thường, kèm claude.exe do tab Code tải về: lệnh đó báo "chưa đăng nhập", việc đăng nhập nằm trong app
+  if ($opts.AppClaudeExe) {
+    # 'msix': the Store app's own copy of AppData, under Packages\Claude_*\LocalCache
+    # 'msix': bản AppData riêng của app Store, trong Packages\Claude_*\LocalCache
+    if ($opts.AppClaudeExe -eq 'msix') {
+      $exeDir = "$userHome\AppData\Local\Packages\Claude_test\LocalCache\Roaming\Claude\claude-code\2.1.0\abc"
+    } else {
+      New-Item -ItemType Directory -Force -Path "$userHome\AppData\Local\AnthropicClaude" | Out-Null
+      $exeDir = "$userHome\AppData\Roaming\Claude\claude-code\2.1.0\abc"
+    }
+    New-Item -ItemType Directory -Force -Path $exeDir | Out-Null
+    Add-Type -OutputType ConsoleApplication -OutputAssembly (Join-Path $exeDir 'claude.exe') -TypeDefinition 'public static class P { public static int Main(string[] a) { if (a.Length >= 2 && a[0] == "auth" && a[1] == "status") { System.Console.WriteLine("{\"loggedIn\": false, \"authMethod\": \"none\"}"); return 1; } return 0; } }'
+  }
   if ($opts.DotClaudeEmail) { Set-Content -Encoding utf8 -Path "$userHome\.claude.json" -Value "{`"oauthAccount`": {`"emailAddress`": `"$($opts.DotClaudeEmail)`"}}" }
   if ($opts.HasUser) {
     New-Item -ItemType Directory -Force -Path "$userHome\.local\share\ai-worker" | Out-Null
@@ -69,7 +83,9 @@ function Run([string]$name, [hashtable]$opts) {
   if ($null -ne $opts.Winget) {
     $wingetDir = Join-Path $root "winget-$name"
     New-Item -ItemType Directory -Force -Path $wingetDir | Out-Null
-    Set-Content -Path (Join-Path $wingetDir 'winget.cmd') -Value "@echo %* > `"$wingetDir\args.txt`"`r`n@exit /b $($opts.Winget)"
+    # the fake prints a download line like the real one ("60.0 MB / 120 MB"), for the window's progress bar
+    # bản giả in một dòng tải như bản thật ("60.0 MB / 120 MB"), cho thanh tiến trình của cửa sổ
+    Set-Content -Path (Join-Path $wingetDir 'winget.cmd') -Value "@echo %* > `"$wingetDir\args.txt`"`r`n@echo   60.0 MB / 120 MB`r`n@exit /b $($opts.Winget)"
     $path = "$wingetDir;$path"
   }
   $envMap = @{
@@ -192,6 +208,18 @@ Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
 Check $k 'says it is signed in, without offering the browser' { param($k) $k.Out -match 'Claude is signed in: lan@example.com' -and $k.Out -notmatch 'Open the browser to sign in' }
 Check $k 'saves the email and the name' { param($k) ($k.User | ConvertFrom-Json).account -eq 'lan@example.com' -and ($k.User | ConvertFrom-Json).name -eq 'Lan' }
 
+Write-Host '== W6d Claude app from the usual installer (winget, claude.com), its claude.exe says not signed in: the email comes from .claude.json'
+$k = Run 'w6d' @{ AppClaudeExe = 'roaming'; DotClaudeEmail = 'lan@example.com'; Company = $true; Answers = @('1', 'Lan') }
+Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
+Check $k 'says it is signed in, without offering the browser' { param($k) $k.Out -match 'Claude is signed in: lan@example.com' -and $k.Out -notmatch 'Open the browser to sign in' }
+Check $k 'saves the email and the name' { param($k) ($k.User | ConvertFrom-Json).account -eq 'lan@example.com' -and ($k.User | ConvertFrom-Json).name -eq 'Lan' }
+
+Write-Host '== W6e Store app whose Claude Code sits in its own copy of AppData (Packages\Claude_*\LocalCache): found, and the email comes from .claude.json'
+$k = Run 'w6e' @{ AppClaudeExe = 'msix'; DotClaudeEmail = 'lan@example.com'; Company = $true; Answers = @('1', 'Lan') }
+Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
+Check $k 'says it is signed in, without offering the browser' { param($k) $k.Out -match 'Claude is signed in: lan@example.com' -and $k.Out -notmatch 'Open the browser to sign in' }
+Check $k 'saves the email and the name' { param($k) ($k.User | ConvertFrom-Json).account -eq 'lan@example.com' -and ($k.User | ConvertFrom-Json).name -eq 'Lan' }
+
 Write-Host '== W7 reinstall when a name already exists'
 $k = Run 'w7' @{ HasCmd = $true; LoggedIn = 'cu@example.com'; Company = $true; HasUser = $true; Answers = @('1') }
 Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
@@ -294,6 +322,7 @@ if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
   Check $k 'never stuck' { param($k) $k.Out -notmatch '\[window\] stuck' }
   Check $k 'winget installs Anthropic.Claude' { param($k) (Get-Content -Raw -ErrorAction SilentlyContinue (Join-Path $root 'winget-w15\args.txt')) -match 'install --id Anthropic\.Claude' }
   Check $k 'no winget question in the console' { param($k) $k.Out -notmatch '\[Y/n\]|out of answers' }
+  Check $k 'reads the download percent from winget' { param($k) $k.Out -match '\[window\] winget exit 0, progress 50' }
 }
 
 Write-Host '== W13 no language given and no window (answers from a file): the language is asked in text first'

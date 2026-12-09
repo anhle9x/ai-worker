@@ -60,10 +60,20 @@ function Ask([string]$question) {
   return [string](Read-Host $question)
 }
 
-# Claude Code downloaded by the Claude app: %APPDATA%\Claude\claude-code, or %LOCALAPPDATA%\Claude-Data\<package>\claude-code for the Microsoft Store (MSIX) app
-# Claude Code do app Claude tải về: %APPDATA%\Claude\claude-code, hoặc %LOCALAPPDATA%\Claude-Data\<gói>\claude-code với app bản Microsoft Store (MSIX)
+# Where the Claude app keeps the Claude Code it downloads: %APPDATA%\Claude\claude-code (the usual installer, winget),
+# %LOCALAPPDATA%\Claude-Data\<package>\claude-code (the Microsoft Store / MSIX app), and the MSIX app's own copy of AppData
+# (%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\claude-code), in case a later app writes there.
+# Nơi app Claude để Claude Code nó tải về: %APPDATA%\Claude\claude-code (bộ cài thường, winget),
+# %LOCALAPPDATA%\Claude-Data\<gói>\claude-code (app bản Microsoft Store / MSIX), và bản AppData riêng của app MSIX
+# (%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\claude-code), phòng khi app sau này ghi vào đó.
+function Claude-App-Roots {
+  $r = @((Join-Path $env:APPDATA 'Claude\claude-code'), (Join-Path $env:LOCALAPPDATA 'Claude-Data'))
+  $r += @(Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Packages') -Filter 'Claude_*' -Directory -ErrorAction SilentlyContinue |
+    ForEach-Object { Join-Path $_.FullName 'LocalCache\Roaming\Claude\claude-code' })
+  return @($r | Where-Object { Test-Path $_ })
+}
 function Find-Claude {
-  $roots = @((Join-Path $env:APPDATA 'Claude\claude-code'), (Join-Path $env:LOCALAPPDATA 'Claude-Data')) | Where-Object { Test-Path $_ }
+  $roots = Claude-App-Roots
   if (-not $roots) { return '' }
   $f = Get-ChildItem -Path $roots -Recurse -Filter 'claude.exe' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
   if ($f) { return $f.FullName } else { return '' }
@@ -79,11 +89,14 @@ function Signed-In-Email([string]$Status) {
       if (-not $PSBoundParameters.ContainsKey('Status')) { $Status = (& $Claude auth status --json 2>$null | Out-String) }
       $j = $Status | ConvertFrom-Json
       if ($j.loggedIn -eq $true) { return ([string]$j.email).Trim().ToLower() }
-      # the Claude app from the Microsoft Store keeps its sign-in inside the app, so the claude command run from here says "not signed in":
-      # then the email in .claude.json, which the app's Code tab writes, is the one to use
-      # app Claude bản Microsoft Store giữ đăng nhập bên trong app, nên lệnh claude chạy từ đây báo "chưa đăng nhập":
-      # khi đó email trong .claude.json, do tab Code của app ghi, là email cần dùng
-      if ($j.loggedIn -eq $false -and -not (Test-Path (Join-Path $env:LOCALAPPDATA 'Claude-Data'))) { return '' }
+      # The Claude app (Microsoft Store or the usual installer) keeps its sign-in inside the app, so the claude command it downloaded,
+      # run from here, says "not signed in": then the email in .claude.json, which the app's Code tab writes, is the one to use.
+      # Only a claude command installed on its own that says "not signed in" means it.
+      # App Claude (bản Microsoft Store hay bộ cài thường) giữ đăng nhập bên trong app, nên lệnh claude do app tải về, chạy từ đây,
+      # báo "chưa đăng nhập": khi đó email trong .claude.json, do tab Code của app ghi, là email cần dùng.
+      # Chỉ lệnh claude cài riêng báo "chưa đăng nhập" mới đúng là chưa đăng nhập.
+      $fromApp = [bool](Claude-App-Roots | Where-Object { $Claude.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) })
+      if ($j.loggedIn -eq $false -and -not $fromApp -and -not (Test-Path (Join-Path $env:LOCALAPPDATA 'Claude-Data'))) { return '' }
     } catch { }
   }
   try {

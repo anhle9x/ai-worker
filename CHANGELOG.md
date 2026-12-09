@@ -2,6 +2,14 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.74.2 - 2026-12-09
+
+### Changed
+- **Install Claude on Windows shows a progress bar.** While winget downloads Claude, the AI Lead step shows the percent downloaded, read from winget's own "MB / MB" line; while it installs, or when winget prints no sizes, the bar moves back and forth.
+
+### Fixed
+- **Windows: the installer sees that Claude is signed in when the Claude app came from the usual installer.** The Claude app keeps its sign-in inside the app, so the `claude.exe` its Code tab downloads says "not signed in" when run on its own; the installer then read the email the Code tab writes in `.claude.json` only for the Microsoft Store app. With the app from winget or claude.com/download (the **Install Claude** button included), the AI Lead step kept saying "not signed in" after signing in and opening the Code tab. Now any `claude.exe` the app downloaded falls back to `.claude.json`, and the installer also looks for it in the Store app's own copy of AppData (`Packages\Claude_*\LocalCache`), in case a later app or winget package keeps it there; a `claude` command installed on its own that says "not signed in" is still believed.
+
 ## 0.74.1 - 2026-12-09
 
 ### Fixed
