@@ -65,6 +65,9 @@ cp "$ROOT/packaging/ask-name.ps1" "$ROOT/packaging/install-window.ps1" \
 # The coding tools (Node.js and two MCP servers for the AI Lead): the last step of every install, unless company.json says "devTools": false
 # Công cụ lập trình (Node.js và hai máy chủ MCP cho AI Lead): bước cuối của mọi lần cài, trừ khi company.json ghi "devTools": false
 cp "$ROOT/packaging/install-deps.sh" "$ROOT/packaging/install-deps.ps1" "$SETUP/"
+# The installer window's own icon on Windows
+# Biểu tượng của cửa sổ cài trên Windows
+cp "$ROOT/server/menubar/windows-app/app.ico" "$SETUP/ai-worker.ico"
 chmod +x "$PKG/INSTALL-Mac.command" "$PKG/INSTALL-Linux.sh" "$SETUP/ask-install.sh" "$SETUP/install-steps.sh"
 
 if [ -n "$1" ]; then

@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.73.1 - 2026-12-09
+
+### Fixed
+- **The Windows setup windows look like AI Worker's own.** The staff plugin's `.msi` showed the menu bar app's left image, which says "FOR MANAGERS"; it now has its own, with "PLUGIN" under the name. The install window that follows used the Windows icon on a computer without the Claude app; it now has the AI Worker icon, and a large faint G in its left column like the `.msi` windows. On the AI Lead step, the box of tags next to each name kept its first size and hid the middle of the line under it; it now fits its tags.
+
 ## 0.73.0 - 2026-12-09
 
 ### Added

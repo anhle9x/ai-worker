@@ -85,7 +85,9 @@
     <ui:WixUI Id="WixUI_Minimal" />
     <WixVariable Id="WixUILicenseRtf" Value="notice.rtf" />
     <WixVariable Id="WixUIBannerBmp" Value="$(var.MenubarDir)\banner.bmp" />
-    <WixVariable Id="WixUIDialogBmp" Value="$(var.MenubarDir)\dialog.bmp" />
+    <!-- its own left image, "PLUGIN" under the name: the menu bar app's one says "FOR MANAGERS" and staff run this one -->
+    <!-- ảnh bên trái riêng, dưới tên ghi "PLUGIN": ảnh của app thanh menu ghi "FOR MANAGERS" mà gói này là của nhân viên -->
+    <WixVariable Id="WixUIDialogBmp" Value="$(sys.SOURCEFILEDIR)dialog.bmp" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Finish the setup now (recommended)" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
     <Property Id="WixShellExecTarget" Value="[#SetupCmd]" />

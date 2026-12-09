@@ -131,11 +131,10 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
   $form.BackColor = $white
   $form.Font = Font 9.75
   [void]$W.texts.Add(@($form, 'Install AI Worker', 'Cài AI Worker')) # i18n-allow
-  # the icon of PowerShell would say nothing: the icon of the Claude app when it is there, else the Windows one
-  # biểu tượng PowerShell không nói lên gì: dùng biểu tượng app Claude nếu có, không thì của Windows
-  foreach ($ico in @((Join-Path $env:LOCALAPPDATA 'AnthropicClaude\claude.exe'))) {
-    if (Test-Path $ico) { try { $form.Icon = [Drawing.Icon]::ExtractAssociatedIcon($ico) } catch { } }
-  }
+  # the AI Worker icon shipped next to this script; the icon of PowerShell would say nothing
+  # biểu tượng AI Worker đi kèm cạnh script này; biểu tượng PowerShell không nói lên gì
+  $ico = Join-Path $PSScriptRoot 'ai-worker.ico'
+  if (Test-Path $ico) { try { $form.Icon = New-Object Drawing.Icon($ico) } catch { } }
 
   # ---- the sidebar: the steps, the current one in bold ----
   # ---- thanh bên: các bước, bước đang làm in đậm ----
@@ -143,11 +142,35 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
   $side.Location = New-Object Drawing.Point(0, 0)
   $side.Size = New-Object Drawing.Size(190, 520)
   $side.BackColor = [Drawing.Color]::FromArgb(24, 32, 48)
+  # a large faint G behind the name and the steps, touching the left edge, like the left image of the .msi windows:
+  # the outline of the letter is measured, so it sits the same whatever the font draws around it
+  # chữ G lớn mờ sau tên và các bước, chạm mép trái, như ảnh bên trái của cửa sổ .msi:
+  # đo đúng đường viền của chữ, nên vị trí không đổi theo khoảng trống font vẽ quanh nó
+  $side.add_Paint({
+    $g = $_.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $w = $this.ClientSize.Width; $h = $this.ClientSize.Height
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    $family = New-Object Drawing.FontFamily('Segoe UI')
+    $brush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(18, 255, 255, 255))
+    $m = New-Object Drawing.Drawing2D.Matrix
+    try {
+      $path.AddString('G', $family, [int][Drawing.FontStyle]::Bold, [single]100, (New-Object Drawing.PointF(0, 0)), [Drawing.StringFormat]::GenericTypographic)
+      $b = $path.GetBounds()
+      $k = ($w * 1.3) / $b.Height
+      $m.Translate([single]($w * 0.33), [single]($h * 0.5))
+      $m.Scale([single]$k, [single]$k)
+      $m.Translate([single](-($b.X + $b.Width / 2)), [single](-($b.Y + $b.Height / 2)))
+      $path.Transform($m)
+      $g.FillPath($brush, $path)
+    } finally { $m.Dispose(); $brush.Dispose(); $family.Dispose(); $path.Dispose() }
+  })
   $form.Controls.Add($side)
   $brand = New-Object Windows.Forms.Label
   $brand.Text = 'AI Worker'
   $brand.Font = Font 14 -Bold
   $brand.ForeColor = $white
+  $brand.BackColor = [Drawing.Color]::Transparent
   $brand.AutoSize = $true
   $brand.Location = New-Object Drawing.Point(20, 26)
   $side.Controls.Add($brand)
@@ -159,7 +182,9 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
     $l = New-Object Windows.Forms.Label
     $l.AutoSize = $true
     $l.Location = New-Object Drawing.Point(22, $y)
-    $l.BackColor = $side.BackColor
+    # transparent, so the G shows behind the steps
+    # trong suốt, để chữ G hiện sau các bước
+    $l.BackColor = [Drawing.Color]::Transparent
     [void]$W.texts.Add(@($l, $steps[$k][0], $steps[$k][1]))
     $side.Controls.Add($l)
     $stepLabels[$k] = $l
@@ -223,6 +248,9 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
     $box.Controls.Add($rb)
     $tags = New-Object Windows.Forms.FlowLayoutPanel
     $tags.AutoSize = $true
+    # GrowAndShrink: with the default GrowOnly the panel kept its first 200x100 and covered the middle of the line under it
+    # GrowAndShrink: với GrowOnly mặc định, khung giữ cỡ 200x100 ban đầu và che mất giữa dòng mô tả bên dưới
+    $tags.AutoSizeMode = 'GrowAndShrink'
     $tags.WrapContents = $false
     $tags.Location = New-Object Drawing.Point(($rb.Left + $rb.PreferredSize.Width + 8), 9)
     $box.Controls.Add($tags)
