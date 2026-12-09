@@ -66,7 +66,7 @@ When the limit is reached, a new computer is refused (`507 device limit reached`
 
 - `/me`: opens the control panel of the sessions on this computer.
 - `/me-pane`: opens the 2D view next to the chat box. `/office` and `/office-pane` still work for now as the old names.
-- `/update`: checks for a new version and installs it.
+- `/ai-worker:update`: checks for a new version and installs it.
 - `/ai-worker:board`: the team's numbers from the board, in the chat.
 - `/ai-worker:voice`: opens the computer's dictation settings and shows the steps.
 - `/ai-worker:share-screen`: only when the server has [Let IT see my screen](#let-it-see-my-screen-optional) on: opens a page in the browser with a 4-digit code to read to IT; view only, you choose what to show.
@@ -286,7 +286,7 @@ Instead of the zip, staff computers on Windows can install from one file, `AI-Wo
 2. **Release once** with `packaging/release.sh` before handing the file out: the server takes the update signing keys from the newest release. Without a release the plugin installs but does not update itself with `/update`.
 3. **Download:** the Admin page, section **Installers**, tab **Staff computers**, button **Download for Windows**. The button shows only when the server has the file. Every download is written in the Admin log ("Downloaded the staff plugin installer"). The file holds the send code, like the team zip: give it out inside your team only.
 4. **On the staff computer:** open the file and click **Install**. If Windows says "Windows protected your PC" (the file is not signed), click **More info**, then **Run anyway**. Leave **Finish the setup now** ticked and click **Finish**: `INSTALL-Windows.bat` starts, and a window titled **Install AI Worker** asks the language (English / Vietnamese), the AI Lead (with the sign-in) and, in a company package, the display name, like the Mac installer. While it is open the console window is minimized; it comes back for the rest (helpers, installing). Where no window can open (Server Core, a remote shell, answers from a file) the same questions are asked in the console, as before; `AI_WORKER_NO_WINDOW=1` asks them there too. Right result: the window ends with a Done message and the My sessions page can be opened. The window can be run again from the Start menu, **Finish AI Worker setup**, for example after a silent install (`msiexec /i AI-Worker-Plugin.msi /qn`, which shows no finish screen).
-5. **Updates** still come with `/update`. Installing a newer `.msi` over the old one keeps the plugin; running the setup again never puts back a plugin older than the one `/update` installed.
+5. **Updates** still come with `/ai-worker:update`. Installing a newer `.msi` over the old one keeps the plugin; running the setup again never puts back a plugin older than the one `/update` installed.
 6. **To remove it:** Settings > Apps > **AI Worker plugin** > Uninstall. This unregisters the plugin from Claude Code and deletes the plugin folder with its `company.json`; the person's own data in `%USERPROFILE%\.local\share\ai-worker` stays.
 
 What to keep in mind: the file is not signed, and it cannot be signed as it is, since the server changes it after the build. Once every computer has installed, you can set `SHARED_KEY_MODE=known-only` in `/etc/ai-worker.env` so that a copy of the file that leaks cannot add new computers. The zip and its `.bat` stay available, as a fallback and for macOS and Linux.
@@ -426,17 +426,23 @@ On 4G, or at home, the phone comes from an IP that is not on Caddy's list, so th
 **What it exposes.** Without a session these paths give no numbers: the page and its three files hold none, and a session is given only for fields Telegram signed for a chat an admin allowed the window, at most 5 minutes old. A wrong signature is refused and counted against the IP, which is blocked for a while after repeated refusals; the IP the server counts is the one Caddy saw, so a sender cannot pick it. What changes is that the bot's token, and the `TELEGRAM_APP_KEY` derived from it, become the only thing between the Internet and what the allowed chats read, where the IP list stood in front of them before. Someone who knows that the board exists can also fill the log with refusals from many IPs.
 
 1. **Keep a copy:** `sudo cp /etc/caddy/aiworker.caddy /etc/caddy/aiworker.caddy.bak-tg`.
-2. **Add two blocks inside your `@outside` block**, next to the `not remote_ip` line and any `not { ... }` block it already has. The commented block in `server/aiworker.caddy` that has `method GET` shows them in place:
+2. **Add three blocks inside your `@outside` block**, next to the `not remote_ip` line and any `not { ... }` block it already has. The commented block in `server/aiworker.caddy` that has `method GET` shows them in place:
    ```
    	not {
    		method GET
-   		path /tg/app /tg/app.js /tg/mini.js /tg/mini.css /tg/data /tg/state
+   		path /tg/app /tg/app.js /tg/mini.js /tg/mini.css /tg/data /tg/state /tg/phone
    	}
    	not {
    		method POST
-   		path /tg/session /tg/settings /tg/unpair
+   		path /tg/session /tg/settings /tg/unpair /tg/phone-pair /tg/phone-unpair /tg/approve
+   	}
+   	not {
+   		method POST
+   		path /phone/code /approve/away /approve/open /approve/poll
+   		header Authorization "Bearer awd1.*"
    	}
    ```
+   The third block lets a computer away from the offices pair with the phone (`/ai-worker:phone`) and, with `PHONE_APPROVE=1`, ask it in away mode; it takes only a computer's own key.
    Name the paths one by one, not `/tg/*`: a path added under `/tg/` later then stays behind the list until you choose otherwise. If your `@outside` is still the one line of the template, turn it into a block first, as in that commented block.
 3. **Check and reload:** `sudo caddy validate --config /etc/caddy/Caddyfile` (correct result: `Valid configuration`), then `sudo systemctl reload caddy`.
 4. **Let the chat in from outside:** on `/admin`, on the chat's row, click **Any network** and confirm with your code. Correct result: the row says *opens the window · Any network*. A chat you do not let in keeps opening the window from the offices only, and from outside it says so. The board knows a request comes from outside when Caddy marks it (the `@away` lines of the template, `X-AiWorker-Away`) or when `OFFICE_NETS` is set in `/etc/ai-worker.env`; with neither, every allowed chat opens the window from wherever Caddy lets it, and the button changes nothing. **Office only** on the same row, or **Stop the window**, takes it back.

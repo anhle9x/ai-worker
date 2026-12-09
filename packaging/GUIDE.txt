@@ -92,7 +92,7 @@ task descriptions or file names) to the team server. You do not have to do anyth
    ~/.local/share/ai-worker/user.json   (Windows: %USERPROFILE%\.local\share\ai-worker\user.json)
 A normal package (without ASK-NAME) sends nothing.
 
-Updates: when your admin has a new version, the bar above the input box shows "New version" with an Update button (or type /update).
+Updates: when your admin has a new version, the bar above the input box shows "New version" with an Update button (or type /ai-worker:update).
 A new version is installed only when it carries the admin's correct signature. After it installs, quit the Claude app
 completely and open it again (on Windows: right-click the Claude icon next to the clock, then Exit; closing the
 window only hides the app). The computer must be on your organisation's network to download it; if it cannot install by

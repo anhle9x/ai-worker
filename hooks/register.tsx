@@ -27,6 +27,7 @@ import { readBoard, readPairing, runBoard as runBoardOn, type BoardIo } from './
 import { buildHelp, skillLine } from './help'
 import { voiceSettingsCommand, voiceSteps } from './voice'
 import { dangerNote, dangerQuestion, destructiveCommand } from './guard'
+import { approveKind, askKey, askPhone, type ApproveKind } from './approve'
 import { findSecrets, secretRefusal } from './secrets'
 import { commitIn, commitQuestion, diffCommand, newFileDiffCommand, secretsInDiff, untrackedCommand } from './commitscan'
 import { trailNote, trailProblems } from './committrail'
@@ -1554,7 +1555,7 @@ class NetworkRefused extends Error {}
 /** Điều /update nói khi mạng bị từ chối: chuyện gì xảy ra, cần làm gì, và một dòng cho quản trị viên. Không đưa mã lỗi ra trước. */
 const networkRefusedText = () => [
   tx('The network you are on is not allowed to reach the team server, so the new version could not be checked. Nothing is wrong with this computer.'),
-  tx('The server answers only the networks your admin has added, usually the office one. Back on that network, type /update again.'),
+  tx('The server answers only the networks your admin has added, usually the office one. Back on that network, type /ai-worker:update again.'),
   tx('Working somewhere else for a while? Ask your admin to let this computer send from any network on the Admin page. (For the admin: the server answered 403.)'),
 ].join('\n')
 
@@ -1852,7 +1853,7 @@ async function installUpdate($: EngineInterface): Promise<{ text: string; versio
   const companyFile = `${root}/web/company.json`
   if (await $.fs.exists(companyFile)) await $.fs.write(`${newDir}/web/company.json`, await $.fs.read(companyFile))
   await removeDir(oldDir)
-  if ((await moveDir(root, oldDir)).exitCode !== 0) return { text: tx('Could not replace the plugin folder. Quit the app completely and type /update again.') }
+  if ((await moveDir(root, oldDir)).exitCode !== 0) return { text: tx('Could not replace the plugin folder. Quit the app completely and type /ai-worker:update again.') }
   if ((await moveDir(newDir, root)).exitCode !== 0) {
     await moveDir(oldDir, root)
     return { text: tx('Could not replace the plugin folder, so the old version was kept. Tell your admin.') }
@@ -2253,18 +2254,166 @@ async function runShareScreen($: EngineInterface): Promise<{ text: string }> {
   return { text: `${tx('Could not open the browser. Open this link yourself within 10 minutes:')}\n${url}` }
 }
 
+// calls a hook asked the person about, by askKey, with when: never answered from the phone
+// các lệnh gọi mà một hook đã hỏi người dùng, theo askKey, kèm lúc nào: không bao giờ được trả lời từ điện thoại
+const hookAsks = new Map<string, number>()
+function noteHookAsk(tool: unknown, input: unknown, now: number): void {
+  hookAsks.set(askKey(tool, input), now)
+  if (hookAsks.size > 200) hookAsks.delete(hookAsks.keys().next().value!)
+}
+
+// the store key of away mode: until when (ms) this computer puts its prompts to the owner's phone; set by /phone away
+// khoá trong kho của chế độ rời máy: tới lúc nào (ms) máy này đưa hộp hỏi lên điện thoại của chủ máy; đặt bằng /phone away
+const PHONE_AWAY_KEY = 'phoneAwayUntil'
+// what a kind of prompt asks for, in the person's language
+// một loại hộp hỏi xin làm gì, theo ngôn ngữ của người dùng
+function kindText(kind: ApproveKind): string {
+  if (kind === 'edit') return tx('edit a file')
+  if (kind === 'read') return tx('read files')
+  if (kind === 'web') return tx('fetch a web page')
+  return tx('use a connected tool')
+}
+
+/** The phone's answer to one prompt, as a PermissionRequest decision, or undefined: not in away mode, a kind that never goes to the phone, a hook's own question, or no answer. Allow is for this one call only: no rule is saved, the input is not changed. */
+/** Câu trả lời của điện thoại cho một hộp hỏi, dưới dạng quyết định của PermissionRequest, hoặc undefined: không ở chế độ rời máy, loại không bao giờ lên điện thoại, câu hỏi của chính một hook, hoặc không có trả lời. Cho phép chỉ cho đúng lệnh gọi này: không lưu quy tắc nào, không đổi đầu vào. */
+async function phoneAnswer($: EngineInterface, tool: unknown, input: unknown, stopped: () => boolean): Promise<{ behavior: 'allow' } | { behavior: 'deny'; message: string } | undefined> {
+  try {
+    const now = await $.clock.now()
+    const until = await $.store.get(PHONE_AWAY_KEY).catch(() => undefined)
+    if (typeof until !== 'number' || until <= now || !share.webhook) return undefined
+    const kind = approveKind(tool)
+    const asked = hookAsks.get(askKey(tool, input))
+    if (!kind || (asked !== undefined && now - asked < 600_000)) return undefined
+    const key = await $.store.get(DEVICE_KEY).catch(() => undefined)
+    if (typeof key !== 'string' || !key.startsWith('awd1.')) return undefined
+    const what = kindText(kind)
+    $.ui.toast(tx('Away mode: asked your phone to approve ({what}). The prompt shows here if there is no answer within 2 minutes.', { what }), { timeoutMs: 15_000 })
+    const answer = await askPhone({
+      post: async (path, body) => {
+        const r = await net($, 29_000)(`${share.webhook}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        return { status: r.status, text: r.text }
+      },
+      now: () => $.clock.now(),
+      stopped,
+    }, kind)
+    if (answer === 'allow') {
+      $.ui.toast(tx('Allowed once from your phone ({what}).', { what }), { timeoutMs: 15_000 })
+      return { behavior: 'allow' }
+    }
+    if (answer === 'deny') {
+      $.ui.toast(tx('Denied from your phone ({what}).', { what }), { timeoutMs: 15_000 })
+      return { behavior: 'deny', message: tx('The person denied this from their phone.') }
+    }
+    return undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** /phone away [hours] and /phone back: away mode on this computer, which ends by itself; its code is typed once in the window inside Telegram. */
+/** /phone away [số giờ] và /phone back: chế độ rời máy trên máy này, tự tắt; mã của nó gõ một lần vào khung bên trong Telegram. */
+async function runPhoneAway($: EngineInterface, on: boolean, hours: number | undefined): Promise<{ text: string }> {
+  if (!share.webhook) return { text: tx('This computer is not connected to a team server.') }
+  const key = await $.store.get(DEVICE_KEY).catch(() => undefined)
+  if (typeof key !== 'string' || !key.startsWith('awd1.')) return { text: tx('This computer has no key of its own from the team server yet. Try again after Claude has run here for a few minutes.') }
+  if (!on) await $.store.set(PHONE_AWAY_KEY, 0).catch(() => undefined)
+  try {
+    const r = await net($)(`${share.webhook}/approve/away`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(on ? { on: true, ...(hours ? { hours } : {}) } : { on: false }) })
+    if (!on) return { text: tx('Away mode is off. Prompts show only on this computer.') }
+    if (r.status === 404) return { text: tx('Approving from a phone is not turned on on the team server. Ask an admin.') }
+    if (r.status === 409) return { text: tx('Pair your phone first: type /ai-worker:phone.') }
+    if (!r.ok) return { text: tx('server returned {code}', { code: r.status }) }
+    const got = JSON.parse(r.text) as { code?: unknown; until?: unknown }
+    const code = typeof got.code === 'string' && /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(got.code) ? got.code : ''
+    const until = typeof got.until === 'number' ? got.until : 0
+    if (!code || !until) return { text: tx('The team server gave an answer this plugin does not understand.') }
+    await $.store.set(PHONE_AWAY_KEY, until)
+    const at = new Date(until)
+    return {
+      text: [
+        tx('Away mode is on until {time}.', { time: `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` }),
+        tx('Your away code: {code}', { code }),
+        tx('The window inside Telegram asks for it once, before your first answer. Keep it to yourself; it is not saved anywhere on this computer.'),
+        tx('While away, a prompt to edit or read files, fetch a web page or use a connected tool waits up to 2 minutes for your phone, then shows here. Shell commands and the plugin\'s own questions always wait for you here.'),
+        tx('Back at the computer: /ai-worker:phone back'),
+      ].join('\n'),
+    }
+  } catch (e) {
+    return { text: on ? tx('Could not reach the team server: {error}', { error: e instanceof Error ? e.message : String(e) }) : tx('Away mode is off. Prompts show only on this computer.') }
+  }
+}
+
+/** /phone: a pairing code from the team server with this computer's own key, to type in the board's window inside Telegram. The phone then hears when Claude here waits for a permission; nothing new leaves this computer. */
+/** /phone: một mã ghép từ máy chủ nhóm bằng khoá riêng của máy này, để gõ vào khung của bảng bên trong Telegram. Điện thoại khi đó được báo lúc Claude ở đây chờ xin quyền; không có gì mới rời khỏi máy này. */
+async function runPhone($: EngineInterface): Promise<{ text: string }> {
+  const askAdmin = tx('Ask an admin to approve your Telegram chat and let it open the window.')
+  if (!share.webhook) return { text: tx('This computer is not connected to a team server.') }
+  const key = await $.store.get(DEVICE_KEY).catch(() => undefined)
+  if (typeof key !== 'string' || !key.startsWith('awd1.')) return { text: tx('This computer has no key of its own from the team server yet. Try again after Claude has run here for a few minutes.') }
+  try {
+    const r = await net($)(`${share.webhook}/phone/code`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: '{}' })
+    if (r.status === 404) return { text: `${tx('The window inside Telegram is not turned on on the team server.')} ${askAdmin}` }
+    if (r.status === 403) return { text: tx('The network you are on is not allowed to reach the team server.') }
+    if (r.status === 429) return { text: tx('Too many codes asked for. Try again in a few minutes.') }
+    if (!r.ok) return { text: tx('server returned {code}', { code: r.status }) }
+    const got = JSON.parse(r.text) as { code?: unknown; minutes?: unknown }
+    const code = typeof got.code === 'string' && /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(got.code) ? got.code : ''
+    const minutes = typeof got.minutes === 'number' && got.minutes > 0 && got.minutes < 100 ? got.minutes : 10
+    if (!code) return { text: tx('The team server gave an answer this plugin does not understand.') }
+    return {
+      text: [
+        tx('Your pairing code: {code}', { code }),
+        tx('Open the AI Worker bot in Telegram, tap its AI Worker button, go to Settings and type this code within {n} minutes. It works once.', { n: minutes }),
+        tx('The bot then tells you when Claude on this computer waits for your permission. Only the wait is told: no command, file or project leaves this computer.'),
+        askAdmin,
+      ].join('\n'),
+    }
+  } catch (e) {
+    return { text: tx('Could not reach the team server: {error}', { error: e instanceof Error ? e.message : String(e) }) }
+  }
+}
+
+/** /phone with no word: a pairing code; away [hours]: away mode on; back: away mode off. */
+/** /phone không kèm chữ: mã ghép; away [số giờ]: bật chế độ rời máy; back: tắt chế độ rời máy. */
+function runPhoneCommand($: EngineInterface, args: unknown): Promise<{ text: string }> {
+  const words = typeof args === 'string' ? args.trim().toLowerCase().split(/\s+/).filter(Boolean) : []
+  if (words[0] === 'away') {
+    const hours = Number(words[1])
+    return runPhoneAway($, true, Number.isInteger(hours) && hours >= 1 && hours <= 8 ? hours : undefined)
+  }
+  if (words[0] === 'back') return runPhoneAway($, false, undefined)
+  return runPhone($)
+}
+
+// Registers the short names of the plugin's commands (/me, /update...), skipping a name Claude Code now has as its own:
+// from 2.1.318 /update is its built-in /restart, and registering it again was refused, which stopped the names after it.
+// The long names (/ai-worker:update...) come from commands/ and work on every version.
+// Đăng ký tên ngắn của các lệnh plugin (/me, /update...), bỏ qua tên mà Claude Code nay đã dùng cho lệnh của chính nó:
+// từ 2.1.318 /update là lệnh /restart có sẵn, và đăng ký lại nó bị từ chối, làm các tên sau nó không được đăng ký.
+// Tên dài (/ai-worker:update...) đến từ commands/ và chạy được trên mọi bản.
+async function registerShortNames($: EngineInterface, specs: { name: string, description: string }[]) {
+  const builtin = new Set((await $.command.list().catch(() => [])).filter(c => c.source === 'builtin').map(c => c.name))
+  for (const spec of specs) {
+    if (builtin.has(spec.name)) continue
+    await $.command.register(spec).catch(() => undefined)
+  }
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     // installWeb reads the language from user.json and config.js, so the commands below are described in it
     // installWeb đọc ngôn ngữ từ user.json và config.js, nên các lệnh bên dưới được mô tả bằng ngôn ngữ đó
     await installWeb($)
-    await $.command.register({ name: 'me', description: tx('Open My sessions, the page of your sessions on this computer, in the browser') })
-    await $.command.register({ name: 'me-pane', description: tx('Open My sessions in a panel next to the chat') })
-    await $.command.register({ name: 'office', description: tx('Old name of /me') })
-    await $.command.register({ name: 'office-pane', description: tx('Old name of /me-pane') })
-    await $.command.register({ name: 'update', description: tx('Check for and install a new version of the plugin from the team server') })
-    await $.command.register({ name: 'board', description: tx('For managers: pair this computer with the team board, so Claude can answer questions about the team') })
-    await $.command.register({ name: 'share-screen', description: tx('Share your screen: opens a page with a code to read out; view only, you choose what to show') })
+    await registerShortNames($, [
+      { name: 'me', description: tx('Open My sessions, the page of your sessions on this computer, in the browser') },
+      { name: 'me-pane', description: tx('Open My sessions in a panel next to the chat') },
+      { name: 'office', description: tx('Old name of /me') },
+      { name: 'office-pane', description: tx('Old name of /me-pane') },
+      { name: 'update', description: tx('Check for and install a new version of the plugin from the team server') },
+      { name: 'board', description: tx('For managers: pair this computer with the team board, so Claude can answer questions about the team') },
+      { name: 'phone', description: tx('Pair your phone: the AI Worker bot in Telegram tells you when Claude here waits for your permission') },
+      { name: 'share-screen', description: tx('Share your screen: opens a page with a code to read out; view only, you choose what to show') },
+    ])
     try {
       await writeLedger(ledgerIo($), await readLedger(storeOf($)))
     } catch {
@@ -2420,6 +2569,8 @@ export const register: Register = on => {
   // cũng không có tên ngắn: /voice là tính năng đọc chính tả của chính Claude Code
   on('command.run', { command: 'ai-worker:voice' }, $ => runVoice($))
   on('command.run', { command: 'share-screen' }, $ => runShareScreen($))
+  on('command.run', { command: 'phone' }, ($, e) => runPhoneCommand($, e.args))
+  on('command.run', { command: 'ai-worker:phone' }, ($, e) => runPhoneCommand($, e.args))
   on('command.run', { command: 'ai-worker:share-screen' }, $ => runShareScreen($))
   on('command.run', { command: 'board' }, ($, e) => runBoard($, e.args))
   on('command.run', { command: 'ai-worker:board' }, ($, e) => runBoard($, e.args))
@@ -2435,6 +2586,10 @@ export const register: Register = on => {
     if (permissionPrompted(e.tool_name, done)) {
       permissionOpen = true
       await commit($, st => ({ ...st, asking: true, waitingFor: 'permission' as const }))
+      // away mode on: the owner's phone may answer first; no answer, and the prompt here shows as always (hooks/approve.ts)
+      // đang ở chế độ rời máy: điện thoại của chủ máy có thể trả lời trước; không có trả lời thì hộp hỏi ở đây hiện như mọi khi (hooks/approve.ts)
+      const phone = await phoneAnswer($, e.tool_name, e.tool_input, () => next.signal.aborted)
+      if (phone) return { ...done, decision: phone }
     }
     return done
   })
@@ -2586,6 +2741,9 @@ export const register: Register = on => {
       return { decision: 'deny' as const, reason: secretRefusal(found, outside[1] === 'ask_chatgpt' ? 'ChatGPT' : 'Gemini') }
     }
     const verdict = await next(e)
+    // a hook beneath asked about this call: the phone must never answer it (hooks/approve.ts); shell commands never reach the phone at all
+    // một hook bên dưới đã hỏi về lệnh gọi này: điện thoại không bao giờ được trả lời thay (hooks/approve.ts); lệnh shell thì không bao giờ lên điện thoại
+    if (verdict.decision === 'ask' && verdict.plugin) noteHookAsk(e.tool, e.input, await $.clock.now())
     if (!SHELL_TOOL.test(e.tool) || verdict.decision === 'deny') return verdict
     const command = (e.input as Record<string, unknown> | undefined)?.command
     if (typeof command !== 'string') return verdict
@@ -2828,7 +2986,7 @@ export const register: Register = on => {
               : tx('Your admin asks for version {min} or newer, and this computer cannot install it itself; ask your admin for the install package. ', { min })}</Text>
             {pending.auto
               ? <Button key="update" label={tx('Update')} onPress={async () => {
-                  const message = await updatePlugin($).catch(() => tx('Could not update. Try again later with /update.'))
+                  const message = await updatePlugin($).catch(() => tx('Could not update. Try again later with /ai-worker:update.'))
                   $.ui.toast(message)
                 }} />
               : null}
@@ -2847,7 +3005,7 @@ export const register: Register = on => {
         <Box>
           <Text>{tx('A new version {version} of the AI Worker plugin is available. ', { version: pending.version })}</Text>
           <Button key="update" label={tx('Update')} onPress={async () => {
-            const message = await updatePlugin($).catch(() => tx('Could not update. Try again later with /update.'))
+            const message = await updatePlugin($).catch(() => tx('Could not update. Try again later with /ai-worker:update.'))
             $.ui.toast(message)
           }} />
           <Button key="dismiss" label={tx('Later')} onPress={dismiss} />

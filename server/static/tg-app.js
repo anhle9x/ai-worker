@@ -71,8 +71,188 @@
     }, 0)
   }
 
+  function w (text, n) { return (words[text] || text).replace('{n}', n).replace('{id}', n) }
+  function el (tag, cls, text) {
+    var e = document.createElement(tag)
+    if (cls) e.className = cls
+    if (text != null) e.textContent = text
+    return e
+  }
+  function post (path, body) {
+    return session().then(function (t) {
+      return fetch(path, { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify(body || {}) })
+    }).then(function (r) { return r.json().catch(function () { return {} }).then(function (d) { return { ok: r.ok, d: d } }) })
+  }
+
+  // the chat's own computers (/tg/phone): a line on top while one of them waits for the person, and a part of Settings to pair them
+  // các máy của chính chat (/tg/phone): một dòng ở trên khi một máy đang chờ người đó, và một phần trong Cài đặt để ghép máy
+  var phone = { computers: [], max: 3 }
+  var stateWords = { permission: 'Waiting for your permission', waiting: 'Waiting for you', working: 'Working', idle: 'Idle', offline: 'offline' }
+  function minutes (since) { return since ? Math.max(0, Math.floor((Date.now() - since) / 60000)) : 0 }
+  // the away code the computer showed when away mode was turned on: typed once, kept in this page's memory only (never stored), sent
+  // with each answer; a leaked bot token can sign the window's fields but cannot know it
+  // mã rời máy máy đã hiện khi bật chế độ rời máy: gõ một lần, chỉ giữ trong bộ nhớ của trang này (không bao giờ lưu), gửi kèm mỗi câu
+  // trả lời; khoá bot bị lộ ký được các trường của khung nhưng không biết được mã này
+  var awayCode = ''
+  var kindWords = { edit: 'edit a file', read: 'read files', web: 'fetch a web page', mcp: 'use a connected tool' }
+  function answer (ask, decision, note) {
+    post('/tg/approve', { id: ask.id, decision: decision, code: awayCode }).then(function (r) {
+      if (r.d && r.d.needsCode) awayCode = ''
+      note.textContent = r.ok ? w(decision === 'allow' ? 'Allowed once' : 'Denied') : (r.d.error || w('Could not save'))
+      note.className = 'mine-note' + (r.ok ? '' : ' err')
+      setTimeout(refresh, r.ok ? 1200 : 0)
+    }, function () { note.textContent = w('Could not save'); note.className = 'mine-note err' })
+  }
+  function drawAsk (box, ask) {
+    var card = el('div', 'mine-ask')
+    var left = Math.max(0, Math.round((ask.at + 120000 - Date.now()) / 1000))
+    card.appendChild(el('b', null, w('Claude on your computer {id} asks to ' + (kindWords[ask.kind] || 'use a connected tool'), '…' + ask.computer)))
+    card.appendChild(el('span', 'mine-left', w('{n} s left', left)))
+    var note = el('small', 'mine-note')
+    note.setAttribute('role', 'status')
+    if (!awayCode) {
+      var form = el('form', 'phone-pair')
+      var input = el('input')
+      input.type = 'text'
+      input.autocomplete = 'off'
+      input.setAttribute('autocapitalize', 'characters')
+      input.spellcheck = false
+      input.maxLength = 20
+      input.placeholder = 'XXXX-XXXX-XXXX'
+      input.setAttribute('aria-label', w('Away code'))
+      var ok = el('button', 'btn primary', w('OK'))
+      ok.type = 'submit'
+      form.appendChild(input)
+      form.appendChild(ok)
+      form.addEventListener('submit', function (e) {
+        e.preventDefault()
+        awayCode = input.value.replace(/[\s-]/g, '').toUpperCase()
+        drawMine()
+      })
+      card.appendChild(el('p', 'phone-note', w('Type the away code your computer showed when you turned away mode on.')))
+      card.appendChild(form)
+    } else {
+      var row = el('div', 'mine-buttons')
+      var yes = el('button', 'btn primary', w('Allow once'))
+      var no = el('button', 'btn', w('Deny'))
+      yes.type = no.type = 'button'
+      yes.addEventListener('click', function () { yes.disabled = no.disabled = true; answer(ask, 'allow', note) })
+      no.addEventListener('click', function () { yes.disabled = no.disabled = true; answer(ask, 'deny', note) })
+      row.appendChild(yes)
+      row.appendChild(no)
+      card.appendChild(row)
+    }
+    card.appendChild(note)
+    box.appendChild(card)
+  }
+  function drawMine () {
+    var box = document.getElementById('mine')
+    if (!box) {
+      var header = document.querySelector('main.mini > header')
+      if (!header) return
+      box = el('div', 'mine')
+      box.id = 'mine'
+      box.setAttribute('aria-live', 'polite')
+      header.parentNode.insertBefore(box, header.nextSibling)
+    }
+    // a code being typed is not wiped by a refresh
+    // mã đang gõ không bị xoá bởi lần làm mới
+    if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return
+    var asks = phone.asks || []
+    var asking = {}
+    asks.forEach(function (a) { asking[a.computer] = true })
+    var waiting = phone.computers.filter(function (c) { return (c.state === 'permission' || c.state === 'waiting') && !asking[c.id] })
+    box.hidden = !waiting.length && !asks.length
+    box.textContent = ''
+    asks.forEach(function (a) { drawAsk(box, a) })
+    waiting.forEach(function (c) {
+      var line = el('div', 'mine-line')
+      line.appendChild(el('b', null, w(c.state === 'permission' ? 'Claude on your computer {id} waits for your permission' : 'Your computer {id} waits for you', '…' + c.id)))
+      line.appendChild(el('span', null, w('{n} min', minutes(c.since))))
+      box.appendChild(line)
+    })
+  }
+  // built once, so a code being typed is not wiped by the next refresh; only the list and what shows change
+  // dựng một lần, để mã đang gõ không bị xoá ở lần làm mới sau; chỉ danh sách và phần nào hiện là đổi
+  var part = null
+  function buildPhone () {
+    var settings = document.getElementById('settings')
+    if (!settings) return null
+    part = el('div', 'row phone')
+    part.id = 'phone'
+    part.appendChild(el('b', null, w('Your computers')))
+    part.list = part.appendChild(el('ul', 'phone-list'))
+    part.empty = part.appendChild(el('p', 'phone-note', w('Pair your own computer to hear here when Claude on it waits for your permission.')))
+    var form = part.form = part.appendChild(el('form', 'phone-pair'))
+    var input = el('input')
+    input.type = 'text'
+    input.autocomplete = 'off'
+    input.setAttribute('autocapitalize', 'characters')
+    input.spellcheck = false
+    input.maxLength = 20
+    input.placeholder = 'XXXX-XXXX-XXXX'
+    input.setAttribute('aria-label', w('Pairing code'))
+    var go = el('button', 'btn primary', w('Pair'))
+    go.type = 'submit'
+    form.appendChild(input)
+    form.appendChild(go)
+    part.hint = part.appendChild(el('p', 'phone-note', w('Type /ai-worker:phone in Claude Code on your computer to get a code.')))
+    var note = part.appendChild(el('small', 'phone-msg'))
+    note.setAttribute('role', 'status')
+    form.addEventListener('submit', function (e) {
+      e.preventDefault()
+      go.disabled = true
+      post('/tg/phone-pair', { code: input.value }).then(function (r) {
+        note.textContent = r.ok ? w('Paired') : (r.d.error || w('Could not save'))
+        note.className = 'phone-msg' + (r.ok ? '' : ' err')
+        if (r.ok) { input.value = ''; refresh() }
+      }, function () { note.textContent = w('Could not save'); note.className = 'phone-msg err' }).then(function () { go.disabled = false })
+    })
+    var off = part.off = part.appendChild(el('button', 'btn', w('Unpair my computers')))
+    off.type = 'button'
+    off.addEventListener('click', function () {
+      post('/tg/phone-unpair').then(function (r) {
+        note.textContent = r.ok ? '' : (r.d.error || w('Could not save'))
+        if (r.ok) refresh()
+      })
+    })
+    settings.insertBefore(part, settings.firstChild)
+    return part
+  }
+  function drawPhone () {
+    if (!part && !buildPhone()) return
+    part.list.textContent = ''
+    phone.computers.forEach(function (c) {
+      var li = el('li', c.state === 'permission' || c.state === 'waiting' ? 'long' : c.state === 'working' ? 'work' : '')
+      li.appendChild(el('span', 'dot'))
+      li.appendChild(el('span', 'name', w('Computer {id}', '…' + c.id)))
+      li.appendChild(el('span', 'val', w(stateWords[c.state] || 'offline') + (c.since ? ' · ' + w('{n} min', minutes(c.since)) : '') + (c.away > Date.now() ? ' · ' + w('away mode') : '')))
+      part.list.appendChild(li)
+    })
+    var some = phone.computers.length > 0
+    part.list.hidden = !some
+    part.empty.hidden = some
+    part.form.hidden = part.hint.hidden = phone.computers.length >= phone.max
+    part.off.hidden = !some
+  }
+  function refresh () {
+    return call('/tg/phone').then(function (r) { return r.json() }).then(function (d) {
+      phone = { computers: Array.isArray(d.computers) ? d.computers : [], max: d.max || 3, asks: Array.isArray(d.asks) ? d.asks : [] }
+      drawMine()
+      drawPhone()
+      // every 5 seconds while a computer of this chat is in away mode, so a request is seen in time; the board's numbers keep their 30
+      // mỗi 5 giây khi một máy của chat đang ở chế độ rời máy, để kịp thấy yêu cầu; số liệu của bảng vẫn 30 giây một lần
+      clearTimeout(soon)
+      if (phone.asks.length || phone.computers.some(function (c) { return c.away > Date.now() })) soon = setTimeout(refresh, 5000)
+    }, function () {})
+  }
+  var soon = null
+
   window.MiniApi = {
-    data: function () { return call('/tg/data').then(function (r) { return r.json() }).catch(function (e) { showProblem(); throw e }) },
+    data: function () {
+      refresh()
+      return call('/tg/data').then(function (r) { return r.json() }).catch(function (e) { showProblem(); throw e })
+    },
     // the chat's own alerts: a message from the bot when someone waits longer than the minutes chosen, in the window's language
     // tin báo của chính chat: bot nhắn khi có người chờ lâu hơn số phút đã chọn, bằng ngôn ngữ của khung
     state: function () { return call('/tg/state').then(function (r) { return r.json() }).catch(function () { return null }) },

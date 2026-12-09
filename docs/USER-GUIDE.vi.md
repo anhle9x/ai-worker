@@ -49,7 +49,7 @@ Gõ trong ô chat của thẻ Code:
 |---|---|
 | `/me` | Mở trang Phiên của tôi của máy này trên trình duyệt |
 | `/me-pane` | Mở Phiên của tôi trong khung bên cạnh ô chat. `/office` và `/office-pane` tạm thời vẫn chạy, là tên cũ |
-| `/update` | Kiểm tra bản mới trên máy chủ của nhóm và cài |
+| `/ai-worker:update` | Kiểm tra bản mới trên máy chủ của nhóm và cài |
 | `/ai-worker:help` | Liệt kê những gì plugin có trên máy này: lệnh, skill, trợ lý phụ |
 | `/ai-worker:board` | Cho quản lý: ghép máy này với bảng nhóm, để Claude trả lời được câu hỏi về cả đội (xem 2.5) |
 | `/ai-worker:voice` | Nói thay vì gõ, có cả tiếng Việt: mở trang cài đặt đọc chính tả của máy này và hiện các bước |
@@ -104,7 +104,7 @@ Khi bạn mở Claude trong một repo có file tự cấu hình AI, bạn thấ
 
 ### 1.5 Cập nhật
 
-Khi người quản trị phát hành bản mới, thanh trên ô chat báo có bản mới, kèm nút **Cập nhật** và **Để sau**; gõ `/update` cũng được.
+Khi người quản trị phát hành bản mới, thanh trên ô chat báo có bản mới, kèm nút **Cập nhật** và **Để sau**; gõ `/ai-worker:update` cũng được.
 
 1. Bấm **Cập nhật** và chờ báo đã cài xong.
 2. Trong app Claude desktop (Mac, Windows, Linux), một câu hỏi hiện ra đề nghị đóng app rồi mở lại: chọn **Mở lại ngay** (các phiên đang làm dở sẽ dừng), hoặc **Để sau** rồi tự làm. Ở nơi khác thì thoát hẳn app Claude rồi mở lại.
@@ -154,7 +154,7 @@ Rồi xoá thư mục `claude-plugins-ai-worker` trong thư mục người dùng
 | Bộ cài báo không tới được máy chủ | Số liệu của bạn chưa lên bảng nhóm. Kiểm tra máy đang ở mạng của tổ chức và gửi ảnh chụp cho người quản trị |
 | Thiếu bàn của một trợ lý phụ | Trợ lý đó chưa cài hoặc chưa đăng nhập; xem 1.4 |
 | Cập nhật không được | Kiểm tra máy đang ở mạng của tổ chức; nếu vẫn lỗi, xin người quản trị gói cài mới |
-| `/update` báo mạng bạn đang dùng chưa được phép vào máy chủ của nhóm | Máy bạn không bị lỗi gì: máy chủ chỉ trả lời những mạng mà quản trị viên đã thêm. Gõ lại `/update` khi ở văn phòng, hoặc nhờ quản trị viên thêm mạng bạn đang dùng |
+| `/ai-worker:update` báo mạng bạn đang dùng chưa được phép vào máy chủ của nhóm | Máy bạn không bị lỗi gì: máy chủ chỉ trả lời những mạng mà quản trị viên đã thêm. Gõ lại `/update` khi ở văn phòng, hoặc nhờ quản trị viên thêm mạng bạn đang dùng |
 
 ### 1.10 Codex, Cursor và Gemini CLI
 

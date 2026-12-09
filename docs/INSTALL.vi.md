@@ -66,7 +66,7 @@ Khi chạm giới hạn, máy mới bị từ chối (`507 device limit reached`
 
 - `/me`: mở bảng điều khiển các phiên trên máy.
 - `/me-pane`: mở bản 2D cạnh khung chat. `/office` và `/office-pane` tạm thời vẫn chạy, là tên cũ.
-- `/update`: kiểm tra và cài bản mới.
+- `/ai-worker:update`: kiểm tra và cài bản mới.
 - `/ai-worker:board`: số liệu của cả nhóm lấy từ bảng, ngay trong khung chat.
 - `/ai-worker:voice`: mở phần cài đặt đọc chính tả của máy và chỉ các bước.
 - `/ai-worker:share-screen`: chỉ khi máy chủ đã bật [Cho IT xem màn hình](#cho-it-xem-màn-hình-tuỳ-chọn): mở một trang trong trình duyệt có mã 4 số để đọc cho IT; chỉ xem, bạn tự chọn thứ cho xem.
@@ -286,7 +286,7 @@ Thay cho gói zip, máy nhân viên Windows có thể cài từ một file duy n
 2. **Phát hành một lần** bằng `packaging/release.sh` trước khi phát file: máy chủ lấy khoá ký bản cập nhật từ bản phát hành mới nhất. Chưa phát hành thì plugin vẫn cài được nhưng không tự cập nhật bằng `/update`.
 3. **Tải:** trang Quản trị, mục **Cài đặt**, thẻ **Máy nhân viên**, nút **Tải cho Windows**. Nút này chỉ hiện khi máy chủ có file. Lần tải nào cũng được ghi vào nhật ký Quản trị ("Tải gói cài plugin cho nhân viên"). File có mã gửi, như gói zip cho nhóm: chỉ phát trong nhóm.
 4. **Trên máy nhân viên:** mở file và bấm **Install**. Nếu Windows báo "Windows protected your PC" (file chưa được ký), bấm **More info**, rồi **Run anyway**. Để nguyên ô **Finish the setup now** và bấm **Finish**: `INSTALL-Windows.bat` chạy, và một cửa sổ tên **Cài AI Worker** hỏi ngôn ngữ (English / Tiếng Việt), AI Lead (kèm việc đăng nhập) và, với gói công ty, tên hiển thị, giống bộ cài Mac. Trong lúc cửa sổ mở, cửa sổ dòng lệnh thu nhỏ; nó hiện lại cho phần còn lại (trợ lý, cài đặt). Máy không mở được cửa sổ (Server Core, dòng lệnh từ xa, câu trả lời từ file) thì hỏi các câu đó trong cửa sổ dòng lệnh như cũ; đặt `AI_WORKER_NO_WINDOW=1` cũng hỏi ở đó. Kết quả đúng: cửa sổ kết thúc bằng thông báo Hoàn tất và mở được trang Phiên của tôi. Chạy lại cửa sổ này được từ menu Start, **Finish AI Worker setup**, ví dụ sau khi cài im lặng (`msiexec /i AI-Worker-Plugin.msi /qn`, không có màn hình cuối).
-5. **Cập nhật** vẫn bằng `/update`. Cài `.msi` mới hơn đè lên bản cũ thì plugin vẫn giữ nguyên; chạy lại bước cài không bao giờ đưa về plugin cũ hơn bản `/update` đã cài.
+5. **Cập nhật** vẫn bằng `/ai-worker:update`. Cài `.msi` mới hơn đè lên bản cũ thì plugin vẫn giữ nguyên; chạy lại bước cài không bao giờ đưa về plugin cũ hơn bản `/update` đã cài.
 6. **Gỡ cài:** Settings > Apps > **AI Worker plugin** > Uninstall. Việc gỡ bỏ đăng ký plugin khỏi Claude Code và xoá thư mục plugin cùng `company.json`; dữ liệu riêng của người dùng trong `%USERPROFILE%\.local\share\ai-worker` được giữ.
 
 Cần nhớ: file chưa được ký, và để nguyên cách này thì không ký được, vì máy chủ sửa file sau khi dựng. Khi mọi máy đã cài xong, có thể đặt `SHARED_KEY_MODE=known-only` trong `/etc/ai-worker.env` để một bản file bị lộ không thêm được máy mới. Gói zip và file `.bat` vẫn còn, làm đường dự phòng và cho macOS, Linux.
@@ -426,17 +426,23 @@ Khi dùng 4G hay ở nhà, điện thoại tới bằng một IP không có tron
 **Mở ra thì lộ gì.** Không có phiên thì các đường này không đưa ra số liệu nào: trang và ba file của nó không chứa số, và phiên chỉ được cấp cho các trường Telegram đã ký cho một chat quản trị đã cho mở khung, cũ nhất 5 phút. Chữ ký sai bị từ chối và bị tính vào IP, IP đó bị chặn một lúc sau nhiều lần bị từ chối; IP máy chủ đếm là IP Caddy thấy, nên bên gửi không tự chọn được. Điều thay đổi là khoá của bot, cùng `TELEGRAM_APP_KEY` suy ra từ nó, trở thành thứ duy nhất đứng giữa Internet và những gì các chat được cho phép đọc, trong khi trước đây còn danh sách IP chắn phía trước. Ai biết bảng tồn tại cũng có thể làm đầy nhật ký bằng các lần bị từ chối từ nhiều IP.
 
 1. **Giữ một bản sao:** `sudo cp /etc/caddy/aiworker.caddy /etc/caddy/aiworker.caddy.bak-tg`.
-2. **Thêm hai khối vào trong khối `@outside` của bạn**, cạnh dòng `not remote_ip` và các khối `not { ... }` nó đã có. Khối chú thích có `method GET` trong `server/aiworker.caddy` cho thấy chúng nằm ở đâu:
+2. **Thêm ba khối vào trong khối `@outside` của bạn**, cạnh dòng `not remote_ip` và các khối `not { ... }` nó đã có. Khối chú thích có `method GET` trong `server/aiworker.caddy` cho thấy chúng nằm ở đâu:
    ```
    	not {
    		method GET
-   		path /tg/app /tg/app.js /tg/mini.js /tg/mini.css /tg/data /tg/state
+   		path /tg/app /tg/app.js /tg/mini.js /tg/mini.css /tg/data /tg/state /tg/phone
    	}
    	not {
    		method POST
-   		path /tg/session /tg/settings /tg/unpair
+   		path /tg/session /tg/settings /tg/unpair /tg/phone-pair /tg/phone-unpair /tg/approve
+   	}
+   	not {
+   		method POST
+   		path /phone/code /approve/away /approve/open /approve/poll
+   		header Authorization "Bearer awd1.*"
    	}
    ```
+   Khối thứ ba cho một máy ở ngoài văn phòng ghép với điện thoại (`/ai-worker:phone`) và, khi có `PHONE_APPROVE=1`, hỏi điện thoại trong chế độ rời máy; nó chỉ nhận khoá riêng của một máy.
    Ghi từng đường một, đừng ghi `/tg/*`: như vậy một đường mới thêm dưới `/tg/` sau này vẫn nằm sau danh sách cho tới khi bạn quyết định khác. Nếu `@outside` của bạn vẫn là một dòng như mẫu, đổi nó thành một khối trước, như trong khối chú thích đó.
 3. **Kiểm rồi nạp lại:** `sudo caddy validate --config /etc/caddy/Caddyfile` (kết quả đúng: `Valid configuration`), rồi `sudo systemctl reload caddy`.
 4. **Cho chat vào từ ngoài:** ở `/admin`, trên dòng của chat, bấm **Mọi mạng** rồi xác nhận bằng mã của bạn. Kết quả đúng: dòng ghi *mở được khung · Mọi mạng*. Chat bạn không cho vẫn chỉ mở được khung từ văn phòng, và ở ngoài thì khung báo như vậy. Bảng biết một yêu cầu tới từ ngoài khi Caddy đánh dấu nó (các dòng `@away` của mẫu, `X-AiWorker-Away`) hoặc khi `OFFICE_NETS` được đặt trong `/etc/ai-worker.env`; không có cái nào thì mọi chat được cho phép đều mở khung từ bất cứ đâu Caddy cho vào, và nút này không thay đổi gì. **Chỉ văn phòng** trên cùng dòng, hoặc **Thôi mở khung**, là lấy lại.

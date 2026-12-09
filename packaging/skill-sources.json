@@ -26,21 +26,21 @@
       "skill": "domain-modeling",
       "repo": "mattpocock/skills",
       "path": "skills/engineering/domain-modeling",
-      "commit": "9d775f407fb793553675fbe2c12749c89263825d",
+      "commit": "9169c92c5e536f285f006f878095963b4afc675e",
       "pinned": "same content"
     },
     {
       "skill": "improve-codebase-architecture",
       "repo": "mattpocock/skills",
       "path": "skills/engineering/improve-codebase-architecture",
-      "commit": "7739eaed7f8f3915437a8def198a6d0d7206dbc7",
+      "commit": "9169c92c5e536f285f006f878095963b4afc675e",
       "pinned": "same content"
     },
     {
       "skill": "grilling",
       "repo": "mattpocock/skills",
       "path": "skills/productivity/grilling",
-      "commit": "7739eaed7f8f3915437a8def198a6d0d7206dbc7",
+      "commit": "9169c92c5e536f285f006f878095963b4afc675e",
       "pinned": "same content"
     },
     {
@@ -54,8 +54,8 @@
       "skill": "browser-testing-with-devtools",
       "repo": "addyosmani/agent-skills",
       "path": "skills/browser-testing-with-devtools",
-      "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
-      "pinned": "upstream as of 2026-11-30; the copy here came through a skill collection, so its SKILL.md differs in front matter and wording, kept as changes made here"
+      "commit": "57d90c8b288b6d87787e6451f24af6e095ef4488",
+      "pinned": "same content"
     },
     {
       "skill": "interview-me",
@@ -68,7 +68,7 @@
       "skill": "ui-ux-pro-max",
       "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
       "path": ".claude/skills/ui-ux-pro-max",
-      "commit": "8dcc92c1970fa40d204dcdcce42bda9862371501",
+      "commit": "a3cceff753ff78e86908584bf1c36e4fbfb4365b",
       "pinned": "same content"
     },
     {

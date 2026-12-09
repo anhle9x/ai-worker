@@ -546,7 +546,7 @@ test('the help is a short list: commands, skills in plain words in two groups, a
   expect(all).not.toContain('…')
   for (const part of [
     '- /me — open My sessions, the page of your sessions, in your browser',
-    '- /update — install the newest version',
+    '- /ai-worker:update — install the newest version',
     '- /ai-worker:help — show this list',
     // a skill the plugin ships is told in plain words, another one by its own description
     '- /ai-worker:handoff — write a handoff note so a new session can carry on',

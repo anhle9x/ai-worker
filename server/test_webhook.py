@@ -47,7 +47,7 @@ import test_mcp  # noqa: E402
 import test_telegram_bot  # noqa: E402
 import webhook as w  # noqa: E402
 import webhook_vi  # noqa: E402
-from board import ask, assets, chat, daily, db, devicekeys, devices, lang, login, mcp, packages, pages, pluginpolicy, provinces, security, settings, share, stores, views  # noqa: E402
+from board import approvals, ask, assets, chat, daily, db, devicekeys, devices, lang, login, mcp, packages, pages, pluginpolicy, provinces, security, settings, share, stores, views  # noqa: E402
 
 NOW = time.time()
 EMAIL = "an@example.com"
@@ -851,6 +851,7 @@ class RoutePermissions(unittest.TestCase):
         "/tg/mini.css": (404, 404, 404, 404, 404),
         "/tg/data": (404, 404, 404, 404, 404),
         "/tg/state": (404, 404, 404, 404, 404),
+        "/tg/phone": (404, 404, 404, 404, 404),
         "/.well-known/oauth-protected-resource": (404, 404, 404, 404, 404),
         "/.well-known/oauth-protected-resource/mcp": (404, 404, 404, 404, 404),
         "/.well-known/oauth-authorization-server": (404, 404, 404, 404, 404),
@@ -862,10 +863,10 @@ class RoutePermissions(unittest.TestCase):
     POST_ADMIN = ("/locations", "/team-csv", "/team-sale", "/admin/confirm", "/admin/accounts", "/admin/sessions",
                      "/admin/tv-view", "/admin/tv-approve", "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-reload", "/admin/tv-app",
                      "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam", "/admin/gemma-server", "/admin/gemma-check",
-                     "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke")
+                     "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke", "/admin/phone-approve")
     NEEDS_OTP_CONFIRM = ("/admin/accounts", "/admin/sessions", "/admin/tv-view", "/admin/tv-approve",
                         "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-app", "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam",
-                        "/admin/gemma-server", "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke")
+                        "/admin/gemma-server", "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke", "/admin/phone-approve")
 
     @classmethod
     def setUpClass(cls):
@@ -1632,6 +1633,7 @@ class RoutePermissions(unittest.TestCase):
                                                                        "/mini/handoff", "/mini/settings", "/mini/unpair", "/mini/pair", "/mini/app/ticket",
                                                                        "/ext/request-code", "/ext/poll", "/ext/unpair", "/telegram/start", "/telegram/unlink",
                                                                        "/mcp", "/mcp/request-code", "/mcp/poll", "/bot/telegram", "/tg/session", "/tg/unpair", "/tg/settings",
+                                                                       "/tg/phone-pair", "/tg/phone-unpair", "/phone/code", "/approve/away", "/approve/open", "/approve/poll", "/tg/approve",
                                                                        "/projects/ingest", "/admin/project-key", "/admin/project-prices", "/admin/project-delete",
                                                                        "/internal/rows", "/internal/ingest", "/sse/ticket", "/tunnel/enroll",
                                                                        "/share/ticket", "/share/open", "/share/poll", "/share/allow", "/share/refuse", "/share/end",
@@ -4868,6 +4870,7 @@ class PageMatchesServer(unittest.TestCase):
             "/admin/plugin-policy": body_reads(inspect.getsource(pluginpolicy.clean)),
             "/admin/telegram-protect": body_reads(inspect.getsource(chat.set_protected)),
             "/admin/share-screen": body_reads(inspect.getsource(share.set_switch)),
+            "/admin/phone-approve": body_reads(inspect.getsource(approvals.set_switch)),
             **{path: body_reads(inspect.getsource(w.Handler.share_admin)) for path in
                ("/admin/share-ticket", "/admin/share-claim", "/admin/share-poll", "/admin/share-answer", "/admin/share-end")},
         }
@@ -5503,6 +5506,385 @@ class TelegramAlerts(unittest.TestCase):
         rows = [r for r in stores.AUDIT_LOG.read(datetime.now(settings.LOCAL_TZ).strftime("%Y-%m"), 50) if r.get("action") == "telegram-alert"]
         self.assertEqual(rows[0]["people"], 1)
         self.assertNotIn("An Nguyen", json.dumps(rows))
+
+
+class PhonePairing(unittest.TestCase):
+    """A person pairs the Telegram chat of their own phone with their own computer (board/phone.py): a code from /phone/code with the
+    computer's own key, typed in the window; the bot then tells that chat, and only it, when Claude there waits for a permission.
+    Một người ghép chat Telegram trên điện thoại của mình với máy của chính mình (board/phone.py): mã lấy ở /phone/code bằng khoá riêng
+    của máy, gõ vào khung; sau đó bot báo cho chat đó, và chỉ chat đó, khi Claude trên máy chờ xin quyền."""
+
+    KEY = TelegramAsk.KEY
+    HOA, LAN = TelegramAsk.HOA, TelegramApp.LAN
+    DEVICE, OTHER = "device-phonehoa", "device-phonelan"
+    setUpClass = classmethod(TelegramAsk.setUpClass.__func__)
+    tearDownClass = classmethod(TelegramAsk.tearDownClass.__func__)
+    call, bot, say, admin, code_for, pair = TelegramAsk.call, TelegramAsk.bot, TelegramAsk.say, TelegramAsk.admin, TelegramAsk.code_for, TelegramAsk.pair
+    signed, session, chat_row, allowed, open_window = TelegramApp.signed, TelegramApp.session, TelegramApp.chat_row, TelegramApp.allowed, TelegramApp.open_window
+    TOKEN, URL = TelegramApp.TOKEN, TelegramApp.URL
+
+    def setUp(self):
+        TelegramApp.setUp(self)
+        from board import phone
+        self.phone = phone
+        phone.CODES.__init__()
+        phone.WAITS.__init__()
+        phone.CODE_LIMIT.__init__(5, 600)
+        phone.CLAIM_LIMIT.__init__(5, 600)
+        now = time.time()
+        self.key = w.DEVICE_KEYS.issue(self.DEVICE, "hoa@example.com", "Hoa", now)
+        self.other_key = w.DEVICE_KEYS.issue(self.OTHER, "lan@example.com", "Lan", now)
+        w.INGEST_GATE.identities[self.DEVICE] = ["hoa@example.com", "hoa"]
+        w.INGEST_GATE.identities[self.OTHER] = ["lan@example.com", "lan"]
+        self.report(self.DEVICE)
+        self.report(self.OTHER)
+
+    def tearDown(self):
+        TelegramApp.tearDown(self)
+        for device in (self.DEVICE, self.OTHER):
+            drop_device(device)
+            w.INGEST_GATE.identities.pop(device, None)
+
+    def report(self, device, waiting=0, why=None, **more):
+        d = {"v": 1, "device": device, "name": "Hoa" if device == self.DEVICE else "Lan", "account": w.INGEST_GATE.identities[device][0],
+             "updatedAt": int(time.time() * 1000), "openSessions": 1, "working": 0 if waiting else 1, "waiting": waiting, **more}
+        if why:
+            d["waitingFor"] = {why: waiting}
+        devices.save_device(d)
+
+    def code(self, key=None, **headers):
+        status, b = self.call("POST", "/phone/code", "{}", Authorization="Bearer " + (key or self.key), **headers)
+        return status, json.loads(b)
+
+    def paired(self, who=None):
+        """The chat allowed the window, paired with this computer; returns the window's session.
+        Chat được mở khung, đã ghép với máy này; trả về phiên của khung."""
+        self.allowed(who)
+        token = self.open_window(who)
+        status, d = self.code()
+        self.assertEqual(status, 200, d)
+        self.assertRegex(d["code"], r"^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$")
+        status, b = self.call("POST", "/tg/phone-pair", json.dumps({"code": d["code"].lower()}), Authorization="Bearer " + token)
+        self.assertEqual(status, 200, b)
+        return token
+
+    def mine(self, token):
+        status, b = self.call("GET", "/tg/phone", Authorization="Bearer " + token)
+        self.assertEqual(status, 200, b)
+        return json.loads(b)["computers"]
+
+    def tick(self):
+        status, d = self.bot({"tick": True})
+        self.assertEqual(status, 200)
+        return [m for m in d["send"] if "⏳" in m["text"]]
+
+    def test_a_code_only_for_the_computers_own_key(self):
+        self.assertEqual(self.code(settings.INGEST_KEY)[0], 401)
+        self.assertEqual(self.call("POST", "/phone/code", "{}")[0], 401)
+        self.assertEqual(self.code(Origin="https://aiworker.example.com")[0], 403)
+        for _ in range(5):
+            self.assertEqual(self.code()[0], 200)
+        self.assertEqual(self.code()[0], 429)
+
+    def test_off_with_the_window_every_path_is_404(self):
+        settings.TELEGRAM_APP_ENABLED = False
+        self.assertEqual(self.code()[0], 404)
+        for method, path in (("GET", "/tg/phone"), ("POST", "/tg/phone-pair"), ("POST", "/tg/phone-unpair")):
+            self.assertEqual(self.call(method, path, "{}" if method == "POST" else None, Authorization="Bearer tgs_x")[0], 404, path)
+
+    def test_pair_then_the_window_shows_only_its_own_computer(self):
+        token = self.paired()
+        self.assertEqual(self.mine(token), [{"id": self.DEVICE[-4:], "state": "working", "since": 0}])
+        self.report(self.DEVICE, waiting=1, why="permission")
+        self.assertEqual([c["state"] for c in self.mine(token)], ["permission"])
+        # another chat sees none of it, and a code is good once
+        # chat khác không thấy gì của nó, và một mã chỉ dùng được một lần
+        self.allowed(self.LAN, name="Lan on Telegram")
+        other = self.open_window(self.LAN)
+        self.assertEqual(self.mine(other), [])
+        status, d = self.code(self.other_key)
+        self.assertEqual(self.call("POST", "/tg/phone-pair", json.dumps({"code": d["code"]}), Authorization="Bearer " + other)[0], 200)
+        self.assertEqual(self.call("POST", "/tg/phone-pair", json.dumps({"code": d["code"]}), Authorization="Bearer " + token)[0], 400)
+        self.assertEqual([c["id"] for c in self.mine(other)], [self.OTHER[-4:]])
+        self.assertEqual([c["id"] for c in self.mine(token)], [self.DEVICE[-4:]])
+        # unpairing takes them all off; the chat itself stays
+        # bỏ ghép là bỏ hết; chính chat vẫn còn
+        self.assertEqual(self.call("POST", "/tg/phone-unpair", "{}", Authorization="Bearer " + token)[0], 200)
+        self.assertEqual(self.mine(token), [])
+        self.assertEqual(self.call("GET", "/tg/data", Authorization="Bearer " + token)[0], 200)
+
+    def test_a_wrong_or_old_code_and_too_many_tries(self):
+        self.allowed()
+        token = self.open_window()
+        status, d = self.code()
+        self.assertEqual(self.phone.CODES.claim(d["code"], time.time() + self.phone.CODE_SECONDS + 1), "")
+        for _ in range(5):
+            self.assertEqual(self.call("POST", "/tg/phone-pair", json.dumps({"code": "AAAA-BBBB-CCCC"}), Authorization="Bearer " + token)[0], 400)
+        status, d = self.code()
+        self.assertEqual(self.call("POST", "/tg/phone-pair", json.dumps({"code": d["code"]}), Authorization="Bearer " + token)[0], 429)
+        self.assertEqual(self.mine(token), [])
+
+    def test_the_bot_tells_the_paired_chat_once_and_names_nothing(self):
+        self.paired()
+        self.report(self.DEVICE, waiting=1, why="permission")
+        # a wait shorter than a minute is not told
+        # lần chờ ngắn hơn một phút thì không báo
+        self.assertEqual(self.tick(), [])
+        self.phone.WAITS.began[self.DEVICE] -= 125
+        sent = self.tick()
+        self.assertEqual([m["to"] for m in sent], [int(self.HOA)])
+        self.assertIn("2 min", sent[0]["text"])
+        self.assertIn("permission", sent[0]["text"].split("\n")[0])
+        self.assertEqual(sent[0]["app"], self.URL)
+        for private in (self.DEVICE, "hoa@example.com", "Hoa"):
+            self.assertNotIn(private, sent[0]["text"])
+        self.assertEqual(self.tick(), [])
+        # the wait ends, a new one is told again
+        # lần chờ kết thúc, lần chờ mới lại được báo
+        self.report(self.DEVICE)
+        self.assertEqual(self.tick(), [])
+        self.report(self.DEVICE, waiting=1, why="question")
+        self.tick()
+        self.phone.WAITS.began[self.DEVICE] -= 125
+        self.phone.WAITS.chats[self.HOA]["sent"] = []
+        sent = self.tick()
+        self.assertEqual(len(sent), 1)
+        self.assertNotIn("permission", sent[0]["text"].split("\n")[0])
+
+    def test_a_computer_nobody_paired_tells_nobody(self):
+        self.allowed()
+        self.report(self.DEVICE, waiting=1, why="permission")
+        self.tick()
+        self.phone.WAITS.began[self.DEVICE] = time.time() - 300
+        self.assertEqual(self.tick(), [])
+
+
+class PhoneApprove(unittest.TestCase):
+    """Approving a permission prompt from the owner's own phone while they are away (board/approvals.py): three locks off by default, only
+    the owner's paired chat answers, with the away code their computer showed; one answer per request, within two minutes.
+    Duyệt hộp xin quyền từ điện thoại của chính chủ máy khi họ rời máy (board/approvals.py): ba lớp khoá tắt mặc định, chỉ chat đã ghép
+    của chủ máy trả lời, kèm mã rời máy máy của họ đã hiện; mỗi yêu cầu một câu trả lời, trong hai phút."""
+
+    KEY, HOA, LAN, DEVICE, OTHER, TOKEN, URL = (PhonePairing.KEY, PhonePairing.HOA, PhonePairing.LAN, PhonePairing.DEVICE, PhonePairing.OTHER,
+                                                PhonePairing.TOKEN, PhonePairing.URL)
+    setUpClass = classmethod(TelegramAsk.setUpClass.__func__)
+    tearDownClass = classmethod(TelegramAsk.tearDownClass.__func__)
+    call, bot, say, admin, code_for, pair = TelegramAsk.call, TelegramAsk.bot, TelegramAsk.say, TelegramAsk.admin, TelegramAsk.code_for, TelegramAsk.pair
+    signed, session, chat_row, allowed, open_window = TelegramApp.signed, TelegramApp.session, TelegramApp.chat_row, TelegramApp.allowed, TelegramApp.open_window
+    report, code, paired, mine = PhonePairing.report, PhonePairing.code, PhonePairing.paired, PhonePairing.mine
+
+    def setUp(self):
+        PhonePairing.setUp(self)
+        from board import approvals
+        self.ap = approvals
+        approvals.REQUESTS.__init__()
+        for limit, n in ((approvals.OPEN_LIMIT, 30), (approvals.AWAY_LIMIT, 10), (approvals.DECIDE_LIMIT, 30), (approvals.WRONG_CODE_LIMIT, 5)):
+            limit.__init__(n, 600)
+        self.phone_was = settings.PHONE_APPROVE_ENABLED
+        settings.PHONE_APPROVE_ENABLED = True
+        approvals.SWITCH.mutate(lambda d: d.update(on=True))
+
+    def tearDown(self):
+        settings.PHONE_APPROVE_ENABLED = self.phone_was
+        self.ap.SWITCH.mutate(lambda d: d.clear())
+        self.ap.REQUESTS.__init__()
+        PhonePairing.tearDown(self)
+
+    def device(self, path, body, key=None, **headers):
+        status, b = self.call("POST", path, json.dumps(body), Authorization="Bearer " + (key or self.key), **headers)
+        return status, json.loads(b)
+
+    def away(self):
+        status, d = self.device("/approve/away", {"on": True, "hours": 2})
+        self.assertEqual(status, 200, d)
+        self.assertRegex(d["code"], r"^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$")
+        self.assertAlmostEqual(d["until"] / 1000, time.time() + 7200, delta=30)
+        return d["code"]
+
+    def ask(self, kind="edit"):
+        status, d = self.device("/approve/open", {"kind": kind})
+        self.assertEqual(status, 200, d)
+        return d["id"]
+
+    def answer(self, token, rid, decision, code):
+        status, b = self.call("POST", "/tg/approve", json.dumps({"id": rid, "decision": decision, "code": code}), Authorization="Bearer " + token)
+        return status, json.loads(b)
+
+    def poll(self, rid, key=None):
+        return self.device("/approve/poll", {"id": rid}, key)
+
+    def test_off_by_default_every_path_is_404(self):
+        token = self.paired()
+        paths = (("/approve/away", "awd"), ("/approve/open", "awd"), ("/approve/poll", "awd"), ("/tg/approve", "tg"))
+        for name, off in (("PHONE_APPROVE", lambda: setattr(settings, "PHONE_APPROVE_ENABLED", False)),
+                          ("switch", lambda: self.ap.SWITCH.mutate(lambda d: d.update(on=False))),
+                          ("window", lambda: setattr(settings, "TELEGRAM_APP_ENABLED", False))):
+            settings.PHONE_APPROVE_ENABLED, settings.TELEGRAM_APP_ENABLED = True, True
+            self.ap.SWITCH.mutate(lambda d: d.update(on=True))
+            off()
+            for path, who in paths:
+                with self.subTest(lock=name, path=path):
+                    status = self.call("POST", path, "{}", Authorization="Bearer " + (self.key if who == "awd" else token))[0]
+                    self.assertEqual(status, 404)
+        self.assertNotIn("asks", json.loads(self.call("GET", "/tg/phone", Authorization="Bearer " + token)[1]))
+
+    def test_only_the_computers_own_key_and_only_once_paired(self):
+        self.allowed()
+        self.open_window()
+        self.assertEqual(self.device("/approve/away", {"on": True}, settings.INGEST_KEY)[0], 401)
+        self.assertEqual(self.device("/approve/away", {"on": True}, Origin="https://aiworker.example.com")[0], 403)
+        self.assertEqual(self.device("/approve/away", {"on": True}), (409, {"error": "Pair your phone first: type /ai-worker:phone."}))
+        self.assertEqual(self.device("/approve/open", {"kind": "edit"})[0], 409)
+
+    def test_shell_and_unknown_kinds_never_reach_the_phone(self):
+        self.paired()
+        self.assertEqual(self.device("/approve/open", {"kind": "edit"}), (409, {"error": "not-away"}))
+        self.away()
+        for kind in ("shell", "bash", "Bash", "ask", "", None, ["edit"], "edit a file"):
+            self.assertEqual(self.device("/approve/open", {"kind": kind}), (409, {"error": "kind"}), kind)
+        for _ in range(3):
+            self.ask()
+        self.assertEqual(self.device("/approve/open", {"kind": "read"}), (409, {"error": "busy"}))
+
+    def test_the_owner_allows_once_with_the_away_code(self):
+        token = self.paired()
+        code = self.away()
+        rid = self.ask("web")
+        # the bot tells the paired chat: only the kind, and a button that opens the window, never one that approves
+        # bot báo chat đã ghép: chỉ có loại, và nút mở khung, không bao giờ có nút duyệt
+        status, d = self.bot({"tick": True})
+        sent = [m for m in d["send"] if "🔐" in m["text"]]
+        self.assertEqual([(m["to"], m["app"]) for m in sent], [(int(self.HOA), self.URL)])
+        self.assertIn("fetch a web page", sent[0]["text"])
+        for private in (self.DEVICE, "hoa@example.com", "Hoa", rid):
+            self.assertNotIn(private, sent[0]["text"])
+        self.assertEqual([m for m in self.bot({"tick": True})[1]["send"] if "🔐" in m["text"]], [])
+        got = json.loads(self.call("GET", "/tg/phone", Authorization="Bearer " + token)[1])
+        self.assertEqual([(a["id"], a["computer"], a["kind"]) for a in got["asks"]], [(rid, self.DEVICE[-4:], "web")])
+        self.assertGreater(got["computers"][0]["away"], 0)
+        # no code, a wrong one, then the right one in any case and spacing
+        # không có mã, mã sai, rồi mã đúng viết hoa thường hay cách nào cũng được
+        self.assertEqual(self.answer(token, rid, "allow", "")[0], 403)
+        status, d = self.answer(token, rid, "allow", "AAAA-BBBB-CCCC")
+        self.assertEqual((status, d.get("needsCode")), (403, True))
+        self.assertEqual(self.answer(token, rid, "maybe", code)[0], 400)
+        self.assertEqual(self.answer(token, rid, "allow", code.lower().replace("-", " ")), (200, {"ok": True}))
+        self.assertEqual(self.poll(rid), (200, {"state": "allow"}))
+        # once: a second answer is refused and cannot turn it around
+        # một lần: câu trả lời thứ hai bị từ chối và không đảo ngược được
+        self.assertEqual(self.answer(token, rid, "deny", code)[0], 410)
+        self.assertEqual(self.poll(rid), (200, {"state": "allow"}))
+        actions = [r["action"] for r in all_audit_rows()]
+        for action in ("approve-away-on", "approve-open", "telegram-approve-ask", "approve-refused", "approve-allow"):
+            self.assertIn(action, actions)
+        row = [r for r in all_audit_rows() if r["action"] == "approve-allow"][-1]
+        self.assertEqual((row["tool"], row["account"]), ("web", "hoa@example.com"))
+
+    def test_only_the_owner_answers(self):
+        token = self.paired()
+        code = self.away()
+        rid = self.ask()
+        # another person's paired chat, even with the right code, and another computer's key, see nothing of it
+        # chat đã ghép của người khác, kể cả có mã đúng, và khoá của máy khác, không thấy gì của nó
+        self.allowed(self.LAN, name="Lan on Telegram")
+        other = self.open_window(self.LAN)
+        status, d = self.code(self.other_key)
+        self.assertEqual(self.call("POST", "/tg/phone-pair", json.dumps({"code": d["code"]}), Authorization="Bearer " + other)[0], 200)
+        self.assertEqual(self.answer(other, rid, "allow", code)[0], 410)
+        self.assertNotIn(rid, json.dumps(json.loads(self.call("GET", "/tg/phone", Authorization="Bearer " + other)[1])))
+        self.assertEqual(self.poll(rid, self.other_key)[0], 404)
+        # an admin's board session is not a window session: refused before anything is read
+        # phiên bảng của quản trị không phải phiên khung: bị từ chối trước khi đọc gì
+        self.assertNotEqual(self.call("POST", "/tg/approve", json.dumps({"id": rid, "decision": "allow", "code": code}), Cookie="session=tok-tg-adm")[0], 200)
+        self.assertEqual(self.answer(token, rid, "deny", code), (200, {"ok": True}))
+        self.assertEqual(self.poll(rid), (200, {"state": "deny"}))
+
+    def test_two_minutes_then_it_is_gone(self):
+        token = self.paired()
+        code = self.away()
+        rid = self.ask()
+        self.ap.REQUESTS.rows[rid]["at"] -= self.ap.REQUEST_SECONDS + 1
+        self.assertEqual(self.poll(rid), (200, {"state": "expired"}))
+        self.assertEqual(self.answer(token, rid, "allow", code)[0], 410)
+        self.assertIn("approve-expire", [r["action"] for r in all_audit_rows()])
+        self.assertEqual(json.loads(self.call("GET", "/tg/phone", Authorization="Bearer " + token)[1])["asks"], [])
+
+    def test_the_poll_waits_for_the_answer(self):
+        token = self.paired()
+        code = self.away()
+        rid = self.ask()
+        timer = threading.Timer(0.3, lambda: self.ap.REQUESTS.decide(rid, [self.DEVICE], "deny", code, "x", time.time()))
+        timer.start()
+        started = time.time()
+        self.assertEqual(self.poll(rid), (200, {"state": "deny"}))
+        self.assertLess(time.time() - started, 5)
+        timer.join()
+        self.assertEqual(self.answer(token, rid, "allow", code)[0], 410)
+
+    def test_held_polls_have_a_ceiling(self):
+        """A held poll keeps one server thread: one per computer, and HELD_MAX for the whole server, past which a poll answers at once.
+        Một lần hỏi bị giữ chiếm một luồng của máy chủ: một cho mỗi máy, và HELD_MAX cho cả máy chủ, quá đó thì lần hỏi trả lời ngay."""
+        self.paired()
+        self.away()
+        first, second = self.ask(), self.ask()
+        self.assertGreaterEqual(self.ap.HELD_MAX, 4)
+        self.assertLessEqual(self.ap.HELD_MAX, max(4, settings.MAX_CONNECTIONS // 8))
+        holding = threading.Thread(target=self.ap.REQUESTS.wait, args=(self.DEVICE, first, time.time(), time.time, 1.5))
+        holding.start()
+        time.sleep(0.2)
+        started = time.time()
+        self.assertEqual(self.poll(second), (200, {"state": "open"}))
+        self.assertLess(time.time() - started, 1)
+        with mock.patch.object(self.ap, "HELD_MAX", 1):
+            self.ap.REQUESTS.away[self.OTHER] = {"until": time.time() + 60, "hash": ""}
+            other, _ = self.ap.REQUESTS.open(self.OTHER, "read", {}, time.time())
+            started = time.time()
+            self.assertEqual(self.ap.REQUESTS.wait(self.OTHER, other, time.time(), time.time, 5), "open")
+            self.assertLess(time.time() - started, 1)
+        holding.join()
+        self.assertEqual(self.ap.REQUESTS.held, {})
+
+    def test_too_many_wrong_codes(self):
+        token = self.paired()
+        code = self.away()
+        rid = self.ask()
+        for _ in range(5):
+            self.assertEqual(self.answer(token, rid, "allow", "AAAA-BBBB-CCCC")[0], 403)
+        self.assertEqual(self.answer(token, rid, "allow", code)[0], 429)
+
+    def test_back_at_the_computer_ends_away_mode(self):
+        token = self.paired()
+        code = self.away()
+        rid = self.ask()
+        self.assertEqual(self.device("/approve/away", {"on": False}), (200, {"ok": True}))
+        self.assertEqual(self.poll(rid), (200, {"state": "expired"}))
+        self.assertEqual(self.answer(token, rid, "allow", code)[0], 410)
+        self.assertEqual(self.device("/approve/open", {"kind": "edit"}), (409, {"error": "not-away"}))
+        self.assertIn("approve-away-off", [r["action"] for r in all_audit_rows()])
+
+    def test_the_admins_switch_needs_the_server_and_tells_every_admin(self):
+        self.paired()
+        self.away()
+        self.ap.SWITCH.mutate(lambda d: d.clear())
+        self.ap.REQUESTS.take_told()
+        login.SESSIONS.confirmed_at.pop("tok-tg-adm", None)
+        self.assertNotEqual(self.admin("/admin/phone-approve", {"on": True})[0], 200)
+        login.SESSIONS.confirmed_at["tok-tg-adm"] = time.time()
+        for bad in ({}, {"on": "yes"}, {"on": 1}):
+            self.assertEqual(self.admin("/admin/phone-approve", bad)[0], 400, bad)
+        settings.PHONE_APPROVE_ENABLED = False
+        self.assertEqual(self.admin("/admin/phone-approve", {"on": True})[0], 400)
+        self.assertFalse(self.ap.turned_on())
+        settings.PHONE_APPROVE_ENABLED = True
+        self.assertEqual(self.admin("/admin/phone-approve", {"on": True})[0], 200)
+        self.assertTrue(self.ap.turned_on())
+        self.assertEqual(all_audit_rows()[-1]["action"], "phone-approve-on")
+        self.assertEqual([(e["what"], e["by"]) for e in self.ap.REQUESTS.told], [("switch-on", "adm")])
+        # off drops every away mode at once
+        # tắt là bỏ ngay mọi chế độ rời máy
+        self.away()
+        self.assertEqual(self.admin("/admin/phone-approve", {"on": False})[0], 200)
+        self.assertEqual(self.ap.REQUESTS.away, {})
 
 
 class UnusedKeys(unittest.TestCase):

@@ -1105,6 +1105,9 @@ def admin_data(now: float, cookie: str, month: str) -> dict:
             # the switch for "Let IT see my screen": on, or locked off by SHARE_SCREEN=0 on the server
             # công tắc của "Cho IT xem màn hình": đang bật, hay bị SHARE_SCREEN=0 trên máy chủ khoá ở trạng thái tắt
             "shareScreen": share_switch(),
+            # approving from a phone: whether the server allows it (PHONE_APPROVE=1 with the window) and the admin's switch
+            # duyệt từ điện thoại: máy chủ có cho không (PHONE_APPROVE=1 cùng khung) và công tắc của quản trị
+            "phoneApprove": phone_approve_switch(),
             # computers with a key of their own: who they belong to, when the key was issued, whether it was revoked
             # máy có khoá riêng: của ai, cấp khoá lúc nào, đã bị thu hồi chưa
             "computerKeys": computer_keys(now),
@@ -1144,6 +1147,11 @@ def revoked_projects() -> list:
 def share_switch() -> dict:
     from board import share
     return {"on": share.turned_on(), "locked": share.locked()}
+
+
+def phone_approve_switch() -> dict:
+    from board import approvals
+    return {"server": settings.PHONE_APPROVE_ENABLED and settings.TELEGRAM_APP_ENABLED, "on": approvals.SWITCH.read().get("on") is True}
 
 
 def telegram_protected() -> bool:

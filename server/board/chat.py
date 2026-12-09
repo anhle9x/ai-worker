@@ -11,7 +11,7 @@ import re
 import threading
 from datetime import datetime
 
-from board import ask, lang, settings, share, tgapp, tunnel
+from board import approvals, ask, lang, phone, settings, share, tgapp, tunnel
 from board.alerts import ALERTS, quiet
 from webhook_vi import ALERT_WORDS
 from board.lang import speaking, tx
@@ -21,7 +21,7 @@ from board.db import data_db
 from board.stores import ACCOUNTS, AUDIT_LOG, TELEGRAM_BOT, TV, TV_PAIRING, TV_STATUS, DocumentStore, chat_key
 from board.summary import SCOPE_PEOPLE
 from board.provinces import PROVINCES
-from board.views import role_view
+from board.views import INGEST_GATE, role_view
 
 # one message with its few fields is far below this; Telegram's own limit is 4096 characters of text
 # một tin nhắn cùng vài trường của nó còn cách rất xa mức này; giới hạn của chính Telegram là 4096 ký tự chữ
@@ -154,7 +154,7 @@ def on_call(msg, now: float) -> dict:
     # mỗi vòng tiến trình bot hỏi cần đổi nút menu của chat nào: khung của bảng cho chat được quản trị cho phép, menu thường cho chat
     # bị bỏ quyền đó (board/tgapp.py)
     if isinstance(msg, dict) and msg.get("tick") is True:
-        return {"ok": True, "menus": tgapp.MENUS.changes(now), "menuText": tgapp.MENU_TEXT, "send": alerts_due(now) + seals_due(now) + places_due(now) + tunnel_due(now) + share_due(now)}
+        return {"ok": True, "menus": tgapp.MENUS.changes(now), "menuText": tgapp.MENU_TEXT, "send": alerts_due(now) + approvals_due(now) + phone_due(now) + seals_due(now) + places_due(now) + tunnel_due(now) + share_due(now)}
     TELEGRAM_BOT.seen(now)
     return on_message(msg, now)
 
@@ -197,6 +197,64 @@ def alerts_due(now: float) -> list:
         AUDIT_LOG.write(action="telegram-alert", tv=chat["name"], id=chat["id"], kind=KIND_TELEGRAM, people=m["count"])
         window = settings.TELEGRAM_APP_ENABLED and chat.get("app") is True and chat.get("scope") == SCOPE_PEOPLE
         out.append({"to": m["to"], "text": m["text"], "app": settings.TELEGRAM_APP_URL if window else None})
+    return out
+
+
+def phone_due(now: float) -> list:
+    """Messages to chats paired with their owner's computer (board/phone.py) when Claude there has waited for a permission longer than a
+    minute, each with the window's button when the chat may open it. Only with the window turned on (TELEGRAM_APP=1), since pairing
+    happens in the window. One row in the log for each, with how many computers and never which.
+    Tin tới các chat đã ghép với máy của chủ nó (board/phone.py) khi Claude ở đó đã chờ xin quyền lâu hơn một phút, mỗi tin kèm nút mở
+    khung khi chat được mở khung. Chỉ khi khung được bật (TELEGRAM_APP=1), vì việc ghép diễn ra trong khung. Mỗi tin một dòng nhật ký,
+    ghi bao nhiêu máy và không bao giờ ghi là máy nào."""
+    if not settings.TELEGRAM_APP_ENABLED:
+        return []
+    chats = [dict(v, id=k) for k, v in TV.d.items() if v.get("kind") == KIND_TELEGRAM and v["expiresAt"] > now and v.get("phoneDevices")]
+    if not chats:
+        return []
+    out = []
+    for m in phone.WAITS.due(chats, INGEST_GATE.identities, now):
+        chat = m["chat"]
+        AUDIT_LOG.write(action="telegram-phone-alert", tv=chat["name"], id=chat["id"], kind=KIND_TELEGRAM, computers=m["count"])
+        out.append({"to": m["to"], "text": m["text"], "app": settings.TELEGRAM_APP_URL if chat.get("app") is True else None})
+    return out
+
+
+def kind_words(kind: str) -> str:
+    """The words a request's kind is told by, in the language being spoken: one fixed phrase each, never what the tool was asked to do.
+    Chữ dùng để báo loại của một yêu cầu, theo ngôn ngữ đang nói: mỗi loại một cụm cố định, không bao giờ có việc công cụ được nhờ làm."""
+    return {"edit": tx("edit a file"), "read": tx("read files"), "web": tx("fetch a web page"), "mcp": tx("use a connected tool")}.get(kind, "")
+
+
+def approvals_due(now: float) -> list:
+    """Approving from a phone (board/approvals.py): each new request told to the chat paired with its computer, with the window's button
+    and only the kind; and the admin's switch turned on or off, told to every admin chat. The bot's message has no button that approves:
+    the answer is given in the window, with the away code.
+    Duyệt từ điện thoại (board/approvals.py): mỗi yêu cầu mới báo cho chat đã ghép với máy của nó, kèm nút mở khung và chỉ có loại; và
+    công tắc của quản trị được bật hay tắt, báo cho mọi chat của quản trị. Tin của bot không có nút nào duyệt: câu trả lời đưa ra trong
+    khung, kèm mã rời máy."""
+    out = []
+    chats = [dict(v, id=k) for k, v in TV.d.items() if v.get("kind") == KIND_TELEGRAM and v["expiresAt"] > now and re.fullmatch(r"[0-9]{1,20}", str(v.get("telegramId", "")))]
+    events = approvals.REQUESTS.take_told()
+    admins = [c for c in chats if ACCOUNTS.role_of(ACCOUNTS.find_by_telegram(c["telegramId"]) or "") == ADMIN] if events else []
+    for c in admins:
+        language = c.get("notifyLang") if c.get("notifyLang") in ("en", "vi") else (lang.DEFAULT_LANG or "en")
+        with speaking(language):
+            for e in events:
+                said = tx("{by} turned approving from a phone on.", by=e["by"]) if e["what"] == "switch-on" else tx("{by} turned approving from a phone off.", by=e["by"])
+                out.append({"to": int(c["telegramId"]), "text": "📱 AI Worker · " + said + " " + tx("Not you? Check the audit log on the Admin page."), "app": None})
+    if not settings.TELEGRAM_APP_ENABLED:
+        return out
+    for _rid, r in approvals.REQUESTS.take_fresh(now):
+        for c in chats:
+            if r["device"] not in (c.get("phoneDevices") or []) or c.get("app") is not True:
+                continue
+            language = c.get("notifyLang") if c.get("notifyLang") in ("en", "vi") else (lang.DEFAULT_LANG or "en")
+            with speaking(language):
+                text = "🔐 AI Worker · " + tx("Claude on your computer asks to {what}.", what=kind_words(r["kind"])) + "\n\n" + \
+                    tx("Open the window to allow it once or deny it, within 2 minutes. Not you? Deny it and turn away mode off.")
+            AUDIT_LOG.write(action="telegram-approve-ask", tv=c["name"], id=c["id"], kind=KIND_TELEGRAM, tool=r["kind"])
+            out.append({"to": int(c["telegramId"]), "text": text, "app": settings.TELEGRAM_APP_URL})
     return out
 
 

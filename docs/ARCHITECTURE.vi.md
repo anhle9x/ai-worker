@@ -441,6 +441,33 @@ Trang là chính trang của khung thanh menu (`page_mini(telegram=True)`): các
 
 Cùng vòng hỏi đó của tiến trình bot (`{tick}`) còn chở tin báo. `server/board/alerts.py` đọc phần treo tường, tìm các lần chờ vượt số phút của từng chat mà chưa báo, rồi áp khoảng cách giữa hai tin, trần mỗi giờ, mỗi ngày và giờ im lặng (19:00 tới 07:00); `alerts_due` trong `server/board/chat.py` giao các tin cho tiến trình bot, kèm địa chỉ khung khi chat được mở khung, và ghi mỗi tin một dòng nhật ký (`telegram-alert`, kèm số người). Mỗi chat tự đặt việc này, bằng `/alerts` hoặc trong khung (`/tg/settings`); tắt cho tới lúc đó. Những gì đã báo chỉ giữ trong bộ nhớ.
 
+### Máy của chính bạn trên điện thoại, và duyệt từ đó (tuỳ chọn)
+
+Hai bước thêm trên khung, mỗi bước tắt cho tới khi được bật. **Ghép** (khi có `TELEGRAM_APP=1`): người dùng gõ `/ai-worker:phone` trên máy, máy gọi `POST /phone/code` bằng khoá riêng của nó (`awd1.`) và hiện một mã 12 chữ, dùng một lần trong 10 phút; gõ vào phần Cài đặt của khung (`POST /tg/phone-pair`) thì máy đó, cùng các máy dùng connector của cùng người, được thêm vào `phoneDevices` của chat. Từ đó khung hiện một dải chỉ có những máy ấy và mỗi máy đang chờ gì (`GET /tg/phone`), và bot báo cho chat đó, chỉ chat đó, khi một máy đã chờ một phút trở lên để xin quyền hay chờ câu trả lời: dòng đầu không nêu tên ai, tối đa một tin mỗi phút và 20 tin mỗi giờ (`phone_due` trong `server/board/chat.py`, ghi nhật ký `telegram-phone-alert` kèm số máy).
+
+**Duyệt từ điện thoại** (`server/board/approvals.py`, `hooks/approve.ts`) có ba lớp khoá, đều tắt mặc định: `PHONE_APPROVE=1` trên máy chủ, công tắc của quản trị trên trang Quản trị có OTP (mọi chat của quản trị được báo khi nó đổi), và chế độ rời máy do chính người dùng bật, `/ai-worker:phone away [số giờ]`, tự tắt sau 4 giờ (tối đa 8) hoặc bằng `/ai-worker:phone back`. Chế độ rời máy cấp một mã rời máy 12 chữ, hiện một lần trên máy; máy chủ chỉ giữ SHA-256 của nó, và khung hỏi mã một lần rồi chỉ giữ trong bộ nhớ của trang. Vì vậy khoá bot bị lộ, thứ ký được các trường của khung, vẫn không duyệt được gì.
+
+```mermaid
+sequenceDiagram
+  participant C as Claude Code (hooks/register.tsx)
+  participant W as webhook.py
+  participant B as telegram_bot.py
+  participant P as Khung của chủ máy trong Telegram
+  Note over C: Một hộp xin quyền, đang ở chế độ rời máy,<br/>loại được đưa lên điện thoại
+  C->>W: POST /approve/open {kind}, khoá riêng
+  W-->>C: một mã ngẫu nhiên, dùng trong 2 phút
+  B->>W: POST /bot/telegram {tick}
+  W-->>B: "Claude trên máy của bạn xin sửa một file", nút mở khung
+  C->>W: POST /approve/poll {id}, giữ tối đa 25 giây, hỏi lại
+  P->>W: GET /tg/phone: các yêu cầu đang mở của máy đã ghép
+  P->>W: POST /tg/approve {id, cho phép hay từ chối, mã rời máy}
+  W->>W: Đã ghép với máy này? Mã khớp? Còn mở? Chỉ trả lời một lần
+  W-->>C: cho phép hay từ chối
+  Note over C: cho phép: chỉ lệnh gọi này, không lưu quy tắc, không đổi đầu vào.<br/>Không có trả lời hay có lỗi: hộp hỏi hiện ở máy
+```
+
+Chỉ một chữ về lệnh gọi rời khỏi máy: `edit`, `read`, `web` hoặc `mcp`, không bao giờ có lệnh, đường dẫn, file hay dự án. Lệnh shell, câu hỏi của chính plugin (mọi `ask` từ một hook `tool.check`, nhớ theo công cụ và đầu vào), `AskUserQuestion`, và công cụ kết nối có tên cho thấy nó gửi, đổi, xoá, chạy hay giao việc đi không bao giờ lên điện thoại, công cụ của chính plugin này cũng vậy. Câu trả lời là "cho phép một lần" hoặc "từ chối", không bao giờ là quy tắc được lưu hay đầu vào bị đổi. Mỗi yêu cầu được trả lời một lần, trong 2 phút, tối đa 3 yêu cầu mở mỗi máy; gõ sai mã rời máy 5 lần thì chat bị khoá 10 phút. Mỗi bước đều vào nhật ký kiểm toán: `approve-away-on`/`-off`, `approve-open`, `telegram-approve-ask`, `approve-allow`, `approve-deny`, `approve-expire`, `approve-refused`, chỉ kèm loại. Yêu cầu và chế độ rời máy nằm trong bộ nhớ: khởi động lại là hết. Đã kiểm trên Claude Code 2.1.318: khi hook đang chờ, hộp hỏi không hiện trên máy, nên điện thoại chỉ được hỏi trong chế độ rời máy; thời gian của hook không tính lúc một yêu cầu đang chờ, nên máy chủ giữ mỗi lần hỏi thay vì để hook ngủ. Máy chủ không bao giờ gọi máy. Connector cho Codex, Cursor và Gemini CLI có phần ghép và tin báo, không có phần duyệt.
+
 ### Đo một dự án hay ứng dụng AI
 
 Một dự án hay ứng dụng do nhóm tự làm, bằng ngôn ngữ nào và với hãng LLM nào cũng được, tự đo bằng bộ đo chép từ `skills/ai-cost-report/meter/`. Bộ đo chỉ ghi số đếm và thời gian, không bao giờ ghi câu hỏi, câu trả lời hay người dùng; lỗi của bộ đo không bao giờ làm dự án dừng. Gửi lên bảng là tuỳ chọn, và bảng chỉ nhận khi có `AI_PROJECTS=1`.

@@ -213,7 +213,7 @@ test('/update on a network the server refuses says so in plain words, not as an 
   const { text } = await runUpdate($, on, { system: 'Darwin', surface: 'desktop', answer: 'Later', serverStatus: 403 })
   expect(text).toContain('The network you are on is not allowed to reach the team server')
   expect(text).toContain('Nothing is wrong with this computer.')
-  expect(text).toContain('type /update again')
+  expect(text).toContain('type /ai-worker:update again')
   // the code is still there for the admin, at the end
   expect(text).toContain('(For the admin: the server answered 403.)')
   expect(text).not.toContain('Could not check for a new version')

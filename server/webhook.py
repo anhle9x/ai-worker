@@ -93,7 +93,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, NamedTuple, Optional
 from urllib.parse import parse_qs, quote, urlparse
 
-from board import assets, chat, db, gemma, mcp, packages, pluginpolicy, projects, receiver, settings, share, tgapp, tunnel
+from board import approvals, assets, chat, db, gemma, mcp, packages, phone, pluginpolicy, projects, receiver, settings, share, tgapp, tunnel
 from board.assets import RELEASE_NAME_RE, STATIC_DIR, STATIC_FILES, has_3d_page
 from board.devicekeys import DEVICE_KEYS, PREFIX
 from board.devices import BOOT_ID, DEVICES, NEED_FULL, SAVED, SEND_PACE, clean_delegations, clean_payload, key_matches, person_key, refuse_constant, save_ingest, send_kind, state_loop
@@ -252,7 +252,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         # nor is the board's window inside Telegram holding a live session; /tg/session counts its own tries per IP and per chat
         # khung bảng bên trong Telegram đang giữ phiên còn sống cũng vậy; /tg/session tự đếm số lần thử theo IP và theo chat
-        if bearer.startswith(tgapp.SESSION_PREFIX) and self.path in ("/tg/data", "/tg/state", "/tg/settings", "/tg/unpair") and settings.TELEGRAM_APP_ENABLED and tgapp.SESSIONS.owner(bearer, now):
+        if bearer.startswith(tgapp.SESSION_PREFIX) and self.path in TG_SESSION_PATHS and settings.TELEGRAM_APP_ENABLED and tgapp.SESSIONS.owner(bearer, now):
             return False
         # nor is the Telegram bot process of this machine, which shows its own key on its own path
         # tiến trình bot Telegram của chính máy này cũng vậy, nó trình khoá riêng trên đường riêng
@@ -443,6 +443,10 @@ class Handler(BaseHTTPRequestHandler):
         # and for "Let IT see my screen", which is there only while the switch on the Admin page is on (board/share.py, turned_on)
         # và cho "Cho IT xem màn hình", chỉ có mặt khi công tắc trên trang Quản trị đang bật (board/share.py, turned_on)
         if d and d.share and not share.turned_on():
+            d = None
+        # and for approving from a phone, which is there only with PHONE_APPROVE=1 and the admin's switch on (board/approvals.py)
+        # và cho việc duyệt từ điện thoại, chỉ có mặt khi có PHONE_APPROVE=1 và công tắc của quản trị đang bật (board/approvals.py)
+        if d and d.phone_approve and not approvals.turned_on():
             d = None
         off = bool(d and d.receiver and not settings.RECEIVER_ENABLED)
         if off:
@@ -954,6 +958,156 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"error": str(e)[:200]})
         tgapp.SESSIONS.end_chat(telegram_id)
         AUDIT_LOG.write(action="telegram-stop", tv=name, id=chat_id, kind=KIND_TELEGRAM, via="window")
+        self.reply(200, {"ok": True})
+
+    def phone_code(self, y: "RequestCtx") -> None:
+        """/ai-worker:phone asks for a pairing code with this computer's own key, never with the shared key and never from a web page:
+        the code carries which computer asked, so the chat that types it hears only about that computer (board/phone.py).
+        /ai-worker:phone xin mã ghép bằng khoá riêng của máy này, không bao giờ bằng khoá chung và không bao giờ từ trang web:
+        mã mang theo máy đã xin, nên chat gõ mã đó chỉ nghe báo về đúng máy đó (board/phone.py)."""
+        if self.headers.get("Origin"):
+            return self.reply(403, {"error": tx("Wrong origin")})
+        token = self.bearer()
+        claims, reason = DEVICE_KEYS.check(token, y.now) if token.startswith(PREFIX + ".") else (None, "use this computer's own key")
+        if not claims:
+            return self.reply(401, {"error": reason}, quiet=True)
+        if not phone.CODE_LIMIT.allow(claims["device"], y.now):
+            return self.reply(429, {"error": tx("Too many tries. Try again in a few minutes.")}, quiet=True)
+        code = phone.CODES.issue(claims["device"], y.now)
+        if not code:
+            return self.reply(429, {"error": tx("Too many tries. Try again in a few minutes.")})
+        account, name = (INGEST_GATE.identities.get(claims["device"]) or ["", ""])[:2]
+        AUDIT_LOG.write(action="phone-code", account=account, name=name, clientIp=self.client_ip())
+        self.reply(200, {"code": phone.shown(code), "minutes": phone.CODE_SECONDS // 60})
+
+    def tg_chat_of(self, y: "RequestCtx") -> tuple:
+        telegram_id = y.user[len("tg:"):]
+        chat_id = TV.id_of(chat_key(telegram_id))
+        return telegram_id, chat_id, TV.d.get(chat_id, {})
+
+    def get_tg_phone(self, y: "RequestCtx") -> None:
+        """The chat's own computers and what each is doing now, for the window. Nothing about anyone else.
+        Các máy của chính chat và mỗi máy đang làm gì, cho khung. Không có gì về người khác."""
+        _, _, row = self.tg_chat_of(y)
+        devices = [d for d in row.get("phoneDevices") or [] if isinstance(d, str)]
+        out = {"computers": phone.states(devices, INGEST_GATE.identities, y.now), "max": phone.PAIRED_MAX}
+        # with approving from a phone turned on: which computers are in away mode, and their open requests (kind only)
+        # khi việc duyệt từ điện thoại đang bật: máy nào đang ở chế độ rời máy, và các yêu cầu đang mở của chúng (chỉ có loại)
+        if approvals.turned_on():
+            for c, device in zip(out["computers"], devices):
+                c["away"] = int(approvals.REQUESTS.away_until(device, y.now) * 1000)
+            out["asks"] = approvals.REQUESTS.open_for(devices, y.now)
+        self.reply(200, out)
+
+    def tg_phone_pair(self, y: "RequestCtx") -> None:
+        """The window pairs its own chat with the computer that showed the code. Every try counts, right or wrong.
+        Khung ghép chính chat của nó với máy đã hiện mã. Mỗi lần thử đều đếm, đúng hay sai."""
+        body = self.read_small_json(512)
+        if body is None:
+            return
+        telegram_id, chat_id, row = self.tg_chat_of(y)
+        if not phone.CLAIM_LIMIT.allow(telegram_id, y.now):
+            return self.reply(429, {"error": tx("Too many tries. Try again in a few minutes.")}, quiet=True)
+        device = phone.CODES.claim(body.get("code"), y.now)
+        if not device:
+            AUDIT_LOG.write(action="phone-pair-refused", tv=row.get("name", ""), id=chat_id, kind=KIND_TELEGRAM)
+            return self.reply(400, {"error": tx("Wrong or old code. Type /ai-worker:phone on your computer for a new one.")}, quiet=True)
+        devices = [d for d in row.get("phoneDevices") or [] if isinstance(d, str) and d != device] + [device]
+        TV.set_phone(chat_id, devices[-phone.PAIRED_MAX:])
+        account, name = (INGEST_GATE.identities.get(device) or ["", ""])[:2]
+        AUDIT_LOG.write(action="phone-pair", tv=row.get("name", ""), id=chat_id, kind=KIND_TELEGRAM, account=account, name=name)
+        self.reply(200, {"ok": True})
+
+    def tg_phone_unpair(self, y: "RequestCtx") -> None:
+        """The window unpairs every computer of its chat; the chat itself stays.
+        Khung bỏ ghép mọi máy của chat; chính chat vẫn còn."""
+        telegram_id, chat_id, row = self.tg_chat_of(y)
+        TV.set_phone(chat_id, [])
+        phone.WAITS.forget(telegram_id)
+        AUDIT_LOG.write(action="phone-unpair", tv=row.get("name", ""), id=chat_id, kind=KIND_TELEGRAM)
+        self.reply(200, {"ok": True})
+
+    def device_of(self, y: "RequestCtx"):
+        """The computer of this computer's own key in the Authorization header, never the shared key, never from a web page; None
+        means a refusal has been sent.
+        Máy của khoá riêng nằm trong header Authorization, không bao giờ là khoá chung, không bao giờ từ trang web; None nghĩa là đã
+        trả lời từ chối."""
+        if self.headers.get("Origin"):
+            self.reply(403, {"error": tx("Wrong origin")})
+            return None
+        token = self.bearer()
+        claims, reason = DEVICE_KEYS.check(token, y.now) if token.startswith(PREFIX + ".") else (None, "use this computer's own key")
+        if not claims:
+            self.reply(401, {"error": reason}, quiet=True)
+            return None
+        return claims["device"]
+
+    def who_of(self, device: str) -> dict:
+        account, name = (INGEST_GATE.identities.get(device) or ["", ""])[:2]
+        return {"account": account, "name": name}
+
+    def approve_device(self, y: "RequestCtx") -> None:
+        """What the computer asks while its person is away: /approve/away turns away mode on or off (and gives its code), /approve/open
+        puts one request with only its kind, /approve/poll waits for the owner's answer. Only a computer paired with a chat (board/phone.py).
+        Những gì máy hỏi khi người dùng vắng mặt: /approve/away bật hay tắt chế độ rời máy (và cấp mã của nó), /approve/open đặt một yêu cầu
+        chỉ kèm loại của nó, /approve/poll chờ câu trả lời của chủ máy. Chỉ máy đã ghép với một chat (board/phone.py)."""
+        device = self.device_of(y)
+        if device is None:
+            return
+        body = self.read_small_json(512)
+        if body is None:
+            return
+        who = self.who_of(device)
+        if self.path == "/approve/poll":
+            state = approvals.REQUESTS.wait(device, body.get("id"), time.time(), time.time)
+            if not state:
+                return self.reply(404, {"error": tx("Not found")}, quiet=True)
+            return self.reply(200, {"state": state}, quiet=True)
+        paired = any(device in (v.get("phoneDevices") or []) for v in TV.d.values() if v.get("kind") == KIND_TELEGRAM and v["expiresAt"] > y.now and v.get("app") is True)
+        if self.path == "/approve/away":
+            if body.get("on") is False:
+                if approvals.REQUESTS.stop_away(device):
+                    AUDIT_LOG.write(action="approve-away-off", **who)
+                return self.reply(200, {"ok": True})
+            if not paired:
+                return self.reply(409, {"error": tx("Pair your phone first: type /ai-worker:phone.")})
+            if not approvals.AWAY_LIMIT.allow(device, y.now):
+                return self.reply(429, {"error": tx("Too many tries. Try again in a few minutes.")}, quiet=True)
+            code, until = approvals.REQUESTS.start_away(device, body.get("hours"), y.now)
+            AUDIT_LOG.write(action="approve-away-on", hours=round((until - y.now) / 3600), **who)
+            return self.reply(200, {"code": phone.shown(code), "until": int(until * 1000)})
+        if not paired or not approvals.OPEN_LIMIT.allow(device, y.now):
+            return self.reply(409, {"error": "not now"}, quiet=True)
+        rid, why = approvals.REQUESTS.open(device, body.get("kind"), who, y.now)
+        if not rid:
+            return self.reply(409, {"error": why}, quiet=True)
+        AUDIT_LOG.write(action="approve-open", tool=body.get("kind"), **who)
+        self.reply(200, {"id": rid, "seconds": approvals.REQUEST_SECONDS})
+
+    def tg_approve(self, y: "RequestCtx") -> None:
+        """The owner answers one request from the window: allow once or deny, with the away code their computer showed. Never an admin
+        for someone else: only the chat paired with the request's computer.
+        Chủ máy trả lời một yêu cầu từ khung: cho phép một lần hoặc từ chối, kèm mã rời máy máy của họ đã hiện. Không bao giờ là quản trị
+        thay người khác: chỉ chat đã ghép với máy của yêu cầu."""
+        body = self.read_small_json(512)
+        if body is None:
+            return
+        telegram_id, chat_id, row = self.tg_chat_of(y)
+        if not approvals.DECIDE_LIMIT.allow(telegram_id, y.now):
+            return self.reply(429, {"error": tx("Too many tries. Try again in a few minutes.")}, quiet=True)
+        if approvals.too_many_wrong(telegram_id, y.now):
+            return self.reply(429, {"error": tx("Too many wrong codes. Try again in 10 minutes.")}, quiet=True)
+        devices = [d for d in row.get("phoneDevices") or [] if isinstance(d, str)]
+        with approvals.REQUESTS.lock:
+            r = dict(approvals.REQUESTS.rows.get(body.get("id")) or {}) if isinstance(body.get("id"), str) else {}
+        result = approvals.REQUESTS.decide(body.get("id"), devices, body.get("decision"), body.get("code"), chat_id, y.now)
+        if result == "code":
+            approvals.note_wrong(telegram_id, y.now)
+            AUDIT_LOG.write(action="approve-refused", reason="code", tv=row.get("name", ""), id=chat_id, kind=KIND_TELEGRAM)
+            return self.reply(403, {"error": tx("Wrong away code. Use the code your computer showed when you turned away mode on."), "needsCode": True})
+        if result != "ok":
+            return self.reply(410 if result == "gone" else 400, {"error": tx("This request was already answered or ran out.") if result == "gone" else tx("Invalid settings")})
+        AUDIT_LOG.write(action="approve-" + body["decision"], tool=r.get("kind", ""), tv=row.get("name", ""), id=chat_id, kind=KIND_TELEGRAM, **(r.get("who") or {}))
         self.reply(200, {"ok": True})
 
     def share_key(self) -> str:
@@ -1829,6 +1983,10 @@ class Handler(BaseHTTPRequestHandler):
                 # whether the bot's messages can be forwarded, saved and screenshot; the bot hears of it with its next message
                 # tin của bot có được chuyển tiếp, lưu và chụp màn hình không; bot nghe được ở tin kế tiếp
                 details = chat.set_protected(body, user, time.time())
+            elif self.path == "/admin/phone-approve":
+                # the admin's lock on approving from a phone; never gated by it, or it could not be turned back on
+                # khoá của quản trị cho việc duyệt từ điện thoại; tự nó không bị khoá đó chặn, nếu không sẽ không bật lại được
+                details = approvals.set_switch(body, user, time.time())
             elif self.path == "/admin/share-screen":
                 # the switch for "Let IT see my screen"; never a share route itself, or it could not be turned back on
                 # công tắc của "Cho IT xem màn hình"; tự nó không phải đường share, nếu không sẽ không bật lại được
@@ -2208,6 +2366,9 @@ PERM_BOT_KEY = "bot-key"
 # a session of the board's window inside Telegram in the Authorization header, given on /tg/session: see board/tgapp.py
 # phiên của khung bảng bên trong Telegram trong header Authorization, cấp ở /tg/session: xem board/tgapp.py
 PERM_TG_SESSION = "tg-session"
+# the paths that take such a session; a live one there is not probing
+# các đường nhận phiên đó; phiên còn sống ở đó không phải đang dò
+TG_SESSION_PATHS = ("/tg/data", "/tg/state", "/tg/settings", "/tg/unpair", "/tg/phone", "/tg/phone-pair", "/tg/phone-unpair", "/tg/approve")
 # the Go receiver of this machine with the internal code (board/receiver.py); PERM_RECEIVER_SEND also checks the computer's own key
 # bộ nhận Go của máy này với mã nội bộ (board/receiver.py); PERM_RECEIVER_SEND còn kiểm khoá của chính máy gửi
 PERM_RECEIVER, PERM_RECEIVER_SEND = "receiver", "receiver-send"
@@ -2270,6 +2431,9 @@ class Route(NamedTuple):
     # part of "Let IT see my screen": gone (404) while its switch on the Admin page is off
     # thuộc "Cho IT xem màn hình": biến mất (404) khi công tắc của nó trên trang Quản trị đang tắt
     share: bool = False
+    # part of approving from a phone: gone (404) unless PHONE_APPROVE=1 and the admin's switch is on
+    # thuộc việc duyệt từ điện thoại: biến mất (404) trừ khi có PHONE_APPROVE=1 và công tắc của quản trị đang bật
+    phone_approve: bool = False
 
 
 # Every path of the server is listed here; one that is not here is 404. Add a new path to the permission table in test_webhook.py too.
@@ -2356,6 +2520,9 @@ GET_ROUTES = {
     "/tg/mini.css": Route(Handler.get_tg_file, PERM_PUBLIC, allow_query=True, telegram_app=True),
     "/tg/data": Route(Handler.get_tg_data, PERM_TG_SESSION, telegram_app=True),
     "/tg/state": Route(Handler.get_tg_state, PERM_TG_SESSION, telegram_app=True),
+    # the chat's own computers, paired with /ai-worker:phone (board/phone.py)
+    # các máy của chính chat, ghép bằng /ai-worker:phone (board/phone.py)
+    "/tg/phone": Route(Handler.get_tg_phone, PERM_TG_SESSION, telegram_app=True),
     # the MCP endpoint takes POST only; do_DELETE comes here too
     # cổng MCP chỉ nhận POST; do_DELETE cũng về đây
     "/mcp": Route(Handler.mcp_not_allowed, PERM_MCP_KEY, mcp=True),
@@ -2418,6 +2585,7 @@ POST_ROUTES = {
     "/admin/plugin-policy": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     "/admin/telegram-protect": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     "/admin/share-screen": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
+    "/admin/phone-approve": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     # let one computer send numbers and fetch updates from any network, or take that back (OFFICE_NETS)
     # cho một máy gửi số liệu và tải bản cập nhật từ mọi mạng, hoặc thôi cho (OFFICE_NETS)
     "/admin/device-roam": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
@@ -2447,6 +2615,15 @@ POST_ROUTES = {
     "/tg/session": Route(Handler.tg_session, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT, telegram_app=True),
     "/tg/unpair": Route(Handler.tg_unpair, PERM_TG_SESSION, telegram_app=True),
     "/tg/settings": Route(Handler.tg_settings, PERM_TG_SESSION, telegram_app=True),
+    "/tg/phone-pair": Route(Handler.tg_phone_pair, PERM_TG_SESSION, telegram_app=True),
+    "/tg/phone-unpair": Route(Handler.tg_phone_unpair, PERM_TG_SESSION, telegram_app=True),
+    # /ai-worker:phone asks for a pairing code with this computer's own key (no Origin: never from a web page)
+    # /ai-worker:phone xin mã ghép bằng khoá riêng của máy này (không có Origin: không bao giờ từ trang web)
+    "/phone/code": Route(Handler.phone_code, PERM_PUBLIC, telegram_app=True),
+    # approving from a phone: the computer asks with its own key, the owner answers in the window (board/approvals.py)
+    # duyệt từ điện thoại: máy hỏi bằng khoá riêng của nó, chủ máy trả lời trong khung (board/approvals.py)
+    **{path: Route(Handler.approve_device, PERM_PUBLIC, telegram_app=True, phone_approve=True) for path in ("/approve/away", "/approve/open", "/approve/poll")},
+    "/tg/approve": Route(Handler.tg_approve, PERM_TG_SESSION, telegram_app=True, phone_approve=True),
     "/mini/handoff": Route(Handler.mini_action, PERM_LOGIN, origin_policy=ORIGIN_IF_PRESENT),
     "/mini/app/ticket": Route(Handler.post_app_ticket, PERM_LOGIN, origin_policy=ORIGIN_IF_PRESENT),
     "/mini/pair": Route(Handler.mini_self_pair, PERM_PUBLIC, origin_policy=ORIGIN_REQUIRED),

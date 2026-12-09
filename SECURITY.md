@@ -169,4 +169,17 @@ Both come on top of asking from Telegram, and both are off until turned on: the 
 - **Messages about a network with no location** go, unasked, to each chat linked to an admin account: how many networks and people, and the office one of them came from or a Mac's province; never who or the IP. Each network once per chat, never at night, each in the audit log; `NEW_PLACE_ALERTS=0` turns them off.
 - **Tried on one production server,** on 2026-11-18: the window on Android and Telegram Desktop, on the office network. Not yet on an iPhone, and the alerts not yet on a real chat.
 
+### Your phone: pairing and approving
+
+Both are off until turned on, and both work only for the person's own computer.
+
+- **Pairing needs the computer and the phone together.** The code comes only to the computer's own key, is good once for 10 minutes, and is typed in a window an admin allowed. A chat sees only the computers paired with it; an admin's chat sees no one else's.
+- **The bot's messages name nobody** and carry no command, file or project: "Claude on your computer has waited 3 min for your permission".
+- **Approving has three locks:** `PHONE_APPROVE=1`, the admin's switch with the OTP (admins are told on Telegram when it changes), and the person's own away mode, which ends by itself. Outside away mode the plugin never asks the phone.
+- **A leaked bot token is not enough.** It can sign the window's fields, but an answer also needs the away code shown once on the computer; the server keeps only its hash, the page only in memory, and 5 wrong codes lock the chat for 10 minutes.
+- **What is never sent to the phone:** shell commands, questions a hook of the plugin asked, `AskUserQuestion`, and connected tools that send, change, delete, run or hand work on. Only the kind of tool leaves the computer.
+- **Only "allow once" or "deny".** No rule is saved, the input is not changed, each request is answered once within 2 minutes. No answer, a network error or the feature off: the prompt shows on the computer as always.
+- **The server never calls the computer**, and requests live in memory only. Every step is in the audit log, with the kind only.
+- **Not tried with a real phone yet**: the hook was checked on Claude Code 2.1.318 on one computer; the window and the bot only in tests.
+
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

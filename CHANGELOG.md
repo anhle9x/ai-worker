@@ -2,6 +2,19 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.73.0 - 2026-12-09
+
+### Added
+- **Your own computer on your phone, and approving from it while you are away (both off by default).** With the window inside Telegram on, `/ai-worker:phone` shows a one-time code; typed in the window's Settings, it pairs that chat with that computer. The window then shows a strip with only your own computers and what each waits for, and the bot writes to that chat alone when Claude there has waited a minute or more for a permission or an answer, naming no one. On top of that, with `PHONE_APPROVE=1` in the server's env file and the new **Allow approving from a phone** switch on the Admin page (OTP; every admin chat is told), `/ai-worker:phone away [hours]` puts this computer in away mode for 4 hours (8 at most) and shows an away code: a permission prompt to edit or read files, fetch a web page or use a connected tool that does not send or change anything then waits up to 2 minutes for **Allow once** or **Deny** in the window, after the away code is typed once. Only the kind of tool leaves the computer. Shell commands, the plugin's own questions and tools that send, change, delete or run never go to the phone; no answer or any error shows the prompt on the computer as before. Only the paired owner answers, each request once; every step is in the audit log. `/ai-worker:phone back` ends it. If the proxy lets the window in from outside the offices, add `/tg/phone`, `/tg/phone-pair`, `/tg/phone-unpair`, `/tg/approve` and, with the computer's key, `/phone/code` and `/approve/*` (`server/aiworker.caddy`). The connector for Codex, Cursor and Gemini CLI does not approve.
+
+### Changed
+- **`ui-ux-pro-max` brought in up to nextlevelbuilder/ui-ux-pro-max-skill `a3cceff`.** Searches now understand Chinese (simplified and traditional) and Japanese product terms; `--density 7` or more, or an admin, operations or back-office query, picks an app-shell layout and leaves out blur-heavy styles; asking for a light theme derives a light palette; tables of CJK text line up by display width; `SKILL.md` and its two references say when to run the detailed searches and the final checklist. Upstream's new `scripts/tests/` are not taken, as before.
+- **`improve-codebase-architecture`, `domain-modeling` and `grilling` brought in up to mattpocock/skills `9169c92`.** `improve-codebase-architecture` loads `grilling` and `domain-modeling` together as soon as a candidate is picked; `domain-modeling` links "bounded context" to its DDD meaning; `grilling` drops the line that let Claude keep asking while a sub-agent looked up a fact, as upstream did.
+- **`browser-testing-with-devtools` brought in up to addyosmani/agent-skills `57d90c8`.** Its example of injected text is worded generally; the stricter navigation rule kept here is unchanged.
+
+### Fixed
+- **`/update` on Claude Code 2.1.318 and later.** That version made `/update` its own name for `/restart`, so typing it restarted Claude Code instead of updating AI Worker, and the plugin's attempt to register the name was refused, which also left `/board`, `/phone` and `/share-screen` unregistered. The plugin now skips any short name Claude Code already uses, and every message, the help list and the guides say `/ai-worker:update`, which works on every version.
+
 ## 0.72.0 - 2026-12-08
 
 ### Added

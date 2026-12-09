@@ -745,6 +745,19 @@ class TvStore(Store):
             return dict(d[tv_id])
         return self.mutate(change)
 
+    def set_phone(self, tv_id: str, devices: list) -> dict:
+        """The computers a Telegram chat paired with its owner's phone (board/phone.py), newest last; an empty list unpairs them all.
+        Các máy một chat Telegram đã ghép với điện thoại của chủ nó (board/phone.py), máy mới nhất ở cuối; danh sách rỗng là bỏ ghép hết."""
+        def change(d):
+            if tv_id not in d or d[tv_id].get("kind") != KIND_TELEGRAM:
+                raise ValueError(tx("This screen no longer exists"))
+            if devices:
+                d[tv_id]["phoneDevices"] = list(devices)
+            else:
+                d[tv_id].pop("phoneDevices", None)
+            return dict(d[tv_id])
+        return self.mutate(change)
+
     def set_app(self, tv_id: str, on: bool) -> dict:
         """Let a Telegram chat open the board's window inside Telegram, or stop it. A chat that reads totals only gets totals: see board/tgapp.py.
         Cho một chat Telegram mở khung của bảng bên trong Telegram, hoặc thôi. Chat chỉ được đọc tổng thì nhận số tổng: xem board/tgapp.py."""

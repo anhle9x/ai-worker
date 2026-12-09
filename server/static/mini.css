@@ -283,3 +283,28 @@ li.auth .dot{background:var(--bad)} li.auth .val{color:var(--bad)} li.auth .bar 
 .hoi-the.moi-nhat p{margin:0 0 4px;font-size:13px;color:var(--muted)}
 .hoi-the.moi-nhat .btn{width:100%;flex:none}
 .hoi-the.moi-nhat .btn.primary{background:var(--accent);color:var(--on-accent,#fff);border-color:transparent;font-weight:600}
+/* the window inside Telegram only: the line on top while the person's own computer waits for them, and the part of Settings that pairs it */
+/* chỉ cho khung bên trong Telegram: dòng trên cùng khi máy của chính người đó đang chờ họ, và phần trong Cài đặt để ghép máy */
+.mine{margin:0 0 10px;padding:8px 10px;border-radius:8px;background:var(--warn-bg);color:var(--warn)}
+.mine-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px}
+.mine-line span{flex:none;white-space:nowrap}
+.mine-line+.mine-line{margin-top:4px}
+.phone{display:flex;flex-direction:column;gap:6px}
+.phone .phone-list{max-height:none}
+.phone .phone-list .name{flex:none;white-space:nowrap}
+.phone .phone-list .val{flex:1;min-width:0;text-align:right}
+.phone-note{margin:0;color:var(--muted);font-size:12px}
+.phone-pair{display:flex;gap:8px}
+.phone-pair input{flex:1;min-width:0;font:inherit;font-size:16px;letter-spacing:.06em;padding:7px 8px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--fg)}
+.phone-pair .btn{flex:none;min-width:72px}
+.phone .btn.primary{background:var(--accent);color:var(--on-accent);border-color:transparent}
+.phone .btn:disabled{opacity:.5}
+/* a request to approve from the phone: what kind, the time left, and the two answers */
+/* một yêu cầu duyệt từ điện thoại: loại gì, thời gian còn lại, và hai câu trả lời */
+.mine-ask{display:flex;flex-direction:column;gap:6px;color:var(--fg)}
+.mine-ask+.mine-ask,.mine-ask+.mine-line{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.mine-left{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mine-buttons{display:flex;gap:8px}
+.mine-buttons .btn{padding:9px 8px;font-size:14px}
+.mine .btn.primary{background:var(--accent);color:var(--on-accent);border-color:transparent}
+.mine-note:empty{display:none}

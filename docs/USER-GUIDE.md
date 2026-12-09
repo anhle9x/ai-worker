@@ -49,7 +49,7 @@ Type these in the chat box of the Code tab:
 |---|---|
 | `/me` | Opens the My sessions page for this computer in your browser |
 | `/me-pane` | Opens My sessions next to the chat. `/office` and `/office-pane` still work for now as the old names |
-| `/update` | Checks the team server for a new version and installs it |
+| `/ai-worker:update` | Checks the team server for a new version and installs it |
 | `/ai-worker:help` | Lists what the plugin gives on this computer: commands, skills, helper assistants |
 | `/ai-worker:board` | For managers: pairs this computer with the team board, so Claude can answer questions about the team (see 2.5) |
 | `/ai-worker:voice` | Speak instead of typing, in Vietnamese too: opens the dictation settings of this computer and shows the steps |
@@ -104,7 +104,7 @@ To sign in later: open Terminal or PowerShell and type `codex login` (ChatGPT) o
 
 ### 1.5 Updates
 
-When your admin releases a new version, a bar above the chat box says a new version is available, with **Update** and **Later**; you can also type `/update`.
+When your admin releases a new version, a bar above the chat box says a new version is available, with **Update** and **Later**; you can also type `/ai-worker:update`.
 
 1. Click **Update** and wait for the message that it is installed.
 2. In the Claude desktop app (Mac, Windows, Linux), a question offers to close the app and open it again: choose **Reopen now** (sessions that are still working stop), or **Later** and do it yourself. Anywhere else, quit the Claude app completely and open it again.
@@ -154,7 +154,7 @@ Then delete the `claude-plugins-ai-worker` folder in your user folder.
 | The installer says the server cannot be reached | Your numbers are not on the board yet. Check you are on your organisation's network and send a screenshot to your admin |
 | A helper assistant's desk is missing | It is not installed or not signed in; see 1.4 |
 | The update fails | Make sure you are on your organisation's network; otherwise ask your admin for the new install package |
-| `/update` says the network you are on is not allowed to reach the team server | Nothing is wrong with your computer: the server answers only the networks your admin has added. Type `/update` again at the office, or ask your admin to add the network you are on |
+| `/ai-worker:update` says the network you are on is not allowed to reach the team server | Nothing is wrong with your computer: the server answers only the networks your admin has added. Type `/update` again at the office, or ask your admin to add the network you are on |
 
 ### 1.10 Codex, Cursor and Gemini CLI
 

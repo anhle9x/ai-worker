@@ -169,4 +169,17 @@ Cả hai đặt lên trên việc hỏi bảng qua Telegram, và đều tắt ch
 - **Tin về mạng chưa có địa điểm** tự gửi tới mỗi chat liên kết với tài khoản quản trị: số mạng và số người, và văn phòng một người vừa đi ra hoặc tỉnh một máy Mac báo; không bao giờ là ai hay IP. Mỗi mạng một lần cho mỗi chat, không gửi ban đêm, mỗi tin một dòng nhật ký; `NEW_PLACE_ALERTS=0` để tắt.
 - **Đã thử trên một máy chủ thật** ngày 2026-11-18: khung trên Android và Telegram Desktop, ở mạng văn phòng. Chưa thử trên iPhone, và tin báo chưa thử trên chat thật.
 
+### Điện thoại của bạn: ghép và duyệt
+
+Cả hai đều tắt cho tới khi được bật, và cả hai chỉ dùng cho chính máy của người dùng.
+
+- **Ghép cần cả máy lẫn điện thoại.** Mã chỉ cấp cho khoá riêng của máy, dùng một lần trong 10 phút, và gõ vào khung mà quản trị đã cho phép. Một chat chỉ thấy các máy đã ghép với nó; chat của quản trị không thấy máy của người khác.
+- **Tin của bot không nêu tên ai** và không có lệnh, file hay dự án: "Claude trên máy của bạn đã chờ bạn cho phép 3 phút".
+- **Duyệt có ba lớp khoá:** `PHONE_APPROVE=1`, công tắc của quản trị có OTP (quản trị được báo qua Telegram khi nó đổi), và chế độ rời máy do chính người dùng bật, tự tắt. Ngoài chế độ rời máy, plugin không bao giờ hỏi điện thoại.
+- **Lộ khoá bot là chưa đủ.** Khoá đó ký được các trường của khung, nhưng câu trả lời còn cần mã rời máy chỉ hiện một lần trên máy; máy chủ chỉ giữ băm của nó, trang chỉ giữ trong bộ nhớ, và sai mã 5 lần thì chat bị khoá 10 phút.
+- **Những gì không bao giờ lên điện thoại:** lệnh shell, câu hỏi do một hook của plugin đặt ra, `AskUserQuestion`, và công cụ kết nối gửi, đổi, xoá, chạy hay giao việc đi. Chỉ loại công cụ rời khỏi máy.
+- **Chỉ "cho phép một lần" hoặc "từ chối".** Không lưu quy tắc nào, không đổi đầu vào, mỗi yêu cầu trả lời một lần trong 2 phút. Không có trả lời, lỗi mạng hay tính năng đang tắt: hộp hỏi hiện trên máy như mọi khi.
+- **Máy chủ không bao giờ gọi máy**, và yêu cầu chỉ nằm trong bộ nhớ. Mỗi bước đều vào nhật ký kiểm toán, chỉ kèm loại.
+- **Chưa thử với điện thoại thật**: hook đã được kiểm trên Claude Code 2.1.318 trên một máy; khung và bot mới chỉ qua bài kiểm.
+
 Chi tiết hơn: [docs/ARCHITECTURE.vi.md](docs/ARCHITECTURE.vi.md).

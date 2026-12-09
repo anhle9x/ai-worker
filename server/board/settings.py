@@ -239,6 +239,13 @@ TELEGRAM_APP_URL = os.environ.get("TELEGRAM_APP_URL", "").strip()
 TELEGRAM_APP_ENABLED = (TELEGRAM_ASK_ENABLED and os.environ.get("TELEGRAM_APP", "0").strip() == "1" and re.fullmatch(r"[0-9a-f]{64}", TELEGRAM_APP_KEY) is not None
                         and re.fullmatch(r"https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/tg/app", TELEGRAM_APP_URL) is not None)
 TELEGRAM_CHATS_MAX = 50
+# Approving Claude Code's permission prompts from a phone (board/approvals.py): only the kind of tool leaves the computer, never a command,
+# a file or a project. Off unless PHONE_APPROVE=1 here, and even then an admin must turn it on with the OTP (the Admin page) and the
+# person must turn on "away mode" on their own computer, which ends by itself. Needs the window inside Telegram (TELEGRAM_APP=1).
+# Duyệt hộp xin quyền của Claude Code từ điện thoại (board/approvals.py): chỉ loại công cụ rời khỏi máy, không bao giờ có lệnh, file hay
+# dự án. Tắt trừ khi PHONE_APPROVE=1 ở đây, và kể cả khi đó quản trị phải bật bằng OTP (trang Quản trị) và người dùng phải tự bật
+# "chế độ rời máy" trên máy của mình, chế độ này tự tắt. Cần khung bên trong Telegram (TELEGRAM_APP=1).
+PHONE_APPROVE_ENABLED = os.environ.get("PHONE_APPROVE", "0").strip() == "1"
 # "Let IT see my screen" (board/share.py): a person shares their screen in the browser, view only, with an admin who typed the code the
 # page shows. Off unless SHARE_SCREEN=1: updating the server opens no new path by itself. The picture goes from browser to browser; when the
 # two cannot reach each other (home, 4G, another branch), they need a TURN relay of your own (coturn, docs/INSTALL.md), named in

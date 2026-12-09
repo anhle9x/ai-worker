@@ -441,6 +441,33 @@ The page is the menu bar window's own (`page_mini(telegram=True)`): its files co
 
 The same round of the bot process (`{tick}`) also carries the alerts. `server/board/alerts.py` reads the wall view, finds the waits past each chat's minutes that it has not told yet, and applies the gap, the hourly and daily caps and the quiet hours (19:00 to 07:00); `alerts_due` in `server/board/chat.py` hands the messages to the bot process, with the window's address when the chat may open it, and writes one row of the log for each (`telegram-alert`, with how many people). Each chat sets this for itself, with `/alerts` or in the window (`/tg/settings`); it is off until then. What was told is kept in memory only.
 
+### Your own computer on your phone, and approving from it (optional)
+
+Two steps on top of the window, each off until turned on. **Pairing** (with `TELEGRAM_APP=1`): the person types `/ai-worker:phone` on their computer, which asks `POST /phone/code` with its own key (`awd1.`) and shows a 12-letter code good once for 10 minutes; typed in the window's Settings (`POST /tg/phone-pair`), it adds that computer, and the connector computers of the same person, to the chat's `phoneDevices`. From then on the window shows a strip with only those computers and what each waits for (`GET /tg/phone`), and the bot tells that chat, and only it, when one of them has waited a minute or more for a permission or an answer: the first line names nobody, at most one message a minute and 20 an hour (`phone_due` in `server/board/chat.py`, logged as `telegram-phone-alert` with the count).
+
+**Approving from the phone** (`server/board/approvals.py`, `hooks/approve.ts`) has three locks, all off by default: `PHONE_APPROVE=1` on the server, the admin's switch on the Admin page with the OTP (every admin chat is told when it changes), and the person's own away mode, `/ai-worker:phone away [hours]`, which ends by itself after 4 hours (8 at most) or with `/ai-worker:phone back`. Away mode gives a 12-letter away code, shown once on the computer; the server keeps only its SHA-256, and the window asks for it once and keeps it in the page's memory only. So a leaked bot token, which can sign the window's fields, still cannot approve anything.
+
+```mermaid
+sequenceDiagram
+  participant C as Claude Code (hooks/register.tsx)
+  participant W as webhook.py
+  participant B as telegram_bot.py
+  participant P as Owner's window in Telegram
+  Note over C: A permission prompt, away mode on,<br/>a kind that may go to the phone
+  C->>W: POST /approve/open {kind}, own key
+  W-->>C: a random id, good for 2 minutes
+  B->>W: POST /bot/telegram {tick}
+  W-->>B: "Claude on your computer asks to edit a file", button opens the window
+  C->>W: POST /approve/poll {id}, held up to 25 seconds, asked again
+  P->>W: GET /tg/phone: the open requests of the paired computers
+  P->>W: POST /tg/approve {id, allow or deny, away code}
+  W->>W: Paired with this computer? Code matches? Still open? Answered once
+  W-->>C: allow or deny
+  Note over C: allow: this call only, no rule saved, input unchanged.<br/>No answer or any error: the prompt shows here
+```
+
+Only one word about the call leaves the computer: `edit`, `read`, `web` or `mcp`, never the command, path, file or project. Shell commands, the plugin's own questions (any `ask` from a `tool.check` hook, remembered by tool and input), `AskUserQuestion`, and connected tools whose name says they send, change, delete, run or hand work on never go to the phone, nor do this plugin's own tools. The answers are "allow once" or "deny", never a saved rule or a changed input. Each request is answered once, within 2 minutes, at most 3 open per computer; wrong away codes lock the chat out for 10 minutes after 5. Every step is in the audit log: `approve-away-on`/`-off`, `approve-open`, `telegram-approve-ask`, `approve-allow`, `approve-deny`, `approve-expire`, `approve-refused`, with the kind only. Requests and away modes live in memory: a restart ends them all. Checked on Claude Code 2.1.318: while the hook waits, the prompt does not show on the computer, which is why the phone is asked only in away mode; the hook's time does not count a request in flight, so the server holds each poll instead of the hook sleeping. The server never calls the computer. The connector for Codex, Cursor and Gemini CLI has the pairing and the alerts, not the approving.
+
 ### Measuring an AI project or application
 
 A project or application a team built, in any language and with any LLM provider, measures itself with a meter it copied from `skills/ai-cost-report/meter/`. The meter writes counts and times only, never a question, an answer or a user; a problem in it never stops the project. Sending to the board is optional and off on the board unless `AI_PROJECTS=1`.

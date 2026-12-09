@@ -88,7 +88,7 @@ export function buildHelp(i: HelpInfo): string {
     tx('Commands you can type:'),
     `- /me — ${tx('open My sessions, the page of your sessions, in your browser')}`,
     `- /me-pane — ${tx('open My sessions next to the chat')}`,
-    `- /update — ${tx('install the newest version')}`,
+    `- /ai-worker:update — ${tx('install the newest version')}`,
     `- /ai-worker:board — ${tx('for managers: pair with the team board, then ask Claude about the team in your own words')}`,
     `- /ai-worker:voice — ${tx('speak instead of typing, in Vietnamese too: opens the dictation settings of this computer and shows the steps')}`,
     `- /ai-worker:help — ${tx('show this list')}`,

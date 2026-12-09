@@ -18,7 +18,9 @@
     'location-auto-join': tx('A network joined a location by itself'), 'location-auto-new': tx('A location was found by itself'), 'telegram-new-place': tx('Told admins of a network with no location'), 'device-secret-rotated': tx('Renewed the secret of the computers\' keys'), 'menubar-pair-failed': tx('Menu bar pairing failed'), 'menubar-pair-refused': tx('Menu bar pairing refused'), 'menubar-self-pair': tx('Paired a menu bar app'), 'menubar-app-update': tx('A menu bar app downloaded its update'), 'project-rate-limited': tx('Key for an AI project sent too often'), 'telegram-alert': tx('Sent an alert to Telegram'), 'telegram-alerts-on': tx('Turned alerts on for a chat'), 'telegram-alerts-off': tx('Turned alerts off for a chat'), 'telegram-rate-limited': tx('Telegram chat asked too often'), 'telegram-stop': tx('A chat stopped the bot'),
     'tunnel-invite': tx('Made a Tunnel invite'), 'tunnel-invite-fetched': tx('A computer took its Tunnel invite'), 'tunnel-enroll': tx('A computer connected to Tunnel'),
     'tunnel-enroll-failed': tx('Tunnel invite refused'), 'tunnel-revoke': tx('Revoked a computer from Tunnel'), 'telegram-tunnel': tx('Told admins of a Tunnel change'),
-    'share-screen-on': tx('Turned screen sharing on'), 'share-screen-off': tx('Turned screen sharing off'), 'telegram-protect-on': tx('Blocked screenshots of bot messages'), 'telegram-protect-off': tx('Allowed screenshots of bot messages'), 'gemma-server-set': tx('Set the Gemma server'), 'gemma-server-off': tx('Turned the Gemma server off'), 'gemma-check': tx('Checked a Gemma server'),
+    'share-screen-on': tx('Turned screen sharing on'), 'share-screen-off': tx('Turned screen sharing off'), 'phone-approve-on': tx('Turned approving from a phone on'), 'phone-approve-off': tx('Turned approving from a phone off'),
+    'phone-code': tx('A computer asked for a code to pair a phone'), 'phone-pair': tx('Paired a phone with a computer'), 'phone-pair-refused': tx('Wrong code to pair a phone'), 'phone-unpair': tx('Unpaired a phone from its computers'), 'telegram-phone-alert': tx('Told a phone its computer waits'),
+    'approve-away-on': tx('Turned away mode on'), 'approve-away-off': tx('Turned away mode off'), 'approve-open': tx('A computer asked its phone for a permission'), 'approve-allow': tx('Allowed once from a phone'), 'approve-deny': tx('Denied from a phone'), 'approve-expire': tx('A request to a phone ran out'), 'approve-refused': tx('Wrong away code typed on a phone'), 'telegram-approve-ask': tx('Told a phone of a request'), 'telegram-protect-on': tx('Blocked screenshots of bot messages'), 'telegram-protect-off': tx('Allowed screenshots of bot messages'), 'gemma-server-set': tx('Set the Gemma server'), 'gemma-server-off': tx('Turned the Gemma server off'), 'gemma-check': tx('Checked a Gemma server'),
     'account-telegram-unlink': tx('Unlink Telegram'), 'telegram-link': tx('Link Telegram'), 'telegram-unlink': tx('Unlink Telegram'), 'telegram-link-failed': tx('Telegram link failed'),
     'share-ticket': tx('Made a link to share a screen'), 'share-request': tx('A screen waits for IT'), 'share-claim': tx('Took a code to view a screen'), 'share-claim-failed': tx('Wrong code to view a screen'),
     'share-allow': tx('A person let IT see their screen'), 'share-refuse': tx('A person refused to share their screen'), 'share-end': tx('Screen viewing ended'), 'telegram-share': tx('Told admins of a screen being viewed'),
@@ -824,6 +826,24 @@
         o('small', 'qt-muted', tx('Turned off, Telegram blocks them for the messages the bot sends next, on phones too.')))
       shotRow.append(shot, words)
       botBox.append(shotRow)
+    }
+    // approving Claude Code's permission prompts from the owner's phone (server/board/approvals.py): shown only when the server allows
+    // it (PHONE_APPROVE=1); off by default, and each person must still turn on away mode on their own computer
+    // duyệt hộp xin quyền của Claude Code từ điện thoại của chủ máy (server/board/approvals.py): chỉ hiện khi máy chủ cho phép
+    // (PHONE_APPROVE=1); mặc định tắt, và mỗi người vẫn phải tự bật chế độ rời máy trên máy của mình
+    if (snapshot.phoneApprove && snapshot.phoneApprove.server) {
+      const approveRow = o('label', 'qt-bot-switch')
+      const approve = o('input')
+      approve.type = 'checkbox'
+      approve.checked = snapshot.phoneApprove.on
+      approve.addEventListener('change', () => post('/admin/phone-approve', { on: approve.checked }).then(r => {
+        if (!r) approve.checked = !approve.checked
+      }))
+      const words = o('span')
+      words.append(o('span', '', tx('Allow approving from a phone')), ' ',
+        o('small', 'qt-muted', tx('Each person approves only their own computer, after turning on away mode there. Never shell commands. Every admin gets a Telegram message when this is turned on or off.')))
+      approveRow.append(approve, words)
+      botBox.append(approveRow)
     }
     if (botBox.childNodes.length) p.append(botBox)
     if (tvRequest) {
