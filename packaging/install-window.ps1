@@ -111,7 +111,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
     $p.WrapContents = $false
     $p.AutoScroll = $true
     $p.Location = New-Object Drawing.Point(190, 0)
-    $p.Size = New-Object Drawing.Size(570, 466)
+    $p.Size = New-Object Drawing.Size(570, 526)
     $p.Padding = New-Object Windows.Forms.Padding(28, 26, 20, 10)
     $form.Controls.Add($p)
     return $p
@@ -130,7 +130,9 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
   $form = New-Object Windows.Forms.Form
   $form.AutoScaleDimensions = New-Object Drawing.SizeF(96, 96)
   $form.AutoScaleMode = 'Dpi'
-  $form.ClientSize = New-Object Drawing.Size(760, 520)
+  # 60 taller than before: the AI Lead step with the note and its buttons did not fit and scrolled
+  # cao hơn trước 60: trang AI Lead có khung ghi chú và các nút không vừa, phải cuộn
+  $form.ClientSize = New-Object Drawing.Size(760, 580)
   $form.FormBorderStyle = 'FixedSingle'
   $form.MaximizeBox = $false
   $form.StartPosition = 'CenterScreen'
@@ -146,7 +148,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
   # ---- thanh bên: các bước, bước đang làm in đậm ----
   $side = New-Object Windows.Forms.Panel
   $side.Location = New-Object Drawing.Point(0, 0)
-  $side.Size = New-Object Drawing.Size(190, 520)
+  $side.Size = New-Object Drawing.Size(190, 580)
   $side.BackColor = [Drawing.Color]::FromArgb(24, 32, 48)
   # a large faint G behind the name and the steps, touching the left edge, like the left image of the .msi windows:
   # the outline of the letter is measured, so it sits the same whatever the font draws around it
@@ -399,17 +401,17 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
   # ---- the bottom bar ----
   # ---- thanh dưới ----
   $line = New-Object Windows.Forms.Label
-  $line.Location = New-Object Drawing.Point(190, 466)
+  $line.Location = New-Object Drawing.Point(190, 526)
   $line.Size = New-Object Drawing.Size(570, 1)
   $line.BackColor = [Drawing.Color]::FromArgb(225, 225, 225)
   $form.Controls.Add($line)
   $btnNext = New-Object Windows.Forms.Button
   $btnNext.Size = New-Object Drawing.Size(110, 30)
-  $btnNext.Location = New-Object Drawing.Point(632, 478)
+  $btnNext.Location = New-Object Drawing.Point(632, 538)
   $form.Controls.Add($btnNext)
   $btnBack = New-Object Windows.Forms.Button
   $btnBack.Size = New-Object Drawing.Size(110, 30)
-  $btnBack.Location = New-Object Drawing.Point(514, 478)
+  $btnBack.Location = New-Object Drawing.Point(514, 538)
   [void]$W.texts.Add(@($btnBack, 'Go Back', 'Quay lại')) # i18n-allow
   $form.Controls.Add($btnBack)
   $form.AcceptButton = $btnNext
@@ -453,7 +455,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board) {
         $noteText.Text = T "Claude could not be installed from here ($($W.wingetFail)). Download it from claude.com/download and install it, then come back: the installer notices it." "Không cài được Claude từ đây ($($W.wingetFail)). Tải tại claude.com/download, cài xong quay lại đây: bộ cài tự nhận." # i18n-allow
         $show.claudePage = $true
       } else {
-        $noteText.Text = T 'Claude is not on this computer. The installer installs Anthropic''s official app with winget. Clicking Install Claude means you accept Anthropic''s terms and the winget source terms (Microsoft Store).' 'Máy chưa có Claude. Bộ cài cài app chính thức của Anthropic bằng winget. Bấm Cài Claude là bạn đồng ý điều khoản của Anthropic và điều khoản nguồn của winget (Microsoft Store).' # i18n-allow
+        $noteText.Text = T 'Claude is not on this computer.' 'Máy chưa có Claude.' # i18n-allow
         $show.install = $true; $show.claudePage = $true
       }
     } elseif ($W.lead -eq 'claude' -and -not $W.email) {

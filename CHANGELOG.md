@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.74.1 - 2026-12-09
+
+### Fixed
+- **The Windows install window is taller, so the AI Lead step fits.** With Claude missing, the note under the choices wrapped to three lines and pushed the **Install Claude** button below the bottom edge, where it had to be scrolled to; the window is now 60 pixels taller, and the note only says that Claude is not on this computer.
+
 ## 0.74.0 - 2026-12-09
 
 ### Changed
