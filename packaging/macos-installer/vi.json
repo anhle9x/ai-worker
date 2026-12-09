@@ -87,7 +87,7 @@
  "Start": "Bắt đầu",
  "Take a screenshot of this window, with the details open, and send it to your admin.": "Mở phần Chi tiết, chụp màn hình cửa sổ này rồi gửi người quản trị.",
  "The AI Lead is where you chat and give work. It hands side jobs to the helper assistants you choose at the next step. The installer has already looked for these tools on this computer.": "AI Lead là nơi bạn trò chuyện và giao việc. Gặp việc phụ, nó tự chia cho các AI trợ lý mà bạn chọn ở bước sau. Bộ cài đã dò sẵn các công cụ trên máy.",
- "The best Lead: writes good code, keeps going on long jobs without getting lost, needs fewer fixes.": "Làm Lead tốt nhất: code tốt, làm việc dài không bị lạc, ít phải sửa lại.",
+ "An AI coding assistant, uses your Claude account.": "Trợ lý lập trình AI, dùng tài khoản Claude.",
  "The browser has opened OpenAI's sign-in page. Sign in to ChatGPT there, then come back here.": "Trình duyệt vừa mở trang đăng nhập của OpenAI. Đăng nhập ChatGPT ở đó, xong quay lại đây.",
  "The coding tools run last: on a slow network everything above is done first.": "Công cụ lập trình chạy sau cùng: mạng chậm thì các phần trên vẫn xong trước.",
  "The install did not succeed": "Cài chưa thành công",

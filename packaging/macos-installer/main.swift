@@ -637,7 +637,7 @@ struct LeadPage: View {
         HStack { ProgressView().controlSize(.small); Text(tx("Looking for AI tools on this computer…")) }
       } else {
         Choice(selected: m.lead == .claude, title: "Claude Code", tags: [Tag(text: tx("Recommended"), color: .green), claudeTag()],
-               detail: tx("The best Lead: writes good code, keeps going on long jobs without getting lost, needs fewer fixes.")) { m.lead = .claude; m.sideFailed = "" }
+               detail: tx("An AI coding assistant, uses your Claude account.")) { m.lead = .claude; m.sideFailed = "" }
         Choice(selected: m.lead == .codex, title: "Codex", tags: [installedTag(!m.codex.isEmpty)],
                detail: tx("Uses your ChatGPT account.")) { m.lead = .codex; m.sideFailed = "" }
         Choice(selected: m.lead == .cursor, title: "Cursor", tags: [m.busy && m.lead == .cursor ? Tag(text: tx("installing…"), color: .orange) : installedTag(m.cursor)],

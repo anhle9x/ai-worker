@@ -147,8 +147,14 @@ if ($env:AI_WORKER_PLUGIN_IN -eq '1' -and -not $env:AI_WORKER_SKIP_HELPERS) {
   if (-not (Test-Path (Join-Path $web 'config.js'))) { Copy-Item -ErrorAction SilentlyContinue (Join-Path $pluginDir 'web\config.js') $web }
   $page = Join-Path $web 'index.html'
   if ((Test-Path $page) -and -not $env:AI_WORKER_NO_OPEN) {
-    $reply = Ask (Say-Text -AsString 'Open My sessions in the browser? (Enter = yes, n = no)' 'Mở trang Phiên của tôi trong trình duyệt? (Enter = có, n = không)') # i18n-allow
-    if ($reply.Trim().ToLower() -ne 'n') { try { Start-Process $page } catch { } }
+    # chosen in the installer window (AI_WORKER_OPEN_PAGE = y or n), else asked here
+    # đã chọn trong cửa sổ cài (AI_WORKER_OPEN_PAGE = y hoặc n), không thì hỏi ở đây
+    $open = [string]$env:AI_WORKER_OPEN_PAGE
+    if ($open -ne 'y' -and $open -ne 'n') {
+      $reply = Ask (Say-Text -AsString 'Open My sessions in the browser? (Enter = yes, n = no)' 'Mở trang Phiên của tôi trong trình duyệt? (Enter = có, n = không)') # i18n-allow
+      $open = if ($reply.Trim().ToLower() -eq 'n') { 'n' } else { 'y' }
+    }
+    if ($open -eq 'y') { try { Start-Process $page } catch { } }
   }
 }
 exit 0

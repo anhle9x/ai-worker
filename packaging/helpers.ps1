@@ -38,6 +38,14 @@ function Ask-Yes([string]$question) {
   $reply = (Ask "$question $hint")
   return ($reply.Trim().ToLower() -ne 'n')
 }
+# A choice made in the installer window (AI_WORKER_<NAME> = y or n) wins; without one, ask
+# Lựa chọn đã làm trong cửa sổ cài (AI_WORKER_<TÊN> = y hoặc n) được dùng luôn; không có thì hỏi
+function Chosen([string]$var, [scriptblock]$ask) {
+  $v = [string][Environment]::GetEnvironmentVariable($var)
+  if ($v -eq 'y') { return $true }
+  if ($v -eq 'n') { return $false }
+  return [bool](& $ask)
+}
 function Find([string]$name, [string[]]$folders) {
   $c = Get-Command $name -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($c) { return $c.Source }
@@ -73,7 +81,10 @@ Say-Text "== Helpers for Lead $leadName ==" "== Trợ lý cho Lead $leadName =="
 # ---- ChatGPT (Codex CLI): mặc định cài ----
 $codexDirs = @((Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin'), (Join-Path $env:APPDATA 'npm'))
 $codex = Find 'codex' $codexDirs
-if (-not $codex) {
+$wantCodex = $env:AI_WORKER_CODEX -ne 'n'
+if (-not $wantCodex) {
+  Say-Text 'ChatGPT (Codex): not chosen, skipped.' 'ChatGPT (Codex): không chọn, bỏ qua.'
+} elseif (-not $codex) {
   Say-Text 'Installing Codex CLI (ChatGPT, the official OpenAI installer)...' 'Cài Codex CLI (ChatGPT, bộ cài chính thức của OpenAI)...'
   # CODEX_NON_INTERACTIVE: the installer asks nothing (its questions all default to no), so it does not open Codex's own screen
   # in the middle of this setup; the sign-in below is done with codex login
@@ -85,7 +96,7 @@ if (-not $codex) {
   Reload-Path
   $codex = Find 'codex' $codexDirs
 }
-if ($codex) {
+if ($wantCodex -and $codex) {
   & $codex login status *> $null
   if ($LASTEXITCODE -eq 0) {
     Say-Text 'ChatGPT (Codex): installed and signed in.' 'ChatGPT (Codex): đã cài, đã đăng nhập.'
@@ -93,7 +104,7 @@ if ($codex) {
     Say-Text 'ChatGPT (Codex): needs sign-in with your team''s ChatGPT account (ask your admin if you do not have one).' 'ChatGPT (Codex): cần đăng nhập bằng tài khoản ChatGPT của nhóm (hỏi người quản trị nếu chưa có).'
     $qLogin = (
       Say-Text -AsString 'Open the browser to sign in now?' 'Mở trình duyệt để đăng nhập ngay?')
-    if (Ask-Yes $qLogin) {
+    if (Chosen 'AI_WORKER_CODEX_LOGIN' { Ask-Yes $qLogin }) {
       & $codex login
       if ($LASTEXITCODE -ne 0) {
         Say-Text 'Codex sign-in not finished. Later, open PowerShell and type: codex login' 'Đăng nhập Codex chưa xong. Sau này mở PowerShell gõ: codex login'
@@ -102,7 +113,7 @@ if ($codex) {
       Say-Text 'Later: open PowerShell and type  codex login' 'Để sau: mở PowerShell gõ  codex login'
     }
   }
-} else {
+} elseif ($wantCodex) {
   Say-Text 'ChatGPT (Codex): could not install, skipped. Take a screenshot and send it to your admin.' 'ChatGPT (Codex): cài chưa được, bỏ qua. Chụp màn hình gửi người quản trị.'
 }
 
@@ -155,7 +166,7 @@ if ($haveGemma) {
 } elseif ($weak) {
   Say-Text "Gemma: not installed on this computer ($desc; $($gemma[0]): $weak)." "Gemma: không cài trên máy này ($desc; $($gemma[0]): $weak)."
   Say-Text '  If your team runs Gemma on a server, Claude uses that one and asks you before each send. Otherwise Claude handles sensitive data itself.' '  Nếu nhóm bạn có chạy Gemma trên máy chủ, Claude dùng bản đó và hỏi bạn trước mỗi lần gửi. Nếu không, Claude tự xử lý dữ liệu nhạy cảm.'
-} elseif (Ask-Yes $qGemma) {
+} elseif (Chosen 'AI_WORKER_GEMMA' { Ask-Yes $qGemma }) {
   $ollama = Find 'ollama' @((Join-Path $env:LOCALAPPDATA 'Programs\Ollama'))
   if (-not $ollama) {
     Say-Text 'Installing Ollama (the official installer)...' 'Cài Ollama (bộ cài chính thức)...'
@@ -199,8 +210,7 @@ if (Find 'agy' $agyDirs) {
 } else {
   $qGemini = (
     Say-Text -AsString 'Also install Gemini? Free, sign in with your own Google account, used only for web research. (type y = yes, Enter = no)' 'Cài thêm Gemini? Miễn phí, đăng nhập bằng tài khoản Google của bạn, chỉ dùng tra cứu web. (gõ y = có, Enter = không)')
-  $reply = (Ask $qGemini)
-  if ($reply.Trim().ToLower() -eq 'y') {
+  if (Chosen 'AI_WORKER_GEMINI' { (Ask $qGemini).Trim().ToLower() -eq 'y' }) {
     Run-Installer 'https://antigravity.google/cli/install.ps1'
     Reload-Path
     if (Find 'agy' $agyDirs) {

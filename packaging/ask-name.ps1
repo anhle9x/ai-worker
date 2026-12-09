@@ -16,6 +16,10 @@
 #   AI_WORKER_LEAD_OUT       file để báo lại AI Lead đã chọn: claude, codex hoặc cursor
 #   AI_WORKER_LANG_OUT       file to report back the language chosen: en or vi
 #   AI_WORKER_LANG_OUT       file để báo lại ngôn ngữ đã chọn: en hoặc vi
+#   AI_WORKER_CHOICES_OUT    file to report back what the window chose, one KEY=value per line for INSTALL-Windows.bat:
+#   AI_WORKER_CHOICES_OUT    file để báo lại những gì cửa sổ đã chọn, mỗi dòng một KEY=giá trị cho INSTALL-Windows.bat:
+#                            HAS_APP (Claude Desktop installed from the window), AI_WORKER_CODEX / CODEX_LOGIN / GEMMA / GEMINI / OPEN_PAGE (y or n)
+#                            HAS_APP (Claude Desktop được cài từ cửa sổ), AI_WORKER_CODEX / CODEX_LOGIN / GEMMA / GEMINI / OPEN_PAGE (y hoặc n)
 #   AI_WORKER_ASK_LANG       1 when no language was given: the window's first page asks it, or a text question
 #   AI_WORKER_ASK_LANG       1 khi chưa có ngôn ngữ: trang đầu của cửa sổ hỏi, hoặc một câu hỏi bằng chữ
 #   AI_WORKER_NO_WINDOW      1 = ask in text even when a window could open
@@ -127,6 +131,31 @@ function Codex-Email {
     return ([string]([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($part)) | ConvertFrom-Json).email).ToLower()
   } catch { return '' }
 }
+# Gemini: the agy command of Antigravity CLI
+# Gemini: lệnh agy của Antigravity CLI
+function Find-Agy {
+  $c = Get-Command agy -ErrorAction SilentlyContinue
+  if ($c) { return $c.Source }
+  foreach ($d in @((Join-Path $env:USERPROFILE '.local\bin'), (Join-Path $env:LOCALAPPDATA 'Programs\Antigravity\bin'))) {
+    foreach ($n in @('agy.exe', 'agy.cmd')) { if (Test-Path (Join-Path $d $n)) { return (Join-Path $d $n) } }
+  }
+  return ''
+}
+# The Claude Desktop app, by the same folders INSTALL-Windows.bat looks at
+# App Claude Desktop, theo đúng các thư mục INSTALL-Windows.bat xem
+function Has-ClaudeApp {
+  foreach ($d in @((Join-Path $env:APPDATA 'Claude'), (Join-Path $env:LOCALAPPDATA 'AnthropicClaude'), (Join-Path $env:LOCALAPPDATA 'Claude-Data'))) {
+    if (Test-Path $d) { return $true }
+  }
+  return [bool](Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Packages') -Filter 'Claude_*' -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
+}
+function Find-Winget {
+  $c = Get-Command winget -ErrorAction SilentlyContinue
+  if ($c) { return $c.Source }
+  $p = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winget.exe'
+  if (Test-Path $p) { return $p }
+  return ''
+}
 function Has-Cursor {
   if (Get-Command cursor -ErrorAction SilentlyContinue) { return $true }
   return (Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\cursor\Cursor.exe')) -or ($env:ProgramFiles -and (Test-Path (Join-Path $env:ProgramFiles 'Cursor\Cursor.exe')))
@@ -222,6 +251,24 @@ while (-not $lead) {
   }
 }
 if ($LeadOut) { [IO.File]::WriteAllText($LeadOut, $lead, (New-Object Text.UTF8Encoding $false)) }
+# What the window chose, so the later steps ask nothing in the console (no window: nothing written, they ask as before)
+# Những gì cửa sổ đã chọn, để các bước sau không hỏi gì trong cửa sổ dòng lệnh (không có cửa sổ: không ghi, các bước sau hỏi như cũ)
+if ($window -and $env:AI_WORKER_CHOICES_OUT) {
+  $choices = @()
+  if ($HasApp -eq '1') { $choices += 'HAS_APP=1' }
+  if (-not $env:AI_WORKER_SKIP_HELPERS -and $window.help) {
+    $h = $window.help
+    $yn = { param($b) if ($b) { 'y' } else { 'n' } }
+    # Codex as the Lead is always installed at the helpers step
+    # Codex làm Lead thì luôn được cài ở bước trợ lý
+    $choices += "AI_WORKER_CODEX=$(& $yn ($lead -eq 'codex' -or $h.codex))"
+    $choices += 'AI_WORKER_CODEX_LOGIN=y'
+    $choices += "AI_WORKER_GEMMA=$(& $yn $h.gemma)"
+    $choices += "AI_WORKER_GEMINI=$(& $yn $h.gemini)"
+    $choices += "AI_WORKER_OPEN_PAGE=$(& $yn $h.open)"
+  }
+  [IO.File]::WriteAllText($env:AI_WORKER_CHOICES_OUT, (($choices | ForEach-Object { "$_`r`n" }) -join ''), (New-Object Text.UTF8Encoding $false))
+}
 # Claude chosen but not on this computer: INSTALL-Windows.bat offers to install it (exit code 4), so nothing more to ask here
 # Chọn Claude mà máy chưa có: INSTALL-Windows.bat đề nghị cài (mã thoát 4), nên ở đây không hỏi gì thêm
 if ($lead -eq 'claude' -and -not $Claude -and $HasApp -ne '1') { exit 4 }

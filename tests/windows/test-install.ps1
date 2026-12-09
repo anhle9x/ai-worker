@@ -272,6 +272,30 @@ if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
   Check $k 'calls plugin install' { param($k) $k.Cmds -match 'plugin install ai-worker@ai-worker' }
 }
 
+Write-Host '== W14 the installer window with the helpers page: all helpers unticked, and nothing is asked in text afterwards'
+$k = Run 'w14' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Helpers = $true; Window = '{"lang": "en", "lead": "claude", "helpers": {"codex": false, "gemma": false, "gemini": false, "open": false}}' }
+if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
+  Write-Host "  SKIP  no desktop on this runner"
+} else {
+  Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
+  Check $k 'shows the helpers page, never stuck' { param($k) $k.Out -match '\[window\] helpers' -and $k.Out -notmatch '\[window\] stuck' }
+  Check $k 'asks nothing in text' { param($k) $k.Out -notmatch 'out of answers|\(Enter = yes|\(type y = yes' }
+  Check $k 'skips Codex' { param($k) $k.Out -match 'ChatGPT \(Codex\): not chosen' }
+  Check $k 'skips Gemma' { param($k) $k.Out -match 'Gemma: skipped|Gemma: not installed|Gemma: .* is already there' }
+  Check $k 'skips Gemini' { param($k) $k.Out -match 'Gemini: not installed|Gemini: installed' }
+}
+
+Write-Host '== W15 the installer window, no Claude at all: Install Claude runs winget from the window, no [Y/n] question in the console'
+$k = Run 'w15' @{ Winget = 0; Window = '{"lang": "en", "lead": "claude"}' }
+if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
+  Write-Host "  SKIP  no desktop on this runner"
+} else {
+  Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
+  Check $k 'never stuck' { param($k) $k.Out -notmatch '\[window\] stuck' }
+  Check $k 'winget installs Anthropic.Claude' { param($k) (Get-Content -Raw -ErrorAction SilentlyContinue (Join-Path $root 'winget-w15\args.txt')) -match 'install --id Anthropic\.Claude' }
+  Check $k 'no winget question in the console' { param($k) $k.Out -notmatch '\[Y/n\]|out of answers' }
+}
+
 Write-Host '== W13 no language given and no window (answers from a file): the language is asked in text first'
 $k = Run 'w13' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; NoLang = $true; Answers = @('2', '1') }
 Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }

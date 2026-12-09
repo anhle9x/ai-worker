@@ -18,8 +18,28 @@ NO_HINT=$(say "(y = yes, Enter = no)" "(y = có, Enter = không)") # i18n-allow
 # Một câu trả lời. Khi hết đầu vào (test, hay không có ai ở bàn phím) thì báo lỗi: lúc đó câu hỏi có/không tính là không,
 # để không có gì được tải về khi không có người
 ask() { local reply=""; read -r -p "$1" reply || { echo; return 1; }; printf '%s' "$reply"; }
-yes_to() { local r; r=$(ask "$1 $YES_HINT ") || return 1; case "$r" in n* | N* | k* | K*) return 1 ;; *) return 0 ;; esac; }
-no_to() { local r; r=$(ask "$1 $NO_HINT ") || return 1; case "$r" in y* | Y* | c* | C*) return 0 ;; *) return 1 ;; esac; }
+# On a Linux desktop with zenity (Ubuntu has it), a question opens as a window; the Terminal stays for the progress lines.
+# Without a desktop, without zenity, with input from a pipe (tests) or with AI_WORKER_NO_WINDOW=1: the text questions.
+# Trên máy Linux có màn hình và zenity (Ubuntu có sẵn), câu hỏi mở thành cửa sổ; Terminal vẫn để hiện tiến trình.
+# Không có màn hình, không có zenity, đầu vào đưa qua ống (test) hay AI_WORKER_NO_WINDOW=1: hỏi bằng chữ.
+GUI=""
+if [ "$OS" = linux ] && [ "${AI_WORKER_NO_WINDOW:-}" != 1 ] && [ -t 0 ] && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; } && command -v zenity >/dev/null 2>&1; then GUI=1; fi
+TITLE=$(say "Install AI Worker" "Cài AI Worker") # i18n-allow
+YES=$(say "Yes" "Có"); NO=$(say "No" "Không") # i18n-allow
+# The window was closed (Cancel) at a question that has no "No": stop, nothing is installed yet
+# Cửa sổ bị đóng (Huỷ) ở câu hỏi không có nút "Không": dừng, chưa cài gì
+gui_quit() { say "Install cancelled: nothing was installed." "Đã huỷ cài: chưa cài gì."; exit 1; } # i18n-allow
+yes_to() {
+  if [ -n "$GUI" ]; then zenity --question --no-markup --title "$TITLE" --text "$1" --ok-label "$YES" --cancel-label "$NO" --width 460 2>/dev/null; return; fi
+  local r; r=$(ask "$1 $YES_HINT ") || return 1; case "$r" in n* | N* | k* | K*) return 1 ;; *) return 0 ;; esac
+}
+no_to() {
+  if [ -n "$GUI" ]; then zenity --question --no-markup --default-cancel --title "$TITLE" --text "$1" --ok-label "$YES" --cancel-label "$NO" --width 460 2>/dev/null; return; fi
+  local r; r=$(ask "$1 $NO_HINT ") || return 1; case "$r" in y* | Y* | c* | C*) return 0 ;; *) return 1 ;; esac
+}
+# A message with only an OK button
+# Thông báo chỉ có nút OK
+gui_info() { zenity --info --no-markup --title "$TITLE" --text "$1" --width 460 2>/dev/null || true; }
 
 # What install-steps.sh found on this computer, as variables named P_<key>
 # Những gì install-steps.sh tìm thấy trên máy, thành các biến tên P_<khoá>
@@ -62,8 +82,19 @@ claude_sign_in() {
     "$P_claude" auth login --claudeai < /dev/null > /dev/null 2>&1 &
     say "The browser opens Claude's sign-in page: sign in there. The installer notices by itself; press Enter to go on without waiting." "Trình duyệt mở trang đăng nhập Claude: đăng nhập ở đó. Bộ cài tự nhận khi xong; nhấn Enter để đi tiếp không chờ."
   fi
-  local i
-  for i in $(seq 1 100); do
+  local i=1
+  if [ -n "$GUI" ]; then
+    # a moving bar that closes by itself once signed in; Cancel goes on without waiting
+    # thanh chạy tự đóng khi đã đăng nhập; Huỷ là đi tiếp không chờ
+    for i in $(seq 1 100); do
+      echo "# $(say "Waiting for you to sign in…" "Đang chờ bạn đăng nhập…")" || break # i18n-allow
+      probe
+      [ -n "$P_account" ] && break
+      sleep 3
+    done | zenity --progress --pulsate --auto-close --title "$TITLE" --width 420 2>/dev/null || true
+    i=101
+  fi
+  for i in $(seq "$i" 100); do
     if read -r -t 3 _; then break; fi
     # no keyboard at all (input ended): do not wait
     # không có bàn phím (hết đầu vào): không chờ
@@ -90,11 +121,21 @@ while [ -z "$LEAD" ]; do
   say "Found on this computer: Claude Code ($(state_claude)), Codex ($(state_tool "$P_codex")), Cursor ($(state_tool "$P_cursor"))" \
     "Đã dò trên máy: Claude Code ($(state_claude)), Codex ($(state_tool "$P_codex")), Cursor ($(state_tool "$P_cursor"))" # i18n-allow
   echo
+  if [ -n "$GUI" ]; then
+    LEAD_Q=$(say "Choose the AI Lead: where you chat and give work. It hands side jobs to the helpers." "Chọn AI Lead: nơi bạn trò chuyện và giao việc. Gặp việc phụ, nó tự chia cho các trợ lý.") # i18n-allow
+    CLAUDE_ROW="$(say "recommended" "khuyến nghị"), $(state_claude)" # i18n-allow
+    choice=$(zenity --list --radiolist --title "$TITLE" --width 520 --height 300 --text "$LEAD_Q" \
+      --column "" --column "" --column "AI Lead" --column "" --hide-column 2 --print-column 2 \
+      TRUE 1 "Claude Code" "$CLAUDE_ROW" \
+      FALSE 2 "Codex" "$(state_tool "$P_codex")" FALSE 3 "Cursor" "$(state_tool "$P_cursor")" 2>/dev/null) || gui_quit # i18n-allow
+  else
   say "Choose the AI Lead (where you chat and give work; it hands side jobs to the helpers):" "Chọn AI Lead (nơi bạn trò chuyện và giao việc; nó chia việc phụ cho các trợ lý):"
   say "  1) Claude Code (recommended)" "  1) Claude Code (khuyến nghị)"
   echo "  2) Codex"
   echo "  3) Cursor"
-  case "$(ask "$(say "Choose [1]: " "Chọn [1]: ")" || true)" in # i18n-allow
+    choice=$(ask "$(say "Choose [1]: " "Chọn [1]: ")" || true) # i18n-allow
+  fi
+  case "$choice" in
     2) pick=codex ;;
     3) pick=cursor ;;
     *) pick=claude ;;
@@ -136,7 +177,8 @@ while [ -z "$LEAD" ]; do
         if [ -z "$P_cursor" ]; then
           say "Download Cursor at https://cursor.com/download and install it." "Tải Cursor tại https://cursor.com/download rồi cài."
           open_url https://cursor.com/download
-          ask "$(say "When it is installed, press Enter to look again: " "Cài xong thì nhấn Enter để kiểm lại: ")" > /dev/null || true # i18n-allow
+          if [ -n "$GUI" ]; then gui_info "$(say "Download Cursor at https://cursor.com/download and install it. When it is installed, click OK to look again." "Tải Cursor tại https://cursor.com/download rồi cài. Cài xong thì bấm OK để kiểm lại.")" # i18n-allow
+          else ask "$(say "When it is installed, press Enter to look again: " "Cài xong thì nhấn Enter để kiểm lại: ")" > /dev/null || true; fi # i18n-allow
           probe
         fi
         [ -n "$P_cursor" ] || continue
@@ -162,6 +204,12 @@ if [ -n "$P_askname" ] && [ -z "$P_hasname" ]; then
   # the full name of the computer's account, never the computer's name; Enter keeps it
   # tên đầy đủ của tài khoản máy, không bao giờ là tên máy tính; Enter là giữ
   DEFAULT="${P_fullname:-$P_login}"
+  if [ -n "$GUI" ]; then
+    while [ -z "${NAME//[[:space:]]/}" ]; do
+      NAME=$(zenity --entry --title "$TITLE" --width 420 --entry-text "$DEFAULT" \
+        --text "$(say "Display name: your full name, as your team knows you. Only numbers (sessions, tokens, cost) go to the team board." "Tên hiển thị: họ tên đầy đủ, như cả nhóm vẫn gọi bạn. Chỉ gửi số liệu (số phiên, token, chi phí) lên bảng nhóm.")" 2>/dev/null) || gui_quit # i18n-allow
+    done
+  fi
   while [ -z "${NAME//[[:space:]]/}" ]; do
     if [ -n "$DEFAULT" ]; then
       NAME=$(ask "$(say "Display name [$DEFAULT]: " "Tên hiển thị [$DEFAULT]: ")" || true) # i18n-allow
@@ -177,7 +225,21 @@ fi
 # ---- the helpers ----
 # ---- trợ lý ----
 H_CODEX=y H_GEMMA=y H_GEMINI=n
-if [ -z "$P_skiphelpers" ]; then
+if [ -z "$P_skiphelpers" ] && [ -n "$GUI" ]; then
+  # one window with a tick per helper; Claude Code as a helper is not asked: it is added whenever it is on this computer
+  # một cửa sổ, mỗi trợ lý một ô tích; Claude Code làm trợ lý không cần hỏi: có trên máy là được thêm
+  rows=()
+  [ "$LEAD" != codex ] && rows+=(TRUE codex "ChatGPT (Codex)" "$(say "Reviews code and finds bugs" "Review code, tìm lỗi")") # i18n-allow
+  rows+=(TRUE gemma "$(say "Gemma (runs on this computer)" "Gemma (chạy ngay trên máy)")" "$(say "Sensitive data stays here; about 17 GB" "Dữ liệu nhạy cảm không ra khỏi máy; khoảng 17 GB")") # i18n-allow
+  rows+=(FALSE gemini "Gemini (Antigravity)" "$(say "Web research, your own Google account" "Tra cứu web, tài khoản Google cá nhân")") # i18n-allow
+  HELP_Q=$(say "Helpers for Lead $LEAD_NAME: it keeps the main work and hands side jobs to the helpers you tick." "Trợ lý cho Lead $LEAD_NAME: nó giữ phần việc chính và giao việc phụ cho các trợ lý bạn tích.") # i18n-allow
+  HELP_COL=$(say "Helper" "Trợ lý") # i18n-allow
+  picked=$(zenity --list --checklist --title "$TITLE" --width 600 --height 320 --separator " " --text "$HELP_Q" \
+    --column "" --column "" --column "$HELP_COL" --column "" --hide-column 2 --print-column 2 "${rows[@]}" 2>/dev/null) || gui_quit
+  case " $picked " in *" codex "*) ;; *) [ "$LEAD" != codex ] && H_CODEX=n ;; esac
+  case " $picked " in *" gemma "*) ;; *) H_GEMMA=n ;; esac
+  case " $picked " in *" gemini "*) H_GEMINI=y ;; esac
+elif [ -z "$P_skiphelpers" ]; then
   echo
   if [ "$LEAD" != codex ]; then
     yes_to "$(say "ChatGPT (Codex) as a helper for Lead $LEAD_NAME?" "ChatGPT (Codex) làm trợ lý cho Lead $LEAD_NAME?")" || H_CODEX=n # i18n-allow

@@ -2,6 +2,15 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.74.0 - 2026-12-09
+
+### Changed
+- **The installers ask everything in their windows, not in the console.** On Windows, choosing Claude Code on a computer without Claude now shows an **Install Claude** button on the AI Lead step: it installs Anthropic's app with winget in the background (clicking it accepts Anthropic's and the winget source terms, as the step says), or offers the download page when winget is missing or fails, and **Continue** waits until Claude is there. A new **Helpers** step ticks ChatGPT (Codex), Gemma and Gemini, and whether to open My sessions at the end, so the console that follows asks nothing. Without a window (answers file, `AI_WORKER_NO_WINDOW=1`) the questions are asked in text as before. On Ubuntu, "Finish AI Worker setup" asks its questions in dialog boxes when the desktop has zenity (the `.deb` now recommends it); the Terminal stays for the progress lines, and without zenity or a desktop the questions stay in text. On the Mac the window already asked everything; it no longer reports "Could not install Ollama" when Ollama's installer stops at adding the `ollama` command, which needs a password the window cannot type, since Ollama itself is installed.
+- **Claude Code's line on the AI Lead step is plainer:** "An AI coding assistant, uses your Claude account.", in the Windows and Mac installers.
+
+### Fixed
+- **The AI Lead step on Windows shows the whole line under each choice.** A line that wrapped to a second line, such as the one under Claude Code, was cut off at the box's fixed height; each box now grows with its text.
+
 ## 0.73.1 - 2026-12-09
 
 ### Fixed

@@ -112,7 +112,7 @@ def build(setup: str, installer: str, out_path: str, icon: str = "") -> str:
         version = json.load(f)["version"]
     files = files_of(setup, installer, icon)
     control = ("Package: %s\nVersion: %s\nArchitecture: all\nMaintainer: AI Worker <noreply@localhost>\nSection: devel\nPriority: optional\n"
-               "Depends: bash, curl, perl, xdg-utils\nInstalled-Size: %d\nDescription: AI Worker installer\n"
+               "Depends: bash, curl, perl, xdg-utils\nRecommends: zenity\nInstalled-Size: %d\nDescription: AI Worker installer\n"
                " Installs AI Worker for Claude Code, Codex or Cursor in the home folder of the person signed in:\n"
                " open \"Finish AI Worker setup\" from the app menu after installing this package.\n"
                ) % (NAME, version, max(1, sum(len(d) for _, d, _ in files) // 1024))

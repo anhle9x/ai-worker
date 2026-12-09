@@ -124,8 +124,19 @@ elif [ -n "$WEAK" ]; then
   say "  If your team runs Gemma on a server, Claude uses that one and asks you before each send. Otherwise Claude handles sensitive data itself." "  Nếu nhóm bạn có chạy Gemma trên máy chủ, Claude dùng bản đó và hỏi bạn trước mỗi lần gửi. Nếu không, Claude tự xử lý dữ liệu nhạy cảm."
 elif ask_yes "$GEMMA_Q" "${AI_WORKER_GEMMA:-}"; then
   if ! command -v ollama >/dev/null 2>&1 && [ ! -d /Applications/Ollama.app ]; then
-    say "Installing Ollama (the official installer; it may ask for the computer password)..." "Cài Ollama (bộ cài chính thức; có thể hỏi mật khẩu máy)..."
-    if ! curl -fsSL https://ollama.com/install.sh | sh; then
+    # On macOS the official installer needs the password only to add the ollama command to /usr/local/bin, after Ollama.app is
+    # already in /Applications. From the installer window there is no terminal, so sudo fails at once and the script stops
+    # there: the app is installed all the same and is started below, so judge by the app, not by the script's exit code
+    # Trên macOS bộ cài chính thức chỉ cần mật khẩu để thêm lệnh ollama vào /usr/local/bin, sau khi Ollama.app đã nằm trong
+    # /Applications. Chạy từ cửa sổ cài thì không có cửa sổ dòng lệnh, sudo hỏng ngay và script dừng ở đó: app vẫn đã cài
+    # và được bật ở dưới, nên xét theo app chứ không theo mã thoát của script
+    if [ -t 0 ]; then
+      say "Installing Ollama (the official installer; it may ask for the computer password)..." "Cài Ollama (bộ cài chính thức; có thể hỏi mật khẩu máy)..."
+    else
+      say "Installing Ollama (the official installer)..." "Cài Ollama (bộ cài chính thức)..."
+    fi
+    curl -fsSL https://ollama.com/install.sh | sh || true
+    if ! command -v ollama >/dev/null 2>&1 && [ ! -d /Applications/Ollama.app ]; then
       say "Could not install Ollama. Take a screenshot and send it to your admin." "Cài Ollama chưa được. Chụp màn hình gửi người quản trị."
     fi
   fi

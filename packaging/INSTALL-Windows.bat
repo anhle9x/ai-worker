@@ -57,6 +57,7 @@ if exist "ASK-NAME" set "AI_WORKER_USER_FILE=%USER_FILE%"
 set "AI_WORKER_CMD_OUT=%TEMP%\ai-worker-claude-%RANDOM%.txt"
 set "AI_WORKER_LEAD_OUT=%TEMP%\ai-worker-lead-%RANDOM%.txt"
 set "AI_WORKER_LANG_OUT=%TEMP%\ai-worker-lang-%RANDOM%.txt"
+set "AI_WORKER_CHOICES_OUT=%TEMP%\ai-worker-choices-%RANDOM%.txt"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%CD%\ask-name.ps1"
 set "PS_ERR=%errorlevel%"
 if exist "%AI_WORKER_LANG_OUT%" (
@@ -78,6 +79,12 @@ if exist "%AI_WORKER_LEAD_OUT%" (
   del "%AI_WORKER_LEAD_OUT%" >nul 2>nul
 )
 set "AI_WORKER_LEAD=%LEAD%"
+:: What the installer window chose (Claude Desktop installed, the helpers, My sessions): the later steps then ask nothing
+:: Những gì cửa sổ cài đã chọn (đã cài Claude Desktop, các trợ lý, trang Phiên của tôi): các bước sau không hỏi lại
+if exist "%AI_WORKER_CHOICES_OUT%" (
+  for /f "usebackq tokens=1,* delims==" %%A in ("%AI_WORKER_CHOICES_OUT%") do set "%%A=%%B"
+  del "%AI_WORKER_CHOICES_OUT%" >nul 2>nul
+)
 :: Claude Code as the Lead, and no Claude at all (ask-name.ps1 exits with 4): offer to install it
 :: Claude Code làm Lead mà máy không có Claude nào (ask-name.ps1 thoát với mã 4): đề nghị cài
 if "%PS_ERR%"=="4" goto :no_claude

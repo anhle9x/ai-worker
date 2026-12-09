@@ -9,8 +9,18 @@ cd "$(dirname "$0")" || exit 1
 # Language: AI_WORKER_LANG (en or vi) wins; else the first question, English by default (also when nobody answers)
 # Ngôn ngữ: AI_WORKER_LANG (en hoặc vi) thắng; không có thì hỏi ở câu đầu tiên, mặc định tiếng Anh (cả khi không ai trả lời)
 if [ -z "${AI_WORKER_LANG:-}" ]; then
-  echo "Language / Ngôn ngữ:  1) English   2) Tiếng Việt" # i18n-allow
-  pick=""; read -r -p "[1]: " pick || true
+  pick=""
+  # On a desktop with zenity (Ubuntu has it), the questions open as windows; else they are asked here as text
+  # Trên máy có màn hình và zenity (Ubuntu có sẵn), các câu hỏi mở thành cửa sổ; không thì hỏi bằng chữ ở đây
+  if [ "$(uname -s)" = Linux ] && [ "${AI_WORKER_NO_WINDOW:-}" != 1 ] && [ -t 0 ] && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; } && command -v zenity >/dev/null 2>&1; then
+    LANG_Q="Language / Ngôn ngữ" # i18n-allow
+    pick=$(zenity --list --radiolist --title "AI Worker" --text "$LANG_Q" --width 360 --height 220 \
+      --column "" --column "" --column "" --hide-column 2 --print-column 2 --hide-header \
+      TRUE 1 English FALSE 2 "Tiếng Việt" 2>/dev/null) || { echo "Cancelled."; exit 1; } # i18n-allow
+  else
+    echo "Language / Ngôn ngữ:  1) English   2) Tiếng Việt" # i18n-allow
+    read -r -p "[1]: " pick || true
+  fi
   case "$pick" in 2 | v* | V*) export AI_WORKER_LANG=vi ;; *) export AI_WORKER_LANG=en ;; esac
 fi
 . ./lang.sh
