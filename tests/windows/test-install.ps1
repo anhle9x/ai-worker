@@ -57,7 +57,13 @@ function Run([string]$name, [hashtable]$opts) {
       $exeDir = "$userHome\AppData\Roaming\Claude\claude-code\2.1.0\abc"
     }
     New-Item -ItemType Directory -Force -Path $exeDir | Out-Null
-    Add-Type -OutputType ConsoleApplication -OutputAssembly (Join-Path $exeDir 'claude.exe') -TypeDefinition 'public static class P { public static int Main(string[] a) { if (a.Length >= 2 && a[0] == "auth" && a[1] == "status") { System.Console.WriteLine("{\"loggedIn\": false, \"authMethod\": \"none\"}"); return 1; } return 0; } }'
+    # a real claude.exe, built with the .NET Framework compiler every Windows has (Add-Type cannot build an .exe in PowerShell 7)
+    # một claude.exe thật, dịch bằng trình dịch .NET Framework có sẵn trên mọi máy Windows (Add-Type của PowerShell 7 không dựng được .exe)
+    $cs = Join-Path $root "fake-claude-$name.cs"
+    Set-Content -Encoding ascii -Path $cs -Value 'public static class P { public static int Main(string[] a) { if (a.Length >= 2 && a[0] == "auth" && a[1] == "status") { System.Console.WriteLine("{\"loggedIn\": false, \"authMethod\": \"none\"}"); return 1; } return 0; } }'
+    $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    & $csc /nologo /target:exe "/out:$(Join-Path $exeDir 'claude.exe')" $cs | Out-Null
+    if (-not (Test-Path (Join-Path $exeDir 'claude.exe'))) { throw "could not build the fake claude.exe with $csc" }
   }
   if ($opts.DotClaudeEmail) { Set-Content -Encoding utf8 -Path "$userHome\.claude.json" -Value "{`"oauthAccount`": {`"emailAddress`": `"$($opts.DotClaudeEmail)`"}}" }
   if ($opts.HasUser) {
