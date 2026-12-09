@@ -33,21 +33,26 @@ set "INSTALL_DIR=%USERPROFILE%\claude-plugins-ai-worker"
 call :say "== Installing AI Worker ==" "== Cài AI Worker =="
 :: The claude command: installed on its own, or maybe bundled with the Claude Desktop app; if missing, install with commands typed in the app
 :: Lệnh claude: cài riêng, hoặc bản app Claude Desktop có thể kèm sẵn; không có thì cài bằng lệnh gõ trong app
+:: The Claude app is installed, not only left over: an uninstall keeps %APPDATA%\Claude and the installer's folder, with a .dead file in it:
+:: the newest of app-<version> and .dead says which (a reinstall makes a new app- folder)
+:: App Claude đang được cài, không chỉ còn sót: gỡ app vẫn để lại %APPDATA%\Claude và thư mục của bộ cài, kèm file .dead:
+:: cái mới nhất giữa app-<phiên bản> và .dead cho biết (cài lại thì có thư mục app- mới)
+set "HAS_APP="
+set "SQ_LAST="
+for /f "delims=" %%F in ('dir /b /a /o:d "%LOCALAPPDATA%\AnthropicClaude" 2^>nul ^| findstr /b /i /l "app- .dead"') do set "SQ_LAST=%%F"
+if defined SQ_LAST if /i "%SQ_LAST:~0,4%"=="app-" set "HAS_APP=1"
+if exist "%LOCALAPPDATA%\Claude-Data" set "HAS_APP=1"
+for /d %%D in ("%LOCALAPPDATA%\Packages\Claude_*") do set "HAS_APP=1"
 set "CLAUDE="
 where claude >nul 2>nul && set "CLAUDE=claude"
 if not defined CLAUDE if exist "%USERPROFILE%\.local\bin\claude.exe" set "CLAUDE=%USERPROFILE%\.local\bin\claude.exe"
-if not defined CLAUDE for /f "delims=" %%F in ('dir /s /b /o:d "%APPDATA%\Claude\claude-code\claude.exe" 2^>nul') do set "CLAUDE=%%F"
+if not defined CLAUDE if defined HAS_APP for /f "delims=" %%F in ('dir /s /b /o:d "%APPDATA%\Claude\claude-code\claude.exe" 2^>nul') do set "CLAUDE=%%F"
 :: The app from the Microsoft Store (MSIX) keeps Claude Code in %LOCALAPPDATA%\Claude-Data\<package>\claude-code\
 :: App cài từ Microsoft Store (MSIX) để Claude Code trong %LOCALAPPDATA%\Claude-Data\<gói>\claude-code\
-if not defined CLAUDE for /f "delims=" %%F in ('dir /s /b /o:d "%LOCALAPPDATA%\Claude-Data\claude.exe" 2^>nul') do set "CLAUDE=%%F"
+if not defined CLAUDE if defined HAS_APP for /f "delims=" %%F in ('dir /s /b /o:d "%LOCALAPPDATA%\Claude-Data\claude.exe" 2^>nul') do set "CLAUDE=%%F"
 :: and the MSIX app's own copy of AppData, in case a later app writes there
 :: và bản AppData riêng của app MSIX, phòng khi app sau này ghi vào đó
-if not defined CLAUDE for /d %%D in ("%LOCALAPPDATA%\Packages\Claude_*") do for /f "delims=" %%F in ('dir /s /b /o:d "%%D\LocalCache\Roaming\Claude\claude-code\claude.exe" 2^>nul') do set "CLAUDE=%%F"
-set "HAS_APP="
-if exist "%APPDATA%\Claude" set "HAS_APP=1"
-if exist "%LOCALAPPDATA%\AnthropicClaude" set "HAS_APP=1"
-if exist "%LOCALAPPDATA%\Claude-Data" set "HAS_APP=1"
-for /d %%D in ("%LOCALAPPDATA%\Packages\Claude_*") do set "HAS_APP=1"
+if not defined CLAUDE if defined HAS_APP for /d %%D in ("%LOCALAPPDATA%\Packages\Claude_*") do for /f "delims=" %%F in ('dir /s /b /o:d "%%D\LocalCache\Roaming\Claude\claude-code\claude.exe" 2^>nul') do set "CLAUDE=%%F"
 
 set "USER_FILE=%USERPROFILE%\.local\share\ai-worker\user.json"
 :: The AI Lead, the sign-in (open the Claude app so the user signs in) and the display name: asked in PowerShell

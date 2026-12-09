@@ -2,6 +2,14 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.74.4 - 2026-12-09
+
+### Changed
+- **`ce-noslop` knows 12 more Vietnamese tells (V27–V38).** They are Vietnamese forms of rules it already had for English: authority with no name, roundabout "is/has" phrasing, vague links, maxims, warm-up openers, arguing with no one, questions it answers itself, dramatic fragments, stacked hedges, a heading said again, the em dash, and text about itself. The list follows humanizer-tieng-viet in SuperGrads/claude-skill (MIT).
+
+### Fixed
+- **Windows: after the Claude app is uninstalled, the installer no longer says Claude is installed and signed in.** Windows' uninstaller leaves `%APPDATA%\Claude` (with the `claude.exe` the Code tab downloaded), `.claude.json` (with the email) and the installer's own `%LOCALAPPDATA%\AnthropicClaude` folder, where it writes a `.dead` file. Since 0.74.2 the installer trusted those leftovers, so the AI Lead step showed "signed in" and never offered **Install Claude**. Now the app counts only when its newest `app-<version>` folder is newer than `.dead` (a reinstall makes a new one), or the Microsoft Store app is there; a leftover `claude.exe` is not used. Seen on a real Windows computer after uninstalling Claude from Settings.
+
 ## 0.74.3 - 2026-12-09
 
 ### Fixed

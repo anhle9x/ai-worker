@@ -66,7 +66,23 @@ function Ask([string]$question) {
 # Nơi app Claude để Claude Code nó tải về: %APPDATA%\Claude\claude-code (bộ cài thường, winget),
 # %LOCALAPPDATA%\Claude-Data\<gói>\claude-code (app bản Microsoft Store / MSIX), và bản AppData riêng của app MSIX
 # (%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\claude-code), phòng khi app sau này ghi vào đó.
+# The Claude app is installed, not only left over: an uninstall keeps %APPDATA%\Claude, its claude.exe and .claude.json,
+# and the usual installer's own folder too, with a .dead file in it. So: an app-<version> folder newer than any .dead
+# (a reinstall makes a new one), or the Store app.
+# App Claude đang được cài, không chỉ còn sót: gỡ app vẫn để lại %APPDATA%\Claude, claude.exe trong đó và .claude.json,
+# cả thư mục của bộ cài thường, kèm file .dead. Nên: có thư mục app-<phiên bản> mới hơn file .dead (cài lại thì có thư mục mới), hoặc app Store.
+function Claude-App-Installed {
+  $sq = Join-Path $env:LOCALAPPDATA 'AnthropicClaude'
+  $last = Get-ChildItem -Path $sq -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'app-*' -or $_.Name -eq '.dead' } |
+    Sort-Object LastWriteTime | Select-Object -Last 1
+  if ($last -and $last.Name -like 'app-*') { return $true }
+  if (Test-Path (Join-Path $env:LOCALAPPDATA 'Claude-Data')) { return $true }
+  return [bool](Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Packages') -Filter 'Claude_*' -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
+}
+# Where the app keeps the claude.exe of its Code tab; none when the app is gone (what it left is not signed in)
+# Nơi app để claude.exe của tab Code; không có nơi nào khi app đã gỡ (phần còn sót không đăng nhập)
 function Claude-App-Roots {
+  if (-not (Claude-App-Installed)) { return @() }
   $r = @((Join-Path $env:APPDATA 'Claude\claude-code'), (Join-Path $env:LOCALAPPDATA 'Claude-Data'))
   $r += @(Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Packages') -Filter 'Claude_*' -Directory -ErrorAction SilentlyContinue |
     ForEach-Object { Join-Path $_.FullName 'LocalCache\Roaming\Claude\claude-code' })
@@ -154,14 +170,9 @@ function Find-Agy {
   }
   return ''
 }
-# The Claude Desktop app, by the same folders INSTALL-Windows.bat looks at
-# App Claude Desktop, theo đúng các thư mục INSTALL-Windows.bat xem
-function Has-ClaudeApp {
-  foreach ($d in @((Join-Path $env:APPDATA 'Claude'), (Join-Path $env:LOCALAPPDATA 'AnthropicClaude'), (Join-Path $env:LOCALAPPDATA 'Claude-Data'))) {
-    if (Test-Path $d) { return $true }
-  }
-  return [bool](Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Packages') -Filter 'Claude_*' -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
-}
+# The Claude Desktop app, by the same signs INSTALL-Windows.bat looks at
+# App Claude Desktop, theo đúng các dấu hiệu INSTALL-Windows.bat xem
+function Has-ClaudeApp { return (Claude-App-Installed) }
 function Find-Winget {
   $c = Get-Command winget -ErrorAction SilentlyContinue
   if ($c) { return $c.Source }

@@ -38,6 +38,14 @@ V11. **"Không chỉ... mà còn..." khi không ai nói "chỉ".** Như quy tắ
 
 V12. **Đuôi câu giải thích ý nghĩa.** "..., qua đó góp phần nâng cao...", "..., từ đó giúp...", "..., điều này cho thấy...", "..., thể hiện rõ...". Như quy tắc 2: bỏ mệnh đề đuôi, câu vẫn đứng được. Giữ khi nó nói một hệ quả có thật mà người đọc cần.
 
+V27. **Mượn uy tín không tên.** "Các chuyên gia cho rằng", "nhiều nghiên cứu đã chỉ ra", "theo đánh giá chung", "được nhiều người tin dùng". Như quy tắc 4: nguồn có tên thì nêu tên và nó nói gì; không có thì bỏ phần dựa dẫm, nhận định không đứng được thì bỏ luôn. Không bịa nguồn. Câu không trích nguồn thì không phải dấu hiệu.
+
+V28. **Vòng vo thay cho "là" và "có".** "Được xem là", "được coi là", "đóng vai trò là", "mang trong mình", "tự hào là" khi câu chỉ muốn nói "là" hay "có". Như quy tắc 11. Giữ "được xem là" khi câu thật sự nói một ý kiến của ai đó và nguồn nêu người đó.
+- Trước: *Máy chủ này được xem là nơi lưu trữ bản sao lưu của toàn công ty.*
+- Sau: *Máy chủ này giữ bản sao lưu của toàn công ty.*
+
+V29. **Liên hệ mơ hồ.** "Gắn liền với", "liên quan mật thiết đến", "có mối liên hệ với" khi quan hệ thật cụ thể hơn: ai viết, ai quản, cái gì gọi cái gì. Nói rõ quan hệ đó. Nguồn không nói rõ thì để nguyên cách nói mơ hồ, không đoán.
+
 ## Cấu trúc câu và đoạn
 
 V13. **Mở đầu dọn đường.** "Trong thời đại công nghệ 4.0 / chuyển đổi số hiện nay...", "Có thể nói rằng...", "Không thể phủ nhận rằng...", "Như chúng ta đã biết...", "Trong bối cảnh...". Bỏ, bắt đầu bằng ý chính.
@@ -56,6 +64,22 @@ V19. **Câu bị động che người làm.** "Được tiến hành", "được
 
 V20. **Danh từ hóa động từ.** "Việc thực hiện triển khai", "công tác kiểm tra", "sự gia tăng của". Dùng động từ: "triển khai", "kiểm tra", "tăng".
 
+V30. **Câu nghe như châm ngôn.** "Suy cho cùng...", "Xét đến cùng...", "Bản chất của vấn đề là...", "Câu hỏi thật sự là...", "Dữ liệu là tài sản quý nhất", "X là ngôn ngữ của Y". Như quy tắc 7: câu đúng ở mọi chủ đề nên không nói gì về chủ đề này (phép thử 2). Thay bằng nhận định cụ thể của văn bản, hoặc bỏ.
+- Trước: *Suy cho cùng, sao lưu chính là tấm vé bảo hiểm của doanh nghiệp.*
+- Sau: câu bị bỏ, vì nguồn không có dữ kiện nào để thay. Nguồn có nói "sao lưu mỗi đêm lúc 2 giờ" thì viết đúng câu đó, không tự suy ra hệ quả.
+
+V31. **Màn dạo đầu trước khi vào ý.** "Hãy cùng tìm hiểu...", "Dưới đây là những điều bạn cần biết", "Điều đáng nói là...", "Điểm mấu chốt nằm ở chỗ...", "Phần khó nhất là...", "Thành thật mà nói?", "Nói thật nhé:". Như quy tắc 38: bỏ câu dạo, nói luôn ý. "Điều đáng nói là X" thành "X".
+
+V32. **Cãi với người không có mặt.** "Nói vậy không có nghĩa là...", "Tôi không nói rằng...", "Có thể nhiều người sẽ nghĩ..., nhưng", "Một cách làm dễ dãi là...". Như quy tắc 9: phản bác một ý chưa ai nêu. Bỏ; nếu trong câu có một ràng buộc thật thì nói thẳng ràng buộc đó. Giữ khi người đọc thật sự hay hiểu lầm điều ấy và văn bản đang sửa hiểu lầm đó.
+
+V33. **Tự hỏi rồi tự trả lời.** "Vậy điều gì làm nên sự khác biệt? Đó chính là...", "Tại sao điều này quan trọng? Bởi vì...". Gộp thành một câu khẳng định.
+- Trước: *Vậy nguyên nhân là gì? Chính là bộ nhớ đệm hết hạn quá sớm.*
+- Sau: *Nguyên nhân là bộ nhớ đệm hết hạn quá sớm.*
+
+V34. **Chuỗi câu cụt làm kịch.** "Không ồn ào. Không phô trương. Chỉ lặng lẽ chạy." hay một câu ngắn đứng riêng cuối mỗi đoạn ("Và đó là điều tạo nên khác biệt."). Như quy tắc 27: một câu ngắn có tin mới thì giữ; cả dãy thì gộp thành một câu có nội dung, câu kết chỉ nhắc lại ý thì bỏ.
+
+V35. **Rào đón chồng chất.** "Có thể phần nào", "ở một mức độ nhất định", "trong một số trường hợp có lẽ", "dường như có thể". Như quy tắc 17: giữ một lời rào ở đúng chỗ còn chưa chắc. Không bỏ điều kiện áp dụng, cảnh báo an toàn hay giới hạn kỹ thuật thật.
+
 ## Trình bày
 
 V21. **In đậm và gạch đầu dòng theo thói quen.** Mỗi dòng có nhãn đậm nhắc lại nội dung dòng đó; ba câu văn bị chặt thành ba gạch đầu dòng. Như quy tắc 30, 31, 34.
@@ -64,6 +88,10 @@ V22. **Biểu tượng cảm xúc trang trí** ở tiêu đề và đầu dòng 
 
 V23. **Viết hoa chữ đầu mỗi từ** trong tiêu đề kiểu tiếng Anh ("Hướng Dẫn Cài Đặt Hệ Thống"). Tiếng Việt viết hoa chữ đầu câu và tên riêng: "Hướng dẫn cài đặt hệ thống".
 
+V36. **Câu đầu nhắc lại tiêu đề.** Mục "Sao lưu dữ liệu" mở bằng "Sao lưu dữ liệu là việc rất quan trọng." Như quy tắc 25: bỏ câu đó, vào luôn nội dung.
+
+V37. **Gạch ngang dài (—) nối mọi thứ.** Tiếng Việt ít dùng dấu này giữa câu; vài cái trong một đoạn là dấu hiệu. Như quy tắc 29: thay bằng dấu phẩy, hai chấm, ngoặc đơn hoặc tách câu. Bài mẫu của người viết có dùng thì giữ mức tương tự (V2). Không đụng dấu gạch trong mã, đường dẫn, khoảng số, bảng.
+
 ## Dấu vết trợ lý
 
 V24. **Câu kiểu trợ lý.** "Dưới đây là...", "Chắc chắn rồi!", "Câu hỏi rất hay!", "Hy vọng thông tin trên hữu ích với bạn", "Nếu bạn cần thêm thông tin, đừng ngần ngại...", "Tôi rất vui được hỗ trợ". Như quy tắc 36, 37, 38: xóa, trả lời thẳng.
@@ -71,6 +99,8 @@ V24. **Câu kiểu trợ lý.** "Dưới đây là...", "Chắc chắn rồi!", 
 V25. **Giải thích lại điều người đọc đã biết.** Câu trả lời kể lại bối cảnh người hỏi vừa nêu, nên quyết định nằm ở cuối. Bỏ phần kể lại; câu đầu mang kết quả (phép thử 6).
 
 V26. **Rào đón về giới hạn hiểu biết.** "Tuy thông tin còn hạn chế, nhưng có thể...", "Theo hiểu biết của tôi...". Như quy tắc 40: nói rõ nguồn không cho biết điều gì, không đoán thay sự thật.
+
+V38. **Văn bản tự nói về mình.** "Bài viết dưới đây sẽ giới thiệu...", "Bảng sau đây so sánh...", "Nội dung được tổng hợp từ nhiều nguồn", "(khoảng 500 chữ)". Như quy tắc 8: nói về đối tượng, không nói về bài. Câu đó có dữ kiện thì giữ dữ kiện ("Bài viết dưới đây giới thiệu cách phòng IT sao lưu" thành "Phòng IT sao lưu như sau"). Giữ ghi chú nguồn mà người đọc cần tra, và lưu ý làm thay đổi việc người đọc phải làm.
 
 ## Ví dụ một đoạn
 
