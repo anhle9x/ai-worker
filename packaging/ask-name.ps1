@@ -67,15 +67,14 @@ function Ask([string]$question) {
 # %LOCALAPPDATA%\Claude-Data\<gói>\claude-code (app bản Microsoft Store / MSIX), và bản AppData riêng của app MSIX
 # (%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\claude-code), phòng khi app sau này ghi vào đó.
 # The Claude app is installed, not only left over: an uninstall keeps %APPDATA%\Claude, its claude.exe and .claude.json,
-# and the usual installer's own folder too, with a .dead file in it. So: an app-<version> folder newer than any .dead
-# (a reinstall makes a new one), or the Store app.
+# and the usual installer's own folder too: app-<version> with squirrel.exe left in it, and a .dead file, both written the same second
+# (seen 2026-12-10), so their times cannot tell. The app itself, app-<version>\claude.exe, is what an uninstall removes.
 # App Claude đang được cài, không chỉ còn sót: gỡ app vẫn để lại %APPDATA%\Claude, claude.exe trong đó và .claude.json,
-# cả thư mục của bộ cài thường, kèm file .dead. Nên: có thư mục app-<phiên bản> mới hơn file .dead (cài lại thì có thư mục mới), hoặc app Store.
+# cả thư mục của bộ cài thường: app-<phiên bản> còn squirrel.exe, và file .dead, cả hai ghi cùng một giây (gặp ngày 2026-12-10),
+# nên giờ sửa không phân biệt được. Chính file chạy của app, app-<phiên bản>\claude.exe, là thứ bị xoá khi gỡ.
 function Claude-App-Installed {
   $sq = Join-Path $env:LOCALAPPDATA 'AnthropicClaude'
-  $last = Get-ChildItem -Path $sq -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'app-*' -or $_.Name -eq '.dead' } |
-    Sort-Object LastWriteTime | Select-Object -Last 1
-  if ($last -and $last.Name -like 'app-*') { return $true }
+  if (Get-ChildItem -Path $sq -Filter 'app-*' -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'claude.exe') }) { return $true }
   if (Test-Path (Join-Path $env:LOCALAPPDATA 'Claude-Data')) { return $true }
   return [bool](Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Packages') -Filter 'Claude_*' -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
 }

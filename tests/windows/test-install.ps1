@@ -44,7 +44,9 @@ function Run([string]$name, [hashtable]$opts) {
   Copy-Item -Recurse -Force $Package $folder
   if ($opts.Company) { Set-Content -Path (Join-Path $folder 'setup\ASK-NAME') -Value 'test' } else { Remove-Item -ErrorAction SilentlyContinue (Join-Path $folder 'setup\ASK-NAME') }
   if ($opts.LoggedIn) { Set-Content -Encoding utf8 -Path "$userHome\login.json" -Value "{`"loggedIn`": true, `"email`": `"$($opts.LoggedIn)`"}" }
-  if ($opts.HasApp) { New-Item -ItemType Directory -Force -Path "$userHome\AppData\Local\AnthropicClaude\app-1.0.0" | Out-Null }
+  # the app itself is app-<version>\claude.exe: what an uninstall removes
+  # chính app là app-<phiên bản>\claude.exe: thứ bị xoá khi gỡ
+  if ($opts.HasApp) { New-Item -ItemType Directory -Force -Path "$userHome\AppData\Local\AnthropicClaude\app-1.0.0" | Out-Null; Set-Content -Path "$userHome\AppData\Local\AnthropicClaude\app-1.0.0\claude.exe" -Value '' }
   # the Claude app from the Microsoft Store (MSIX): its data folder, without the claude command yet
   # app Claude cài từ Microsoft Store (MSIX): thư mục dữ liệu của nó, chưa có lệnh claude
   if ($opts.MsixApp) { New-Item -ItemType Directory -Force -Path "$userHome\AppData\Local\Claude-Data\claude_test" | Out-Null }
@@ -59,12 +61,16 @@ function Run([string]$name, [hashtable]$opts) {
       $exeDir = "$userHome\AppData\Local\Packages\Claude_test\LocalCache\Roaming\Claude\claude-code\2.1.0\abc"
     } else {
       New-Item -ItemType Directory -Force -Path "$userHome\AppData\Local\AnthropicClaude\app-1.0.0" | Out-Null
+      Set-Content -Path "$userHome\AppData\Local\AnthropicClaude\app-1.0.0\squirrel.exe" -Value ''
+      if ($opts.AppClaudeExe -ne 'gone') { Set-Content -Path "$userHome\AppData\Local\AnthropicClaude\app-1.0.0\claude.exe" -Value '' }
       # 'gone': the app was uninstalled; Windows' uninstaller leaves the folders and writes .dead
       # 'gone': app đã gỡ; trình gỡ của Windows để lại các thư mục và ghi file .dead
       # (dated after the app- folder, as on a real machine)
       # (ghi sau thư mục app-, như trên máy thật)
       if ($opts.AppClaudeExe -eq 'again') { Set-Content -Path "$userHome\AppData\Local\AnthropicClaude\.dead" -Value ''; (Get-Item "$userHome\AppData\Local\AnthropicClaude\.dead" -Force).LastWriteTime = (Get-Date).AddHours(-1) }
-      if ($opts.AppClaudeExe -eq 'gone') { (Get-Item "$userHome\AppData\Local\AnthropicClaude\app-1.0.0").LastWriteTime = (Get-Date).AddHours(-1); Set-Content -Path "$userHome\AppData\Local\AnthropicClaude\.dead" -Value '' }
+      # as on a real computer: .dead written the same second as the app- folder, which keeps squirrel.exe but not claude.exe
+      # như trên máy thật: .dead ghi cùng giây với thư mục app-, thư mục này còn squirrel.exe nhưng không còn claude.exe
+      if ($opts.AppClaudeExe -eq 'gone') { Set-Content -Path "$userHome\AppData\Local\AnthropicClaude\.dead" -Value ''; (Get-Item "$userHome\AppData\Local\AnthropicClaude\app-1.0.0").LastWriteTime = (Get-Item "$userHome\AppData\Local\AnthropicClaude\.dead" -Force).LastWriteTime.AddMilliseconds(300) }
       $exeDir = "$userHome\AppData\Roaming\Claude\claude-code\2.1.0\abc"
     }
     New-Item -ItemType Directory -Force -Path $exeDir | Out-Null
@@ -269,7 +275,7 @@ Check $k 'tells the user to download Claude Desktop' { param($k) $k.Out -match '
 Check $k 'does not say it is signed in' { param($k) $k.Out -notmatch 'Claude is signed in' }
 Check $k 'lists Claude Code as not installed' { param($k) $k.Out -match 'Claude Code \(not installed\)' }
 
-Write-Host '== W6g the Claude app uninstalled then installed again: the new app- folder is newer than .dead, so the app counts'
+Write-Host '== W6g the Claude app uninstalled then installed again: app-<version>\claude.exe is back, so the app counts'
 $k = Run 'w6g' @{ AppClaudeExe = 'again'; DotClaudeEmail = 'lan@example.com'; Company = $true; Answers = @('1', 'Lan') }
 Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
 Check $k 'says it is signed in' { param($k) $k.Out -match 'Claude is signed in: lan@example.com' }

@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.75.4 - 2026-12-10
+
+### Fixed
+- **Windows: an uninstalled Claude app no longer shows as "signed in".** After the Claude app was removed, the AI Lead step still showed Claude Code as signed in, from the `.claude.json` the app left behind. Since 0.74.4 the installer told an uninstalled app by its `.dead` file being newer than the `app-<version>` folder, but on a real computer both were written in the same second. The installer now counts the app as installed only when its program, `app-<version>\claude.exe`, is there: an uninstall removes it and leaves only `squirrel.exe`.
+
 ## 0.75.3 - 2026-12-10
 
 ### Fixed

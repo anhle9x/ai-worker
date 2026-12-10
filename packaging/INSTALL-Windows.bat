@@ -48,14 +48,12 @@ if "%AI_WORKER_STEPS%"=="1" goto :steps
 call :say "== Installing AI Worker ==" "== Cài AI Worker =="
 :: The claude command: installed on its own, or maybe bundled with the Claude Desktop app; if missing, install with commands typed in the app
 :: Lệnh claude: cài riêng, hoặc bản app Claude Desktop có thể kèm sẵn; không có thì cài bằng lệnh gõ trong app
-:: The Claude app is installed, not only left over: an uninstall keeps %APPDATA%\Claude and the installer's folder, with a .dead file in it:
-:: the newest of app-<version> and .dead says which (a reinstall makes a new app- folder)
-:: App Claude đang được cài, không chỉ còn sót: gỡ app vẫn để lại %APPDATA%\Claude và thư mục của bộ cài, kèm file .dead:
-:: cái mới nhất giữa app-<phiên bản> và .dead cho biết (cài lại thì có thư mục app- mới)
+:: The Claude app is installed, not only left over: an uninstall keeps %APPDATA%\Claude and the installer's folder (app-<version>
+:: with squirrel.exe, and .dead, written the same second), but removes the app itself, app-<version>\claude.exe
+:: App Claude đang được cài, không chỉ còn sót: gỡ app vẫn để lại %APPDATA%\Claude và thư mục của bộ cài (app-<phiên bản>
+:: còn squirrel.exe, và .dead, ghi cùng một giây), nhưng xoá chính file chạy của app, app-<phiên bản>\claude.exe
 set "HAS_APP="
-set "SQ_LAST="
-for /f "delims=" %%F in ('dir /b /a /o:d "%LOCALAPPDATA%\AnthropicClaude" 2^>nul ^| findstr /b /i /l "app- .dead"') do set "SQ_LAST=%%F"
-if defined SQ_LAST if /i "%SQ_LAST:~0,4%"=="app-" set "HAS_APP=1"
+for /d %%D in ("%LOCALAPPDATA%\AnthropicClaude\app-*") do if exist "%%D\claude.exe" set "HAS_APP=1"
 if exist "%LOCALAPPDATA%\Claude-Data" set "HAS_APP=1"
 for /d %%D in ("%LOCALAPPDATA%\Packages\Claude_*") do set "HAS_APP=1"
 set "CLAUDE="
