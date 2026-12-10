@@ -42,6 +42,9 @@ if exist "%USERPROFILE%\claude-plugins-ai-worker\.claude-plugin\marketplace.json
   exit /b 1
 )
 call :say "Done. If Claude Code is open: quit it completely and open it again." "Xong. Nếu Claude Code đang mở: thoát hẳn rồi mở lại."
+:: The helper assistants are tools of their own (OpenAI, Ollama, Google) that may be used outside AI Worker: kept, and said so
+:: Các trợ lý là công cụ riêng (OpenAI, Ollama, Google), có thể dùng ngoài AI Worker: giữ lại, và báo cho người dùng biết
+call :say "ChatGPT (Codex), Gemma (Ollama) and Gemini are kept. If you no longer use them, remove them in Settings > Apps." "ChatGPT (Codex), Gemma (Ollama) và Gemini vẫn giữ lại. Không dùng nữa thì gỡ ở Settings > Apps."
 pause
 exit /b 0
 

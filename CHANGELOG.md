@@ -2,6 +2,15 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.75.1 - 2026-12-10
+
+### Fixed
+- **Windows: the last button of the install page can be reached again.** On a screen scaled to 150%, once the ChatGPT sign-in box and a note showed, **Show the log** stayed half under the bottom bar even scrolled to the end; an error box at the end of the page could have been hidden the same way. The page now scrolls all the way to its last control, and a box that asks something of you (ChatGPT, Gemini, the `/plugin` commands, an error) scrolls into view when it appears. Seen on a real Windows computer with 0.75.0.
+- **Windows: the AI Lead step finds Codex when it is installed.** Started from the `.msi`, Windows can refuse to go through the folder link in front of Codex ("untrusted mount point"), so the step said Codex was "not installed". It now also looks in the downloaded release folder, as the setup has done since 0.74.5.
+
+### Changed
+- **Windows: `UNINSTALL-Windows.bat` says the helper assistants stay.** ChatGPT (Codex), Gemma (Ollama) and Gemini are separate tools that may be used outside AI Worker, so the uninstall keeps them; its last lines now say so and where to remove them (Settings > Apps).
+
 ## 0.75.0 - 2026-12-10
 
 ### Changed

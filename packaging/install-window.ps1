@@ -80,6 +80,9 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     # the ChatGPT sign-in (codex login, hidden), the page it asks the browser to open, and how it stands: waiting, ok, failed, later
     # đăng nhập ChatGPT (codex login, ẩn), trang nó nhờ trình duyệt mở, và tình trạng: waiting, ok, failed, later
     codexCmd = ''; codexProc = $null; codexLog = ''; codexUrl = ''; codexState = ''
+    # the boxes of the install page that were visible last time, to scroll to one when it appears
+    # các khung của trang cài đã hiện ở lần vẽ trước, để cuộn tới khung nào vừa hiện ra
+    shown = @{}
     geminiCmd = ''; officePage = ''
   }
   if ($env:AI_WORKER_WINDOW_AUTO) { $W.auto = $env:AI_WORKER_WINDOW_AUTO | ConvertFrom-Json }
@@ -101,9 +104,13 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   try { $version = [string]([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'ai-worker\.claude-plugin\plugin.json')) | ConvertFrom-Json).version } catch { }
   $white = [Drawing.Color]::White
   $grey = [Drawing.Color]::FromArgb(96, 96, 96)
+  # Tests: AI_WORKER_WINDOW_SCALE=1.5 draws the window as a 150% screen would (fonts here, sizes with $form.Scale below)
+  # Bài kiểm: AI_WORKER_WINDOW_SCALE=1.5 vẽ cửa sổ như màn hình phóng to 150% (font ở đây, kích thước bằng $form.Scale ở dưới)
+  $testScale = 1.0
+  if ($env:AI_WORKER_WINDOW_SCALE) { try { $testScale = [float]::Parse($env:AI_WORKER_WINDOW_SCALE, [Globalization.CultureInfo]::InvariantCulture) } catch { } }
   function Font([float]$size, [switch]$Bold) {
     $style = if ($Bold) { [Drawing.FontStyle]::Bold } else { [Drawing.FontStyle]::Regular }
-    return New-Object Drawing.Font('Segoe UI', $size, $style)
+    return New-Object Drawing.Font('Segoe UI', ($size * $testScale), $style)
   }
   # A label that wraps at $width; $en / $vi set its text now and again when the language changes
   # Nhãn tự xuống dòng ở $width; $en / $vi là chữ của nó, đổi lại khi đổi ngôn ngữ
@@ -764,6 +771,42 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     $btnBack.Visible = $false
     if ($W.outcome) { $btnNext.Text = T 'Close' 'Đóng'; $btnNext.Enabled = $true } # i18n-allow
     else { $btnNext.Text = T 'Installing…' 'Đang cài…'; $btnNext.Enabled = $false } # i18n-allow
+    Fit-Scroll $pInstall
+    # a box that asks something of the person scrolls into view when it appears, so it is never below the fold
+    # khung cần người dùng làm gì thì tự cuộn tới khi nó hiện ra, để không bao giờ nằm khuất dưới đáy
+    foreach ($b in @($failBox, $manualBox, $codexBox, $geminiBox)) {
+      $was = $W.shown[[string]$b.GetHashCode()]
+      $W.shown[[string]$b.GetHashCode()] = $b.Visible
+      if ($b.Visible -and -not $was) { $pInstall.ScrollControlIntoView($b); break }
+    }
+  }
+  # The scroll range of a page reaches past its last control. A FlowLayoutPanel computes it from sizes it had before
+  # a box grew, and leaves out its own bottom padding: on a 150% screen the last button stayed half under the bottom
+  # bar even scrolled to the end (seen 2026-12-10). The range is set here from where the controls really are.
+  # Vùng cuộn của trang dài quá nút cuối. FlowLayoutPanel tính nó theo kích thước trước khi một khung lớn lên, và bỏ
+  # quên lề dưới của chính nó: trên màn hình 150%, nút cuối nằm một nửa dưới thanh dưới dù đã cuộn hết (gặp ngày 2026-12-10).
+  # Ở đây đặt vùng cuộn theo đúng chỗ các nút đang nằm.
+  function Page-Bottom($p) {
+    $bottom = 0
+    foreach ($c in $p.Controls) { if ($c.Visible -and ($c.Bottom + $c.Margin.Bottom) -gt $bottom) { $bottom = $c.Bottom + $c.Margin.Bottom } }
+    # in the coordinates of the content, not of what is scrolled into view
+    # theo toạ độ của nội dung, không theo phần đang cuộn tới
+    return $bottom - $p.AutoScrollPosition.Y + $p.Padding.Bottom
+  }
+  # Scrolled to the end: "fits" when the lowest control is wholly inside what the page shows, else "cut"
+  # Cuộn tới cuối: "fits" khi nút thấp nhất nằm trọn trong phần trang hiện ra, không thì "cut"
+  function Last-Shown($p) {
+    $p.AutoScrollPosition = New-Object Drawing.Point(0, 100000)
+    $p.PerformLayout()
+    $low = 0
+    foreach ($c in $p.Controls) { if ($c.Visible -and $c.Bottom -gt $low) { $low = $c.Bottom } }
+    return $(if ($low -le $p.ClientSize.Height) { "fits ($low of $($p.ClientSize.Height))" } else { "cut ($low of $($p.ClientSize.Height))" })
+  }
+  function Fit-Scroll($p) {
+    if (-not $p.Visible) { return }
+    $p.PerformLayout()
+    $need = Page-Bottom $p
+    $p.AutoScrollMinSize = New-Object Drawing.Size(0, $(if ($need -gt $p.ClientSize.Height) { $need } else { 0 }))
   }
 
   # A process with no window, its output in a file: cmd /c "<command>" > file
@@ -991,6 +1034,18 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   # The window as it is, into a PNG (tests: AI_WORKER_WINDOW_SHOT), so the page can be looked at without a Windows computer
   # Cửa sổ đúng như đang hiện, ghi ra PNG (bài kiểm: AI_WORKER_WINDOW_SHOT), để xem được trang mà không cần máy Windows
   function Save-Shot {
+    # tests: the end of the page is what got cut. Scrolled to the end, is the last control inside what shows? Measured with the
+    # range WinForms gives by itself, then with Fit-Scroll, so the log says whether the fix is what makes it fit
+    # bài kiểm: cuối trang là chỗ từng bị cắt. Cuộn tới cuối, nút cuối có nằm trong phần nhìn thấy không? Đo với vùng cuộn
+    # WinForms tự tính, rồi với Fit-Scroll, để nhật ký cho biết có phải bản sửa làm nó vừa không
+    $p = $pages[$W.page]
+    if ($p) {
+      $p.AutoScrollMinSize = New-Object Drawing.Size(0, 0); $p.PerformLayout()
+      $own = Last-Shown $p
+      Fit-Scroll $p
+      $fixed = Last-Shown $p
+      Write-Host "[window] page end without the fix: $own; with it: $fixed; content $(Page-Bottom $p), visible $($p.ClientSize.Height)"
+    }
     $f = [string]$env:AI_WORKER_WINDOW_SHOT
     if (-not $f) { return }
     try {
@@ -1224,11 +1279,19 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     $auto.Interval = 400
     $auto.add_Tick({
       $a = $W.auto
-      if ($W.page -ne $W.lastPage) { Write-Host "[window] $($W.page)"; $W.lastPage = $W.page }
+      if ($W.page -ne $W.lastPage) { Write-Host "[window] $($W.page)$(if ($W.page -eq 'lead') { " (codex found: $($W.codex))" })"; $W.lastPage = $W.page }
       # the install page: wait until the install and the ChatGPT sign-in are over, keep a picture of the page, then Close
       # trang cài: chờ phần cài và việc đăng nhập ChatGPT xong, giữ một ảnh của trang, rồi bấm Đóng
       if ($W.page -eq 'install') {
         if (-not $W.outcome -or $W.codexState -eq 'waiting') { return }
+        # "showLog": open the log first, so the page is surely taller than the window; measured and pictured on the next tick
+        # "showLog": mở nhật ký trước, để trang chắc chắn cao hơn cửa sổ; đo và chụp ở lần sau
+        # "shortPage": the page made shorter, so that it has to scroll even on the runner's small screen
+        # "shortPage": trang thấp lại, để phải cuộn kể cả trên màn hình nhỏ của máy chạy thử
+        if ($a.showLog -and -not $logBox.Visible) {
+          if ($a.shortPage) { $pInstall.Height = [int]($pInstall.Height * 0.6) }
+          $bLog.PerformClick(); return
+        }
         Save-Shot
         $btnNext.PerformClick()
         return
@@ -1276,6 +1339,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     # Phiên của tôi, đã tích ở trang trợ lý: mở lúc này, từ trang cuối, thay vì giữa lúc cài
     if ($W.outcome -eq 'ok' -and $W.officePage -and -not $env:AI_WORKER_NO_OPEN) { try { Start-Process $W.officePage } catch { } }
   })
+  if ($testScale -ne 1.0) { $form.Scale((New-Object Drawing.SizeF($testScale, $testScale))) }
   Update-View
   # the console window behind is not needed at all: hidden while the window is open; it comes back only when the window closes
   # without installing (the text questions or the console install go on in it)

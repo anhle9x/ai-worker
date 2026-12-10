@@ -119,7 +119,7 @@ function Run([string]$name, [hashtable]$opts) {
   }
   $envMap = @{
     AI_WORKER_LANG = $(if ($opts.NoLang) { $null } elseif ($opts.Lang) { $opts.Lang } else { 'en' }); AI_WORKER_WINDOW_AUTO = $opts.Window; AI_WORKER_ANSWERS_FILE = $answersFile
-    AI_WORKER_WINDOW_SHOT = $(if ($opts.Window) { Join-Path $env:RUNNER_TEMP "window-$name.png" } else { $null }); USERPROFILE = $userHome; APPDATA = "$userHome\AppData\Roaming"; LOCALAPPDATA = "$userHome\AppData\Local"; TEMP = "$userHome\Temp"; TMP = "$userHome\Temp"; Path = $path
+    AI_WORKER_WINDOW_SHOT = $(if ($opts.Window) { Join-Path $env:RUNNER_TEMP "window-$name.png" } else { $null }); AI_WORKER_WINDOW_SCALE = $opts.Scale; USERPROFILE = $userHome; APPDATA = "$userHome\AppData\Roaming"; LOCALAPPDATA = "$userHome\AppData\Local"; TEMP = "$userHome\Temp"; TMP = "$userHome\Temp"; Path = $path
   }
   $saved = @{}
   foreach ($k in $envMap.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $envMap[$k]) }
@@ -413,6 +413,20 @@ if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
   Check $k 'the sign-in goes to the window, with codex.exe from the release folder (not through the junction)' { param($k) $k.Out -match '@@codex-login .*\\releases\\[^\\]+\\bin\\codex\.exe' }
   Check $k 'the window signs in and waits for it before the Close page' { param($k) $k.Out -match '\[window\] codex login ok' -and $k.Out -match '\[window\] done ok' }
   Check $k 'nothing waits in a console' { param($k) $k.Out -notmatch 'Press any key|Open the browser to sign in now' }
+  Check $k 'the AI Lead page finds Codex in the release folder (no junction, not on PATH)' { param($k) $k.Out -match '\[window\] lead \(codex found: True\)' }
+  Check $k 'the end of the install page can be scrolled to' { param($k) $k.Out -match '\[window\] page end without the fix: .*; with it: fits' }
+}
+
+# 125%: at 150% the window is taller than the runner's 1024x768 screen and Windows cuts it, which would test nothing
+# 125%: ở 150% cửa sổ cao hơn màn hình 1024x768 của máy chạy thử và Windows cắt bớt, thành ra không kiểm được gì
+Write-Host '== W18b a 125% screen, the ChatGPT box and the log open, so the page is taller than the window: its end can still be scrolled to'
+$k = Run 'w18b' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Helpers = $true; CodexRelease = $true; Company = $true; Scale = '1.25'; Window = '{"lang": "vi", "lead": "claude", "name": "An", "showLog": true, "shortPage": true, "helpers": {"codex": true, "gemma": false, "gemini": false, "open": false}}' }
+if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
+  Write-Host "  SKIP  no desktop on this runner"
+} else {
+  Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
+  Check $k 'the page is taller than what shows, and scrolled to the end its last control shows whole' { param($k) $k.Out -match '\[window\] page end without the fix: .*; with it: fits .*; content (\d+), visible (\d+)' -and [int]$Matches[1] -gt [int]$Matches[2] }
+  Write-Host ("  " + (($k.Out -split "`n") | Where-Object { $_ -match '\[window\] page end' }))
 }
 
 Write-Host '== W13 no language given and no window (answers from a file): the language is asked in text first'

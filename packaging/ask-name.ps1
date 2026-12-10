@@ -152,6 +152,14 @@ function Find-Codex {
   foreach ($d in @((Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin'), (Join-Path $env:APPDATA 'npm'))) {
     foreach ($n in @('codex.exe', 'codex.cmd')) { if (Test-Path (Join-Path $d $n)) { return (Join-Path $d $n) } }
   }
+  # Codex\bin above is a junction to the release folder. Started from the .msi, Windows may refuse to go through it
+  # ("untrusted mount point"), so Codex looked "not installed" on the AI Lead page (seen 2026-12-10): the release folder itself
+  # Codex\bin ở trên là junction tới thư mục bản phát hành. Mở từ gói .msi, Windows có thể không cho đi qua nó
+  # ("untrusted mount point"), nên trang AI Lead ghi Codex "chưa cài" (gặp ngày 2026-12-10): tìm thẳng thư mục bản phát hành
+  $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+  $release = Get-ChildItem -Path (Join-Path $codexHome 'packages\standalone\releases') -Directory -ErrorAction SilentlyContinue |
+    Where-Object { Test-Path (Join-Path $_.FullName 'bin\codex.exe') } | Sort-Object LastWriteTime | Select-Object -Last 1
+  if ($release) { return (Join-Path $release.FullName 'bin\codex.exe') }
   return ''
 }
 function Codex-Email {
