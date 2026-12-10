@@ -496,7 +496,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   $W.texts.RemoveAt($W.texts.Count - 1)
   $bCodexLater = New-Button $codexRow 'Later' 'Để sau' # i18n-allow
   $geminiBox = New-Box $orange
-  $geminiText = New-Label $geminiBox 'Gemini is installed. The first time, sign in with your Google account: click the button, sign in in the window that opens, then close that window.' 'Gemini đã cài. Lần đầu cần đăng nhập tài khoản Google: bấm nút, đăng nhập trong cửa sổ mở ra, xong thì đóng cửa sổ đó.' -width 480 # i18n-allow
+  $geminiText = New-Label $geminiBox 'Gemini is installed. If you have not signed in yet, sign in with your Google account: click the button, sign in in the window that opens, then close that window.' 'Gemini đã cài. Nếu chưa đăng nhập tài khoản Google: bấm nút, đăng nhập trong cửa sổ mở ra, xong thì đóng cửa sổ đó.' -width 480 # i18n-allow
   $geminiRow = New-Row $geminiBox
   $bGemini = New-Button $geminiRow 'Sign in to Gemini' 'Đăng nhập Gemini' # i18n-allow
   $manualBox = New-Box ([Drawing.Color]::FromArgb(232, 240, 254))
@@ -942,7 +942,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
       'manual' { if ($value) { [void]$W.manual.Add($value); Add-ManualRow $value } }
       'note' { if ($value) { [void]$W.notes.Add($value) } }
       'codex-login' { $W.codexCmd = $value; Start-CodexLogin }
-      'gemini-login' { $W.geminiCmd = $value }
+      'gemini-login' { $W.geminiCmd = $value; if ($W.auto) { Write-Host '[window] gemini sign-in offered' } }
       'page' { $W.officePage = $value }
       'done' { Finish-Run $value }
       default { [void]$W.log.AppendLine($line) }

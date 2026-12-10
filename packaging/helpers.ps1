@@ -64,16 +64,25 @@ function Find([string]$name, [string[]]$folders) {
 }
 # Run the official installer in a separate PowerShell: an exit command in the installer does not close this file
 # Chạy bộ cài chính thức trong một PowerShell riêng: lệnh exit trong bộ cài không đóng file này
+# Its error lines are kept aside in $script:installerErrors, not shown: OpenAI's installer prints a red "Cannot find path" at a
+# last step this file finishes itself (Finish-CodexInstall). The caller shows them with Show-InstallerErrors only when the tool is still missing.
+# Các dòng lỗi của nó được giữ riêng trong $script:installerErrors, không hiện: bộ cài OpenAI in dòng đỏ "Cannot find path" ở
+# bước cuối mà file này tự làm nốt (Finish-CodexInstall). Nơi gọi chỉ hiện chúng bằng Show-InstallerErrors khi vẫn chưa có công cụ.
+$script:installerErrors = @()
 function Run-Installer([string]$url) {
   $tmpFile = Join-Path $env:TEMP ("ai-worker-" + [IO.Path]::GetRandomFileName() + '.ps1')
+  $errFile = "$tmpFile.err"
+  $script:installerErrors = @()
   try {
     Invoke-WebRequest -UseBasicParsing $url -OutFile $tmpFile
-    & powershell -NoProfile -ExecutionPolicy Bypass -File $tmpFile
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $tmpFile 2> $errFile
+    if (Test-Path $errFile) { $script:installerErrors = @(Get-Content $errFile | ForEach-Object { [string]$_ } | Where-Object { $_.Trim() }) }
   } catch {
     Say-Text "Error while downloading or running ${url} : $_" "Lỗi khi tải hoặc chạy ${url} : $_"
   }
-  Remove-Item $tmpFile -ErrorAction SilentlyContinue
+  Remove-Item $tmpFile, $errFile -ErrorAction SilentlyContinue
 }
+function Show-InstallerErrors { foreach ($l in $script:installerErrors) { Write-Host $l } }
 # The installer just added a folder to the user's PATH: read it again so it shows up in this window right away
 # Bộ cài vừa thêm thư mục vào PATH của người dùng: đọc lại để thấy ngay trong cửa sổ này
 function Reload-Path {
@@ -175,6 +184,7 @@ if ($wantCodex -and $codex) {
     }
   }
 } elseif ($wantCodex) {
+  Show-InstallerErrors
   Note-Text 'ChatGPT (Codex): could not install, skipped. Take a screenshot and send it to your admin.' 'ChatGPT (Codex): cài chưa được, bỏ qua. Chụp màn hình gửi người quản trị.' # i18n-allow
 }
 
@@ -236,6 +246,7 @@ if ($haveGemma) {
     $ollama = Find 'ollama' @((Join-Path $env:LOCALAPPDATA 'Programs\Ollama'))
   }
   if ($ollama -and -not (Ollama-Alive)) { Start-Process -WindowStyle Hidden $ollama 'serve' }
+  if (-not $ollama) { Show-InstallerErrors }
   for ($i = 0; $i -lt 30 -and -not (Ollama-Alive); $i++) { Start-Sleep -Seconds 2 }
   if (Ollama-Alive) {
     $have = (Invoke-RestMethod "$api/api/tags").models | Where-Object { $_.name -eq $gemma[0] }
@@ -266,15 +277,28 @@ foreach ($old in @('gemma4:e4b', 'gemma4:e2b')) {
 # ---- Gemini (Antigravity CLI): optional, personal Google account ----
 # ---- Gemini (Antigravity CLI): tuỳ chọn, tài khoản Google cá nhân ----
 $agyDirs = @((Join-Path $env:USERPROFILE '.local\bin'), (Join-Path $env:LOCALAPPDATA 'Programs\Antigravity\bin'))
-if (Find 'agy' $agyDirs) {
+# a .ps1 shim would open in Notepad from the window's button: its .cmd sibling runs instead
+# bản .ps1 bấm từ nút của cửa sổ sẽ mở bằng Notepad: dùng bản .cmd đi kèm
+function Find-Agy {
+  $a = Find 'agy' $agyDirs
+  if ($a -like '*.ps1') { $c = [IO.Path]::ChangeExtension($a, '.cmd'); if (Test-Path $c) { $a = $c } }
+  return $a
+}
+$agy = Find-Agy
+if ($agy) {
   Say-Text 'Gemini: installed (Antigravity CLI).' 'Gemini: đã cài (Antigravity CLI).'
+  # Installed before but maybe never signed in: when Gemini was ticked, the window still offers its sign-in button
+  # (whether agy is signed in is not checked: where it keeps the sign-in on Windows is not known for sure)
+  # Đã cài từ trước nhưng có thể chưa đăng nhập: có tích Gemini thì cửa sổ vẫn đưa nút đăng nhập
+  # (không kiểm agy đã đăng nhập chưa: chưa chắc nó giữ phiên đăng nhập ở đâu trên Windows)
+  if ($inWindow -and $env:AI_WORKER_GEMINI -eq 'y') { Write-Host "@@gemini-login $agy" }
 } else {
   $qGemini = (
     Say-Text -AsString 'Also install Gemini? Free, sign in with your own Google account, used only for web research. (type y = yes, Enter = no)' 'Cài thêm Gemini? Miễn phí, đăng nhập bằng tài khoản Google của bạn, chỉ dùng tra cứu web. (gõ y = có, Enter = không)')
   if (Chosen 'AI_WORKER_GEMINI' { (Ask $qGemini).Trim().ToLower() -eq 'y' }) {
     Run-Installer 'https://antigravity.google/cli/install.ps1'
     Reload-Path
-    $agy = Find 'agy' $agyDirs
+    $agy = Find-Agy
     if ($agy -and $inWindow) {
       # the first sign-in happens in agy's own screen: the window offers a button that opens it
       # lần đăng nhập đầu làm trong màn hình riêng của agy: cửa sổ có nút mở nó
@@ -283,6 +307,7 @@ if (Find 'agy' $agyDirs) {
     } elseif ($agy) {
       Say-Text 'Gemini: installed. First time: open PowerShell, type  agy  and sign in with your Google account, then press Ctrl+C to leave.' 'Gemini: đã cài. Lần đầu: mở PowerShell, gõ  agy  rồi đăng nhập tài khoản Google, xong nhấn Ctrl+C để thoát.'
     } else {
+      Show-InstallerErrors
       Note-Text 'Gemini: could not install, skipped.' 'Gemini: cài chưa được, bỏ qua.' # i18n-allow
     }
   } else {

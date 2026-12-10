@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.75.2 - 2026-12-10
+
+### Fixed
+- **Windows: the Gemini sign-in button shows when Gemini was already installed.** With Gemini ticked and the `agy` command already on the computer, the installer said "Gemini: installed" and offered no way to sign in, even when it had never been signed in. The last page now shows the **Sign in to Gemini** box in that case too ("If you have not signed in yet…"). Seen on a real Windows computer with 0.75.1.
+- **Windows: no red error lines from OpenAI's installer when Codex installs fine.** OpenAI's Codex installer can stop at its last step with a red "Cannot find path …\current\bin", a step AI Worker has finished itself since 0.74.5. Those lines no longer go to the log when Codex ends up ready; they still show when Codex, Ollama or Gemini could not be installed.
+
 ## 0.75.1 - 2026-12-10
 
 ### Fixed

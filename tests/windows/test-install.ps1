@@ -87,6 +87,12 @@ function Run([string]$name, [hashtable]$opts) {
     & $csc /nologo /target:exe "/out:$(Join-Path $relBin 'codex.exe')" $ccs | Out-Null
     if (-not (Test-Path (Join-Path $relBin 'codex.exe'))) { throw "could not build the fake codex.exe with $csc" }
   }
+  # Gemini installed before (agy in %USERPROFILE%\.local\bin), maybe never signed in
+  # Gemini đã cài từ trước (agy trong %USERPROFILE%\.local\bin), có thể chưa đăng nhập
+  if ($opts.Agy) {
+    New-Item -ItemType Directory -Force -Path "$userHome\.local\bin" | Out-Null
+    Set-Content -Encoding ascii -Path "$userHome\.local\bin\agy.cmd" -Value '@exit /b 0'
+  }
   if ($opts.FailInstall) { Set-Content -Path "$userHome\fail-install" -Value '' }
   if ($opts.DotClaudeEmail) { Set-Content -Encoding utf8 -Path "$userHome\.claude.json" -Value "{`"oauthAccount`": {`"emailAddress`": `"$($opts.DotClaudeEmail)`"}}" }
   if ($opts.HasUser) {
@@ -427,6 +433,17 @@ if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
   Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
   Check $k 'the page is taller than what shows, and scrolled to the end its last control shows whole' { param($k) $k.Out -match '\[window\] page end without the fix: .*; with it: fits .*; content (\d+), visible (\d+)' -and [int]$Matches[1] -gt [int]$Matches[2] }
   Write-Host ("  " + (($k.Out -split "`n") | Where-Object { $_ -match '\[window\] page end' }))
+}
+
+Write-Host '== W18c Gemini ticked and already installed: the window still offers its sign-in button'
+$k = Run 'w18c' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Helpers = $true; Agy = $true; Window = '{"lang": "en", "lead": "claude", "helpers": {"codex": false, "gemma": false, "gemini": true, "open": false}}' }
+if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
+  Write-Host "  SKIP  no desktop on this runner"
+} else {
+  Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
+  Check $k 'says Gemini is installed' { param($k) $k.Out -match 'Gemini: installed \(Antigravity CLI\)' }
+  Check $k 'the sign-in button gets agy.cmd' { param($k) $k.Out -match '@@gemini-login .*\\\.local\\bin\\agy\.cmd' }
+  Check $k 'the window shows the Gemini box and reaches the Close page' { param($k) $k.Out -match '\[window\] gemini sign-in offered' -and $k.Out -match '\[window\] done ok' }
 }
 
 Write-Host '== W13 no language given and no window (answers from a file): the language is asked in text first'
