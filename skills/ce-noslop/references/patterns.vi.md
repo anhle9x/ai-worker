@@ -40,7 +40,7 @@ V12. **Đuôi câu giải thích ý nghĩa.** "..., qua đó góp phần nâng c
 
 V27. **Mượn uy tín không tên.** "Các chuyên gia cho rằng", "nhiều nghiên cứu đã chỉ ra", "theo đánh giá chung", "được nhiều người tin dùng". Như quy tắc 4: nguồn có tên thì nêu tên và nó nói gì; không có thì bỏ phần dựa dẫm, nhận định không đứng được thì bỏ luôn. Không bịa nguồn. Câu không trích nguồn thì không phải dấu hiệu.
 
-V28. **Vòng vo thay cho "là" và "có".** "Được xem là", "được coi là", "đóng vai trò là", "mang trong mình", "tự hào là" khi câu chỉ muốn nói "là" hay "có". Như quy tắc 11. Giữ "được xem là" khi câu thật sự nói một ý kiến của ai đó và nguồn nêu người đó.
+V28. **Vòng vo thay cho "là" và "có".** "Được xem là", "được coi là", "đóng vai trò là", "mang trong mình", "tự hào là" khi câu chỉ muốn nói "là" hay "có". Như quy tắc 11. Giữ "được xem là" khi câu thật sự nói một ý kiến của ai đó và nguồn nêu người đó. Khi "được xem là" đang làm nhẹ một nhận định chưa chắc, đổi sang "là" sẽ thành khẳng định: giữ mức chắc chắn của nguồn (viết "có thể coi là", "nhiều khả năng là") thay vì đổi thẳng.
 - Trước: *Máy chủ này được xem là nơi lưu trữ bản sao lưu của toàn công ty.*
 - Sau: *Máy chủ này giữ bản sao lưu của toàn công ty.*
 
@@ -100,7 +100,7 @@ V25. **Giải thích lại điều người đọc đã biết.** Câu trả l�
 
 V26. **Rào đón về giới hạn hiểu biết.** "Tuy thông tin còn hạn chế, nhưng có thể...", "Theo hiểu biết của tôi...". Như quy tắc 40: nói rõ nguồn không cho biết điều gì, không đoán thay sự thật.
 
-V38. **Văn bản tự nói về mình.** "Bài viết dưới đây sẽ giới thiệu...", "Bảng sau đây so sánh...", "Nội dung được tổng hợp từ nhiều nguồn", "(khoảng 500 chữ)". Như quy tắc 8: nói về đối tượng, không nói về bài. Câu đó có dữ kiện thì giữ dữ kiện ("Bài viết dưới đây giới thiệu cách phòng IT sao lưu" thành "Phòng IT sao lưu như sau"). Giữ ghi chú nguồn mà người đọc cần tra, và lưu ý làm thay đổi việc người đọc phải làm.
+V38. **Văn bản tự nói về mình.** "Bài viết dưới đây sẽ giới thiệu...", "Bảng sau đây so sánh...", "Nội dung được tổng hợp từ nhiều nguồn", "(khoảng 500 chữ)". Như quy tắc 8: nói về đối tượng, không nói về bài. Câu đó có dữ kiện thì giữ dữ kiện và bỏ lời giới thiệu: "Bài viết dưới đây giới thiệu cách phòng IT sao lưu mới" thành câu mở thẳng vào cách sao lưu. Không phải dấu hiệu: câu nói phạm vi mà người đọc dùng ("Biên bản tóm tắt cuộc họp ngày 5/12 của phòng IT"), ghi chú nguồn mà người đọc cần tra, và lưu ý làm thay đổi việc người đọc phải làm.
 
 ## Ví dụ một đoạn
 

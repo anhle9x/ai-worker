@@ -115,6 +115,9 @@ function Signed-In-Email([string]$Status) {
       if ($j.loggedIn -eq $false -and -not $fromApp -and -not (Test-Path (Join-Path $env:LOCALAPPDATA 'Claude-Data'))) { return '' }
     } catch { }
   }
+  # No claude command and no Claude app: the .claude.json an uninstalled app left behind is not a sign-in
+  # Không có lệnh claude, cũng không có app Claude: file .claude.json app đã gỡ để lại không phải là đăng nhập
+  if (-not $Claude -and -not (Claude-App-Installed)) { return '' }
   try {
     $folder = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { $env:USERPROFILE }
     # Read with a regular expression, not ConvertFrom-Json: this file can be very large
@@ -230,6 +233,12 @@ if ($window) {
   if ($window.claude -and $window.claude -ne [string]$env:AI_WORKER_CLAUDE) {
     $Claude = $window.claude
     if ($CmdOut) { [IO.File]::WriteAllText($CmdOut, $Claude, (New-Object Text.UTF8Encoding $false)) }
+  }
+  # Claude installed while the window was open, and the window did not look for its claude.exe: look once more before the plugin step
+  # Claude được cài trong lúc cửa sổ mở mà cửa sổ chưa tìm claude.exe của nó: tìm thêm lần nữa trước bước cài plugin
+  if (-not $Claude -and $window.lead -eq 'claude') {
+    $Claude = Find-Claude
+    if ($Claude -and $CmdOut) { [IO.File]::WriteAllText($CmdOut, $Claude, (New-Object Text.UTF8Encoding $false)) }
   }
 } elseif ($env:AI_WORKER_ASK_LANG -eq '1') {
   Write-Host 'Language / Ngôn ngữ:  1) English   2) Tiếng Việt' # i18n-allow

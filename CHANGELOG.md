@@ -2,6 +2,13 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.74.5 - 2026-12-10
+
+### Fixed
+- **Windows: with the Claude app uninstalled, the AI Lead step no longer marks Claude Code "signed in".** 0.74.4 offered **Install Claude**, but the label next to Claude Code still read the email from the `.claude.json` the app left behind. Now that file counts only when a `claude` command or the Claude app is on the computer.
+- **Windows: after Install Claude, the installer adds AI Worker to Claude by itself.** Because of that wrong label, the window never looked for the `claude.exe` the new app downloads, so the setup fell back to asking you to paste two `/plugin` commands into the app. The window now looks for it, and the setup looks once more after the window closes.
+- **Windows: Codex no longer shows as "could not install" when it did install.** Started from the `.msi`, Windows can refuse to go through the folder links Codex uses ("untrusted mount point"), both in OpenAI's installer and in AI Worker's own last step, even though `codex` works in a new PowerShell window. AI Worker now uses `codex.exe` from the downloaded release folder during setup, and when Codex is already downloaded it finishes that install instead of running OpenAI's installer again. Seen on a real Windows computer: the setup said Codex could not be installed, then `codex --version` printed 0.175.0 in a new window.
+
 ## 0.74.4 - 2026-12-09
 
 ### Changed

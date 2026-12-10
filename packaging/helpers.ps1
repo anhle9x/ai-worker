@@ -97,18 +97,20 @@ function Finish-CodexInstall {
       New-Item -ItemType Directory -Force -Path (Split-Path -Parent $visible) | Out-Null
       cmd /d /c mklink /J "$visible" "$bin" | Out-Null
     }
-    $exe = Join-Path $visible 'codex.exe'
-    if (-not (Test-Path $exe)) { return '' }
     $userPath = [string][Environment]::GetEnvironmentVariable('Path', 'User')
     if (-not (($userPath -split ';') | Where-Object { $_.TrimEnd('\') -ieq $visible })) {
       [Environment]::SetEnvironmentVariable('Path', $(if ($userPath) { "$visible;$userPath" } else { $visible }), 'User')
     }
     Reload-Path
-    Say-Text 'Finished the Codex install that the OpenAI installer left half done.' 'Đã làm nốt phần cài Codex mà bộ cài OpenAI bỏ dở.'
-    return $exe
-  } catch {
-    return ''
-  }
+  } catch { }
+  # This setup uses codex.exe in the release folder itself, not through the junction: started from the .msi, Windows may refuse
+  # to go through a junction ("untrusted mount point", seen 2026-12-10), while a new PowerShell window goes through it fine.
+  # Bộ cài này dùng codex.exe trong chính thư mục bản phát hành, không đi qua junction: mở từ gói .msi, Windows có thể không cho
+  # đi qua junction ("untrusted mount point", gặp ngày 2026-12-10), trong khi cửa sổ PowerShell mới đi qua bình thường.
+  $exe = Join-Path $bin 'codex.exe'
+  if (-not (Test-Path $exe)) { return '' }
+  Say-Text 'Codex is ready (finished the steps the OpenAI installer left).' 'Codex đã sẵn sàng (đã làm nốt các bước bộ cài OpenAI để lại).'
+  return $exe
 }
 
 Write-Host ''
@@ -124,6 +126,11 @@ $wantCodex = $env:AI_WORKER_CODEX -ne 'n'
 if (-not $wantCodex) {
   Say-Text 'ChatGPT (Codex): not chosen, skipped.' 'ChatGPT (Codex): không chọn, bỏ qua.'
 } elseif (-not $codex) {
+  # Codex already downloaded (an earlier run, or OpenAI's installer stopped at its last step): finish it, without running the installer again
+  # Codex đã tải về (lần cài trước, hoặc bộ cài OpenAI dừng ở bước cuối): làm nốt, không chạy lại bộ cài
+  $codex = Finish-CodexInstall
+}
+if ($wantCodex -and -not $codex) {
   Say-Text 'Installing Codex CLI (ChatGPT, the official OpenAI installer)...' 'Cài Codex CLI (ChatGPT, bộ cài chính thức của OpenAI)...'
   # CODEX_NON_INTERACTIVE: the installer asks nothing (its questions all default to no), so it does not open Codex's own screen
   # in the middle of this setup; the sign-in below is done with codex login

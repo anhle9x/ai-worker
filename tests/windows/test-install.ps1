@@ -71,6 +71,17 @@ function Run([string]$name, [hashtable]$opts) {
     & $csc /nologo /target:exe "/out:$(Join-Path $exeDir 'claude.exe')" $cs | Out-Null
     if (-not (Test-Path (Join-Path $exeDir 'claude.exe'))) { throw "could not build the fake claude.exe with $csc" }
   }
+  # Codex already downloaded by OpenAI's installer, which stopped before making the folder on PATH (no junction, not on PATH)
+  # Codex đã được bộ cài OpenAI tải về nhưng dừng trước khi tạo thư mục trên PATH (chưa có junction, chưa có trong PATH)
+  if ($opts.CodexRelease) {
+    $relBin = "$userHome\.codex\packages\standalone\releases\0.175.0-x86_64-pc-windows-msvc\bin"
+    New-Item -ItemType Directory -Force -Path $relBin | Out-Null
+    $ccs = Join-Path $root "fake-codex-$name.cs"
+    Set-Content -Encoding ascii -Path $ccs -Value 'public static class P { public static int Main(string[] a) { if (a.Length >= 2 && a[0] == "login" && a[1] == "status") { return 1; } return 0; } }'
+    $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    & $csc /nologo /target:exe "/out:$(Join-Path $relBin 'codex.exe')" $ccs | Out-Null
+    if (-not (Test-Path (Join-Path $relBin 'codex.exe'))) { throw "could not build the fake codex.exe with $csc" }
+  }
   if ($opts.DotClaudeEmail) { Set-Content -Encoding utf8 -Path "$userHome\.claude.json" -Value "{`"oauthAccount`": {`"emailAddress`": `"$($opts.DotClaudeEmail)`"}}" }
   if ($opts.HasUser) {
     New-Item -ItemType Directory -Force -Path "$userHome\.local\share\ai-worker" | Out-Null
@@ -237,6 +248,7 @@ $k = Run 'w6f' @{ AppClaudeExe = 'gone'; DotClaudeEmail = 'lan@example.com'; Ans
 Check $k 'exit 1' { param($k) $k.ExitCode -eq 1 }
 Check $k 'tells the user to download Claude Desktop' { param($k) $k.Out -match 'Claude is not installed on this computer' }
 Check $k 'does not say it is signed in' { param($k) $k.Out -notmatch 'Claude is signed in' }
+Check $k 'lists Claude Code as not installed' { param($k) $k.Out -match 'Claude Code \(not installed\)' }
 
 Write-Host '== W6g the Claude app uninstalled then installed again: the new app- folder is newer than .dead, so the app counts'
 $k = Run 'w6g' @{ AppClaudeExe = 'again'; DotClaudeEmail = 'lan@example.com'; Company = $true; Answers = @('1', 'Lan') }
@@ -255,6 +267,14 @@ Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
 Check $k 'Codex is installed' { param($k) $k.Out -match 'ChatGPT \(Codex\): needs sign-in|ChatGPT \(Codex\): installed' }
 Check $k 'Gemma: offers one size or gives the reason' { param($k) $k.Out -match 'install version gemma4:|Gemma: not installed' }
 Check $k 'Gemini is not installed' { param($k) $k.Out -match 'Gemini: not installed' }
+
+Write-Host '== W8b Codex already downloaded, not on PATH: finished from the release folder, OpenAI installer not run again'
+$k = Run 'w8b' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Helpers = $true; CodexRelease = $true; Answers = @('1', 'n', 'n', '') }
+Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
+Check $k 'does not run the OpenAI installer' { param($k) $k.Out -notmatch 'Installing Codex CLI' }
+Check $k 'says Codex is ready' { param($k) $k.Out -match 'Codex is ready' }
+Check $k 'Codex counts as installed' { param($k) $k.Out -match 'ChatGPT \(Codex\): needs sign-in|ChatGPT \(Codex\): installed' -and $k.Out -notmatch 'could not install' }
+Check $k 'makes the folder on PATH' { param($k) Test-Path (Join-Path $k.Home 'AppData\Local\Programs\OpenAI\Codex\bin\codex.exe') }
 
 Write-Host '== W9 Vietnamese: AI_WORKER_LANG=vi shows Vietnamese and saves vi'
 $k = Run 'w9' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Lang = 'vi'; Answers = @('1') }
