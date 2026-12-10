@@ -2,6 +2,11 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.75.3 - 2026-12-10
+
+### Fixed
+- **Windows: Gemini is found where Antigravity's installer puts it.** On a real computer `agy` was in `%LOCALAPPDATA%\agy\bin`, a folder AI Worker did not look in; it was found only through PATH, which a window opened from the `.msi` may not have yet, so the AI Lead step could say Gemini was "not installed". Both the AI Lead step and the helpers step now look in that folder too.
+
 ## 0.75.2 - 2026-12-10
 
 ### Fixed

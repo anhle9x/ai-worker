@@ -276,7 +276,9 @@ foreach ($old in @('gemma4:e4b', 'gemma4:e2b')) {
 
 # ---- Gemini (Antigravity CLI): optional, personal Google account ----
 # ---- Gemini (Antigravity CLI): tuỳ chọn, tài khoản Google cá nhân ----
-$agyDirs = @((Join-Path $env:USERPROFILE '.local\bin'), (Join-Path $env:LOCALAPPDATA 'Programs\Antigravity\bin'))
+# %LOCALAPPDATA%\agy\bin: where Antigravity's installer put agy on a real computer (seen 2026-12-10)
+# %LOCALAPPDATA%\agy\bin: nơi bộ cài Antigravity đặt agy trên một máy thật (gặp ngày 2026-12-10)
+$agyDirs = @((Join-Path $env:USERPROFILE '.local\bin'), (Join-Path $env:LOCALAPPDATA 'agy\bin'), (Join-Path $env:LOCALAPPDATA 'Programs\Antigravity\bin'))
 # a .ps1 shim would open in Notepad from the window's button: its .cmd sibling runs instead
 # bản .ps1 bấm từ nút của cửa sổ sẽ mở bằng Notepad: dùng bản .cmd đi kèm
 function Find-Agy {

@@ -176,7 +176,9 @@ function Codex-Email {
 function Find-Agy {
   $c = Get-Command agy -ErrorAction SilentlyContinue
   if ($c) { return $c.Source }
-  foreach ($d in @((Join-Path $env:USERPROFILE '.local\bin'), (Join-Path $env:LOCALAPPDATA 'Programs\Antigravity\bin'))) {
+  # the same folders as helpers.ps1, %LOCALAPPDATA%\agy\bin included: the window may still have the PATH from before Gemini was installed
+  # cùng các thư mục như helpers.ps1, có %LOCALAPPDATA%\agy\bin: cửa sổ có thể còn giữ PATH từ trước khi cài Gemini
+  foreach ($d in @((Join-Path $env:USERPROFILE '.local\bin'), (Join-Path $env:LOCALAPPDATA 'agy\bin'), (Join-Path $env:LOCALAPPDATA 'Programs\Antigravity\bin'))) {
     foreach ($n in @('agy.exe', 'agy.cmd')) { if (Test-Path (Join-Path $d $n)) { return (Join-Path $d $n) } }
   }
   return ''

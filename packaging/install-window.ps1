@@ -1279,7 +1279,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     $auto.Interval = 400
     $auto.add_Tick({
       $a = $W.auto
-      if ($W.page -ne $W.lastPage) { Write-Host "[window] $($W.page)$(if ($W.page -eq 'lead') { " (codex found: $($W.codex))" })"; $W.lastPage = $W.page }
+      if ($W.page -ne $W.lastPage) { Write-Host "[window] $($W.page)$(if ($W.page -eq 'lead') { " (codex found: $($W.codex)) (gemini found: $($W.agy))" })"; $W.lastPage = $W.page }
       # the install page: wait until the install and the ChatGPT sign-in are over, keep a picture of the page, then Close
       # trang cài: chờ phần cài và việc đăng nhập ChatGPT xong, giữ một ảnh của trang, rồi bấm Đóng
       if ($W.page -eq 'install') {
