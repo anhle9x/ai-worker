@@ -17,6 +17,7 @@ New-Item -ItemType Directory -Force -Path $fake | Out-Null
 Set-Content -Encoding ascii -Path (Join-Path $fake 'claude.cmd') -Value @'
 @echo off
 echo [claude] %*>> "%USERPROFILE%\commands.log"
+if "%1 %2"=="plugin install" if exist "%USERPROFILE%\fail-install" exit /b 1
 if not "%1 %2"=="auth status" exit /b 0
 if exist "%USERPROFILE%\login.json" (
   type "%USERPROFILE%\login.json"
@@ -33,6 +34,10 @@ function Run([string]$name, [hashtable]$opts) {
   #       HasUser (user.json có trước), Helpers (bool), Lang (en hoặc vi, mặc định en). Các lần 'nhấn phím' của cmd lấy Enter từ stdin.
   #       NoLang (no AI_WORKER_LANG: the installer asks it), Window (JSON for AI_WORKER_WINDOW_AUTO: the window opens and clicks through by itself).
   #       NoLang (không có AI_WORKER_LANG: bộ cài tự hỏi), Window (JSON cho AI_WORKER_WINDOW_AUTO: cửa sổ mở ra và tự bấm qua các trang).
+  #       FailInstall (the fake claude fails "plugin install"). With Window, the window keeps a picture of its last page in
+  #       $env:RUNNER_TEMP\window-<case>.png (kept by the workflow).
+  #       FailInstall (lệnh claude giả báo lỗi ở "plugin install"). Có Window thì cửa sổ giữ ảnh trang cuối ở
+  #       $env:RUNNER_TEMP\window-<tình huống>.png (workflow giữ lại).
   $userHome = Join-Path $root $name
   New-Item -ItemType Directory -Force -Path $userHome, "$userHome\AppData\Roaming", "$userHome\AppData\Local", "$userHome\Temp" | Out-Null
   $folder = Join-Path $root "package-$name"
@@ -82,6 +87,7 @@ function Run([string]$name, [hashtable]$opts) {
     & $csc /nologo /target:exe "/out:$(Join-Path $relBin 'codex.exe')" $ccs | Out-Null
     if (-not (Test-Path (Join-Path $relBin 'codex.exe'))) { throw "could not build the fake codex.exe with $csc" }
   }
+  if ($opts.FailInstall) { Set-Content -Path "$userHome\fail-install" -Value '' }
   if ($opts.DotClaudeEmail) { Set-Content -Encoding utf8 -Path "$userHome\.claude.json" -Value "{`"oauthAccount`": {`"emailAddress`": `"$($opts.DotClaudeEmail)`"}}" }
   if ($opts.HasUser) {
     New-Item -ItemType Directory -Force -Path "$userHome\.local\share\ai-worker" | Out-Null
@@ -112,7 +118,8 @@ function Run([string]$name, [hashtable]$opts) {
     $path = "$wingetDir;$path"
   }
   $envMap = @{
-    AI_WORKER_LANG = $(if ($opts.NoLang) { $null } elseif ($opts.Lang) { $opts.Lang } else { 'en' }); AI_WORKER_WINDOW_AUTO = $opts.Window; AI_WORKER_ANSWERS_FILE = $answersFile; USERPROFILE = $userHome; APPDATA = "$userHome\AppData\Roaming"; LOCALAPPDATA = "$userHome\AppData\Local"; TEMP = "$userHome\Temp"; TMP = "$userHome\Temp"; Path = $path
+    AI_WORKER_LANG = $(if ($opts.NoLang) { $null } elseif ($opts.Lang) { $opts.Lang } else { 'en' }); AI_WORKER_WINDOW_AUTO = $opts.Window; AI_WORKER_ANSWERS_FILE = $answersFile
+    AI_WORKER_WINDOW_SHOT = $(if ($opts.Window) { Join-Path $env:RUNNER_TEMP "window-$name.png" } else { $null }); USERPROFILE = $userHome; APPDATA = "$userHome\AppData\Roaming"; LOCALAPPDATA = "$userHome\AppData\Local"; TEMP = "$userHome\Temp"; TMP = "$userHome\Temp"; Path = $path
   }
   $saved = @{}
   foreach ($k in $envMap.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $envMap[$k]) }
@@ -341,6 +348,8 @@ if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
   Check $k 'saves the name typed, the detected email, vi and the Lead' { param($k) $u = $k.User | ConvertFrom-Json; $u.name -eq 'Nguyễn Văn An' -and $u.account -eq 'lan@example.com' -and $u.language -eq 'vi' -and $u.lead -eq 'claude' } # i18n-allow
   Check $k 'the rest of the install speaks Vietnamese' { param($k) $k.Out -match 'Claude đã đăng nhập: lan@example.com' } # i18n-allow
   Check $k 'calls plugin install' { param($k) $k.Cmds -match 'plugin install ai-worker@ai-worker' }
+  Check $k 'installs inside the window: steps, done, and the Close page' { param($k) $k.Out -match '@@steps copy plugin' -and $k.Out -match '@@done ok' -and $k.Out -match '\[window\] done ok' -and $k.Out -match '\[window\] install' }
+  Check $k 'nothing waits in a console' { param($k) $k.Out -notmatch 'Press any key|Nhấn phím bất kỳ|Command copied' } # i18n-allow
 }
 
 Write-Host '== W14 the installer window with the helpers page: all helpers unticked, and nothing is asked in text afterwards'
@@ -354,6 +363,8 @@ if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
   Check $k 'skips Codex' { param($k) $k.Out -match 'ChatGPT \(Codex\): not chosen' }
   Check $k 'skips Gemma' { param($k) $k.Out -match 'Gemma: skipped|Gemma: not installed|Gemma: .* is already there' }
   Check $k 'skips Gemini' { param($k) $k.Out -match 'Gemini: not installed|Gemini: installed' }
+  Check $k 'runs the helpers as a step of the window, which ends on its Close page' { param($k) $k.Out -match '@@step helpers' -and $k.Out -match '\[window\] done ok' }
+  Check $k 'nothing waits in a console' { param($k) $k.Out -notmatch 'Press any key|Command copied' }
 }
 
 Write-Host '== W15 the installer window, no Claude at all: Install Claude runs winget from the window, no [Y/n] question in the console'
@@ -366,6 +377,42 @@ if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
   Check $k 'winget installs Anthropic.Claude' { param($k) (Get-Content -Raw -ErrorAction SilentlyContinue (Join-Path $root 'winget-w15\args.txt')) -match 'install --id Anthropic\.Claude' }
   Check $k 'no winget question in the console' { param($k) $k.Out -notmatch '\[Y/n\]|out of answers' }
   Check $k 'reads the download percent from winget' { param($k) $k.Out -match '\[window\] winget exit 0, progress 50' }
+}
+
+# The window, then the install inside it: what used to wait in the black console window now shows on the window's install page
+# Cửa sổ, rồi phần cài bên trong nó: những gì trước đây chờ trong cửa sổ dòng lệnh đen nay hiện ở trang cài của cửa sổ
+Write-Host '== W16 the window, Claude app but no claude command: the two /plugin commands show in the window, nothing is copied or waited for in a console'
+$k = Run 'w16' @{ HasApp = $true; Window = '{"lang": "en", "lead": "claude"}' }
+if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
+  Write-Host "  SKIP  no desktop on this runner"
+} else {
+  Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
+  Check $k 'shows the two commands in the window' { param($k) $k.Out -match '@@manual /plugin marketplace add .*claude-plugins-ai-worker' -and $k.Out -match '@@manual /plugin install ai-worker@ai-worker' }
+  Check $k 'ends on the page for the manual step' { param($k) $k.Out -match '@@done manual' -and $k.Out -match '\[window\] done manual' }
+  Check $k 'nothing waits in a console' { param($k) $k.Out -notmatch 'Command copied|Press any key|press any key' }
+  Check $k 'copied the plugin into the user folder' { param($k) Test-Path (Join-Path $k.Home 'claude-plugins-ai-worker\ai-worker\.claude-plugin\plugin.json') }
+  Check $k 'keeps a picture of the last page' { param($k) Test-Path (Join-Path $env:RUNNER_TEMP 'window-w16.png') }
+}
+
+Write-Host '== W17 the window, the plugin install fails: the window shows the error page with the log, the exit code says it failed'
+$k = Run 'w17' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; FailInstall = $true; Window = '{"lang": "en", "lead": "claude"}' }
+if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
+  Write-Host "  SKIP  no desktop on this runner"
+} else {
+  Check $k 'exit 1' { param($k) $k.ExitCode -eq 1 }
+  Check $k 'the plugin step fails and the window says so' { param($k) $k.Out -match '@@step plugin' -and $k.Out -match '@@done fail' -and $k.Out -match '\[window\] done fail' }
+  Check $k 'no pause in a console' { param($k) $k.Out -notmatch 'Press any key' }
+}
+
+Write-Host '== W18 the window with Codex downloaded but not signed in: the window runs codex login itself, from the release folder'
+$k = Run 'w18' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Helpers = $true; CodexRelease = $true; Window = '{"lang": "en", "lead": "claude", "helpers": {"codex": true, "gemma": false, "gemini": false, "open": false}}' }
+if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
+  Write-Host "  SKIP  no desktop on this runner"
+} else {
+  Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
+  Check $k 'the sign-in goes to the window, with codex.exe from the release folder (not through the junction)' { param($k) $k.Out -match '@@codex-login .*\\releases\\[^\\]+\\bin\\codex\.exe' }
+  Check $k 'the window signs in and waits for it before the Close page' { param($k) $k.Out -match '\[window\] codex login ok' -and $k.Out -match '\[window\] done ok' }
+  Check $k 'nothing waits in a console' { param($k) $k.Out -notmatch 'Press any key|Open the browser to sign in now' }
 }
 
 Write-Host '== W13 no language given and no window (answers from a file): the language is asked in text first'

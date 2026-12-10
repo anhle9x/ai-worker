@@ -40,6 +40,12 @@ $company = ''
 if (Test-Path $companyFile) { $company = [IO.File]::ReadAllText($companyFile) }
 $board = $company -match '"webhook"\s*:\s*"https?://'
 $notes = @()
+# Run by the installer window (AI_WORKER_STEPS=1): @@step lines for its progress page, the notes as @@note, and the My sessions page
+# as @@page, which the window opens when it is closed, instead of here in the middle of the install
+# Cửa sổ cài chạy (AI_WORKER_STEPS=1): dòng @@step cho trang tiến trình, các ghi chú thành @@note, và trang Phiên của tôi thành @@page,
+# để cửa sổ mở khi người dùng đóng nó, thay vì mở ở đây giữa lúc cài
+$inWindow = $env:AI_WORKER_STEPS -eq '1'
+function Step([string]$id) { if ($inWindow) { Write-Host "@@step $id" } }
 
 function Find-Codex {
   $c = Get-Command codex -ErrorAction SilentlyContinue
@@ -83,10 +89,12 @@ Write-Host ''
 # AI Worker cho Codex hay Cursor làm Lead: hook và skill; mọi công cụ nối lên bảng đi trong một lần chạy, vì bộ nối gỡ hook khỏi
 # công cụ không có trong danh sách
 if ($lead -ne 'claude') {
+  Step 'lead'
   if (-not (Connect (@($lead) + $others) $true)) {
     $notes += (Say-Text -AsString "AI Worker for $leadName was not fully set up; see the lines above." "AI Worker cho $leadName chưa cài trọn; xem các dòng ở trên.") # i18n-allow
   }
 } elseif ($others.Count) {
+  Step 'board'
   [void](Connect $others $false)
 }
 $shown = @()
@@ -101,6 +109,7 @@ if ($board -and (($lead -eq 'codex') -or ($others -contains 'codex'))) {
 $devTools = $env:AI_WORKER_DEVTOOLS -ne 'n' -and $company -notmatch '"devTools"\s*:\s*false'
 $deps = Join-Path $PSScriptRoot 'install-deps.ps1'
 if ($devTools -and (Test-Path $deps)) {
+  Step 'devtools'
   # an empty value is left out: PowerShell 5 drops an empty argument, and the parameter before it is then missing its value
   # giá trị rỗng thì bỏ ra: PowerShell 5 bỏ mất tham số rỗng, và tham số đứng trước nó thiếu giá trị
   $depsArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $deps, '-Plugin', $pluginDir, '-Lead', $lead)
@@ -127,8 +136,9 @@ if ($lead -eq 'claude') {
 } else {
   Say-Text "  + Skills installed, such as /qa-test, /draw-flow. Type / in $leadName to see them all." "  + Bộ skill đã cài, như /qa-test, /draw-flow. Gõ / trong $leadName để xem hết."
 }
-foreach ($n in $notes) { Write-Host "  ! $n" }
+foreach ($n in $notes) { Write-Host "  ! $n"; if ($inWindow) { Write-Host "@@note $n" } }
 if ($lead -eq 'cursor') { Say-Text '  ! Sign in to Cursor when you open it the first time' '  ! Đăng nhập Cursor khi mở lần đầu' } # i18n-allow
+if ($lead -eq 'cursor' -and $inWindow) { Write-Host ('@@note ' + (Say-Text -AsString 'Sign in to Cursor when you open it the first time.' 'Đăng nhập Cursor khi mở lần đầu.')) } # i18n-allow
 Write-Host ''
 if ($lead -eq 'claude') {
   Say-Text 'Open Claude Code and type /me to see your sessions. If it is already open, type /reload-plugins first.' 'Mở Claude Code, gõ /me để xem các phiên của bạn. Nếu đang mở sẵn thì gõ /reload-plugins trước.'
@@ -146,7 +156,9 @@ if ($env:AI_WORKER_PLUGIN_IN -eq '1' -and -not $env:AI_WORKER_SKIP_HELPERS) {
   }
   if (-not (Test-Path (Join-Path $web 'config.js'))) { Copy-Item -ErrorAction SilentlyContinue (Join-Path $pluginDir 'web\config.js') $web }
   $page = Join-Path $web 'index.html'
-  if ((Test-Path $page) -and -not $env:AI_WORKER_NO_OPEN) {
+  if ((Test-Path $page) -and $inWindow) {
+    if ($env:AI_WORKER_OPEN_PAGE -ne 'n') { Write-Host "@@page $page" }
+  } elseif ((Test-Path $page) -and -not $env:AI_WORKER_NO_OPEN) {
     # chosen in the installer window (AI_WORKER_OPEN_PAGE = y or n), else asked here
     # đã chọn trong cửa sổ cài (AI_WORKER_OPEN_PAGE = y hoặc n), không thì hỏi ở đây
     $open = [string]$env:AI_WORKER_OPEN_PAGE

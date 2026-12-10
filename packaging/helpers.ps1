@@ -30,6 +30,14 @@ function Ask([string]$question) {
   return [string](Read-Host $question)
 }
 $dataDir = Join-Path $env:USERPROFILE '.local\share\ai-worker'
+# Run by the installer window (AI_WORKER_STEPS=1): nothing waits here; the sign-ins are @@ lines the window shows with its own buttons
+# Cửa sổ cài chạy (AI_WORKER_STEPS=1): ở đây không chờ gì; việc đăng nhập là các dòng @@ để cửa sổ hiện kèm nút của nó
+$inWindow = $env:AI_WORKER_STEPS -eq '1'
+# A line the person must see: a note on the window's last page, or printed as it is
+# Dòng người dùng phải thấy: ghi chú ở trang cuối của cửa sổ, hoặc in ra như thường
+function Note-Text([string]$En, [string]$Vi) {
+  if ($inWindow) { Write-Host ('@@note ' + (Say-Text -AsString $En $Vi)) } else { Say-Text $En $Vi }
+}
 New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
 
 function Ask-Yes([string]$question) {
@@ -151,7 +159,13 @@ if ($wantCodex -and $codex) {
     Say-Text 'ChatGPT (Codex): needs sign-in with your team''s ChatGPT account (ask your admin if you do not have one).' 'ChatGPT (Codex): cần đăng nhập bằng tài khoản ChatGPT của nhóm (hỏi người quản trị nếu chưa có).'
     $qLogin = (
       Say-Text -AsString 'Open the browser to sign in now?' 'Mở trình duyệt để đăng nhập ngay?')
-    if (Chosen 'AI_WORKER_CODEX_LOGIN' { Ask-Yes $qLogin }) {
+    if ($inWindow -and (Chosen 'AI_WORKER_CODEX_LOGIN' { $true })) {
+      # the window runs "codex login" itself, hidden, and shows that it waits for the browser, with a button to open the page again;
+      # it gets the very codex.exe found here (from the release folder, never through the junction)
+      # cửa sổ tự chạy "codex login", ẩn, và báo đang chờ trình duyệt, kèm nút mở lại trang; nó nhận đúng codex.exe tìm được ở đây
+      # (trong thư mục bản phát hành, không đi qua junction)
+      Write-Host "@@codex-login $codex"
+    } elseif (Chosen 'AI_WORKER_CODEX_LOGIN' { Ask-Yes $qLogin }) {
       & $codex login
       if ($LASTEXITCODE -ne 0) {
         Say-Text 'Codex sign-in not finished. Later, open PowerShell and type: codex login' 'Đăng nhập Codex chưa xong. Sau này mở PowerShell gõ: codex login'
@@ -161,7 +175,7 @@ if ($wantCodex -and $codex) {
     }
   }
 } elseif ($wantCodex) {
-  Say-Text 'ChatGPT (Codex): could not install, skipped. Take a screenshot and send it to your admin.' 'ChatGPT (Codex): cài chưa được, bỏ qua. Chụp màn hình gửi người quản trị.'
+  Note-Text 'ChatGPT (Codex): could not install, skipped. Take a screenshot and send it to your admin.' 'ChatGPT (Codex): cài chưa được, bỏ qua. Chụp màn hình gửi người quản trị.' # i18n-allow
 }
 
 # ---- Gemma (Ollama): gemma4:26b on a computer strong enough, else none here (the plugin asks a Gemma server when one is set) ----
@@ -236,7 +250,7 @@ if ($haveGemma) {
       Say-Text "Gemma: downloading $($gemma[0]) in the background (about $($gemma[1]) GB). When it finishes, reopen Claude and the Gemma desk appears." "Gemma: đang tải ngầm $($gemma[0]) (khoảng $($gemma[1]) GB). Tải xong, mở lại Claude là bàn Gemma hiện."
     }
   } else {
-    Say-Text 'Gemma: Ollama could not start, so the model was not downloaded. Take a screenshot and send it to your admin.' 'Gemma: Ollama chưa chạy được, chưa tải mô hình. Chụp màn hình gửi người quản trị.'
+    Note-Text 'Gemma: Ollama could not start, so the model was not downloaded. Take a screenshot and send it to your admin.' 'Gemma: Ollama chưa chạy được, chưa tải mô hình. Chụp màn hình gửi người quản trị.' # i18n-allow
   }
 } else {
   Say-Text 'Gemma: skipped.' 'Gemma: bỏ qua.'
@@ -260,10 +274,16 @@ if (Find 'agy' $agyDirs) {
   if (Chosen 'AI_WORKER_GEMINI' { (Ask $qGemini).Trim().ToLower() -eq 'y' }) {
     Run-Installer 'https://antigravity.google/cli/install.ps1'
     Reload-Path
-    if (Find 'agy' $agyDirs) {
+    $agy = Find 'agy' $agyDirs
+    if ($agy -and $inWindow) {
+      # the first sign-in happens in agy's own screen: the window offers a button that opens it
+      # lần đăng nhập đầu làm trong màn hình riêng của agy: cửa sổ có nút mở nó
+      Say-Text 'Gemini: installed. Sign in with your Google account the first time you open it.' 'Gemini: đã cài. Đăng nhập tài khoản Google lần đầu mở nó.'
+      Write-Host "@@gemini-login $agy"
+    } elseif ($agy) {
       Say-Text 'Gemini: installed. First time: open PowerShell, type  agy  and sign in with your Google account, then press Ctrl+C to leave.' 'Gemini: đã cài. Lần đầu: mở PowerShell, gõ  agy  rồi đăng nhập tài khoản Google, xong nhấn Ctrl+C để thoát.'
     } else {
-      Say-Text 'Gemini: could not install, skipped.' 'Gemini: cài chưa được, bỏ qua.'
+      Note-Text 'Gemini: could not install, skipped.' 'Gemini: cài chưa được, bỏ qua.' # i18n-allow
     }
   } else {
     Say-Text 'Gemini: not installed (the Gemini desk will be hidden).' 'Gemini: không cài (bàn Gemini sẽ ẩn).'

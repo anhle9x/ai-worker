@@ -1,5 +1,5 @@
-# The remote-support part of "Finish AI Worker setup" (setup.cmd calls it): set up AI Worker Viewer, so an admin of the team can help on this computer.
-# Phần hỗ trợ từ xa của "Finish AI Worker setup" (setup.cmd gọi): cài AI Worker Viewer, để quản trị của nhóm hỗ trợ được trên máy này.
+# The remote-support part of "Finish AI Worker setup" (INSTALL-Windows.bat calls it as its last step, with the paths setup.cmd gives): set up AI Worker Viewer, so an admin of the team can help on this computer.
+# Phần hỗ trợ từ xa của "Finish AI Worker setup" (INSTALL-Windows.bat gọi làm bước cuối, với các đường dẫn setup.cmd đưa): cài AI Worker Viewer, để quản trị của nhóm hỗ trợ được trên máy này.
 # The Viewer runs as a Windows service, so this step asks for the computer's admin rights once (the Windows prompt). Saying No skips only this step:
 # Viewer chạy như một dịch vụ Windows, nên bước này hỏi quyền quản trị máy một lần (hộp hỏi của Windows). Chọn No thì chỉ bỏ qua bước này:
 # the plugin is already set up, and "Finish AI Worker setup" in the Start menu runs the step again.
@@ -14,6 +14,9 @@ $ErrorActionPreference = 'Stop'
 $lang = $env:AI_WORKER_LANG
 if (-not $lang) { $lang = [System.Globalization.CultureInfo]::CurrentCulture.TwoLetterISOLanguageName }
 function Say([string]$en, [string]$vi) { if ($lang -like 'vi*') { Write-Host $vi } else { Write-Host $en } }
+# A line the person must see: in the installer window (AI_WORKER_STEPS=1) a note on its last page, else printed as it is
+# Dòng người dùng phải thấy: trong cửa sổ cài (AI_WORKER_STEPS=1) là một ghi chú ở trang cuối, không thì in ra như thường
+function Note([string]$en, [string]$vi) { if ($env:AI_WORKER_STEPS -eq '1') { Write-Host '@@note' -NoNewline; Write-Host ' ' -NoNewline }; Say $en $vi }
 # from a 32-bit program (the .msi starts the setup that way) ProgramFiles is "Program Files (x86)"; the Viewer is in the 64-bit one
 # từ một chương trình 32-bit (.msi mở bước cài theo cách đó) ProgramFiles là "Program Files (x86)"; Viewer nằm ở thư mục 64-bit
 $programFiles = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
@@ -81,7 +84,7 @@ try {
   try {
     $p = Start-Process -FilePath $shell -ArgumentList $arguments -Verb RunAs -WindowStyle Hidden -Wait -PassThru
   } catch {
-    Say 'Remote support was skipped (no admin rights given). To set it up later: Start menu > Finish AI Worker setup.' 'Đã bỏ qua phần hỗ trợ từ xa (chưa cấp quyền quản trị). Muốn cài sau: menu Start > Finish AI Worker setup.' # i18n-allow
+    Note 'Remote support was skipped (no admin rights given). To set it up later: Start menu > Finish AI Worker setup.' 'Đã bỏ qua phần hỗ trợ từ xa (chưa cấp quyền quản trị). Muốn cài sau: menu Start > Finish AI Worker setup.' # i18n-allow
     exit 2
   }
   if ($p.ExitCode -ne 0) {
@@ -92,6 +95,6 @@ try {
   Say 'Remote support is set up.' 'Đã cài xong phần hỗ trợ từ xa.' # i18n-allow
   exit 0
 } catch {
-  Say "Could not set up remote support: $($_.Exception.Message). The plugin itself is set up. Take a screenshot of this window and send it to your admin." "Không cài được phần hỗ trợ từ xa: $($_.Exception.Message). Plugin thì đã cài xong. Chụp màn hình cửa sổ này gửi người quản trị." # i18n-allow
+  Note "Could not set up remote support: $($_.Exception.Message). The plugin itself is set up. Take a screenshot of this window and send it to your admin." "Không cài được phần hỗ trợ từ xa: $($_.Exception.Message). Plugin thì đã cài xong. Chụp màn hình cửa sổ này gửi người quản trị." # i18n-allow
   exit 1
 }

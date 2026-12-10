@@ -2,6 +2,17 @@
 chcp 65001 >nul
 :: Install AI Worker on Windows: for Claude Code, Codex or Cursor as the AI Lead. Double-click this file to run it.
 :: Cài AI Worker trên Windows: cho Claude Code, Codex hoặc Cursor làm AI Lead. Bấm đúp file này để chạy.
+:: AI_WORKER_STEPS=1: the installer window (install-window.ps1) runs this file again, hidden, for the install itself: it asks
+:: nothing, never waits for a key, and prints @@ lines (@@steps, @@step, @@manual, @@note, @@done ok|manual|fail) that the window
+:: turns into its progress page, as the Mac installer app does with install-steps.sh.
+:: AI_WORKER_STEPS=1: cửa sổ cài (install-window.ps1) chạy lại file này, ẩn, cho phần cài thật: không hỏi gì, không bao giờ chờ
+:: phím, và in các dòng @@ (@@steps, @@step, @@manual, @@note, @@done ok|manual|fail) để cửa sổ dựng trang tiến trình, như app cài
+:: trên Mac làm với install-steps.sh.
+:: AI_WORKER_HIDDEN=1: started with no console (AIWorkerSetup.exe of the .msi): nothing may wait for a key; when the window
+:: cannot open, exit 8 so the caller opens this setup again in a console window.
+:: AI_WORKER_HIDDEN=1: chạy không có cửa sổ dòng lệnh (AIWorkerSetup.exe của gói .msi): không chỗ nào được chờ phím; khi không
+:: mở được cửa sổ cài thì thoát với mã 8 để nơi gọi mở lại bước cài trong một cửa sổ dòng lệnh.
+set "AI_WORKER_BAT=%~f0"
 cd /d "%~dp0"
 :: The helper files and the plugin sit in setup\, so only the installers show at the top of the zip
 :: File phụ và plugin nằm trong setup\, để ngoài cùng của zip chỉ còn các file cài
@@ -19,16 +30,20 @@ if /i "%AI_WORKER_LANG:~0,2%"=="vi" (set "AI_WORKER_LANG=vi") else (set "AI_WORK
 :lang_done
 if not exist "ai-worker\" (
   call :say "Cannot find the ai-worker folder in the setup folder: unzip the whole zip file and run again." "Không thấy thư mục ai-worker trong thư mục setup: giải nén cả file zip rồi chạy lại."
-  pause
+  call :fail
   exit /b 1
 )
 if not exist "%CD%\lang.ps1" (
   call :say "lang.ps1 is missing in the setup folder: unzip the whole zip file and run again." "Thiếu lang.ps1 trong thư mục setup: giải nén cả file zip rồi chạy lại."
-  pause
+  call :fail
   exit /b 1
 )
 
 set "INSTALL_DIR=%USERPROFILE%\claude-plugins-ai-worker"
+set "USER_FILE=%USERPROFILE%\.local\share\ai-worker\user.json"
+:: Run by the installer window for the install itself: what the window chose comes in the environment
+:: Cửa sổ cài chạy cho phần cài thật: những gì cửa sổ đã chọn đến qua biến môi trường
+if "%AI_WORKER_STEPS%"=="1" goto :steps
 
 call :say "== Installing AI Worker ==" "== Cài AI Worker =="
 :: The claude command: installed on its own, or maybe bundled with the Claude Desktop app; if missing, install with commands typed in the app
@@ -54,7 +69,6 @@ if not defined CLAUDE if defined HAS_APP for /f "delims=" %%F in ('dir /s /b /o:
 :: và bản AppData riêng của app MSIX, phòng khi app sau này ghi vào đó
 if not defined CLAUDE if defined HAS_APP for /d %%D in ("%LOCALAPPDATA%\Packages\Claude_*") do for /f "delims=" %%F in ('dir /s /b /o:d "%%D\LocalCache\Roaming\Claude\claude-code\claude.exe" 2^>nul') do set "CLAUDE=%%F"
 
-set "USER_FILE=%USERPROFILE%\.local\share\ai-worker\user.json"
 :: The AI Lead, the sign-in (open the Claude app so the user signs in) and the display name: asked in PowerShell
 :: AI Lead, đăng nhập (mở app Claude cho nhân viên tự đăng nhập) và tên hiển thị: hỏi trong PowerShell
 set "AI_WORKER_CLAUDE=%CLAUDE%"
@@ -77,6 +91,14 @@ set "AI_WORKER_ASK_LANG="
 :: The installer window was closed before its last page: stop here, nothing is installed
 :: Cửa sổ cài bị đóng trước trang cuối: dừng ở đây, chưa cài gì
 if "%PS_ERR%"=="5" exit /b 1
+:: The install ran inside the window (6 done, 7 failed): nothing is left to do here, and no key to wait for
+:: Việc cài đã chạy trong cửa sổ (6 xong, 7 lỗi): ở đây không còn gì để làm, cũng không chờ phím
+if "%PS_ERR%"=="6" exit /b 0
+if "%PS_ERR%"=="7" exit /b 1
+:: No console and no window (8), or anything else that would ask in this hidden console: the caller opens a console window instead
+:: Không có cửa sổ dòng lệnh lẫn cửa sổ cài (8), hay bất cứ gì sẽ hỏi trong cửa sổ dòng lệnh đang ẩn: nơi gọi mở cửa sổ dòng lệnh thay vào
+if "%PS_ERR%"=="8" exit /b 8
+if defined AI_WORKER_HIDDEN exit /b 8
 if exist "%AI_WORKER_CMD_OUT%" (
   set /p CLAUDE=<"%AI_WORKER_CMD_OUT%"
   del "%AI_WORKER_CMD_OUT%" >nul 2>nul
@@ -138,6 +160,8 @@ if not exist "%USER_FILE%" (
   > "%USER_FILE%" echo {"language": "%AI_WORKER_LANG%"}
 )
 
+call :steps_list
+call :step copy
 call :say "Copying the plugin to %INSTALL_DIR% ..." "Chép plugin vào %INSTALL_DIR% ..."
 if exist "%INSTALL_DIR%" rmdir /s /q "%INSTALL_DIR%"
 mkdir "%INSTALL_DIR%"
@@ -145,17 +169,21 @@ xcopy /e /i /q /y ".claude-plugin" "%INSTALL_DIR%\.claude-plugin" >nul
 xcopy /e /i /q /y "ai-worker" "%INSTALL_DIR%\ai-worker" >nul
 
 set "AI_WORKER_PLUGIN_IN="
+call :step plugin
 if defined CLAUDE goto :have_cmd
 :: Another Lead and no claude command: the plugin waits for Claude Code; the rest goes on
 :: Lead khác và không có lệnh claude: plugin chờ Claude Code; phần còn lại vẫn cài tiếp
 if not "%LEAD%"=="claude" goto :after_register
 :: The Claude app is here but not the claude command: install with two commands typed in the Code tab, each one copied for the user
 :: Có app Claude nhưng chưa có lệnh claude: cài bằng hai lệnh gõ trong tab Code, chép sẵn từng lệnh
+set "CMD=/plugin marketplace add %INSTALL_DIR%"
+if not "%INSTALL_DIR: =%"=="%INSTALL_DIR%" set "CMD=/plugin marketplace add "%INSTALL_DIR%""
+:: In the window: the two commands, each with its Copy button, and nothing waits here
+:: Trong cửa sổ: hai lệnh, mỗi lệnh có nút Chép, và ở đây không chờ gì
+if "%AI_WORKER_STEPS%"=="1" goto :manual_steps
 echo.
 call :say "This computer has the Claude app but the 'claude' command was not found. Install inside the app, in two steps:" "Máy có app Claude nhưng chưa tìm thấy lệnh 'claude'. Cài trong app, hai bước:"
 call :say "Open the Claude app > Code tab (start a new session if needed)." "Mở app Claude > tab Code (mở phiên mới nếu cần)."
-set "CMD=/plugin marketplace add %INSTALL_DIR%"
-if not "%INSTALL_DIR: =%"=="%INSTALL_DIR%" set "CMD=/plugin marketplace add "%INSTALL_DIR%""
 <nul set /p "=%CMD%" | clip
 call :say "  1. Command copied:" "  1. Đã chép lệnh:"
 echo     %CMD%
@@ -166,7 +194,18 @@ pause >nul
 call :say "  2. Command copied:  /plugin install ai-worker@ai-worker" "  2. Đã chép lệnh:  /plugin install ai-worker@ai-worker"
 call :say "     Paste it into the chat box and press Enter. Then type /reload-plugins, then /me." "     Dán vào khung chat rồi Enter. Sau đó gõ /reload-plugins, rồi /me."
 if not defined AI_WORKER_SKIP_HELPERS if exist "%CD%\helpers.ps1" powershell -NoProfile -ExecutionPolicy Bypass -File "%CD%\helpers.ps1"
+call :viewer
 pause
+exit /b 0
+
+:manual_steps
+echo @@manual %CMD%
+echo @@manual /plugin install ai-worker@ai-worker
+call :say "The Claude app is here but not the 'claude' command: the two commands are shown in the installer window." "Có app Claude nhưng chưa có lệnh 'claude': hai lệnh hiện trong cửa sổ cài."
+if not defined AI_WORKER_SKIP_HELPERS if exist "%CD%\helpers.ps1" call :step helpers
+if not defined AI_WORKER_SKIP_HELPERS if exist "%CD%\helpers.ps1" powershell -NoProfile -ExecutionPolicy Bypass -File "%CD%\helpers.ps1"
+call :viewer
+echo @@done manual
 exit /b 0
 
 :have_cmd
@@ -176,7 +215,7 @@ call "%CLAUDE%" plugin install ai-worker@ai-worker
 if errorlevel 1 (
   if "%LEAD%"=="claude" (
     call :say "The install did not succeed. Take a screenshot of this window and send it to your admin." "Cài chưa thành công. Chụp màn hình cửa sổ này gửi người quản trị."
-    pause
+    call :fail
     exit /b 1
   )
 ) else (
@@ -186,16 +225,21 @@ if errorlevel 1 (
 
 :: Company package: check whether this computer can reach the server
 :: Gói công ty: thử xem máy này có tới được máy chủ không
+if exist "%CD%\ASK-NAME" if exist "%CD%\check-network.ps1" call :step network
 if exist "%CD%\ASK-NAME" if exist "%CD%\check-network.ps1" powershell -NoProfile -ExecutionPolicy Bypass -File "%CD%\check-network.ps1"
 
 :: Helper AI assistants: Codex (default), Gemma by computer size, Gemini optional
 :: Nhân viên AI phụ: Codex (mặc định), Gemma theo máy, Gemini tuỳ chọn
+if not defined AI_WORKER_SKIP_HELPERS if exist "%CD%\helpers.ps1" call :step helpers
 if not defined AI_WORKER_SKIP_HELPERS if exist "%CD%\helpers.ps1" powershell -NoProfile -ExecutionPolicy Bypass -File "%CD%\helpers.ps1"
 
 :: Codex or Cursor as the Lead, the other AI tools on the board, the coding tools, the Done lines and the My sessions page
 :: Codex hoặc Cursor làm Lead, các công cụ AI khác lên bảng, công cụ lập trình, các dòng Hoàn tất và trang Phiên của tôi
 set "AI_WORKER_CLAUDE=%CLAUDE%"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%CD%\after-install.ps1"
+call :viewer
+if "%AI_WORKER_STEPS%"=="1" echo @@done ok
+if "%AI_WORKER_STEPS%"=="1" exit /b 0
 pause
 exit /b 0
 
@@ -206,6 +250,53 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%CD%\install-desktop.ps1"
 set "DESKTOP_RESULT=%ERRORLEVEL%"
 pause
 exit /b %DESKTOP_RESULT%
+
+:steps
+:: The install itself, for the installer window: the Lead, the claude command and the choices come from the window
+:: Phần cài thật, cho cửa sổ cài: Lead, lệnh claude và các lựa chọn đến từ cửa sổ
+set "CLAUDE=%AI_WORKER_CLAUDE%"
+set "HAS_APP=%AI_WORKER_HAS_APP%"
+set "LEAD=%AI_WORKER_LEAD%"
+if not defined LEAD set "LEAD=claude"
+goto :after_ask
+
+:steps_list
+:: The steps the window lists, in order; a step that turns out not to run is left off when the install is done
+:: Các bước cửa sổ liệt kê, theo thứ tự; bước nào rốt cuộc không chạy thì bị bỏ khỏi danh sách khi cài xong
+if not "%AI_WORKER_STEPS%"=="1" exit /b 0
+set "STEPS=copy plugin"
+if exist "%CD%\ASK-NAME" if exist "%CD%\check-network.ps1" set "STEPS=%STEPS% network"
+if not defined AI_WORKER_SKIP_HELPERS set "STEPS=%STEPS% helpers"
+if not "%LEAD%"=="claude" set "STEPS=%STEPS% lead"
+if not "%AI_WORKER_DEVTOOLS%"=="n" set "STEPS=%STEPS% devtools"
+if defined AI_WORKER_VIEWER_CONFIG set "STEPS=%STEPS% viewer"
+echo @@steps %STEPS%
+exit /b 0
+
+:step
+:: Tell the installer window which step starts now (only when the window runs this file)
+:: Báo cửa sổ cài bước nào bắt đầu (chỉ khi cửa sổ chạy file này)
+if "%AI_WORKER_STEPS%"=="1" echo @@step %~1
+exit /b 0
+
+:fail
+:: A step failed: the window shows its error page; in a console, wait so the message can be read; hidden, nobody can read it, so no wait
+:: Một bước lỗi: cửa sổ hiện trang lỗi; trong cửa sổ dòng lệnh thì chờ để đọc được thông báo; khi ẩn thì không ai đọc được nên không chờ
+if "%AI_WORKER_STEPS%"=="1" echo @@done fail
+if "%AI_WORKER_STEPS%"=="1" exit /b 0
+if defined AI_WORKER_HIDDEN exit /b 0
+pause
+exit /b 0
+
+:viewer
+:: Remote support (AI Worker Viewer), only from a company .msi that carries it (setup.cmd sets these): asks for admin rights once.
+:: A failure or a "No" does not change the result of the plugin setup; the step can be run again from the Start menu.
+:: Hỗ trợ từ xa (AI Worker Viewer), chỉ từ gói .msi công ty có mang nó (setup.cmd đặt các biến này): hỏi quyền quản trị một lần.
+:: Lỗi hay chọn "No" không đổi kết quả cài plugin; bước này chạy lại được từ menu Start.
+if not defined AI_WORKER_VIEWER_CONFIG exit /b 0
+call :step viewer
+powershell -NoProfile -ExecutionPolicy Bypass -File "%AI_WORKER_VIEWER_SCRIPT%" -Exe "%AI_WORKER_VIEWER_EXE%" -Config "%AI_WORKER_VIEWER_CONFIG%"
+exit /b 0
 
 :say
 :: Print English or Vietnamese, by AI_WORKER_LANG. Third argument "nonl" = no line break. Delayed expansion keeps characters such as ( ) & safe.

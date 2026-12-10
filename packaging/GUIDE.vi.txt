@@ -21,7 +21,7 @@ Người quản trị gửi bạn một file cài cho hệ điều hành của b
               INSTALL-Mac.command làm đúng việc đó trong cửa sổ Terminal, dùng khi bộ cài không mở được hoặc không có
               trong gói (gói dựng trên Linux chỉ có INSTALL-Mac.command).
    - Windows: AI-Worker-Plugin.msi (ở màn hình cuối bấm Finish; sau này: menu Start, "Finish AI Worker setup"),
-              hoặc INSTALL-Windows.bat trong file zip. Một cửa sổ console đặt câu hỏi.
+              hoặc INSTALL-Windows.bat trong file zip. Một cửa sổ đặt câu hỏi, rồi cài và hiện từng bước.
    - Ubuntu:  file .deb: trong Terminal gõ  sudo apt install ./AI-Worker-<phiên bản>-Ubuntu.deb  thì phần cài mở ngay
               (mở bằng App Center: "Finish AI Worker setup" trong menu ứng dụng). "sudo apt remove ai-worker" gỡ
               bộ cài; plugin trong thư mục người dùng vẫn còn. Với file zip: mở Terminal trong thư mục giải nén

@@ -36,6 +36,12 @@ try {
     [IO.File]::WriteAllText((Join-Path $stage $name), $text, (New-Object Text.UTF8Encoding ($name -like '*.ps1')))
   }
   $menubar = Join-Path $here '..\..\server\menubar\windows-app'
+  # AIWorkerSetup.exe, the window program that runs setup.cmd with no console window (launcher.cs), with the AI Worker icon
+  # AIWorkerSetup.exe, chương trình cửa sổ chạy setup.cmd không có cửa sổ dòng lệnh (launcher.cs), mang biểu tượng AI Worker
+  $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+  if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
+  & $csc /nologo /target:winexe /optimize "/win32icon:$(Join-Path $menubar 'app.ico')" "/out:$(Join-Path $stage 'AIWorkerSetup.exe')" (Join-Path $here 'launcher.cs')
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $stage 'AIWorkerSetup.exe'))) { throw "building AIWorkerSetup.exe failed ($LASTEXITCODE)" }
   Push-Location $here
   try {
     & wix build AIWorkerPlugin.wxs -d "Version=$Version" -d "StageDir=$stage" -d "MenubarDir=$menubar" -d "CompanyPlaceholder=$placeholder" -d "HasViewer=$hasViewer" `

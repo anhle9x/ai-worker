@@ -2,6 +2,15 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.75.0 - 2026-12-10
+
+### Changed
+- **Windows: the installer no longer shows a black console window, from start to finish.** After **Install**, the installer window stays open and runs the install itself on a new page: the list of steps with the one running, the last line it printed, and **Show the log**. What used to wait in the console now waits in the window, with words and buttons: the ChatGPT sign-in says it waits for the browser and has **Open the sign-in page again**; Gemini has a **Sign in to Gemini** button; when the computer has the Claude app but no `claude` command, the two `/plugin` commands each come with a **Copy** button; an error says which step failed and offers **Copy the log**; the last page has **Close** instead of "Press any key". The steps are read from the same kind of `@@` lines the Mac installer app reads from `install-steps.sh`.
+- **Windows: AI Worker plugin.msi opens the setup without a console.** Its finish screen and the Start menu entry "Finish AI Worker setup" now open `AIWorkerSetup.exe`, a small window program that runs the setup hidden; remote support (AI Worker Viewer) is a step of the installer window, and an error while unpacking shows in a message box. Where no window can be shown at all, the setup opens in a console as before. Started from the zip, the console of `INSTALL-Windows.bat` is hidden while the window is open (with Windows Terminal as the default terminal, Windows may keep it visible).
+
+### Fixed
+- **`ce-noslop` keeps a real hedge.** Rule V28 told the editor to swap a hedged phrase for another hedge; now, when the hedge carries a named person's opinion or an unsure claim, the sentence stays as written.
+
 ## 0.74.5 - 2026-12-10
 
 ### Fixed

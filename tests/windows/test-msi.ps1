@@ -92,6 +92,16 @@ Check 'msiexec exits 0' { (Install $company) -eq 0 }
 Check 'the package and its scripts are in LocalAppData\Programs' { (Test-Path "$programDir\AI-Worker.zip") -and (Test-Path "$programDir\setup.cmd") -and (Test-Path "$programDir\uninstall.cmd") }
 Check 'the company settings wait in the registry, filled' { $v = (Get-ItemProperty $regKey).Company.Trim(); $v -and -not $v.StartsWith('AIWORKER-COMPANY-') }
 Check 'the Start menu entry is there' { Test-Path $shortcut }
+# the finish screen and the Start menu open AIWorkerSetup.exe, a window program (PE subsystem 2): no console window of its own
+# màn hình cuối và menu Start mở AIWorkerSetup.exe, một chương trình cửa sổ (subsystem PE là 2): không có cửa sổ dòng lệnh riêng
+$launcher = Join-Path $programDir 'AIWorkerSetup.exe'
+function Subsystem([string]$file) {
+  $b = [IO.File]::ReadAllBytes($file)
+  $pe = [BitConverter]::ToInt32($b, 0x3C)
+  return [BitConverter]::ToUInt16($b, $pe + 24 + 68)
+}
+Check 'AIWorkerSetup.exe is there and is a window program, not a console one' { (Test-Path $launcher) -and (Subsystem $launcher) -eq 2 }
+Check 'the Start menu entry opens AIWorkerSetup.exe' { (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath -like '*\AIWorkerSetup.exe' }
 Check 'nothing is written into the plugin folder yet' { -not (Test-Path $pluginDir) }
 
 Write-Host '== M2 the setup window: signed in, types a Vietnamese name'
@@ -154,6 +164,23 @@ Check 'says it keeps the newer plugin' { $r.Out -match 'newer than this installe
 Check 'the plugin is still 99.0.0' { (Version) -eq '99.0.0' }
 Check 'company.json is still there' { (Company).sharing.ingestKey -eq 'TESTSENDKEY234567' }
 Check 'the name is not asked again' { (UserFile).name -eq 'Nguyễn Thị Lan' } # i18n-allow
+
+Write-Host '== M3b AIWorkerSetup.exe, as the finish screen opens it: no console; the window installs by itself (or, with no desktop, a console run)'
+$shot = Join-Path $env:RUNNER_TEMP 'window-msi.png'
+Remove-Item -ErrorAction SilentlyContinue $log, $shot
+$answersFile = Join-Path $root 'answers-m3b.txt'
+[IO.File]::WriteAllText($answersFile, "1`r`n", (New-Object Text.UTF8Encoding $false))
+$saved = @{}
+$envMap = @{ AI_WORKER_LANG = 'en'; AI_WORKER_WINDOW_AUTO = '{"lang": "en", "lead": "claude"}'; AI_WORKER_WINDOW_SHOT = $shot; AI_WORKER_ANSWERS_FILE = $answersFile; AI_WORKER_NO_OPEN = '1'; AI_WORKER_SKIP_HELPERS = '1'; AI_WORKER_DEVTOOLS = 'n'; Path = "$fake;$env:Path" }
+foreach ($k in $envMap.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $envMap[$k]) }
+try {
+  $p = Start-Process -FilePath $launcher -PassThru
+  if (-not $p.WaitForExit(420000)) { & taskkill.exe /T /F /PID $p.Id | Out-Null; $code = 'HUNG' } else { $code = $p.ExitCode }
+} finally { foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) } }
+Check 'exit 0' { $code -eq 0 } "exit code: $code"
+Check 'registers the plugin with Claude Code' { (Get-Content -Raw $log) -match 'plugin install ai-worker@ai-worker' }
+if (Test-Path $shot) { Write-Host '  PASS  the window opened and reached its last page' } else { Write-Host '  SKIP  no window on this runner: the console run was used' }
+Check 'the newer plugin is still kept' { (Version) -eq '99.0.0' }
 
 Write-Host '== M4 upgrade to the newer .msi: the plugin stays registered and in place'
 Remove-Item -ErrorAction SilentlyContinue $log

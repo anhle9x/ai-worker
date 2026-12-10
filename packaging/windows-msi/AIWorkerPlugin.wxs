@@ -38,6 +38,9 @@
       <Component Id="Payload" Guid="2CD81BBD-9FE3-4773-AB71-C229919E2FDB">
         <File Id="PackageZip" Source="$(var.StageDir)\AI-Worker.zip" />
         <File Id="SetupCmd" Source="$(var.StageDir)\setup.cmd" />
+        <!-- the window program that runs setup.cmd with no console window: what the finish screen and the Start menu open -->
+        <!-- chương trình cửa sổ chạy setup.cmd không có cửa sổ dòng lệnh: thứ mà màn hình cuối và menu Start mở -->
+        <File Id="SetupExe" Source="$(var.StageDir)\AIWorkerSetup.exe" />
         <File Source="$(var.StageDir)\prepare.ps1" />
         <!-- remote support: the script is always there; the Viewer setup program only when the .msi was built with one (build-msi.ps1 -Viewer) -->
         <!-- hỗ trợ từ xa: script luôn có; chương trình cài Viewer chỉ có khi .msi được dựng kèm nó (build-msi.ps1 -Viewer) -->
@@ -59,7 +62,7 @@
       <!-- menu Start: chạy lại bước cài, cho bản cài im lặng (không có màn hình cuối) hay sau một bước chưa xong -->
       <Component Id="StartMenu" Directory="ProgramMenuFolder" Guid="713EB001-51AD-4D5A-A412-4F8ED84A7B32">
         <Shortcut Id="SetupShortcut" Name="Finish AI Worker setup" Description="Register the AI Worker plugin with Claude Code"
-                  Target="[#SetupCmd]" WorkingDirectory="InstallDir" Icon="app.ico" />
+                  Target="[#SetupExe]" WorkingDirectory="InstallDir" Icon="app.ico" />
         <RegistryValue Root="HKCU" Key="Software\AI Worker Plugin" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </ComponentGroup>
@@ -78,10 +81,10 @@
       <Custom Action="UninstallPlugin" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
     </InstallExecuteSequence>
 
-    <!-- the setup window: the notice and the Install button, then a finish screen whose box (on by default) opens setup.cmd in a console window -->
-    <!-- (text in the .msi is English only: its code page is 1252; the console window speaks the computer's language) -->
-    <!-- cửa sổ cài: lời dặn và nút Install, rồi màn hình xong có ô (đánh sẵn) mở setup.cmd trong cửa sổ dòng lệnh -->
-    <!-- (chữ trong file .msi chỉ dùng tiếng Anh: bảng mã là 1252; cửa sổ dòng lệnh nói theo ngôn ngữ của máy) -->
+    <!-- the setup window: the notice and the Install button, then a finish screen whose box (on by default) opens AIWorkerSetup.exe: the installer window, no console -->
+    <!-- (text in the .msi is English only: its code page is 1252; the installer window speaks the language chosen on its first page) -->
+    <!-- cửa sổ cài: lời dặn và nút Install, rồi màn hình xong có ô (đánh sẵn) mở AIWorkerSetup.exe: cửa sổ cài, không có cửa sổ dòng lệnh -->
+    <!-- (chữ trong file .msi chỉ dùng tiếng Anh: bảng mã là 1252; cửa sổ cài nói theo ngôn ngữ chọn ở trang đầu) -->
     <ui:WixUI Id="WixUI_Minimal" />
     <WixVariable Id="WixUILicenseRtf" Value="notice.rtf" />
     <WixVariable Id="WixUIBannerBmp" Value="$(var.MenubarDir)\banner.bmp" />
@@ -90,7 +93,7 @@
     <WixVariable Id="WixUIDialogBmp" Value="$(sys.SOURCEFILEDIR)dialog.bmp" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Finish the setup now (recommended)" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
-    <Property Id="WixShellExecTarget" Value="[#SetupCmd]" />
+    <Property Id="WixShellExecTarget" Value="[#SetupExe]" />
     <CustomAction Id="RunSetup" DllEntry="WixShellExec" Impersonate="yes" BinaryRef="Wix4UtilCA_X86" />
     <UI>
       <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="RunSetup" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />

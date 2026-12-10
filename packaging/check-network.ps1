@@ -19,9 +19,13 @@ try {
     Say-Text 'Connection test done: this computer can reach the team server.' 'Đã thử kết nối: máy này tới được máy chủ của nhóm.'
   } elseif ($code -eq 403) {
     Write-Host ''
+    # in the installer window (AI_WORKER_STEPS=1) the same line is a note on its last page
+    # trong cửa sổ cài (AI_WORKER_STEPS=1) cùng dòng này là một ghi chú ở trang cuối
+    if ($env:AI_WORKER_STEPS -eq '1') { Write-Host '@@note ' -NoNewline }
     Say-Text 'NOTE: the server is blocking this network, so this computer''s numbers are NOT reaching the team board yet. Take a screenshot of this line and send it to your admin.' 'LƯU Ý: máy chủ đang chặn mạng này, số liệu máy này CHƯA lên được bảng nhóm. Chụp dòng này gửi người quản trị.'
   } else {
     Write-Host ''
+    if ($env:AI_WORKER_STEPS -eq '1') { Write-Host '@@note ' -NoNewline }
     Say-Text "NOTE: could not reach the team server (code $code). If it keeps happening, take a screenshot of this line and send it to your admin." "LƯU Ý: chưa tới được máy chủ của nhóm (mã $code). Nếu kéo dài, chụp dòng này gửi người quản trị."
   }
 } catch { exit 0 }

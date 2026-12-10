@@ -40,9 +40,9 @@ V12. **Đuôi câu giải thích ý nghĩa.** "..., qua đó góp phần nâng c
 
 V27. **Mượn uy tín không tên.** "Các chuyên gia cho rằng", "nhiều nghiên cứu đã chỉ ra", "theo đánh giá chung", "được nhiều người tin dùng". Như quy tắc 4: nguồn có tên thì nêu tên và nó nói gì; không có thì bỏ phần dựa dẫm, nhận định không đứng được thì bỏ luôn. Không bịa nguồn. Câu không trích nguồn thì không phải dấu hiệu.
 
-V28. **Vòng vo thay cho "là" và "có".** "Được xem là", "được coi là", "đóng vai trò là", "mang trong mình", "tự hào là" khi câu chỉ muốn nói "là" hay "có". Như quy tắc 11. Giữ "được xem là" khi câu thật sự nói một ý kiến của ai đó và nguồn nêu người đó. Khi "được xem là" đang làm nhẹ một nhận định chưa chắc, đổi sang "là" sẽ thành khẳng định: giữ mức chắc chắn của nguồn (viết "có thể coi là", "nhiều khả năng là") thay vì đổi thẳng.
+V28. **Vòng vo thay cho "là" và "có".** "Được xem là", "được coi là", "đóng vai trò là", "mang trong mình", "tự hào là" khi câu chỉ muốn nói "là" hay "có". Như quy tắc 11. Để nguyên câu khi "được xem là" mang nghĩa thật: ý kiến của một người nguồn có nêu, hay một nhận định còn chưa chắc ("được xem là ổn định hơn, nhưng chưa đo"). Đổi sang "là" ở đó biến nhận định thành khẳng định.
 - Trước: *Máy chủ này được xem là nơi lưu trữ bản sao lưu của toàn công ty.*
-- Sau: *Máy chủ này giữ bản sao lưu của toàn công ty.*
+- Sau: *Máy chủ này là nơi lưu trữ bản sao lưu của toàn công ty.*
 
 V29. **Liên hệ mơ hồ.** "Gắn liền với", "liên quan mật thiết đến", "có mối liên hệ với" khi quan hệ thật cụ thể hơn: ai viết, ai quản, cái gì gọi cái gì. Nói rõ quan hệ đó. Nguồn không nói rõ thì để nguyên cách nói mơ hồ, không đoán.
 

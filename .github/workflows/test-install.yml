@@ -173,6 +173,15 @@ jobs:
       - name: Test-install the cases
         shell: pwsh
         run: pwsh -NoProfile -File tests/windows/test-install.ps1 -Package "$env:RUNNER_TEMP\package\AI-Worker"
+      # the last page of the installer window in the window cases (W12-W18), drawn by the window itself, to look at without a Windows computer
+      # trang cuối của cửa sổ cài trong các tình huống có cửa sổ (W12-W18), do chính cửa sổ vẽ ra, để xem mà không cần máy Windows
+      - name: Keep the pictures of the installer window
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer-window
+          path: ${{ runner.temp }}\window-*.png
+          if-no-files-found: ignore
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -273,6 +282,13 @@ jobs:
       - name: Test install, setup, update, upgrade and removal
         shell: pwsh
         run: pwsh -NoProfile -File tests/windows/test-msi.ps1 -Msi "dist-msi\AI Worker plugin.msi" -NewerMsi "dist-msi\AI Worker plugin newer.msi"
+      - name: Keep the picture of the installer window opened by AIWorkerSetup.exe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: msi-installer-window
+          path: ${{ runner.temp }}\window-msi.png
+          if-no-files-found: ignore
         timeout-minutes: 25
       - name: Keep AI Worker plugin.msi
         uses: actions/upload-artifact@v4

@@ -21,7 +21,7 @@ Your admin gives you one installer for your system (a .dmg, an .msi or a .deb) o
               INSTALL-Mac.command does the same in a Terminal window, if the installer cannot open or is not in
               the package (a package built on Linux has only INSTALL-Mac.command).
    - Windows: AI-Worker-Plugin.msi (on its last screen click Finish; later: Start menu, "Finish AI Worker setup"),
-              or INSTALL-Windows.bat from the zip. A console window asks the questions.
+              or INSTALL-Windows.bat from the zip. A window asks the questions, then installs and shows each step.
    - Ubuntu:  the .deb: in Terminal type  sudo apt install ./AI-Worker-<version>-Ubuntu.deb  and the setup opens
               (from App Center: "Finish AI Worker setup" in the app menu). "sudo apt remove ai-worker" removes the
               installer; the plugin in your home folder stays. From the zip: open Terminal in the unzipped folder

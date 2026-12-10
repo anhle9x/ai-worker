@@ -83,5 +83,14 @@ try {
   exit 0
 } catch {
   Say "Could not prepare the setup: $($_.Exception.Message). Take a screenshot of this window and send it to your admin." "Không chuẩn bị được bước cài: $($_.Exception.Message). Chụp màn hình cửa sổ này gửi người quản trị." # i18n-allow
+  # started with no console (AIWorkerSetup.exe): the same words in a message box, or nobody would see them
+  # chạy không có cửa sổ dòng lệnh (AIWorkerSetup.exe): cùng lời đó trong một hộp thông báo, không thì không ai thấy
+  if ($env:AI_WORKER_HIDDEN -eq '1' -and -not $env:AI_WORKER_WINDOW_AUTO) {
+    try {
+      Add-Type -AssemblyName System.Windows.Forms
+      $text = if ($lang -like 'vi*') { "Không chuẩn bị được bước cài: $($_.Exception.Message). Chụp màn hình hộp này gửi người quản trị." } else { "Could not prepare the setup: $($_.Exception.Message). Take a screenshot of this box and send it to your admin." } # i18n-allow
+      [void][Windows.Forms.MessageBox]::Show($text, 'AI Worker', 'OK', 'Error')
+    } catch { }
+  }
   exit 1
 }
