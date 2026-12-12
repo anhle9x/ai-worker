@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # Builds the Ubuntu installer of the AI Worker plugin, one .deb, from the setup/ folder packaging/build.sh makes, with the standard library
-# only. Usage: python3 build-plugin-deb.py <setup folder> <INSTALL-Linux.sh> <out.deb>
+# only. Usage: python3 build-plugin-deb.py <setup folder> <INSTALL-Linux.sh> <out.deb> [<Ubuntu Viewer folder>]
 # The package puts the installer in /opt/ai-worker (apt installs it for the whole computer, with the computer's password) and adds the
 # menu entry "Finish AI Worker setup". That entry runs INSTALL-Linux.sh in a Terminal as the person signed in, because the plugin goes
 # into their own home folder, like "Finish AI Worker setup" of the Windows .msi. apt remove takes the installer away; the plugin in the
 # home folder stays, as it does on Windows.
 # Dựng bộ cài Ubuntu của plugin AI Worker, một file .deb, từ thư mục setup/ mà packaging/build.sh tạo, chỉ bằng thư viện chuẩn.
-# Cách dùng: python3 build-plugin-deb.py <thư mục setup> <INSTALL-Linux.sh> <file.deb>
+# Cách dùng: python3 build-plugin-deb.py <thư mục setup> <INSTALL-Linux.sh> <file.deb> [<thư mục Viewer Ubuntu>]
 # Gói đặt bộ cài vào /opt/ai-worker (apt cài cho cả máy, bằng mật khẩu máy) và thêm mục menu "Finish AI Worker setup". Mục đó chạy
 # INSTALL-Linux.sh trong Terminal bằng tài khoản đang đăng nhập, vì plugin nằm trong thư mục nhà của người đó, giống "Finish AI Worker
 # setup" của gói .msi trên Windows. apt remove gỡ bộ cài; plugin trong thư mục nhà vẫn ở lại, như trên Windows.
@@ -47,13 +47,23 @@ Categories=Development;Utility;
 POSTINST = """#!/bin/sh
 set -e
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q /usr/share/applications || true
+# the AI Worker Viewer role file, while dpkg holds its lock; the Viewer itself is installed by the setup window (setup/viewer/install-linux.sh)
+# file vai trò của AI Worker Viewer, lúc dpkg đang giữ khoá; bản thân Viewer do cửa sổ thiết lập cài (setup/viewer/install-linux.sh)
+if [ "$1" = configure ] && [ -f /%s/setup/viewer/install-linux.sh ]; then bash /%s/setup/viewer/install-linux.sh --role-only || true; fi
 if [ "$1" = configure ] && [ -n "${SUDO_UID:-}" ] && [ "$SUDO_UID" != 0 ] && [ -S "/run/user/$SUDO_UID/bus" ]; then
   user=$(getent passwd "$SUDO_UID" | cut -d: -f1)
   [ -n "$user" ] && runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$SUDO_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$SUDO_UID/bus" \\
     DISPLAY="${DISPLAY:-:0}" gio launch /usr/share/applications/ai-worker-setup.desktop >/dev/null 2>&1 &
 fi
 exit 0
+""" % (OPT, OPT)
+
+# apt purge: the staff role file the postinst wrote goes too (an admin's file is left as it is); apt remove keeps it, for the Viewer that
+# stays installed
+# apt purge: file vai trò nhân viên do postinst ghi cũng bị xoá (file của quản trị để nguyên); apt remove giữ nó, cho Viewer vẫn còn cài
+POSTRM_VIEWER = """[ "$1" = purge ] && grep -qs '"role" *: *"staff"' /etc/ai-worker-viewer/ai-worker-viewer.json && rm -f /etc/ai-worker-viewer/ai-worker-viewer.json && rmdir /etc/ai-worker-viewer 2>/dev/null
 """
+POSTRM = "#!/bin/sh\n" + POSTRM_VIEWER + "exit 0\n"
 
 
 def tar_gz(entries: list) -> bytes:
@@ -75,9 +85,12 @@ def tar_gz(entries: list) -> bytes:
     return out.getvalue()
 
 
-def files_of(setup: str, installer: str, icon: str) -> list:
-    """Every file of the installer as (path in the package, bytes, mode): setup/ under /opt/ai-worker/setup, the menu entry, the icon.
-    Mọi file của bộ cài dạng (đường dẫn trong gói, nội dung, quyền): setup/ vào /opt/ai-worker/setup, mục menu, biểu tượng."""
+def files_of(setup: str, installer: str, icon: str, viewer: str = "") -> list:
+    """Every file of the installer as (path in the package, bytes, mode): setup/ under /opt/ai-worker/setup, the menu entry, the icon, and
+    the files of the folder 'viewer' (the Ubuntu AI Worker Viewer part, kept out of setup/ so the Mac and zip packages stay small) in
+    setup/viewer/.
+    Mọi file của bộ cài dạng (đường dẫn trong gói, nội dung, quyền): setup/ vào /opt/ai-worker/setup, mục menu, biểu tượng, và các file
+    của thư mục 'viewer' (phần AI Worker Viewer cho Ubuntu, để ngoài setup/ cho gói Mac và gói zip khỏi nặng) vào setup/viewer/."""
     out = []
     with open(installer, "rb") as f:
         out.append((OPT + "/INSTALL-Linux.sh", f.read(), 0o755))
@@ -94,12 +107,20 @@ def files_of(setup: str, installer: str, icon: str) -> list:
             # phần AI Worker Viewer trong setup/viewer/ là của Mac (một file .pkg và script gỡ): không dùng trên Ubuntu
             if rel.startswith("viewer/") and (n.endswith(".pkg") or n == "uninstall-mac.sh"):
                 continue
+            # the Mac menu bar app in setup/menubar/ is for Macs too; Ubuntu gets its own in setup/menubar-linux/
+            # app thanh menu Mac trong setup/menubar/ cũng là của Mac; Ubuntu có bản riêng trong setup/menubar-linux/
+            if rel.startswith("menubar/") and ".app/" in rel:
+                continue
             with open(full, "rb") as f:
                 data = f.read()
             executable = n.endswith(".sh") or os.access(full, os.X_OK)
             # company.json holds the board's send code: readable by everyone on the computer, as the plugin copy in a home folder is to its owner
             # company.json chứa mã gửi của bảng: ai trên máy cũng đọc được, như bản plugin trong thư mục nhà đọc được với chủ của nó
             out.append((OPT + "/setup/" + rel, data, 0o755 if executable else 0o644))
+    if viewer:
+        for n in sorted(os.listdir(viewer)):
+            with open(os.path.join(viewer, n), "rb") as f:
+                out.append((OPT + "/setup/viewer/" + n, f.read(), 0o755 if n.endswith(".sh") else 0o644))
     out.append(("usr/share/applications/ai-worker-setup.desktop", DESKTOP.encode(), 0o644))
     if icon and os.path.isfile(icon):
         with open(icon, "rb") as f:
@@ -107,19 +128,27 @@ def files_of(setup: str, installer: str, icon: str) -> list:
     return out
 
 
-def build(setup: str, installer: str, out_path: str, icon: str = "") -> str:
+def build(setup: str, installer: str, out_path: str, icon: str = "", viewer: str = "") -> str:
     with open(os.path.join(setup, "ai-worker", ".claude-plugin", "plugin.json")) as f:
         version = json.load(f)["version"]
-    files = files_of(setup, installer, icon)
+    files = files_of(setup, installer, icon, viewer)
+    # With the menu bar app (a team package with "menuBar": true, setup/menubar-linux/), apt also brings the system libraries it needs:
+    # the app itself goes into each person's own folder, where it cannot install them. Recommends, so a missing one never stops the install.
+    # Có app thanh menu (gói nhóm có "menuBar": true, setup/menubar-linux/) thì apt mang luôn các thư viện hệ thống nó cần: bản thân app
+    # vào thư mục riêng của từng người, nơi nó không cài được chúng. Recommends, để thiếu một gói không bao giờ chặn việc cài.
+    recommends = "zenity"
+    if os.path.isfile(os.path.join(setup, "menubar-linux", "ai-worker-indicator.py")):
+        recommends += (", python3-gi, gir1.2-gtk-3.0, gir1.2-ayatanaappindicator3-0.1 | gir1.2-appindicator3-0.1, openssh-client,"
+                       " libnotify-bin, wl-clipboard | xclip")
     control = ("Package: %s\nVersion: %s\nArchitecture: all\nMaintainer: AI Worker <noreply@localhost>\nSection: devel\nPriority: optional\n"
-               "Depends: bash, curl, perl, xdg-utils\nRecommends: zenity\nInstalled-Size: %d\nDescription: AI Worker installer\n"
+               "Depends: bash, curl, perl, xdg-utils\nRecommends: %s\nInstalled-Size: %d\nDescription: AI Worker installer\n"
                " Installs AI Worker for Claude Code, Codex or Cursor in the home folder of the person signed in:\n"
                " open \"Finish AI Worker setup\" from the app menu after installing this package.\n"
-               ) % (NAME, version, max(1, sum(len(d) for _, d, _ in files) // 1024))
+               ) % (NAME, version, recommends, max(1, sum(len(d) for _, d, _ in files) // 1024))
     md5 = "".join("%s  %s\n" % (hashlib.md5(d).hexdigest(), p) for p, d, _ in files)
     members = [("debian-binary", b"2.0\n"),
                ("control.tar.gz", tar_gz([("control", control.encode(), 0o644), ("md5sums", md5.encode(), 0o644),
-                                          ("postinst", POSTINST.encode(), 0o755)])),
+                                          ("postinst", POSTINST.encode(), 0o755), ("postrm", POSTRM.encode(), 0o755)])),
                ("data.tar.gz", tar_gz(files))]
     with open(out_path, "wb") as out:
         out.write(b"!<arch>\n")
@@ -130,7 +159,8 @@ def build(setup: str, installer: str, out_path: str, icon: str = "") -> str:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
-        sys.exit("usage: build-plugin-deb.py <setup folder> <INSTALL-Linux.sh> <out.deb>")
+    if len(sys.argv) not in (4, 5):
+        sys.exit("usage: build-plugin-deb.py <setup folder> <INSTALL-Linux.sh> <out.deb> [<Ubuntu Viewer folder>]")
     here = os.path.dirname(os.path.abspath(__file__))
-    print(build(sys.argv[1], sys.argv[2], sys.argv[3], os.path.join(here, "..", "server", "menubar", "icons", "app-icon.png")))
+    print(build(sys.argv[1], sys.argv[2], sys.argv[3], os.path.join(here, "..", "server", "menubar", "icons", "app-icon.png"),
+                sys.argv[4] if len(sys.argv) == 5 else ""))

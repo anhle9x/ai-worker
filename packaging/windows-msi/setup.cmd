@@ -29,8 +29,22 @@ if exist "%HERE%AIWorkerViewer-setup.exe" if exist "%WORK%\viewer.json" (
   set "AI_WORKER_VIEWER_SCRIPT=%HERE%install-viewer.ps1"
   set "AI_WORKER_VIEWER_CONFIG=%WORK%\viewer.json"
 )
+:: Tunnel for this staff computer, only in a .msi downloaded "with Tunnel" from a build that carries it: the same step as the Viewer, one prompt.
+:: With no Viewer in the build, that step runs for Tunnel alone.
+:: Tunnel cho máy nhân viên này, chỉ ở gói .msi tải "kèm Tunnel" từ bản dựng có mang nó: cùng bước với Viewer, một hộp hỏi.
+:: Bản dựng không có Viewer thì bước đó chạy riêng cho Tunnel.
+set "AI_WORKER_TUNNEL_CONFIG="
+if exist "%HERE%aiw-tunnel.exe" if exist "%WORK%\tunnel.json" (
+  set "AI_WORKER_TUNNEL_CONFIG=%WORK%\tunnel.json"
+  set "AI_WORKER_VIEWER_SCRIPT=%HERE%install-viewer.ps1"
+)
 call "%WORK%\AI-Worker\INSTALL-Windows.bat"
 set "RESULT=%ERRORLEVEL%"
+:: The AI Worker icon next to the clock in staff mode (Share my screen), only in a company installer built with it: installed quietly for this user,
+:: no admin rights. Not when the setup must run again in a console window (8): that run does it.
+:: Biểu tượng AI Worker cạnh đồng hồ ở chế độ nhân viên (Chia sẻ màn hình), chỉ có ở bộ cài công ty dựng kèm nó: cài lặng lẽ cho riêng người dùng,
+:: không cần quyền quản trị. Không chạy khi bước cài phải chạy lại trong cửa sổ dòng lệnh (8): lần chạy đó sẽ làm.
+if not "%RESULT%"=="8" if exist "%HERE%AI-Worker.msi" if exist "%WORK%\tray.json" powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%install-tray.ps1" -Msi "%HERE%AI-Worker.msi" -Config "%WORK%\tray.json"
 cd /d "%TEMP%"
 if exist "%WORK%" rmdir /s /q "%WORK%"
 :: The company settings now sit in the plugin folder: delete the copy in the registry, so the send code is kept in one place only

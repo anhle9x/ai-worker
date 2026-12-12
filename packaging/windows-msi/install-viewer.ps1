@@ -8,8 +8,12 @@
 # Viewer trên máy nhân viên chỉ bị điều khiển, không điều khiển được máy nào; mỗi phiên phải bấm chấp nhận.
 #   -Exe     the Viewer setup program the .msi carries / chương trình cài Viewer mà .msi mang theo
 #   -Config  viewer.json written by prepare.ps1: {"role":"staff","server":"host[:port]","key":"<44 characters>"}
+#   -Tunnel  tunnel.json written by prepare.ps1, when the .msi was downloaded "with Tunnel": install-tunnel.ps1 runs in the same elevated
+#            half, so one Windows prompt covers both / khi .msi được tải "kèm Tunnel": install-tunnel.ps1 chạy trong cùng nửa có quyền
+#            quản trị, để một hộp hỏi của Windows dùng cho cả hai
 #   -Elevated  the second half, already running with admin rights / nửa sau, đã chạy với quyền quản trị
-param([Parameter(Mandatory = $true)][string]$Exe, [Parameter(Mandatory = $true)][string]$Config, [switch]$Elevated)
+# With no Viewer in the .msi (-Exe missing or empty) only the Tunnel part runs. / Không có Viewer trong .msi (-Exe thiếu hay rỗng) thì chỉ chạy phần Tunnel.
+param([string]$Exe = '', [string]$Config = '', [string]$Tunnel = '', [switch]$Elevated)
 $ErrorActionPreference = 'Stop'
 $lang = $env:AI_WORKER_LANG
 if (-not $lang) { $lang = [System.Globalization.CultureInfo]::CurrentCulture.TwoLetterISOLanguageName }
@@ -36,8 +40,22 @@ function Read-Settings([string]$path) {
 }
 function Version-Of([string]$file) { try { [version]((Get-Item $file).VersionInfo.ProductVersion -replace '[^0-9.].*$', '') } catch { [version]'0.0' } }
 
+$tunnelScript = Join-Path $PSScriptRoot 'install-tunnel.ps1'
+$withViewer = $Exe -and $Config -and (Test-Path $Exe) -and (Test-Path $Config)
+$withTunnel = $Tunnel -and (Test-Path $Tunnel) -and (Test-Path $tunnelScript)
+# where a failure of the elevated half is written for the first half to read
+# nơi nửa có quyền quản trị ghi lỗi để nửa đầu đọc
+$errorFile = if ($Config) { "$Config.error" } else { "$Tunnel.error" }
+
 if ($Elevated) {
   try {
+    # Tunnel first: the Viewer reaches the server through it from home
+    # Tunnel trước: ở nhà Viewer tới máy chủ qua nó
+    if ($withTunnel) {
+      & $tunnelScript -Config $Tunnel -From $PSScriptRoot -Elevated
+      if ($LASTEXITCODE -ne 0) { throw ('Tunnel: ' + $(if (Test-Path "$Tunnel.error") { [IO.File]::ReadAllText("$Tunnel.error") } else { "failed ($LASTEXITCODE)" })) }
+    }
+    if (-not $withViewer) { exit 0 }
     $settings = Read-Settings $Config
     # install, or put a newer Viewer over an older one; the same or an older setup program leaves the installed one alone
     # cài, hoặc đè bản Viewer mới lên bản cũ; chương trình cài cùng bản hay cũ hơn thì để nguyên bản đang có
@@ -59,28 +77,48 @@ if ($Elevated) {
     [IO.File]::WriteAllText($roleFile, $json, (New-Object Text.UTF8Encoding $false))
     # the service reads the file when it starts
     # dịch vụ đọc file này lúc khởi động
-    $service = Get-Service -Name 'AIWorkerViewer' -ErrorAction SilentlyContinue
-    if ($service) { Restart-Service -Name 'AIWorkerViewer' -Force -ErrorAction SilentlyContinue }
+    # right after the install the Viewer's own setup may still be changing its service, which then cannot be opened for a while: try again
+    # ngay sau khi cài, chương trình cài của Viewer có thể còn đang sửa dịch vụ, nên một lúc chưa mở được: thử lại
+    $tries = 0
+    while ($true) {
+      try {
+        if (Get-Service -Name 'AIWorkerViewer' -ErrorAction SilentlyContinue) { Restart-Service -Name 'AIWorkerViewer' -Force -ErrorAction Stop }
+        break
+      } catch {
+        $tries++
+        if ($tries -ge 15) { throw }
+        Start-Sleep -Seconds 2
+      }
+    }
     exit 0
   } catch {
-    [IO.File]::WriteAllText("$Config.error", [string]$_.Exception.Message, (New-Object Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText($errorFile, [string]$_.Exception.Message, (New-Object Text.UTF8Encoding $false))
     exit 1
   }
 }
 
 try {
-  if (-not (Test-Path $Exe)) { exit 0 }
-  $settings = Read-Settings $Config
-  # already set up with the same settings and not older than this installer: nothing to ask
-  # đã cài với đúng thiết lập này và không cũ hơn bộ cài: không cần hỏi gì
-  if ((Test-Path $installed) -and (Test-Path $roleFile) -and (Version-Of $installed) -ge (Version-Of $Exe)) {
-    $have = [IO.File]::ReadAllText($roleFile) | ConvertFrom-Json
-    if ($have.server -eq $settings.server -and $have.key -eq $settings.key -and $have.role -eq 'staff') { exit 0 }
+  if (-not $withViewer -and -not $withTunnel) { exit 0 }
+  $needViewer = $false
+  if ($withViewer) {
+    $settings = Read-Settings $Config
+    $needViewer = $true
+    # already set up with the same settings and not older than this installer: nothing to ask for the Viewer
+    # đã cài với đúng thiết lập này và không cũ hơn bộ cài: không cần hỏi gì cho Viewer
+    if ((Test-Path $installed) -and (Test-Path $roleFile) -and (Version-Of $installed) -ge (Version-Of $Exe)) {
+      $have = [IO.File]::ReadAllText($roleFile) | ConvertFrom-Json
+      if ($have.server -eq $settings.server -and $have.key -eq $settings.key -and $have.role -eq 'staff') { $needViewer = $false }
+    }
   }
+  if (-not $needViewer -and -not $withTunnel) { exit 0 }
   Say '' ''
-  Say 'Remote support: your admin can help on this computer when you accept. Windows now asks for the computer''s admin rights once.' 'Hỗ trợ từ xa: quản trị hỗ trợ được trên máy này khi bạn chấp nhận. Windows sẽ hỏi quyền quản trị máy một lần.' # i18n-allow
+  if ($withTunnel) {
+    Say 'Remote support and Tunnel: this computer sends to the team board from any network, and your admin can help on it when you accept. Windows now asks for the computer''s admin rights once.' 'Hỗ trợ từ xa và Tunnel: máy này gửi số liệu lên bảng nhóm từ mọi mạng, và quản trị hỗ trợ được trên máy khi bạn chấp nhận. Windows sẽ hỏi quyền quản trị máy một lần.' # i18n-allow
+  } else {
+    Say 'Remote support: your admin can help on this computer when you accept. Windows now asks for the computer''s admin rights once.' 'Hỗ trợ từ xa: quản trị hỗ trợ được trên máy này khi bạn chấp nhận. Windows sẽ hỏi quyền quản trị máy một lần.' # i18n-allow
+  }
   $shell = (Get-Process -Id $PID).Path
-  $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Exe', "`"$Exe`"", '-Config', "`"$Config`"", '-Elevated')
+  $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Exe', "`"$Exe`"", '-Config', "`"$Config`"", '-Tunnel', "`"$Tunnel`"", '-Elevated')
   try {
     $p = Start-Process -FilePath $shell -ArgumentList $arguments -Verb RunAs -WindowStyle Hidden -Wait -PassThru
   } catch {
@@ -89,10 +127,16 @@ try {
   }
   if ($p.ExitCode -ne 0) {
     $why = ''
-    if (Test-Path "$Config.error") { $why = [IO.File]::ReadAllText("$Config.error") }
-    throw "the Viewer step failed: $why"
+    if (Test-Path $errorFile) { $why = [IO.File]::ReadAllText($errorFile) }
+    throw "the step with admin rights failed: $why"
   }
-  Say 'Remote support is set up.' 'Đã cài xong phần hỗ trợ từ xa.' # i18n-allow
+  if ($withTunnel) {
+    # set up: the copy of its settings kept for running this step again is no longer needed (it holds the computer's Tunnel key)
+    # đã cài: bản thiết lập giữ lại để chạy lại bước này không cần nữa (nó mang khoá Tunnel của máy)
+    Remove-ItemProperty -Path 'HKCU:\Software\AI Worker Plugin' -Name Tunnel -ErrorAction SilentlyContinue
+    Say 'Tunnel is set up and on.' 'Đã cài Tunnel và đang bật.' # i18n-allow
+  }
+  if ($withViewer) { Say 'Remote support is set up.' 'Đã cài xong phần hỗ trợ từ xa.' } # i18n-allow
   exit 0
 } catch {
   Note "Could not set up remote support: $($_.Exception.Message). The plugin itself is set up. Take a screenshot of this window and send it to your admin." "Không cài được phần hỗ trợ từ xa: $($_.Exception.Message). Plugin thì đã cài xong. Chụp màn hình cửa sổ này gửi người quản trị." # i18n-allow

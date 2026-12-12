@@ -48,18 +48,44 @@ if [ -n "$LOCATE_SRC" ] && grep -q '"locate"[[:space:]]*:[[:space:]]*true' "$COM
 # It goes to ~/Applications, which needs no admin rights, and a file named "staff" in its data folder tells it which mode to start in.
 # App thanh menu ở chế độ nhân viên (Cho IT xem màn hình): chỉ trên Mac, khi build.sh đã đặt nó vào setup/menubar/ ("menuBar": true).
 # App vào ~/Applications, không cần quyền quản trị, và một file tên "staff" trong thư mục dữ liệu của nó cho app biết chạy ở chế độ nào.
+# On Ubuntu the same app is its Python files in setup/menubar-linux/: they go to ~/.local/share/ai-worker/menubar, again with no admin
+# rights, and the mark is a file named "menubar-staff" in ~/.config/ai-worker (server/menubar/ai-worker-indicator.py).
+# Trên Ubuntu cùng app đó là các file Python trong setup/menubar-linux/: chúng vào ~/.local/share/ai-worker/menubar, cũng không cần
+# quyền quản trị, và dấu là một file tên "menubar-staff" trong ~/.config/ai-worker (server/menubar/ai-worker-indicator.py).
 MENUBAR_SRC=$(ls -d menubar/*.app 2>/dev/null | head -1)
+MENUBAR_LINUX=menubar-linux
 WANTS_MENUBAR=""
 if [ "$OS" = mac ] && [ -n "$MENUBAR_SRC" ]; then WANTS_MENUBAR=1; fi
-# Remote support (AI Worker Viewer): only on a Mac, when build.sh put the part for this kind of Mac in setup/viewer/ ("viewer" in the
+if [ "$OS" = linux ] && [ -f "$MENUBAR_LINUX/ai-worker-indicator.py" ] && [ -f "$MENUBAR_LINUX/config.json" ]; then WANTS_MENUBAR=1; fi
+# Remote support (AI Worker Viewer) on a Mac, when build.sh put the part for this kind of Mac in setup/viewer/ ("viewer" in the
 # company package). It runs as a service of the Mac, so this one step asks for the Mac's admin password. The Viewer on a staff
 # computer can only be controlled, and each session must be accepted with a click.
-# Hỗ trợ từ xa (AI Worker Viewer): chỉ trên Mac, khi build.sh đã đặt phần cho loại Mac này vào setup/viewer/ ("viewer" trong gói
+# Hỗ trợ từ xa (AI Worker Viewer) trên Mac, khi build.sh đã đặt phần cho loại Mac này vào setup/viewer/ ("viewer" trong gói
 # công ty). Nó chạy như một dịch vụ của máy, nên riêng bước này hỏi mật khẩu quản trị máy. Viewer trên máy nhân viên chỉ bị điều
 # khiển, và mỗi phiên phải bấm chấp nhận.
 VIEWER_PKG="viewer/AI-Worker-Viewer-$(uname -m).pkg"
 WANTS_VIEWER=""
 if [ "$OS" = mac ] && [ -f "$VIEWER_PKG" ]; then WANTS_VIEWER=1; fi
+# On Ubuntu (x86_64), from the .deb: setup/viewer/ has the Viewer package and install-linux.sh, which runs through pkexec, so Ubuntu asks
+# for the computer's password once. Skipped when that very version is already installed, so running setup again asks for nothing.
+# Trên Ubuntu (x86_64), từ gói .deb: setup/viewer/ có gói Viewer và install-linux.sh, chạy qua pkexec, nên Ubuntu hỏi mật khẩu máy một
+# lần. Bỏ qua khi đúng bản đó đã cài, nên chạy lại phần thiết lập thì không hỏi gì.
+VIEWER_DEB="viewer/ai-worker-viewer-amd64.deb"
+if [ "$OS" = linux ] && [ "$(uname -m)" = x86_64 ] && [ -f "$VIEWER_DEB" ] && [ -f viewer/install-linux.sh ] &&
+   { [ -n "${AI_WORKER_VIEWER_INSTALL:-}" ] ||
+     [ "$(dpkg-query -W -f='${Version}' ai-worker-viewer 2>/dev/null)" != "$(dpkg-deb -f "$VIEWER_DEB" Version 2>/dev/null)" ]; }; then
+  WANTS_VIEWER=1
+fi
+# Tunnel for a staff Mac: only when the server wrote this computer's lines into the installer it downloaded for it (setup/tunnel.conf,
+# board/packages.py plugin_mac_zip) and build.sh put the program in setup/tunnel/. It runs as a service of the Mac, so it asks for the
+# admin password; with the Viewer it is the same box, once. It comes before the network check: from home the board answers through it.
+# Tunnel cho máy Mac nhân viên: chỉ khi máy chủ đã ghi các dòng của máy này vào bộ cài tải cho nó (setup/tunnel.conf,
+# board/packages.py plugin_mac_zip) và build.sh đã đặt chương trình vào setup/tunnel/. Nó chạy như một dịch vụ của máy, nên hỏi mật
+# khẩu quản trị; có Viewer thì chung một hộp, một lần. Nó chạy trước bước kiểm mạng: ở nhà, bảng trả lời qua nó.
+WANTS_TUNNEL=""
+if [ "$OS" = mac ] && [ -x tunnel/aiw-tunnel ] && [ -f tunnel/install-staff.sh ] && head -1 tunnel.conf 2>/dev/null | grep -q '^\[Interface\]$'; then
+  WANTS_TUNNEL=1
+fi
 # An app opened from Finder or a menu has a short PATH: add the places claude, codex, Node and Homebrew install to
 # App mở từ Finder hay từ menu có PATH ngắn: thêm các chỗ claude, codex, Node và Homebrew cài vào
 export PATH="$HOME/.local/bin:$HOME/.claude/local:$HOME/.local/node/bin:$HOME/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -207,12 +233,15 @@ CLAUDE_ON_BOARD=""
 if [ "$LEAD" != claude ] && [ -n "$CLAUDE" ] && has_board; then CLAUDE_ON_BOARD=1; fi
 
 STEPS="name copy"
+if [ -n "$WANTS_TUNNEL" ]; then STEPS="$STEPS tunnel"; fi
 if [ -f ASK-NAME ] && [ -f check-network.sh ]; then STEPS="$STEPS network"; fi
 STEPS="$STEPS lead skills"
 if [ -z "${AI_WORKER_SKIP_HELPERS:-}" ] && [ -f helpers.sh ]; then STEPS="$STEPS helpers"; fi
 if [ -n "$OTHERS$CLAUDE_ON_BOARD" ]; then STEPS="$STEPS board"; fi
 if [ -n "$WANTS_MENUBAR" ]; then STEPS="$STEPS menubar"; fi
-if [ -n "$WANTS_VIEWER" ]; then STEPS="$STEPS viewer"; fi
+# with Tunnel the Viewer is installed in the Tunnel step, under the same password box
+# có Tunnel thì Viewer được cài trong bước Tunnel, chung hộp mật khẩu
+if [ -n "$WANTS_VIEWER" ] && [ -z "$WANTS_TUNNEL" ]; then STEPS="$STEPS viewer"; fi
 if [ "$DEVTOOLS" != n ] && [ -f install-deps.sh ]; then STEPS="$STEPS node playwright chromedevtools"; fi
 if [ -n "$WANTS_LOCATE" ]; then STEPS="$STEPS locate"; fi
 echo "@@steps $STEPS"
@@ -257,6 +286,49 @@ echo "@@step copy"
 say "Copying the plugin to $INSTALL_DIR ..." "Chép plugin vào $INSTALL_DIR ..."
 rm -rf "$INSTALL_DIR" && mkdir -p "$INSTALL_DIR" && cp -R .claude-plugin ai-worker "$INSTALL_DIR/" || fail
 chmod +x "$INSTALL_DIR/ai-worker/connectors/install.sh" "$INSTALL_DIR/ai-worker/connectors/ai-worker-hook.sh" 2>/dev/null
+
+case " $STEPS " in
+  *" tunnel "*)
+    echo "@@step tunnel"
+    if [ -n "$WANTS_VIEWER" ]; then
+      say "Tunnel and remote support: macOS now asks for this Mac's admin password once." "Tunnel và hỗ trợ từ xa: macOS sẽ hỏi mật khẩu quản trị của máy này một lần."
+    else
+      say "Tunnel: macOS now asks for this Mac's admin password once." "Tunnel: macOS sẽ hỏi mật khẩu quản trị của máy này một lần."
+    fi
+    AIW_SCRIPT="$(pwd)/tunnel/install-staff.sh"
+    AIW_CONF="$(pwd)/tunnel.conf"
+    AIW_FROM="$(pwd)/tunnel"
+    AIW_BOARD=$(sed -n 's|.*"webhook"[[:space:]]*:[[:space:]]*"\(https\{0,1\}://[^"]*\)".*|\1|p' "$COMPANY" 2>/dev/null | head -1)
+    AIW_VIEWER=""
+    if [ -n "$WANTS_VIEWER" ]; then AIW_VIEWER="$(pwd)/$VIEWER_PKG"; fi
+    export AIW_SCRIPT AIW_CONF AIW_FROM AIW_BOARD AIW_VIEWER
+    # AI_WORKER_TUNNEL_INSTALL: the tests name a stand-in for the step that needs the password
+    # AI_WORKER_TUNNEL_INSTALL: bài thử đặt một chương trình thế chỗ cho bước cần mật khẩu
+    if [ -n "${AI_WORKER_TUNNEL_INSTALL:-}" ]; then
+      TUNNEL_OUT=$("$AI_WORKER_TUNNEL_INSTALL" "$AIW_CONF" "$AIW_FROM" "$AIW_BOARD" "$AIW_VIEWER" 2>&1)
+    else
+      TUNNEL_OUT=$(/usr/bin/osascript -e 'do shell script "/bin/bash " & quoted form of (system attribute "AIW_SCRIPT") & " " & quoted form of (system attribute "AIW_CONF") & " " & quoted form of (system attribute "AIW_FROM") & " " & quoted form of (system attribute "AIW_BOARD") & " " & quoted form of (system attribute "AIW_VIEWER") with prompt "AI Worker: Tunnel" with administrator privileges' 2>&1)
+    fi
+    TUNNEL_RC=$?
+    printf '%s\n' "$TUNNEL_OUT"
+    case "$TUNNEL_RC:$TUNNEL_OUT" in
+      0:* | 3:*)
+        say "Tunnel is set up and on: this Mac sends to the team board from any network." "Đã cài Tunnel và đang bật: máy này gửi số liệu lên bảng nhóm từ mọi mạng."
+        ;;
+      *"-128"* | *"User canceled"*)
+        echo "@@note $(say "Tunnel was skipped (no admin password given). Open the installer again to set it up." "Đã bỏ qua Tunnel (chưa nhập mật khẩu quản trị). Mở lại bộ cài để cài phần này.")" # i18n-allow
+        ;;
+      *)
+        echo "@@note $(say "Could not set up Tunnel: $(printf '%s' "$TUNNEL_OUT" | tail -1). The plugin itself is set up. Take a screenshot of this window and send it to your admin." "Không cài được Tunnel: $(printf '%s' "$TUNNEL_OUT" | tail -1). Plugin thì đã cài xong. Chụp màn hình cửa sổ này gửi người quản trị.")" # i18n-allow
+        ;;
+    esac
+    if [ -n "$WANTS_VIEWER" ] && [ "$TUNNEL_RC" = 0 ]; then
+      echo "@@note $(say "The first time your admin connects, macOS asks to allow Screen Recording and Accessibility for AI Worker Viewer: allow both." "Lần đầu quản trị kết nối, macOS hỏi cho phép AI Worker Viewer Ghi màn hình (Screen Recording) và Trợ năng (Accessibility): cho phép cả hai.")" # i18n-allow
+    elif [ -n "$WANTS_VIEWER" ] && [ "$TUNNEL_RC" = 3 ]; then
+      say "Remote support was not set up; the rest of AI Worker works without it. Run the installer again to set it up." "Chưa cài được phần hỗ trợ từ xa; phần còn lại của AI Worker vẫn chạy bình thường. Chạy lại bộ cài để cài phần này."
+    fi
+    ;;
+esac
 
 case " $STEPS " in
   *" network "*)
@@ -380,9 +452,78 @@ if [ -n "$PLUGIN_IN" ] && [ -z "${AI_WORKER_SKIP_HELPERS:-}" ] && mkdir -p "$WEB
   if [ -f "$WEB_DIR/index.html" ]; then echo "@@page $WEB_DIR/index.html"; fi
 fi
 
+# The menu bar icon in staff mode on Ubuntu: copied into the person's own folder, where it also updates itself with no password; it starts
+# at login from their own autostart entry. It is left out where a manager paired the icon already (a session in ~/.config/ai-worker) or
+# where the managers' .deb is installed: that icon starts for everyone, and a second one would only confuse.
+# Biểu tượng thanh menu ở chế độ nhân viên trên Ubuntu: chép vào thư mục riêng của người dùng, nơi nó cũng tự cập nhật mà không hỏi mật
+# khẩu; nó tự chạy khi đăng nhập từ mục tự chạy riêng của họ. Bỏ qua khi quản lý đã ghép biểu tượng (có phiên trong ~/.config/ai-worker)
+# hoặc khi gói .deb của quản lý đã cài: biểu tượng đó chạy cho mọi người, thêm cái thứ hai chỉ gây rối.
+install_menubar_linux() {
+  local data="$HOME/.config/ai-worker" dest="$DATA_DIR/menubar" autostart="$HOME/.config/autostart/ai-worker-menubar.desktop" entry
+  if [ -s "$data/menubar-session" ]; then
+    say "The menu bar icon on this computer is paired with a manager's account; it stays as it is." "Biểu tượng thanh menu trên máy này đang ghép với tài khoản quản lý; giữ nguyên."
+    return 0
+  fi
+  # AI_WORKER_MANAGER_MENUBAR: the tests name another file in place of the .deb's
+  # AI_WORKER_MANAGER_MENUBAR: bài thử đặt một file khác thay cho file của gói .deb
+  if [ -f "${AI_WORKER_MANAGER_MENUBAR:-/usr/lib/ai-worker-menubar/ai-worker-indicator.py}" ]; then
+    say "The managers' menu bar icon is installed on this computer; it stays as it is." "Máy này đã cài biểu tượng thanh menu của quản lý; giữ nguyên."
+    return 0
+  fi
+  say "Installing the menu bar icon to $dest ..." "Cài biểu tượng thanh menu vào $dest ..."
+  # a copy already running (an earlier install) is stopped before its files are replaced
+  # bản đang chạy (từ lần cài trước) được dừng trước khi thay file của nó
+  pkill -f "$dest/ai-worker-indicator.py" 2>/dev/null || true
+  mkdir -p "$DATA_DIR" && rm -rf "$dest.new" && cp -R "$MENUBAR_LINUX" "$dest.new" && rm -rf "$dest" && mv "$dest.new" "$dest"
+  if [ ! -f "$dest/ai-worker-indicator.py" ]; then
+    say "Could not install the menu bar app; the rest of AI Worker works without it." "Chưa cài được app thanh menu; phần còn lại của AI Worker vẫn chạy bình thường."
+    return 0
+  fi
+  chmod 755 "$dest/ai-worker-menubar" "$dest/ai-worker-indicator.py" "$dest/update-helper" 2>/dev/null
+  # the language chosen in this installer, unless the person already chose one in the icon
+  # ngôn ngữ chọn trong bộ cài này, trừ khi người dùng đã chọn trong biểu tượng
+  case "${AI_WORKER_LANG:-}" in en | vi) L="$AI_WORKER_LANG" perl -pi -e 's/"lang": "auto"/"lang": "$ENV{L}"/' "$dest/config.json" ;; esac
+  mkdir -p "$data" && chmod 700 "$data" && echo 1 > "$data/menubar-staff"
+  # the start-at-login entry has the .deb's name, so it stands in for it; one the person turned off (Hidden) stays off
+  # mục tự chạy mang tên của gói .deb, nên nó thay cho mục đó; mục người dùng đã tắt (Hidden) vẫn tắt
+  entry="[Desktop Entry]
+Type=Application
+Name=AI Worker
+Comment=Share my screen with IT
+Exec=\"$dest/ai-worker-menubar\"
+Icon=ai-worker-menubar
+Terminal=false
+Categories=Utility;"
+  if ! grep -q '^Hidden=true' "$autostart" 2>/dev/null; then
+    mkdir -p "$(dirname "$autostart")" && printf '%s\n' "$entry" > "$autostart"
+  fi
+  # in the app list too, to open it again after Quit; its logo where the desktop looks for icons with no theme
+  # cũng có trong danh sách ứng dụng, để mở lại sau khi Thoát; logo đặt ở chỗ màn hình tìm biểu tượng không theo chủ đề
+  mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons" &&
+    printf '%s\n' "$entry" > "$HOME/.local/share/applications/ai-worker-menubar.desktop"
+  cp "$dest/app-icon.png" "$HOME/.local/share/icons/ai-worker-menubar.png" 2>/dev/null || true
+  if ! /usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "3.0")
+try:
+    gi.require_version("AyatanaAppIndicator3", "0.1")
+except ValueError:
+    gi.require_version("AppIndicator3", "0.1")' 2>/dev/null; then
+    echo "@@note $(say "The menu bar icon needs the package gir1.2-ayatanaappindicator3-0.1: ask your admin to install it, then log out and in again." "Biểu tượng thanh menu cần gói gir1.2-ayatanaappindicator3-0.1: nhờ quản trị cài gói này, rồi đăng xuất và đăng nhập lại.")" # i18n-allow
+    return 0
+  fi
+  # started now only in a desktop session; it holds none of the installer's output open
+  # chỉ mở ngay khi đang trong phiên màn hình; nó không giữ đầu ra nào của bộ cài
+  if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+    (cd / && setsid "$dest/ai-worker-menubar" < /dev/null > /dev/null 2>&1 &)
+  fi
+  return 0
+}
+
 case " $STEPS " in
   *" menubar "*)
     echo "@@step menubar"
+    if [ "$OS" = linux ]; then
+      install_menubar_linux
+    else
     # The app's name is in its config.json, and its data folder is "<name> Menu Bar" (server/menubar/macos-app/main.swift).
     # A Mac where a manager already paired this app keeps the manager's mode: no staff mark there, and its app is not replaced.
     # Tên app nằm trong config.json của nó, và thư mục dữ liệu là "<tên> Menu Bar" (server/menubar/macos-app/main.swift).
@@ -404,12 +545,30 @@ case " $STEPS " in
         say "Could not install the menu bar app; the rest of AI Worker works without it." "Chưa cài được app thanh menu; phần còn lại của AI Worker vẫn chạy bình thường."
       fi
     fi
+    fi
     ;;
 esac
 
 case " $STEPS " in
   *" viewer "*)
     echo "@@step viewer"
+    if [ "$OS" = linux ]; then
+      say "Remote support: Ubuntu now asks for this computer's password once." "Hỗ trợ từ xa: Ubuntu sẽ hỏi mật khẩu của máy này một lần."
+      VIEWER_ABS="$(pwd)/$VIEWER_DEB"
+      if [ -n "${AI_WORKER_VIEWER_INSTALL:-}" ]; then
+        "$AI_WORKER_VIEWER_INSTALL" "$VIEWER_ABS"
+      elif command -v pkexec >/dev/null 2>&1; then
+        pkexec /bin/bash "$(pwd)/viewer/install-linux.sh"
+      else
+        false
+      fi
+      if [ $? -eq 0 ] && { [ -n "${AI_WORKER_VIEWER_INSTALL:-}" ] || dpkg-query -W ai-worker-viewer >/dev/null 2>&1; }; then
+        say "Remote support is set up." "Đã cài xong phần hỗ trợ từ xa."
+        echo "@@note $(say "On Ubuntu with Wayland, each time your admin connects Ubuntu asks to share the screen: choose Share." "Trên Ubuntu dùng Wayland, mỗi lần quản trị kết nối Ubuntu hỏi chia sẻ màn hình: chọn Chia sẻ (Share).")" # i18n-allow
+      else
+        say "Remote support was skipped; the rest of AI Worker works without it. To set it up later: sudo bash $(pwd)/viewer/install-linux.sh" "Đã bỏ qua phần hỗ trợ từ xa; phần còn lại của AI Worker vẫn chạy bình thường. Để cài sau: sudo bash $(pwd)/viewer/install-linux.sh"
+      fi
+    else
     say "Remote support: macOS now asks for this Mac's admin password once." "Hỗ trợ từ xa: macOS sẽ hỏi mật khẩu quản trị của máy này một lần."
     VIEWER_ABS="$(pwd)/$VIEWER_PKG"
     # AI_WORKER_VIEWER_INSTALL: the tests name a stand-in for the step that needs the password
@@ -424,6 +583,7 @@ case " $STEPS " in
       echo "@@note $(say "The first time your admin connects, macOS asks to allow Screen Recording and Accessibility for AI Worker Viewer: allow both." "Lần đầu quản trị kết nối, macOS hỏi cho phép AI Worker Viewer Ghi màn hình (Screen Recording) và Trợ năng (Accessibility): cho phép cả hai.")" # i18n-allow
     else
       say "Remote support was skipped (no admin password given); the rest of AI Worker works without it. Run the installer again to set it up." "Đã bỏ qua phần hỗ trợ từ xa (chưa nhập mật khẩu quản trị); phần còn lại của AI Worker vẫn chạy bình thường. Chạy lại bộ cài để cài phần này."
+    fi
     fi
     ;;
 esac

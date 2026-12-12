@@ -6,7 +6,15 @@
 # Cần: dotnet tool wix 5.0.2 với WixToolset.UI.wixext và WixToolset.Util.wixext. Gói không được có thiết lập công ty: máy chủ điền sau.
 # -Viewer <AI Worker Viewer setup .exe> (optional): the .msi then also carries the Viewer, for remote support of staff computers.
 # -Viewer <file .exe cài AI Worker Viewer> (tuỳ chọn): .msi mang thêm Viewer, để hỗ trợ từ xa máy nhân viên.
-param([Parameter(Mandatory = $true)][string]$Package, [Parameter(Mandatory = $true)][string]$Version, [Parameter(Mandatory = $true)][string]$Out, [string]$Viewer = '')
+# -TrayApp <AI Worker.msi, the menu bar app> (optional): the .msi then also carries it, and setup.cmd installs it in staff mode (Share my screen).
+# It must be built from the same commit (job windows-app of the same run): an older one may not know staff mode and would show a pairing code.
+# -TrayApp <AI Worker.msi, app thanh menu> (tuỳ chọn): .msi mang thêm nó, và setup.cmd cài nó ở chế độ nhân viên (Chia sẻ màn hình).
+# Nó phải dựng từ cùng commit (job windows-app của cùng lượt chạy): bản cũ hơn có thể chưa biết chế độ nhân viên và sẽ hiện mã ghép.
+# -Tunnel <folder from packaging/tunnel/build-windows.sh> (optional): the .msi then also carries Tunnel (aiw-tunnel.exe, wintun.dll and their
+# licenses); it is set up only from a file an admin downloads "with Tunnel" (install-tunnel.ps1), any other install leaves it unused.
+# -Tunnel <thư mục do packaging/tunnel/build-windows.sh dựng> (tuỳ chọn): .msi mang thêm Tunnel (aiw-tunnel.exe, wintun.dll và giấy phép của
+# chúng); chỉ được cài từ file quản trị tải "kèm Tunnel" (install-tunnel.ps1), bản cài khác để nguyên không dùng.
+param([Parameter(Mandatory = $true)][string]$Package, [Parameter(Mandatory = $true)][string]$Version, [Parameter(Mandatory = $true)][string]$Out, [string]$Viewer = '', [string]$TrayApp = '', [string]$Tunnel = '')
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
@@ -31,7 +39,26 @@ try {
   # File cho Windows: xuống dòng CRLF; PowerShell 5 chỉ đọc đúng tiếng Việt trong .ps1 khi có BOM UTF-8
   $hasViewer = 0
   if ($Viewer) { Copy-Item (Resolve-Path $Viewer) (Join-Path $stage 'AIWorkerViewer-setup.exe'); $hasViewer = 1 }
-  foreach ($name in 'setup.cmd', 'uninstall.cmd', 'prepare.ps1', 'install-viewer.ps1') {
+  $hasTray = 0
+  if ($TrayApp) {
+    # the menu bar app's .msi, checked like server/menubar/windows-app/fetch-msi.sh does: its address placeholder exactly once
+    # .msi của app thanh menu, kiểm như server/menubar/windows-app/fetch-msi.sh: chuỗi giữ chỗ địa chỉ đúng một lần
+    $trayText = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes((Resolve-Path $TrayApp)))
+    $trayCount = ([regex]::Matches($trayText, 'AIWORKER-SERVER-0123456789abcdef')).Count
+    if ($trayCount -ne 1) { throw "$TrayApp is not the menu bar app's .msi (its address placeholder is there $trayCount times)" }
+    Copy-Item (Resolve-Path $TrayApp) (Join-Path $stage 'AI-Worker.msi')
+    $hasTray = 1
+  }
+  $hasTunnel = 0
+  if ($Tunnel) {
+    foreach ($name in 'aiw-tunnel.exe', 'wintun.dll', 'wintun-LICENSE.txt', 'LICENSES.txt') {
+      $f = Join-Path $Tunnel $name
+      if (-not (Test-Path $f)) { throw "$Tunnel has no $name (build it with packaging/tunnel/build-windows.sh)" }
+      Copy-Item $f (Join-Path $stage $name)
+    }
+    $hasTunnel = 1
+  }
+  foreach ($name in 'setup.cmd', 'uninstall.cmd', 'prepare.ps1', 'install-viewer.ps1', 'install-tray.ps1', 'install-tunnel.ps1') {
     $text = [IO.File]::ReadAllText((Join-Path $here $name)) -replace "`r?`n", "`r`n"
     [IO.File]::WriteAllText((Join-Path $stage $name), $text, (New-Object Text.UTF8Encoding ($name -like '*.ps1')))
   }
@@ -44,7 +71,7 @@ try {
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $stage 'AIWorkerSetup.exe'))) { throw "building AIWorkerSetup.exe failed ($LASTEXITCODE)" }
   Push-Location $here
   try {
-    & wix build AIWorkerPlugin.wxs -d "Version=$Version" -d "StageDir=$stage" -d "MenubarDir=$menubar" -d "CompanyPlaceholder=$placeholder" -d "HasViewer=$hasViewer" `
+    & wix build AIWorkerPlugin.wxs -d "Version=$Version" -d "StageDir=$stage" -d "MenubarDir=$menubar" -d "CompanyPlaceholder=$placeholder" -d "HasViewer=$hasViewer" -d "HasTrayApp=$hasTray" -d "HasTunnel=$hasTunnel" `
       -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -o $Out
     if ($LASTEXITCODE -ne 0) { throw "wix build failed ($LASTEXITCODE)" }
   } finally { Pop-Location }
@@ -56,4 +83,4 @@ $bytes = [IO.File]::ReadAllBytes((Resolve-Path $Out))
 $text = [Text.Encoding]::GetEncoding(28591).GetString($bytes)
 $count = ([regex]::Matches($text, [regex]::Escape($placeholder))).Count
 if ($count -ne 1) { throw "The .msi holds the placeholder $count times, not exactly once" }
-Write-Host "Built $Out ($($bytes.Length) bytes, version $Version)"
+Write-Host "Built $Out ($($bytes.Length) bytes, version $Version$(if ($hasTray) { ', with the menu bar app' })$(if ($hasTunnel) { ', with Tunnel' }))"

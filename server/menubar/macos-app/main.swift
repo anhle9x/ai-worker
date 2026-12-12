@@ -66,7 +66,9 @@ let N = config?.dialect == "vi" ? Names.vietnamese : Names.english
 /// Ngôn ngữ chọn trong Cài đặt được ưu tiên; rồi tới ngôn ngữ cố định lúc đóng gói; không thì theo ngôn ngữ của máy Mac.
 func loadVietnamese() -> [String: String] {
   let chosen = readFile("lang")
-  let lang = chosen.isEmpty ? (config?.lang ?? "auto") : chosen
+  // a staff Mac starts in English until the person picks a language in the menu
+  // máy Mac nhân viên bắt đầu bằng tiếng Anh cho tới khi người dùng chọn ngôn ngữ trong menu
+  let lang = chosen.isEmpty ? (staffMode ? "en" : (config?.lang ?? "auto")) : chosen
   let wantsVietnamese = lang == "vi" || (lang == "auto" && (Locale.preferredLanguages.first ?? "").hasPrefix("vi"))
   guard wantsVietnamese, let url = bundle.url(forResource: "vi", withExtension: "json"), let data = try? Data(contentsOf: url) else { return [:] }
   return (try? JSONSerialization.jsonObject(with: data)) as? [String: String] ?? [:]
@@ -224,6 +226,29 @@ let tunnelSocket = "/var/run/ai-worker-tunnel.sock"
 /// AI Worker Viewer's bundle identifier (its Info.plist, packaging/viewer): the menu offers it only when macOS knows an app by it.
 /// Mã gói của AI Worker Viewer (Info.plist của nó, packaging/viewer): menu chỉ đưa ra khi macOS biết một app mang mã này.
 let viewerBundleID = "io.github.anhle9x.aiworkerviewer"
+/// The command line a process of this user was started with (argv[0] first), from the kernel; empty when it cannot be read.
+/// Dòng lệnh mà một tiến trình của người dùng này được mở (argv[0] đứng đầu), lấy từ nhân; rỗng khi không đọc được.
+func processArgs(_ pid: pid_t) -> [String] {
+  var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+  var size = 0
+  guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 4 else { return [] }
+  var buf = [UInt8](repeating: 0, count: size)
+  guard sysctl(&mib, 3, &buf, &size, nil, 0) == 0, size > 4 else { return [] }
+  // argc, then the executable path, NUL padding, then argc NUL-terminated arguments
+  // argc, rồi đường dẫn tệp chạy, các byte NUL đệm, rồi argc đối số kết thúc bằng NUL
+  let argc = buf.withUnsafeBytes { Int($0.load(as: Int32.self)) }
+  var i = 4
+  while i < size && buf[i] != 0 { i += 1 }
+  while i < size && buf[i] == 0 { i += 1 }
+  var args: [String] = []
+  while args.count < argc && i < size {
+    let start = i
+    while i < size && buf[i] != 0 { i += 1 }
+    args.append(String(decoding: buf[start..<i], as: UTF8.self))
+    i += 1
+  }
+  return args
+}
 func tunnelAsk(_ cmd: String, body: String? = nil) -> [String: Any]? {
   let fd = socket(AF_UNIX, SOCK_STREAM, 0)
   guard fd >= 0 else { return nil }
@@ -619,9 +644,22 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     item.button?.performClick(nil)
     item.menu = nil
   }
+  /// A Viewer built before its `--mcp` bridge was kept out of LaunchServices shows up as a running copy, one per Claude
+  /// session, with no window; a plain open activates one of those and macOS says "is not open anymore". So: bring the
+  /// Viewer the admin has open to the front, and when only bridges run, start a new copy.
+  /// Viewer dựng trước khi cầu `--mcp` được tách khỏi LaunchServices hiện như một bản app đang chạy, mỗi phiên Claude một
+  /// bản, không có cửa sổ; mở kiểu thường sẽ kích hoạt một bản đó và macOS báo "is not open anymore". Nên: đưa Viewer quản
+  /// trị đang mở lên trước, và khi chỉ có các cầu đang chạy thì mở một bản mới.
   @objc func openViewer(_ sender: NSMenuItem) {
     guard let url = sender.representedObject as? URL else { return }
-    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+    let running = NSRunningApplication.runningApplications(withBundleIdentifier: viewerBundleID)
+    if let open = running.first(where: { processArgs($0.processIdentifier).dropFirst().first != "--mcp" }) {
+      open.activate(options: [.activateAllWindows])
+      return
+    }
+    let config = NSWorkspace.OpenConfiguration()
+    config.createsNewApplicationInstance = !running.isEmpty
+    NSWorkspace.shared.openApplication(at: url, configuration: config, completionHandler: nil)
   }
   /// Tunnel (the tunnel to the board server), only on a Mac where its background service is installed: a switch, and one line saying how it is.
   /// Tunnel (đường hầm tới máy chủ bảng), chỉ trên máy Mac đã cài dịch vụ nền của nó: một công tắc, và một dòng cho biết tình trạng.
@@ -646,24 +684,30 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     let toggle = menu.addItem(withTitle: tx("Tunnel"), action: #selector(toggleTunnel), keyEquivalent: "")
     toggle.target = self
     toggle.state = on ? .on : .off
-    var line = ""
+    if st == nil { toggle.isEnabled = false }
+    let line = tunnelLine(st)
+    if !line.isEmpty { menu.addItem(withTitle: line, action: nil, keyEquivalent: "").isEnabled = false }
+    menu.addItem(.separator())
+  }
+  /// The line under Tunnel: how it is, when it last reached the server, or why it is off.
+  /// Dòng dưới Tunnel: tình trạng, lần gần nhất tới được máy chủ, hay vì sao nó tắt.
+  func tunnelLine(_ st: [String: Any]?) -> String {
+    let on = st?["on"] as? Bool ?? false
     if st == nil {
-      line = tx("The tunnel service on this Mac is not responding. Install AI-Worker-tunnel.pkg again if it keeps happening.")
-      toggle.isEnabled = false
+      return tx("The tunnel service on this Mac is not responding. Install AI-Worker-tunnel.pkg again if it keeps happening.")
     } else if let err = st?["error"] as? String, !err.isEmpty {
       // the service speaks English (it runs as root, with no person's language); its fixed sentences are in vi.json
       // dịch vụ nói tiếng Anh (chạy bằng root, không có ngôn ngữ của ai); các câu cố định của nó nằm trong vi.json
-      line = tx(err)
+      return tx(err)
     } else if !on, let why = tunnelStoppedLine(st) {
-      line = why
+      return why
     } else if on {
       let hs = st?["handshake"] as? Double ?? 0
-      line = Date().timeIntervalSince1970 - hs < 180
+      return Date().timeIntervalSince1970 - hs < 180
         ? tx("Connected at {t}", ["t": DateFormatter.localizedString(from: Date(timeIntervalSince1970: hs), dateStyle: .none, timeStyle: .short)])
         : tx("Connecting…")
     }
-    if !line.isEmpty { menu.addItem(withTitle: line, action: nil, keyEquivalent: "").isEnabled = false }
-    menu.addItem(.separator())
+    return ""
   }
   /// The service turned the tunnel off by itself because the server stopped answering (packaging/tunnel/serve.go): say so, and when.
   /// Dịch vụ tự tắt đường hầm vì máy chủ không trả lời nữa (packaging/tunnel/serve.go): nói rõ điều đó, và lúc nào.
@@ -691,6 +735,16 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     DispatchQueue.global().async {
       let st = tunnelAsk(want)
       if want == "on", let err = st?["error"] as? String, !err.isEmpty {
+        DispatchQueue.main.async { self.notify(tx("Tunnel"), tx(err), id: "tunnel") }
+      }
+    }
+  }
+  /// Staff only: turns Tunnel back on; never off (packaging/tunnel/serve.go staffMay).
+  /// Chỉ cho nhân viên: bật lại Tunnel; không bao giờ tắt (packaging/tunnel/serve.go staffMay).
+  @objc func turnTunnelOn() {
+    DispatchQueue.global().async {
+      let st = tunnelAsk("on")
+      if let err = st?["error"] as? String, !err.isEmpty {
         DispatchQueue.main.async { self.notify(tx("Tunnel"), tx(err), id: "tunnel") }
       }
     }
@@ -961,7 +1015,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     if u.signed && canUpdateItself() && updating == nil {
       removeFile("update-failed")
       Task { await updateItself(to: u.version) }
-    } else if let url = URL(string: server + u.path) {
+    } else if !staffMode, let url = URL(string: server + u.path) {
       NSWorkspace.shared.open(url)
     }
   }
@@ -1006,7 +1060,12 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     setUpdating(tx("Checking version {v}…", ["v": version]))
     let token = readFile("session")
     let cookie = N.session + "=" + token
-    guard let m = await call("GET", "/mini/app/mac", cookie: cookie), m.status == 200,
+    // a staff Mac has no manager's sign-in: it asks with this computer's own key instead, and needs no ticket
+    // máy Mac nhân viên không có phiên đăng nhập của quản lý: hỏi bằng khoá riêng của máy này, và không cần vé
+    let staffKey = staffMode ? deviceKey() : ""
+    if staffMode && staffKey.isEmpty { return failed(tx("This computer has no key of its own from the team server yet.")) }
+    let asked = staffMode ? await call("GET", "/app/staff/mac", headers: ["Authorization": "Bearer " + staffKey]) : await call("GET", "/mini/app/mac", cookie: cookie)
+    guard let m = asked, m.status == 200,
           let manifestText = m.json["manifest"] as? String, let signature = m.json["signature"] as? String else { return failed(tx("Cannot reach the server")) }
     let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("aiw-update-" + UUID().uuidString, isDirectory: true)
     try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -1026,14 +1085,22 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
           fields["bundle"] == bundle.bundleIdentifier, let size = Int(fields["size"] ?? ""), size > 0, size < 50_000_000,
           let sha = fields["sha256"], sha.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil
     else { return failed(tx("the update is for another app or is not newer")) }
-    guard let t = await call("POST", "/mini/app/ticket", cookie: cookie, origin: server), t.status == 200, let ticket = t.json["ticket"] as? String
-    else { return failed(tx("Cannot reach the server")) }
+    var ticket = ""
+    if !staffMode {
+      guard let t = await call("POST", "/mini/app/ticket", cookie: cookie, origin: server), t.status == 200, let issued = t.json["ticket"] as? String
+      else { return failed(tx("Cannot reach the server")) }
+      ticket = issued
+    }
     // the package, read in pieces so the menu can show how far it is
     // gói, đọc từng phần để menu hiện đã tới đâu
-    guard let url = URL(string: server + "/mini/app/mac/package") else { return failed("url") }
+    guard let url = URL(string: server + (staffMode ? "/app/staff/mac/package" : "/mini/app/mac/package")) else { return failed("url") }
     var req = URLRequest(url: url)
-    req.setValue(cookie, forHTTPHeaderField: "Cookie")
-    req.setValue(ticket, forHTTPHeaderField: "X-Ticket")
+    if staffMode {
+      req.setValue("Bearer " + staffKey, forHTTPHeaderField: "Authorization")
+    } else {
+      req.setValue(cookie, forHTTPHeaderField: "Cookie")
+      req.setValue(ticket, forHTTPHeaderField: "X-Ticket")
+    }
     req.timeoutInterval = 60
     var data = Data()
     do {
@@ -1136,14 +1203,10 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
   // MARK: staff mode
   // MARK: chế độ nhân viên
 
-  /// While the server is being asked: a second click on the menu line does not ask again.
-  /// Trong lúc đang hỏi máy chủ: bấm dòng menu lần nữa không hỏi lại.
-  var sharing = false
-
-  /// Staff mode starts with only the icon: it asks the server nothing until the person clicks Let IT see my screen.
-  /// This mode does not update itself: /mini/app/mac needs a manager's sign-in, which a staff computer does not have.
-  /// Chế độ nhân viên chỉ khởi động biểu tượng: không hỏi máy chủ gì cho tới khi người dùng bấm Cho IT xem màn hình.
-  /// Chế độ này không tự cập nhật: /mini/app/mac cần phiên đăng nhập của quản lý, máy nhân viên không có.
+  /// Staff mode starts with only the icon: it asks the server nothing, except for a new app.
+  /// It updates itself with this computer's own key (/app/staff/mac), as a staff computer has no manager's sign-in for /mini/app/mac.
+  /// Chế độ nhân viên chỉ khởi động biểu tượng: không hỏi máy chủ gì, trừ việc hỏi app mới.
+  /// Nó tự cập nhật bằng khoá riêng của máy này (/app/staff/mac), vì máy nhân viên không có phiên đăng nhập của quản lý cho /mini/app/mac.
   func startStaff() {
     item.button?.target = self
     item.button?.action = #selector(clicked)
@@ -1152,18 +1215,93 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       try? SMAppService.mainApp.register()
       writePrivate("login-set", "1")
     }
+    // confirms a swap the update script is waiting for, else it puts the old app back
+    // xác nhận lần đổi bản mà script cập nhật đang chờ, nếu không nó trả bản cũ về
+    afterUpdate()
     draw()
+    // a new app from the team server: a minute after start, then every six hours
+    // app mới từ máy chủ nhóm: một phút sau khi mở, rồi sáu giờ một lần
+    DispatchQueue.main.asyncAfter(deadline: .now() + 60) { Task { await self.checkStaffUpdate() } }
+    timer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in Task { await self?.checkStaffUpdate() } }
+  }
+
+  /// Asks the team server with this computer's own key which app it hands out; a newer one installs by itself (the signature is
+  /// checked in updateItself), and stays in the menu if that fails. Says nothing when the server cannot be reached.
+  /// Hỏi máy chủ nhóm bằng khoá riêng của máy này xem nó đang phát app nào; bản mới hơn tự cài (chữ ký được kiểm trong updateItself),
+  /// và nằm lại trong menu nếu cài hỏng. Không báo gì khi không tới được máy chủ.
+  @MainActor func checkStaffUpdate() async {
+    let key = deviceKey()
+    guard !server.isEmpty, !key.isEmpty, updating == nil,
+          let r = await call("GET", "/app/staff/mac", headers: ["Authorization": "Bearer " + key]), r.status == 200,
+          let manifest = r.json["manifest"] as? String else { return }
+    var version = ""
+    for line in manifest.split(separator: "\n") where line.hasPrefix("version=") { version = String(line.dropFirst(8)) }
+    guard isNewer(version, than: config?.version ?? "") else { update = nil; return }
+    update = (version, "", true)
+    if canUpdateItself() && readFile("update-failed") != version { await updateItself(to: version) }
+  }
+
+  /// The last time this computer's usage reached the team board, as the AI Worker plugin keeps it (hooks/send.ts, sharedLast and
+  /// shareRefused), newest store first. A line for the menu; empty when the plugin has never kept one.
+  /// Lần gần nhất số liệu của máy này tới được bảng nhóm, như plugin AI Worker giữ (hooks/send.ts, sharedLast và shareRefused),
+  /// kho mới nhất trước. Một dòng cho menu; rỗng khi plugin chưa từng ghi.
+  func lastSentLine() -> String {
+    let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/plugins/store", isDirectory: true)
+    let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+    var at = 0.0, refusedUntil = 0.0
+    for file in files where file.lastPathComponent.hasPrefix("ai-worker_") && file.pathExtension == "json" {
+      guard let data = try? Data(contentsOf: file), data.count < 5_000_000,
+            let store = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { continue }
+      at = max(at, ((store["sharedLast"] as? [String: Any])?["at"] as? NSNumber)?.doubleValue ?? 0)
+      refusedUntil = max(refusedUntil, ((store["shareRefused"] as? [String: Any])?["until"] as? NSNumber)?.doubleValue ?? 0)
+    }
+    let now = Date().timeIntervalSince1970 * 1000
+    if refusedUntil > now { return tx("The team board is not taking this computer's usage") }
+    if at <= 0 { return tx("No usage sent yet") }
+    let when = Date(timeIntervalSince1970: at / 1000)
+    let f = DateFormatter()
+    f.dateFormat = Calendar.current.isDateInToday(when) ? "HH:mm" : "dd/MM HH:mm"
+    return tx("Usage sent at {t}", ["t": f.string(from: when)])
   }
 
   func showStaffMenu() {
     let menu = NSMenu()
-    let share = menu.addItem(withTitle: sharing ? tx("Connecting…") : tx("Share my screen"), action: sharing ? nil : #selector(shareScreen), keyEquivalent: "")
-    share.target = self
-    share.isEnabled = !sharing
+    if let text = updating {
+      menu.addItem(withTitle: text, action: nil, keyEquivalent: "").isEnabled = false
+      menu.addItem(.separator())
+    } else if let u = update {
+      menu.addItem(withTitle: tx("Update to version {v}", ["v": u.version]), action: #selector(openUpdate), keyEquivalent: "").target = self
+      menu.addItem(.separator())
+    }
+    menu.addItem(withTitle: tx("Open board"), action: #selector(openStaffBoard), keyEquivalent: "").target = self
+    // Tunnel, when this Mac has it and it is set up: staff keep it on (packaging/tunnel/serve.go staffMay), so the item only turns it
+    // back on when it is off, like the Windows tray; with a tick and no action while it is on
+    // Tunnel, khi máy Mac này có nó và đã thiết lập: nhân viên giữ nó bật (packaging/tunnel/serve.go staffMay), nên mục này chỉ bật lại
+    // khi nó đang tắt, như khay Windows; đang bật thì có dấu tích và không bấm được
+    if FileManager.default.fileExists(atPath: tunnelSocket), let st = tunnelAsk("status"), st["configured"] as? Bool != false {
+      let on = st["on"] as? Bool == true
+      let toggle = menu.addItem(withTitle: tx("Tunnel"), action: on ? nil : #selector(turnTunnelOn), keyEquivalent: "")
+      toggle.target = self
+      toggle.state = on ? .on : .off
+      let line = tunnelLine(st)
+      if !line.isEmpty { menu.addItem(withTitle: line, action: nil, keyEquivalent: "").isEnabled = false }
+    }
+    let sent = lastSentLine()
+    if !sent.isEmpty { menu.addItem(withTitle: sent, action: nil, keyEquivalent: "").isEnabled = false }
     menu.addItem(.separator())
     let login = menu.addItem(withTitle: tx("Start at login"), action: #selector(toggleLogin), keyEquivalent: "")
     login.target = self
     login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+    let language = menu.addItem(withTitle: tx("Language"), action: nil, keyEquivalent: "")
+    let languages = NSMenu()
+    let current = readFile("lang").isEmpty ? "en" : readFile("lang")
+    for (code, name) in [("en", "English"), ("vi", "Tiếng Việt")] { // i18n-allow
+      let choice = languages.addItem(withTitle: name, action: #selector(pickLanguage(_:)), keyEquivalent: "")
+      choice.target = self
+      choice.representedObject = code
+      choice.state = current == code ? .on : .off
+    }
+    language.submenu = languages
     menu.addItem(.separator())
     menu.addItem(withTitle: tx("Quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
     item.menu = menu
@@ -1171,44 +1309,18 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     item.menu = nil
   }
 
-  @objc func shareScreen() { Task { await askToShare() } }
+  @objc func pickLanguage(_ sender: NSMenuItem) {
+    guard let code = sender.representedObject as? String, code == "en" || code == "vi" else { return }
+    writePrivate("lang", code)
+    vietnamese = loadVietnamese()
+  }
 
-  /// The same steps as /ai-worker:share-screen in the plugin (hooks/register.tsx): a one-time link from the team server with this
-  /// computer's own key, then the page in the browser, where the person reads a code to IT. No Origin header: the server refuses one here.
-  /// The app captures nothing: the browser asks, the person picks.
-  /// Cùng các bước như /ai-worker:share-screen của plugin (hooks/register.tsx): một đường dẫn dùng một lần từ máy chủ nhóm bằng khoá riêng
-  /// của máy này, rồi mở trang trong trình duyệt, nơi người dùng đọc mã cho IT. Không gửi header Origin: máy chủ từ chối nó ở đây.
-  /// App không ghi lại gì: trình duyệt hỏi, người dùng tự chọn.
-  @MainActor func askToShare() async {
-    guard !sharing else { return }
-    let askIT = tx("Type /ai-worker:share-screen in Claude, or ask an admin to send you a link.")
-    if server.isEmpty { return staffAlert(tx("Not set up: run the installer again"), "") }
-    let key = deviceKey()
-    if key.isEmpty { return staffAlert(tx("This computer has no key of its own from the team server yet."), askIT) }
-    sharing = true
-    defer { sharing = false }
-    guard let r = await call("POST", "/share/ticket", headers: ["Authorization": "Bearer " + key]) else {
-      return staffAlert(tx("Could not reach the team server."), askIT)
-    }
-    switch r.status {
-    case 200: break
-    case 404: return staffAlert(tx("Screen sharing is not turned on on the team server."), askIT)
-    case 403: return staffAlert(tx("The network you are on is not allowed to reach the team server."), askIT)
-    case 401: return staffAlert(tx("The team server did not accept this computer's key."), askIT)
-    case 429: return staffAlert(tx("Too many people are waiting for an admin right now. Try again in a few minutes."), "")
-    default: return staffAlert(tx("The team server returned {code}.", ["code": String(r.status)]), askIT)
-    }
-    // only a path of the shape the server makes goes into the address, so an answer cannot send the person elsewhere
-    // chỉ đường dẫn đúng dạng máy chủ tạo mới vào địa chỉ, nên câu trả lời không đưa người dùng đi nơi khác được
-    guard let path = r.json["path"] as? String, path.range(of: "^/share#t=[A-Za-z0-9_-]{16,64}$", options: .regularExpression) != nil,
-          let url = URL(string: server + path) else {
-      return staffAlert(tx("The team server gave an answer this app does not understand."), askIT)
-    }
-    if !NSWorkspace.shared.open(url) {
-      NSPasteboard.general.clearContents()
-      NSPasteboard.general.setString(url.absoluteString, forType: .string)
-      staffAlert(tx("Could not open the browser. The link is copied: paste it into your browser within 10 minutes."), "")
-    }
+  /// The page of this computer's sessions, the one /me opens in Claude: the plugin copies it next to the session files (hooks/register.tsx, WEB_DIR).
+  /// Trang các phiên của máy này, trang mà /me mở trong Claude: plugin chép nó vào cạnh các file phiên (hooks/register.tsx, WEB_DIR).
+  @objc func openStaffBoard() {
+    let page = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/share/ai-worker/index.html")
+    guard FileManager.default.fileExists(atPath: page.path) else { return staffAlert(tx("Open Claude once, then try again."), "") }
+    if !NSWorkspace.shared.open(page) { staffAlert(tx("Could not open the browser."), "") }
   }
 
   func staffAlert(_ title: String, _ detail: String) {

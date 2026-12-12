@@ -225,6 +225,82 @@ if [ "$(uname -s)" = Darwin ]; then
   OUT=$(AI_WORKER_NAME=Someone AI_WORKER_VIEWER_INSTALL="$WORK/fake-viewer-install" steps install)
   check "a part for another kind of Mac is not used" '[[ "$OUT" != *"@@step viewer"* ]]'
   rm -rf "$SETUP/viewer"
+
+  # Tunnel for a staff Mac: only when the server wrote this computer's lines into setup/tunnel.conf and the program is in setup/tunnel/.
+  # It comes before the network check, and with the Viewer it installs that too, under one password box (AI_WORKER_TUNNEL_INSTALL here).
+  # Tunnel cho máy Mac nhân viên: chỉ khi máy chủ đã ghi các dòng của máy này vào setup/tunnel.conf và chương trình nằm trong setup/tunnel/.
+  # Nó chạy trước bước kiểm mạng, và có Viewer thì cài luôn, chung một hộp mật khẩu (ở đây là AI_WORKER_TUNNEL_INSTALL).
+  mkdir -p "$SETUP/tunnel"
+  printf '#!/bin/sh\n' > "$SETUP/tunnel/aiw-tunnel" && chmod +x "$SETUP/tunnel/aiw-tunnel"
+  echo "# stand-in" > "$SETUP/tunnel/install-staff.sh"
+  printf 'AIWORKER-TUNNEL-000' > "$SETUP/tunnel.conf"
+  printf '#!/bin/sh\nprintf "%%s|%%s|%%s|%%s\\n" "$1" "$2" "$3" "$4" >> "$HOME/tunnel-calls.log"\n[ -n "${FAKE_TUNNEL_SAY:-}" ] && echo "$FAKE_TUNNEL_SAY" >&2\nexit ${FAKE_TUNNEL_EXIT:-0}\n' > "$WORK/fake-tunnel-install"
+  chmod +x "$WORK/fake-tunnel-install"
+  new_home
+  OUT=$(AI_WORKER_NAME=Someone AI_WORKER_TUNNEL_INSTALL="$WORK/fake-tunnel-install" steps install)
+  check "no tunnel step while the installer holds only the placeholder" '[[ "$OUT" != *"@@step tunnel"* ]] && [ ! -e "$H/tunnel-calls.log" ]'
+  printf '[Interface]\nPrivateKey = x\n' > "$SETUP/tunnel.conf"
+  new_home
+  OUT=$(AI_WORKER_NAME=Someone AI_WORKER_TUNNEL_INSTALL="$WORK/fake-tunnel-install" steps install)
+  check "the tunnel step comes right after the copy, before the network check, and ends ok" '[[ "$OUT" == *"@@steps name copy tunnel network lead"* ]] && [[ "$OUT" == *"@@step tunnel"* ]] && [[ "$OUT" == *"Tunnel is set up and on"* ]] && [[ "$OUT" == *"@@done ok"* ]]'
+  check "it hands over the lines, the program's folder and the board's address" 'grep -qx "$SETUP/tunnel.conf|$SETUP/tunnel|$(sed -n "s|.*\"webhook\": \"\([^\"]*\)\".*|\1|p" "$SETUP/ai-worker/web/company.json")|" "$H/tunnel-calls.log"'
+  mkdir -p "$SETUP/viewer"
+  echo "package stand-in" > "$SETUP/viewer/AI-Worker-Viewer-$(uname -m).pkg"
+  new_home
+  OUT=$(AI_WORKER_NAME=Someone AI_WORKER_TUNNEL_INSTALL="$WORK/fake-tunnel-install" AI_WORKER_VIEWER_INSTALL="$WORK/fake-viewer-install" steps install)
+  check "with the Viewer: one step, one password box, no separate viewer step" '[[ "$OUT" != *"@@step viewer"* ]] && [ ! -e "$H/viewer-calls.log" ] && grep -q "|$SETUP/viewer/AI-Worker-Viewer-$(uname -m).pkg\$" "$H/tunnel-calls.log" && [[ "$OUT" == *"@@note "*"Screen Recording"* ]]'
+  new_home
+  OUT=$(AI_WORKER_NAME=Someone AI_WORKER_TUNNEL_INSTALL="$WORK/fake-tunnel-install" FAKE_TUNNEL_EXIT=1 FAKE_TUNNEL_SAY="execution error: User canceled. (-128)" steps install)
+  check "no password given: Tunnel is skipped with a note and the install still ends ok" '[[ "$OUT" == *"@@note "*"Tunnel was skipped"* ]] && [[ "$OUT" == *"@@done ok"* ]]'
+  new_home
+  OUT=$(AI_WORKER_NAME=Someone AI_WORKER_TUNNEL_INSTALL="$WORK/fake-tunnel-install" FAKE_TUNNEL_EXIT=1 FAKE_TUNNEL_SAY="the Tunnel key in this installer is not valid" steps install)
+  check "a failure says why, as a note" '[[ "$OUT" == *"@@note "*"Could not set up Tunnel: the Tunnel key in this installer is not valid"* ]] && [[ "$OUT" == *"@@done ok"* ]]'
+  rm -rf "$SETUP/viewer" "$SETUP/tunnel" "$SETUP/tunnel.conf"
+fi
+
+# The menu bar icon in staff mode on Ubuntu: only when build.sh put its files in setup/menubar-linux/; pkill and setsid are stand-ins
+# under HOME, and without a display the icon is not started
+# Biểu tượng thanh menu ở chế độ nhân viên trên Ubuntu: chỉ khi build.sh đã đặt file của nó vào setup/menubar-linux/; pkill và setsid
+# là bản giả dưới HOME, và không có màn hình thì biểu tượng không được mở
+if [ "$(uname -s)" = Linux ]; then
+  fake_pkill() {
+    printf '#!/bin/bash\necho "$*" >> "$HOME/pkill-calls.log"\nexit 1\n' > "$H/.local/bin/pkill"
+    chmod +x "$H/.local/bin/pkill"
+  }
+  linux_steps() { DISPLAY="" WAYLAND_DISPLAY="" AI_WORKER_MANAGER_MENUBAR="$WORK/none" steps "$@"; }
+  new_home; fake_pkill
+  OUT=$(AI_WORKER_NAME=Someone linux_steps install)
+  check "Ubuntu: no menubar step without the files" '[[ "$OUT" != *"menubar"* ]] && [ ! -e "$H/.local/share/ai-worker/menubar" ]'
+  mkdir -p "$SETUP/menubar-linux/icons"
+  cp "$ROOT/server/menubar/ai-worker-indicator.py" "$ROOT/server/menubar/ai-worker.1m.py" "$ROOT/server/menubar/vi.json" "$SETUP/menubar-linux/"
+  cp "$ROOT/server/menubar/update-helper.py" "$SETUP/menubar-linux/update-helper"
+  printf '#!/bin/sh\nexit 0\n' > "$SETUP/menubar-linux/ai-worker-menubar"
+  echo "png stand-in" > "$SETUP/menubar-linux/app-icon.png"
+  echo '{"server": "https://board.example.com", "lang": "auto", "name": "AI Worker", "version": "2.13"}' > "$SETUP/menubar-linux/config.json"
+  new_home; fake_pkill
+  OUT=$(AI_WORKER_NAME=Someone AI_WORKER_LANG=vi linux_steps install)
+  MB="$H/.local/share/ai-worker/menubar"
+  check "Ubuntu: the menubar step is listed and ends ok" '[[ "$OUT" == *"@@steps name copy network lead skills menubar"* ]] && [[ "$OUT" == *"@@step menubar"* ]] && [[ "$OUT" == *"@@done ok"* ]]'
+  check "Ubuntu: the app goes to the person's own folder unchanged" 'cmp -s "$SETUP/menubar-linux/ai-worker-indicator.py" "$MB/ai-worker-indicator.py" && [ -x "$MB/ai-worker-menubar" ] && [ -x "$MB/update-helper" ]'
+  check "Ubuntu: the installer's language goes into its config" 'grep -q "\"lang\": \"vi\"" "$MB/config.json" && grep -q "board.example.com" "$MB/config.json"'
+  check "Ubuntu: the staff mark is written in its data folder" '[ -f "$H/.config/ai-worker/menubar-staff" ]'
+  check "Ubuntu: it starts at login from the person's own entry" 'grep -q "^Exec=\"$MB/ai-worker-menubar\"" "$H/.config/autostart/ai-worker-menubar.desktop" && ! grep -q Hidden "$H/.config/autostart/ai-worker-menubar.desktop"'
+  check "Ubuntu: it is in the app list too" '[ -f "$H/.local/share/applications/ai-worker-menubar.desktop" ] && [ -f "$H/.local/share/icons/ai-worker-menubar.png" ]'
+  check "Ubuntu: an earlier copy is stopped first" 'grep -q "$MB/ai-worker-indicator.py" "$H/pkill-calls.log"'
+  # turned off by the person: installing again keeps it off
+  # người dùng đã tắt: cài lại vẫn giữ tắt
+  printf '[Desktop Entry]\nHidden=true\n' > "$H/.config/autostart/ai-worker-menubar.desktop"
+  OUT=$(AI_WORKER_NAME=Someone linux_steps install)
+  check "Ubuntu: start at login turned off stays off" 'grep -q "^Hidden=true" "$H/.config/autostart/ai-worker-menubar.desktop" && [[ "$OUT" == *"@@done ok"* ]]'
+  new_home; fake_pkill
+  mkdir -p "$H/.config/ai-worker" && echo token > "$H/.config/ai-worker/menubar-session"
+  OUT=$(AI_WORKER_NAME=Someone linux_steps install)
+  check "Ubuntu: an icon a manager paired is left as it is" '[ ! -e "$H/.config/ai-worker/menubar-staff" ] && [ ! -e "$H/.local/share/ai-worker/menubar" ] && [[ "$OUT" == *"@@done ok"* ]]'
+  new_home; fake_pkill
+  echo "managers' app" > "$WORK/managers-indicator.py"
+  OUT=$(AI_WORKER_NAME=Someone DISPLAY="" WAYLAND_DISPLAY="" AI_WORKER_MANAGER_MENUBAR="$WORK/managers-indicator.py" steps install)
+  check "Ubuntu: with the managers' .deb installed nothing is added" '[ ! -e "$H/.config/ai-worker/menubar-staff" ] && [ ! -e "$H/.local/share/ai-worker/menubar" ] && [[ "$OUT" == *"@@done ok"* ]]'
+  rm -rf "$SETUP/menubar-linux"
 fi
 
 echo "$PASS of $((PASS + FAIL)) passed"

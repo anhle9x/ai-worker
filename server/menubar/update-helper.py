@@ -21,6 +21,12 @@ import tarfile
 import tempfile
 
 LIB = "/usr/lib/ai-worker-menubar"
+# Not as root it can only change what this person may change anyway: the staff copy the staff installer put in their own folder
+# (packaging/install-steps.sh), next to this file, which updates itself as them with no password. As root it is always /usr/lib.
+# Không chạy root thì nó chỉ đổi được những gì người dùng này vốn đã đổi được: bản của nhân viên mà bộ cài nhân viên đặt trong
+# thư mục riêng của họ (packaging/install-steps.sh), cạnh file này, tự cập nhật bằng tài khoản của họ, không hỏi mật khẩu. Chạy root thì luôn là /usr/lib.
+if os.geteuid() != 0:
+    LIB = os.path.dirname(os.path.abspath(__file__))
 # tests only: another folder in place of /usr/lib; never honoured as root (pkexec also clears the environment)
 # chỉ cho bài kiểm: thư mục khác thay cho /usr/lib; không bao giờ dùng khi chạy root (pkexec cũng xoá biến môi trường)
 if os.geteuid() != 0 and os.environ.get("AI_WORKER_HELPER_TEST_LIB"):

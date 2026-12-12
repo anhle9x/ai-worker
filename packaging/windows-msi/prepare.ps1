@@ -39,6 +39,16 @@ try {
       $viewerText = [ordered]@{ server = [string]$payload.viewer.server; key = [string]$payload.viewer.key } | ConvertTo-Json -Compress
       Set-ItemProperty -Path 'HKCU:\Software\AI Worker Plugin' -Name Viewer -Value $viewerText
     }
+    # Tunnel for this staff computer (the .msi was downloaded "with Tunnel" on /admin): kept in the registry until the step with admin
+    # rights has set it up (install-viewer.ps1 deletes it then), since setup.cmd deletes Company after the first run and the person may
+    # say No to the Windows prompt the first time
+    # Tunnel cho máy nhân viên này (.msi được tải "kèm Tunnel" trên /admin): giữ trong registry tới khi bước có quyền quản trị đã cài xong
+    # (lúc đó install-viewer.ps1 xoá nó), vì setup.cmd xoá Company sau lần chạy đầu và lần đầu người dùng có thể chọn No ở hộp hỏi của Windows
+    if ($payload.tunnel -and [string]$payload.tunnel.privateKey -match '^[A-Za-z0-9+/]{43}=$') {
+      $tunnelText = [ordered]@{ privateKey = [string]$payload.tunnel.privateKey; address = [string]$payload.tunnel.address; serverKey = [string]$payload.tunnel.serverKey
+        endpoint = [string]$payload.tunnel.endpoint; allowedIPs = [string]$payload.tunnel.allowedIPs; keepalive = [int]$payload.tunnel.keepalive } | ConvertTo-Json -Compress
+      Set-ItemProperty -Path 'HKCU:\Software\AI Worker Plugin' -Name Tunnel -Value $tunnelText
+    }
   }
   # the Viewer settings for install-viewer.ps1, when this is a company install that has them
   # thiết lập Viewer cho install-viewer.ps1, khi đây là bản cài công ty có thiết lập đó
@@ -47,6 +57,13 @@ try {
     $v = $viewerSaved | ConvertFrom-Json
     $role = [ordered]@{ role = 'staff'; server = [string]$v.server; key = [string]$v.key } | ConvertTo-Json -Compress
     [IO.File]::WriteAllText((Join-Path $Work 'viewer.json'), $role, (New-Object Text.UTF8Encoding $false))
+  }
+
+  # the Tunnel settings for install-tunnel.ps1, until it has set them up
+  # thiết lập Tunnel cho install-tunnel.ps1, tới khi nó đã cài xong
+  $tunnelSaved = (Get-ItemProperty -Path 'HKCU:\Software\AI Worker Plugin' -Name Tunnel -ErrorAction SilentlyContinue).Tunnel
+  if ($tunnelSaved) {
+    [IO.File]::WriteAllText((Join-Path $Work 'tunnel.json'), [string]$tunnelSaved, (New-Object Text.UTF8Encoding $false))
   }
 
   # a plugin folder already newer than the package (updated with /update): set up that one instead of the older copy
@@ -79,6 +96,14 @@ try {
     # INSTALL-Windows.bat asks the full name when this file is there, like the company zip
     # INSTALL-Windows.bat hỏi họ tên khi có file này, giống gói zip công ty
     [IO.File]::WriteAllText((Join-Path $setup 'ASK-NAME'), "Team package: the team board is on.`r`n", $utf8)
+    # the icon next to the clock in staff mode (install-tray.ps1) talks to the same team server the plugin sends to
+    # biểu tượng cạnh đồng hồ ở chế độ nhân viên (install-tray.ps1) nói chuyện với đúng máy chủ nhóm mà plugin gửi tới
+    $teamServer = ''
+    try { $teamServer = [string](($company | ConvertFrom-Json).sharing.webhook) } catch { $teamServer = '' }
+    if ($teamServer -match '^https?://[A-Za-z0-9.:\[\]-]+/?$') {
+      $trayText = [ordered]@{ server = $teamServer.TrimEnd('/') } | ConvertTo-Json -Compress
+      [IO.File]::WriteAllText((Join-Path $Work 'tray.json'), $trayText, $utf8)
+    }
   }
   exit 0
 } catch {

@@ -2,10 +2,16 @@
 // Replaces the old PowerShell icon (ai-worker-tray.ps1): one .exe, no black window, no ExecutionPolicy Bypass, no C# compiled at run time.
 // Settings stay in %APPDATA%\ai-worker like before, so a paired computer stays paired; the session file is encrypted with DPAPI (only this Windows account opens it).
 // Arguments: --open (open the window in the running copy; notifications use it), --round (one round, prints the state, for tests), --test-notify (notify-once test).
+// Staff mode: a file named menubar-staff in the settings folder (the staff installer, packaging/windows-msi/install-tray.ps1, writes it) turns the icon into
+// a short menu (Open board, Tunnel when this computer has it, when usage was last sent, Start at login, Language, Quit): no window, no pairing, no count,
+// updates with this computer's own key.
 // Biểu tượng AI Worker cạnh đồng hồ cho quản lý trên Windows: số người đang chờ, thông báo khi có người chờ lâu, khung nhỏ /mini.
 // Thay bản PowerShell cũ (ai-worker-tray.ps1): một file .exe, không cửa sổ đen, không ExecutionPolicy Bypass, không dịch C# lúc chạy.
 // Cài đặt vẫn ở %APPDATA%\ai-worker như trước, nên máy đã ghép giữ nguyên ghép; file phiên được mã hoá bằng DPAPI (chỉ tài khoản Windows này mở được).
 // Tham số: --open (mở khung ở bản đang chạy, do thông báo gọi), --round (một lượt, in trạng thái, cho bài thử), --test-notify (bài thử báo một lần).
+// Chế độ nhân viên: một file tên menubar-staff trong thư mục cài đặt (bộ cài nhân viên, packaging/windows-msi/install-tray.ps1, ghi nó) biến biểu tượng thành
+// một menu ngắn (Mở bảng, Tunnel khi máy có nó, lần gửi số liệu gần nhất, Tự chạy khi đăng nhập, Ngôn ngữ, Thoát): không khung, không ghép, không số,
+// tự cập nhật bằng khoá riêng của máy.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -61,7 +67,7 @@ namespace AIWorker
     {
         // this app's own version: kept equal to "windows" in ../app-versions.json (a test checks it), raised when the app changes
         // số bản của app này: giữ bằng "windows" trong ../app-versions.json (có bài kiểm), nâng khi app đổi
-        public const string AppVersion = "2.5";
+        public const string AppVersion = "2.7";
         public static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
         public readonly string ConfigDir;
         public readonly string Server;
@@ -75,6 +81,10 @@ namespace AIWorker
         public string PendingFile => Path.Combine(ConfigDir, "menubar-pending.json");
         public string NotifiedFile => Path.Combine(ConfigDir, "menubar-notified.json");
         public static string InstallDir => AppDomain.CurrentDomain.BaseDirectory;
+        // Staff mode, read once at start: the mark lives in the settings folder, never next to the app, so an update that replaces the app keeps it
+        // Chế độ nhân viên, đọc một lần lúc mở: dấu nằm trong thư mục cài đặt, không bao giờ cạnh app, nên bản cập nhật thay app vẫn giữ nó
+        public string StaffFile => Path.Combine(ConfigDir, "menubar-staff");
+        public readonly bool Staff;
 
         public Core()
         {
@@ -82,7 +92,10 @@ namespace AIWorker
             ConfigDir = string.IsNullOrEmpty(env) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ai-worker") : env;
             var cfg = ReadConfig();
             Server = ReadServer(cfg).TrimEnd('/');
-            Lang = cfg.TryGetValue("lang", out var l) ? Convert.ToString(l) : (CultureInfo.CurrentUICulture.Name.StartsWith("vi") ? "vi" : "en");
+            try { Staff = File.Exists(StaffFile); } catch { Staff = false; }
+            // a staff computer starts in English until the person picks a language in the menu; a manager's follows Windows
+            // máy nhân viên bắt đầu bằng tiếng Anh cho tới khi người dùng chọn ngôn ngữ trong menu; máy quản lý theo ngôn ngữ của Windows
+            Lang = cfg.TryGetValue("lang", out var l) ? Convert.ToString(l) : (!Staff && CultureInfo.CurrentUICulture.Name.StartsWith("vi") ? "vi" : "en");
             // the language goes into the window's address, so only the two known codes are kept
             // ngôn ngữ đi vào địa chỉ của khung, nên chỉ giữ hai mã đã biết
             if (Lang != "en" && Lang != "vi") Lang = "en";
@@ -205,11 +218,14 @@ namespace AIWorker
             catch { return ""; }
         }
 
-        Reply Call(string method, string path, string cookie = "", string machine = "")
+        // bearer: this computer's own key (staff mode); never an Origin header, which the server refuses on those paths
+        // bearer: khoá riêng của máy này (chế độ nhân viên); không bao giờ gửi header Origin, máy chủ từ chối nó ở các đường đó
+        Reply Call(string method, string path, string cookie = "", string machine = "", string bearer = "")
         {
             var req = new HttpRequestMessage(new HttpMethod(method), new Uri(Server + path));
             if (cookie.Length > 0) req.Headers.Add("Cookie", cookie);
             if (machine.Length > 0) req.Headers.Add("X-Machine", machine);
+            if (bearer.Length > 0) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + bearer);
             if (method == "POST") req.Content = new ByteArrayContent(new byte[0]);
             var res = client.SendAsync(req).GetAwaiter().GetResult();
             var body = res.Content.ReadAsStringAsync().GetAwaiter().GetResult();
@@ -231,7 +247,7 @@ namespace AIWorker
             return "";
         }
 
-        static string Str(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) && v != null ? Convert.ToString(v) : "";
+        internal static string Str(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) && v != null ? Convert.ToString(v) : "";
         static long Num(object v) { try { return v == null ? 0 : Convert.ToInt64(v); } catch { return 0; } }
 
         // Whether version a is newer than version b, number by number ("2.10" is newer than "2.9"); an empty or odd version is never newer
@@ -300,8 +316,12 @@ namespace AIWorker
         // để nó trong thư mục tạm riêng. Trả đường dẫn, hoặc ném lỗi kèm lý do.
         public string FetchUpdate(string version, Action<int> progress)
         {
-            var cookie = "session=" + ReadSession();
-            var m = Call("GET", "/mini/app/windows", cookie);
+            // a staff computer has no manager's sign-in: it asks with this computer's own key instead, and needs no ticket
+            // máy nhân viên không có phiên đăng nhập của quản lý: hỏi bằng khoá riêng của máy này, và không cần vé
+            var key = Staff ? DeviceKey() : "";
+            if (Staff && key.Length == 0) throw new Exception(T("This computer has no key of its own from the team server yet."));
+            var cookie = Staff ? "" : "session=" + ReadSession();
+            var m = Staff ? Call("GET", "/app/staff/windows", bearer: key) : Call("GET", "/mini/app/windows", cookie);
             var manifest = Str(m.Json, "manifest");
             var signature = Str(m.Json, "signature");
             if (m.Status != 200 || manifest.Length == 0) throw new Exception(T("Cannot reach the server"));
@@ -337,12 +357,21 @@ namespace AIWorker
                 || !fields.TryGetValue("size", out var sizeText) || !long.TryParse(sizeText, out var size) || size <= 0 || size > 100000000
                 || !fields.TryGetValue("sha256", out var sha) || !Regex.IsMatch(sha, "^[0-9a-f]{64}$"))
                 throw new Exception(T("the update is for another app or is not newer"));
-            var t = Call("POST", "/mini/app/ticket", cookie);
-            var ticket = Str(t.Json, "ticket");
-            if (t.Status != 200 || ticket.Length == 0) throw new Exception(T("Cannot reach the server"));
-            var req = new HttpRequestMessage(HttpMethod.Get, new Uri(Server + "/mini/app/windows/package"));
-            req.Headers.Add("Cookie", cookie);
-            req.Headers.Add("X-Ticket", ticket);
+            HttpRequestMessage req;
+            if (Staff)
+            {
+                req = new HttpRequestMessage(HttpMethod.Get, new Uri(Server + "/app/staff/windows/package"));
+                req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
+            }
+            else
+            {
+                var t = Call("POST", "/mini/app/ticket", cookie);
+                var ticket = Str(t.Json, "ticket");
+                if (t.Status != 200 || ticket.Length == 0) throw new Exception(T("Cannot reach the server"));
+                req = new HttpRequestMessage(HttpMethod.Get, new Uri(Server + "/mini/app/windows/package"));
+                req.Headers.Add("Cookie", cookie);
+                req.Headers.Add("X-Ticket", ticket);
+            }
             var target = Path.Combine(dir, "AI-Worker-" + v + ".msi");
             using (var res = client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult())
             {
@@ -370,6 +399,162 @@ namespace AIWorker
             }
             return target;
         }
+
+        // ---- staff mode: what the AI Worker plugin keeps in Claude Code's plugin store ----
+        // ---- chế độ nhân viên: những gì plugin AI Worker giữ trong kho plugin của Claude Code ----
+
+        // The plugin's store files (%USERPROFILE%\.claude\plugins\store\ai-worker_*.json, one per install), newest first; a file too big or not JSON is skipped
+        // Các file kho của plugin (%USERPROFILE%\.claude\plugins\store\ai-worker_*.json, mỗi lần cài một file), mới nhất trước; file quá lớn hay không phải JSON bị bỏ qua
+        static List<Dictionary<string, object>> PluginStores()
+        {
+            var stores = new List<Dictionary<string, object>>();
+            try
+            {
+                var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "plugins", "store");
+                if (!Directory.Exists(dir)) return stores;
+                var reader = new JavaScriptSerializer { MaxJsonLength = 5000000 };
+                var files = new DirectoryInfo(dir).GetFiles()
+                    .Where(f => f.Name.StartsWith("ai-worker_", StringComparison.Ordinal) && f.Name.EndsWith(".json", StringComparison.Ordinal))
+                    .OrderByDescending(f => f.LastWriteTimeUtc);
+                foreach (var f in files)
+                {
+                    try
+                    {
+                        if (f.Length >= 5000000) continue;
+                        if (reader.DeserializeObject(File.ReadAllText(f.FullName, Encoding.UTF8)) is Dictionary<string, object> d) stores.Add(d);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return stores;
+        }
+
+        static double Number(Dictionary<string, object> d, string outer, string inner)
+        {
+            try { return d.TryGetValue(outer, out var o) && o is Dictionary<string, object> x && x.TryGetValue(inner, out var v) && v != null ? Convert.ToDouble(v, CultureInfo.InvariantCulture) : 0; }
+            catch { return 0; }
+        }
+
+        // This computer's own key from the team server (deviceKey, "awd1.…"): the newest store with a key of the right shape, "" when there is none.
+        // The key goes into a header, so only the shape the server issues is taken.
+        // Khoá riêng của máy này từ máy chủ nhóm (deviceKey, "awd1.…"): kho mới nhất có khoá đúng dạng, "" khi không có.
+        // Khoá đi vào một header, nên chỉ nhận đúng dạng máy chủ cấp.
+        public static string DeviceKey()
+        {
+            foreach (var store in PluginStores())
+            {
+                var key = Str(store, "deviceKey");
+                if (Regex.IsMatch(key, @"\Aawd1\.[A-Za-z0-9._-]{16,2048}\z")) return key;
+            }
+            return "";
+        }
+
+        // The last time this computer's usage reached the team board (hooks/send.ts keeps sharedLast.at and shareRefused.until, in ms), for the menu
+        // Lần gần nhất số liệu của máy này tới được bảng nhóm (hooks/send.ts giữ sharedLast.at và shareRefused.until, tính bằng ms), cho menu
+        public string LastSentLine()
+        {
+            double at = 0, refusedUntil = 0;
+            foreach (var store in PluginStores())
+            {
+                at = Math.Max(at, Number(store, "sharedLast", "at"));
+                refusedUntil = Math.Max(refusedUntil, Number(store, "shareRefused", "until"));
+            }
+            if (refusedUntil > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) return T("The team board is not taking this computer's usage");
+            if (at <= 0 || at > 253402300799000) return T("No usage sent yet");
+            var when = DateTimeOffset.FromUnixTimeMilliseconds((long)at).LocalDateTime;
+            return T("Usage sent at {t}").Replace("{t}", when.ToString(when.Date == DateTime.Now.Date ? "HH:mm" : "dd/MM HH:mm", CultureInfo.InvariantCulture));
+        }
+
+        // The app the team server hands out to staff computers, asked with this computer's own key: its version when newer than this one,
+        // "" when not newer, null when the server could not be asked (nothing changes then)
+        // App máy chủ nhóm phát cho máy nhân viên, hỏi bằng khoá riêng của máy này: số bản khi mới hơn app này,
+        // "" khi không mới hơn, null khi không hỏi được máy chủ (khi đó không đổi gì)
+        public string StaffUpdateVersion()
+        {
+            var key = DeviceKey();
+            if (!ValidServer(Server) || key.Length == 0) return null;
+            try
+            {
+                var r = Call("GET", "/app/staff/windows", bearer: key);
+                if (r.Status != 200) return null;
+                var version = "";
+                foreach (var line in Str(r.Json, "manifest").Split('\n'))
+                    if (line.StartsWith("version=", StringComparison.Ordinal)) version = line.Substring(8).Trim();
+                return IsNewer(version, AppVersion) ? version : "";
+            }
+            catch { return null; }
+        }
+
+        // Tunnel on a staff computer (packaging/windows-msi/install-tunnel.ps1): a service holds the key and the tunnel; this app only asks it
+        // through its named pipe, which a person signed in may use for on, off and status there (the file users-may-switch)
+        // Tunnel trên máy nhân viên (packaging/windows-msi/install-tunnel.ps1): một dịch vụ giữ khoá và đường hầm; app này chỉ hỏi nó
+        // qua named pipe, mà người đăng nhập được dùng để bật, tắt và xem trạng thái ở máy đó (file users-may-switch)
+        public static bool HasTunnel
+        {
+            get
+            {
+                try { return File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "AIWorkerTunnel", "aiw-tunnel.exe")); }
+                catch { return false; }
+            }
+        }
+
+        // One command (on, off or status) and the service's answer; null when the service does not answer
+        // Một lệnh (on, off hay status) và câu trả lời của dịch vụ; null khi dịch vụ không trả lời
+        public static Dictionary<string, object> TunnelAsk(string cmd, int waitMs)
+        {
+            try
+            {
+                using (var pipe = new System.IO.Pipes.NamedPipeClientStream(".", "ai-worker-tunnel", System.IO.Pipes.PipeDirection.InOut))
+                {
+                    pipe.Connect(waitMs);
+                    var line = Encoding.ASCII.GetBytes(cmd + "\n");
+                    pipe.Write(line, 0, line.Length);
+                    pipe.Flush();
+                    using (var reader = new StreamReader(pipe, Encoding.UTF8))
+                    {
+                        var answer = reader.ReadLine() ?? "";
+                        return Json.DeserializeObject(answer) as Dictionary<string, object>;
+                    }
+                }
+            }
+            catch { return null; }
+        }
+
+        // The line under Tunnel: when it last reached the server, or why it is off
+        // Dòng dưới Tunnel: lần gần nhất tới được máy chủ, hay vì sao nó tắt
+        public string TunnelLine(Dictionary<string, object> st)
+        {
+            if (st == null) return T("Tunnel is not responding");
+            var on = st.TryGetValue("on", out var o) && o is bool b && b;
+            double handshake = 0, stoppedAt = 0;
+            try { handshake = Convert.ToDouble(st.TryGetValue("handshake", out var h) ? h : 0, CultureInfo.InvariantCulture); } catch { }
+            try { stoppedAt = Convert.ToDouble(st.TryGetValue("stoppedAt", out var t) ? t : 0, CultureInfo.InvariantCulture); } catch { }
+            if (!on && Str(st, "stopped") == "no-handshake" && stoppedAt > 0)
+                return T("Turned off by itself at {t}: lost the connection to the server").Replace("{t}", Clock(stoppedAt));
+            if (!on) return "";
+            if (handshake <= 0) return T("Connecting…");
+            return T("Connected at {t}").Replace("{t}", Clock(handshake));
+        }
+
+        static string Clock(double unixSeconds)
+        {
+            var when = DateTimeOffset.FromUnixTimeSeconds((long)Math.Min(unixSeconds, 253402300799)).LocalDateTime;
+            return when.ToString(when.Date == DateTime.Now.Date ? "HH:mm" : "dd/MM HH:mm", CultureInfo.InvariantCulture);
+        }
+
+        // The page /me opens: the plugin copies it next to the session files (hooks/register.tsx, WEB_DIR); "" before Claude has run once
+        // Trang mà /me mở: plugin chép nó vào cạnh các file phiên (hooks/register.tsx, WEB_DIR); "" khi Claude chưa chạy lần nào
+        public static string BoardPage()
+        {
+            try
+            {
+                var page = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "ai-worker", "index.html");
+                return File.Exists(page) ? page : "";
+            }
+            catch { return ""; }
+        }
+
         string PairText(string code) => T("Pairing code") + ": " + code.Substring(0, 4) + "-" + code.Substring(4);
 
         public Round OneRound(bool retried = false)
@@ -541,6 +726,127 @@ namespace AIWorker
 
     // The part with a window: the tray icon, its menu, notifications, the small window
     // Phần có giao diện: biểu tượng khay, menu, thông báo, khung nhỏ
+    // The tray menu drawn like Windows 11's own menus: plain light or dark background, rounded highlight, roomy lines, a thin check mark.
+    // The stock WinForms look (grey icon column, blue box around the hovered line) looked dated next to the Mac menu bar app.
+    // Menu khay vẽ giống menu của chính Windows 11: nền sáng hoặc tối trơn, ô chọn bo góc, dòng thoáng, dấu tích mảnh.
+    // Kiểu mặc định của WinForms (cột biểu tượng xám, khung xanh quanh dòng đang trỏ) trông cũ so với app thanh menu trên Mac.
+    static class MenuLook
+    {
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        static bool Dark()
+        {
+            try { return Convert.ToInt32(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1)) == 0; }
+            catch { return false; }
+        }
+
+        public static void Apply(ToolStripDropDownMenu menu)
+        {
+            var dark = Dark();
+            menu.Renderer = new Look(dark);
+            menu.Font = new Font("Segoe UI", 9.5f);
+            menu.ShowImageMargin = false;
+            menu.ShowCheckMargin = true;
+            menu.Padding = new Padding(4, 6, 4, 6);
+            menu.DropShadowEnabled = true;
+            menu.ItemAdded += (a, e) => Fit(e.Item);
+            foreach (ToolStripItem item in menu.Items) Fit(item);
+            // Windows 11 rounds the menu's corners when asked; older Windows ignores the call
+            // Windows 11 bo góc menu khi được nhờ; Windows cũ hơn bỏ qua lệnh này
+            menu.Opened += (a, e) => { try { var round = 2; DwmSetWindowAttribute(menu.Handle, 33, ref round, 4); } catch { } };
+        }
+
+        static void Fit(ToolStripItem item)
+        {
+            if (item is ToolStripSeparator) { item.Margin = new Padding(0, 3, 0, 3); return; }
+            item.Padding = new Padding(2, 5, 18, 5);
+        }
+
+        class Look : ToolStripProfessionalRenderer
+        {
+            readonly bool dark;
+            readonly Color back, hover, line, text, faint;
+
+            public Look(bool dark) : base(new Colors(dark))
+            {
+                this.dark = dark;
+                RoundedEdges = false;
+                back = dark ? Color.FromArgb(44, 44, 44) : Color.FromArgb(249, 249, 249);
+                hover = dark ? Color.FromArgb(61, 61, 61) : Color.FromArgb(234, 234, 234);
+                line = dark ? Color.FromArgb(70, 70, 70) : Color.FromArgb(222, 222, 222);
+                text = dark ? Color.White : Color.FromArgb(26, 26, 26);
+                faint = dark ? Color.FromArgb(150, 150, 150) : Color.FromArgb(120, 120, 120);
+            }
+
+            protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+            {
+                using (var b = new SolidBrush(back)) e.Graphics.FillRectangle(b, e.AffectedBounds);
+            }
+
+            protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+            {
+                using (var p = new Pen(line)) e.Graphics.DrawRectangle(p, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+            }
+
+            protected override void OnRenderImageMargin(ToolStripRenderEventArgs e) { }
+
+            protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+            {
+                if (!e.Item.Selected || !e.Item.Enabled) return;
+                var r = new Rectangle(2, 0, e.Item.Width - 4, e.Item.Height);
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var path = Rounded(r, 4))
+                using (var b = new SolidBrush(hover)) e.Graphics.FillPath(b, path);
+            }
+
+            protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+            {
+                var y = e.Item.Height / 2;
+                using (var p = new Pen(line)) e.Graphics.DrawLine(p, 8, y, e.Item.Width - 8, y);
+            }
+
+            protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+            {
+                e.TextColor = e.Item.Enabled ? text : faint;
+                base.OnRenderItemText(e);
+            }
+
+            protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+            {
+                var r = e.ImageRectangle;
+                var x = r.Left + r.Width / 2f;
+                var y = r.Top + r.Height / 2f;
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var p = new Pen(text, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                    e.Graphics.DrawLines(p, new[] { new PointF(x - 5, y), new PointF(x - 1.5f, y + 3.5f), new PointF(x + 5, y - 4) });
+            }
+
+            static GraphicsPath Rounded(Rectangle r, int radius)
+            {
+                var d = radius * 2;
+                var path = new GraphicsPath();
+                path.AddArc(r.Left, r.Top, d, d, 180, 90);
+                path.AddArc(r.Right - d, r.Top, d, d, 270, 90);
+                path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+                path.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
+                path.CloseFigure();
+                return path;
+            }
+        }
+
+        // the colours the base renderer still asks for (the check box behind the mark): kept the same as the background
+        // các màu lớp gốc vẫn hỏi (ô nền sau dấu tích): để trùng màu nền
+        class Colors : ProfessionalColorTable
+        {
+            readonly Color back;
+            public Colors(bool dark) { back = dark ? Color.FromArgb(44, 44, 44) : Color.FromArgb(249, 249, 249); UseSystemColors = false; }
+            public override Color CheckBackground => back;
+            public override Color CheckSelectedBackground => back;
+            public override Color CheckPressedBackground => back;
+            public override Color ButtonSelectedBorder => back;
+        }
+    }
+
     class Tray
     {
         const string AppId = "AIWorker.MenuBar";
@@ -570,7 +876,9 @@ namespace AIWorker
             hiddenWindow = new HiddenWindow(Quit);
             var _ = hiddenWindow.Handle;
             logo = LoadLogo();
+            if (core.Staff) { StartStaff(); return; }
             var menu = new ContextMenuStrip();
+            MenuLook.Apply(menu);
             // shown only when the server hands out a newer app; the .msi upgrades the installed one in place
             // chỉ hiện khi máy chủ phát bản app mới hơn; file .msi nâng cấp ngay bản đang cài
             itemUpdate = menu.Items.Add("", null, (a, b) =>
@@ -674,6 +982,9 @@ namespace AIWorker
         void SetUpdating(string text)
         {
             updating = text;
+            // staff mode has no fixed menu lines: its menu is drawn anew each time it opens
+            // chế độ nhân viên không có dòng menu cố định: menu được vẽ lại mỗi lần mở
+            if (itemUpdate == null) return;
             itemUpdate.Visible = text != null || last.UpdateVersion.Length > 0;
             itemUpdate.Enabled = text == null;
             itemUpdate.Text = text ?? core.T("Update to version {v}").Replace("{v}", last.UpdateVersion);
@@ -713,12 +1024,15 @@ namespace AIWorker
             SetUpdating(core.T("Installing version {v}…").Replace("{v}", version));
             try { core.SavePrivate(core.UpdateFromFile, Core.AppVersion); } catch { }
             var script = Path.Combine(Path.GetDirectoryName(msi), "install.cmd");
+            // a staff computer lists only "AI Worker plugin" in Installed apps: removing it removes this app too (install-tray.ps1 -Remove)
+            // máy nhân viên chỉ hiện "AI Worker plugin" trong Installed apps: gỡ nó là gỡ luôn app này (install-tray.ps1 -Remove)
+            var hidden = core.Staff ? " ARPSYSTEMCOMPONENT=1" : "";
             // %1 this app's process id, %2 the .msi, %3 the server, %4 the version, %5 the failure marker, %6 the app to open again
             // %1 mã tiến trình của app này, %2 file .msi, %3 máy chủ, %4 số bản, %5 file đánh dấu hỏng, %6 app để mở lại
             File.WriteAllText(script, "@echo off\r\n" +
                 ":wait\r\n" +
                 "tasklist /FI \"PID eq %~1\" 2>nul | find \"%~1\" >nul && (timeout /t 1 /nobreak >nul & goto wait)\r\n" +
-                "msiexec /i \"%~2\" /qn /norestart SERVER=\"%~3\"\r\n" +
+                "msiexec /i \"%~2\" /qn /norestart SERVER=\"%~3\"" + hidden + "\r\n" +
                 "if errorlevel 1 (echo %~4> \"%~5\")\r\n" +
                 "start \"\" \"%~6\"\r\n" +
                 "del \"%~2\"\r\n", Encoding.ASCII);
@@ -967,6 +1281,160 @@ namespace AIWorker
                 catch { hasToasts = false; }
             }
             tray.ShowBalloonTip(8000, title, body, ToolTipIcon.None);
+        }
+
+        // ---- staff mode: Open board, Tunnel, when usage was last sent, Start at login, Language, Quit; updates with this computer's own key ----
+        // ---- chế độ nhân viên: Mở bảng, Tunnel, lần gửi số liệu gần nhất, Tự chạy khi đăng nhập, Ngôn ngữ, Thoát; tự cập nhật bằng khoá riêng của máy ----
+
+        // while Tunnel is being switched, or the server asked about a new app: a second click does not ask again
+        // trong lúc đang bật tắt Tunnel, hay đang hỏi máy chủ app mới: bấm lần nữa không hỏi lại
+        bool switchingTunnel, checkingStaff;
+
+        void StartStaff()
+        {
+            var menu = new ContextMenuStrip();
+            MenuLook.Apply(menu);
+            // drawn anew each time it opens, so the update line and the last-sent time are current
+            // vẽ lại mỗi lần mở, để dòng cập nhật và giờ gửi gần nhất luôn mới
+            menu.Opening += (a, e) => { FillStaffMenu(menu); e.Cancel = false; };
+            FillStaffMenu(menu);
+            tray.ContextMenuStrip = menu;
+            tray.Icon = MakeIcon("ok", 0);
+            tray.Text = "AI Worker";
+            tray.Visible = true;
+            tray.MouseClick += (a, e) => { if (e.Button == MouseButtons.Left) ShowStaffMenu(); };
+            hasToasts = RegisterAppName();
+            AfterUpdate();
+            var marker = Path.Combine(core.ConfigDir, "start-at-login-set");
+            if (!File.Exists(marker)) { SetStartAtLogin(true); try { core.SavePrivate(marker, "1"); } catch { } }
+            timer.Interval = 60000;
+            timer.Tick += (a, b) => { timer.Interval = 6 * 3600 * 1000; CheckStaffUpdate(); };
+            timer.Start();
+            // opening the app again (or clicking a notification) shows the menu in the running copy
+            // mở app lần nữa (hay bấm thông báo) thì bản đang chạy hiện menu
+            openTimer.Tick += (a, b) => { if (openSignal.WaitOne(0)) ShowStaffMenu(); };
+            openTimer.Start();
+        }
+
+        // The menu at the icon on a left click too: NotifyIcon shows it only on a right click by itself
+        // Menu ở biểu tượng cả khi bấm chuột trái: NotifyIcon tự nó chỉ hiện menu khi bấm chuột phải
+        void ShowStaffMenu()
+        {
+            try { typeof(NotifyIcon).GetMethod("ShowContextMenu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.Invoke(tray, null); }
+            catch { }
+        }
+
+        void FillStaffMenu(ContextMenuStrip menu)
+        {
+            menu.Items.Clear();
+            if (updating != null)
+            {
+                menu.Items.Add(updating).Enabled = false;
+                menu.Items.Add(new ToolStripSeparator());
+            }
+            else if (last.UpdateVersion.Length > 0 && core.CanUpdateItself())
+            {
+                var version = last.UpdateVersion;
+                menu.Items.Add(core.T("Update to version {v}").Replace("{v}", version), null, (a, b) => { try { File.Delete(core.UpdateFailedFile); } catch { } StartSelfUpdate(version); });
+                menu.Items.Add(new ToolStripSeparator());
+            }
+            menu.Items.Add(core.T("Open board"), null, (a, b) => OpenBoard());
+            if (Core.HasTunnel)
+            {
+                // asked each time the menu opens: the service answers at once, it is on this computer
+                // hỏi mỗi lần mở menu: dịch vụ trả lời ngay, nó ở trên máy này
+                var st = switchingTunnel ? null : Core.TunnelAsk("status", 700);
+                var on = st != null && st.TryGetValue("on", out var o) && o is bool b0 && b0;
+                // staff keep Tunnel on (packaging/tunnel/serve.go staffMay): the item only turns it back on when it is off
+                // nhân viên giữ Tunnel bật (packaging/tunnel/serve.go staffMay): mục này chỉ bật lại khi nó đang tắt
+                var tunnel = new ToolStripMenuItem(core.T("Tunnel")) { Checked = on, Enabled = !switchingTunnel && !on };
+                tunnel.Click += (a, b) => SwitchTunnel();
+                menu.Items.Add(tunnel);
+                var line = switchingTunnel ? core.T("Connecting…") : core.TunnelLine(st);
+                if (line.Length > 0) menu.Items.Add(line).Enabled = false;
+            }
+            var sent = core.LastSentLine();
+            if (sent.Length > 0) menu.Items.Add(sent).Enabled = false;
+            menu.Items.Add(new ToolStripSeparator());
+            var login = new ToolStripMenuItem(core.T("Start at login")) { Checked = StartsAtLogin() };
+            login.Click += (a, b) => SetStartAtLogin(!StartsAtLogin());
+            menu.Items.Add(login);
+            var language = new ToolStripMenuItem(core.T("Language"));
+            foreach (var (code, name) in new[] { ("en", "English"), ("vi", "Tiếng Việt") }) // i18n-allow
+            {
+                var item = new ToolStripMenuItem(name) { Checked = core.Lang == code };
+                item.Click += (a, b) => { if (core.Lang != code) core.SaveLang(code); };
+                language.DropDownItems.Add(item);
+            }
+            MenuLook.Apply((ToolStripDropDownMenu)language.DropDown);
+            menu.Items.Add(language);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(core.T("Quit"), null, (a, b) => Quit());
+        }
+
+        // The page of this computer's sessions, the one /me opens in Claude
+        // Trang các phiên của máy này, trang mà /me mở trong Claude
+        void OpenBoard()
+        {
+            var page = Core.BoardPage();
+            if (page.Length == 0) { StaffAlert(core.T("Open Claude once, then try again."), ""); return; }
+            try { Process.Start(new ProcessStartInfo(page) { UseShellExecute = true }); }
+            catch { StaffAlert(core.T("Could not open the browser."), ""); }
+        }
+
+        // Turning Tunnel on brings the card up and waits for the server, which may take a few seconds: done on a background thread
+        // Bật Tunnel là dựng card mạng và chờ máy chủ, có thể mất vài giây: làm ở luồng nền
+        void SwitchTunnel()
+        {
+            if (switchingTunnel) return;
+            switchingTunnel = true;
+            var ui = SynchronizationContext.Current;
+            new Thread(() =>
+            {
+                var st = Core.TunnelAsk("on", 3000);
+                ui.Post(_ =>
+                {
+                    switchingTunnel = false;
+                    if (st == null) StaffAlert(core.T("Tunnel is not responding"), core.T("Restart the computer, then try again. If it keeps happening, ask IT."));
+                    else if (Core.Str(st, "error").Length > 0) StaffAlert(core.T("Tunnel"), Core.Str(st, "error"));
+                }, null);
+            }) { IsBackground = true }.Start();
+        }
+
+        // Asks the team server on a background thread which app it hands out to staff computers; a newer one installs by itself (the signature
+        // is checked in FetchUpdate), and stays in the menu if that fails. Says nothing when the server cannot be reached.
+        // Hỏi máy chủ nhóm ở luồng nền xem nó đang phát app nào cho máy nhân viên; bản mới hơn tự cài (chữ ký được kiểm trong FetchUpdate),
+        // và nằm lại trong menu nếu cài hỏng. Không báo gì khi không tới được máy chủ.
+        void CheckStaffUpdate()
+        {
+            if (updating != null || checkingStaff) return;
+            checkingStaff = true;
+            var ui = SynchronizationContext.Current;
+            new Thread(() =>
+            {
+                var version = core.StaffUpdateVersion();
+                ui.Post(_ =>
+                {
+                    checkingStaff = false;
+                    if (version == null) return;
+                    last.UpdateVersion = version;
+                    if (version.Length == 0 || updating != null || !core.CanUpdateItself()) return;
+                    var failedBefore = "";
+                    try { failedBefore = File.Exists(core.UpdateFailedFile) ? File.ReadAllText(core.UpdateFailedFile).Trim() : ""; } catch { }
+                    if (failedBefore != version) StartSelfUpdate(version);
+                }, null);
+            }) { IsBackground = true }.Start();
+        }
+
+        // A message box in front of other windows: a tray app has no window of its own to put it on
+        // Hộp thông báo nằm trên các cửa sổ khác: app khay không có cửa sổ riêng để đặt nó lên
+        void StaffAlert(string title, string detail)
+        {
+            using (var owner = new Form { TopMost = true, ShowInTaskbar = false, FormBorderStyle = FormBorderStyle.None, Size = new Size(1, 1), StartPosition = FormStartPosition.Manual, Location = new Point(-2000, -2000) })
+            {
+                owner.Show();
+                MessageBox.Show(owner, detail.Length > 0 ? title + "\n\n" + detail : title, "AI Worker", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
         }
 
         void Quit()

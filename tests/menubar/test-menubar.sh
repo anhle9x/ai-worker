@@ -99,4 +99,7 @@ AI_WORKER_HELPER_TEST_LIB="$APPDIR" python3 "$APPDIR/update-helper" "$folder/pac
 # http chỉ dành cho chính máy này: tên chỉ bắt đầu bằng localhost bị từ chối
 echo '{"server": "http://localhost.evil.example.com", "lang": "en"}' > "$AI_WORKER_MENUBAR_DIR/menubar.json"
 python3 "$ROOT/server/menubar/ai-worker.1m.py" | grep -q "Not set up" && check ok "http to another host is refused" || check no "http to another host is refused"
+# the same icon in staff mode (Share my screen, updates with this computer's own key): its own small fake server
+# cùng biểu tượng ở chế độ nhân viên (Chia sẻ màn hình, cập nhật bằng khoá riêng của máy này): máy chủ giả nhỏ riêng
+bash "$ROOT/tests/menubar/test-staff-linux.sh" || fail=1
 exit $fail

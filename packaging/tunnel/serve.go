@@ -76,7 +76,7 @@ func serveUntil(confPath string, stop <-chan struct{}) error {
 		noHandshakeAfter = time.Duration(n) * time.Second
 	}
 
-	l, err := listenControl()
+	l, err := listenControl(usersMaySwitch(confPath))
 	if err != nil {
 		return err
 	}
@@ -132,17 +132,25 @@ func serveUntil(confPath string, stop <-chan struct{}) error {
 func (s *service) handle(c net.Conn) {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
-	if !allowed(c) {
-		fmt.Fprintln(c, `{"error":"Only an admin of this Mac can turn Tunnel on or off."}`)
-		return
-	}
 	r := bufio.NewReader(io.LimitReader(c, 16<<10))
 	line, err := r.ReadString('\n')
 	if err != nil && line == "" {
 		return
 	}
+	cmd := strings.TrimSpace(line)
+	// on a staff computer (usersMaySwitch) anyone signed in may turn it on and read its state (staffMay); turning it off and setting it
+	// up stay with admins
+	// trên máy nhân viên (usersMaySwitch) ai đăng nhập cũng bật và xem trạng thái được (staffMay); tắt và dựng nó vẫn chỉ quản trị
+	if !allowed(c) && !(usersMaySwitch(s.confPath) && staffMay(cmd)) {
+		if cmd == "off" && usersMaySwitch(s.confPath) {
+			fmt.Fprintln(c, `{"error":"Tunnel stays on on this computer, so IT can help you from anywhere. To take this computer out, ask IT."}`)
+		} else {
+			fmt.Fprintln(c, `{"error":"Only an admin of this computer can turn Tunnel on or off."}`)
+		}
+		return
+	}
 	var st status
-	switch strings.TrimSpace(line) {
+	switch cmd {
 	case "on":
 		s.setState("on")
 		s.clearStopped()
@@ -196,6 +204,28 @@ func (s *service) handle(c net.Conn) {
 	c.Write(append(b, '\n'))
 }
 
+// usersMaySwitch says whether the people signed in to this computer may turn Tunnel on and off themselves: a file next to the config
+// that only an admin can write, put there by the staff installer (packaging/windows-msi/install-tunnel.ps1). The pipe already lets
+// them knock (os_windows.go); on macOS and Linux the staff installer writes it too, and the socket then opens to everyone (os_unix.go).
+// usersMaySwitch cho biết người đăng nhập máy này có tự bật tắt Tunnel được không: một file cạnh cấu hình mà chỉ quản trị ghi được, do
+// bộ cài nhân viên đặt (packaging/windows-msi/install-tunnel.ps1). Pipe vốn đã cho họ gõ cửa (os_windows.go); trên macOS và Linux bộ
+// cài nhân viên cũng ghi nó, và khi đó socket mở cho mọi người (os_unix.go).
+const usersMayFile = "users-may-switch"
+
+// staffMay is what a person signed in to a staff computer may ask: turn Tunnel on and read its state, never turn it off. Tunnel is how
+// an admin reaches a staff computer away from the office (the board, the Viewer); an admin takes one out on the Admin page.
+// staffMay là những gì người đăng nhập máy nhân viên được hỏi: bật Tunnel và xem trạng thái, không bao giờ tắt. Tunnel là đường quản trị
+// tới máy nhân viên ở ngoài văn phòng (bảng, Viewer); quản trị gỡ một máy ở trang Quản trị.
+func staffMay(cmd string) bool {
+	return cmd == "on" || cmd == "status"
+}
+
+func usersMaySwitch(confPath string) bool {
+	p := filepath.Join(filepath.Dir(confPath), usersMayFile)
+	st, err := os.Lstat(p)
+	return err == nil && st.Mode().IsRegular() && checkPrivate(p, st) == nil
+}
+
 func (s *service) setState(v string) {
 	if err := os.WriteFile(s.statePath, []byte(v+"\n"), 0o600); err != nil {
 		log.Println("Writing the state:", err)
@@ -235,8 +265,10 @@ func (s *service) clearStopped() {
 	s.mu.Unlock()
 }
 
-// watchHandshake turns the tunnel off, and keeps it off across restarts, when it has gone too long without a handshake.
-// watchHandshake tắt đường hầm, và giữ tắt qua các lần khởi động lại, khi nó quá lâu không bắt tay.
+// watchHandshake turns the tunnel off, and keeps it off across restarts, when it has gone too long without a handshake; on a staff
+// computer it is only taken down, and tried again every 10 seconds.
+// watchHandshake tắt đường hầm, và giữ tắt qua các lần khởi động lại, khi nó quá lâu không bắt tay; trên máy nhân viên nó chỉ bị gỡ
+// xuống, và được thử lại mỗi 10 giây.
 func (s *service) watchHandshake(now time.Time, woke bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -255,7 +287,11 @@ func (s *service) watchHandshake(now time.Time, woke bool) {
 	if !stale(now, s.upAt, hs) {
 		return
 	}
-	s.setState("off")
+	// a staff computer keeps it on: it comes back by itself once the server answers again (the loop in serveUntil)
+	// máy nhân viên giữ nó bật: nó tự lên lại khi máy chủ trả lời lại (vòng lặp trong serveUntil)
+	if !usersMaySwitch(s.confPath) {
+		s.setState("off")
+	}
 	s.t.stop()
 	log.Printf("Off by itself: no handshake with the server for %v, route and card removed %s", noHandshakeAfter, s.t.ifname)
 	s.t = nil

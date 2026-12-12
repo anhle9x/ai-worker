@@ -127,6 +127,46 @@ sys.exit(0 if a and a == b else 1)
       mkdir -p "$SETUP/menubar"
       ditto "$MENUBAR_APP" "$SETUP/menubar/$(basename "$MENUBAR_APP")"
     fi
+    # Ubuntu: the same app files the managers' .deb carries (server/board/packages.py), in setup/menubar-linux/, with a config.json that
+    # names the webhook's address. The Ubuntu installer copies them into the person's own folder, so no admin password is needed. Its
+    # updates are checked with the release key's public half (server/menubar/update-signers, else the SIGNERS file above); without it the
+    # app still runs, it just does not update itself.
+    # Ubuntu: đúng các file app mà gói .deb của quản lý mang (server/board/packages.py), trong setup/menubar-linux/, kèm config.json ghi
+    # địa chỉ webhook. Bộ cài Ubuntu chép chúng vào thư mục riêng của người dùng, nên không cần mật khẩu quản trị. Bản cập nhật của nó
+    # được kiểm bằng nửa công khai của khoá phát hành (server/menubar/update-signers, không có thì file SIGNERS ở trên); thiếu thì app
+    # vẫn chạy, chỉ không tự cập nhật.
+    MB_LINUX="$SETUP/menubar-linux"
+    MB_FROM="$ROOT/server/menubar"
+    if [ -f "$MB_FROM/ai-worker-indicator.py" ] && [ -f "$MB_FROM/ai-worker.1m.py" ] && [ -f "$MB_FROM/vi.json" ] && [ -f "$MB_FROM/update-helper.py" ] &&
+      python3 -c '
+import json, sys
+c = json.load(open(sys.argv[1]))
+url = c["sharing"].get("webhook", "").rstrip("/")
+if not url.startswith("https://"): sys.exit(1)
+json.dump({"server": url, "lang": "auto", "name": "AI Worker", "version": json.load(open(sys.argv[2]))["linux"]}, open(sys.argv[3], "w"))
+' "$1" "$MB_FROM/app-versions.json" "$TMP/menubar-linux.json"; then
+      mkdir -p "$MB_LINUX/icons"
+      cp "$MB_FROM/ai-worker-indicator.py" "$MB_FROM/ai-worker.1m.py" "$MB_FROM/vi.json" "$MB_LINUX/"
+      cp "$MB_FROM/update-helper.py" "$MB_LINUX/update-helper"
+      mv "$TMP/menubar-linux.json" "$MB_LINUX/config.json"
+      cp "$MB_FROM/icons/generic-black.png" "$MB_LINUX/icons/icon-black.png"
+      cp "$MB_FROM/icons/generic-white.png" "$MB_LINUX/icons/icon-white.png"
+      cp "$MB_FROM/icons/app-icon.png" "$MB_LINUX/app-icon.png"
+      if grep -qE '^[[:space:]]*ai-worker[[:space:]]+ssh-' "$MB_FROM/update-signers" 2>/dev/null; then
+        grep -E '^[[:space:]]*ai-worker[[:space:]]+ssh-' "$MB_FROM/update-signers" > "$MB_LINUX/update-signers"
+      elif grep -qE '^[[:space:]]*ai-worker[[:space:]]+ssh-' "$SIGNERS" 2>/dev/null; then
+        grep -E '^[[:space:]]*ai-worker[[:space:]]+ssh-' "$SIGNERS" > "$MB_LINUX/update-signers"
+      fi
+      # the same launcher as the .deb's /usr/bin/ai-worker-menubar, next to the app: on Wayland the small window goes through XWayland
+      # cùng chương trình mở như /usr/bin/ai-worker-menubar của gói .deb, cạnh app: trên Wayland khung nhỏ đi qua XWayland
+      printf '%s\n' '#!/bin/sh' \
+        'if [ "$XDG_SESSION_TYPE" = wayland ] && [ -n "$DISPLAY" ]; then export GDK_BACKEND=x11; fi' \
+        'exec /usr/bin/python3 "$(dirname "$0")/ai-worker-indicator.py" "$@"' > "$MB_LINUX/ai-worker-menubar"
+      chmod 755 "$MB_LINUX/ai-worker-menubar" "$MB_LINUX/ai-worker-indicator.py" "$MB_LINUX/update-helper"
+    else
+      rm -f "$TMP/menubar-linux.json"
+      say "Note: \"menuBar\" is on but the Ubuntu menu bar files or an https webhook are missing; the Ubuntu package skips the menu bar app" "Lưu ý: \"menuBar\" đang bật nhưng thiếu file thanh menu Ubuntu hoặc webhook https; gói Ubuntu bỏ qua app thanh menu" >&2
+    fi
   fi
   # "viewer": {"server": "host[:port]", "key": "<public key of the ID server>"}: the Mac installers also set up AI Worker Viewer, so an
   # admin can help on the computer once the person accepts (staff computers can only be controlled). The part is built here from the
@@ -163,6 +203,22 @@ if re.fullmatch(r"[A-Za-z0-9.\-]{1,253}(:[0-9]{1,5})?", s) and re.fullmatch(r"[A
     rm -rf "$VIEWER_TMP"
     [ -d "$SETUP/viewer" ] && cp "$ROOT/packaging/viewer/uninstall-mac.sh" "$SETUP/viewer/"
   fi
+  # The Ubuntu part of the Viewer, for the .deb only: the package packaging/viewer-lock.json pins (linux-deb) or VIEWER_DEB_AMD64 for a
+  # local build, the role file (staff) and install-linux.sh. The setup window installs it with the computer's password; x86_64 only.
+  # Phần Viewer cho Ubuntu, chỉ cho gói .deb: gói packaging/viewer-lock.json ghim (linux-deb) hoặc VIEWER_DEB_AMD64 khi dựng thử, file
+  # vai trò (staff) và install-linux.sh. Cửa sổ thiết lập cài nó bằng mật khẩu máy; chỉ x86_64.
+  if [ -n "$VIEWER_SETTINGS" ]; then
+    VIEWER_LINUX="$TMP/viewer-linux"
+    mkdir -p "$VIEWER_LINUX"
+    if { [ -n "${VIEWER_DEB_AMD64:-}" ] && cp "$VIEWER_DEB_AMD64" "$VIEWER_LINUX/ai-worker-viewer-amd64.deb"; } ||
+       { [ -z "${VIEWER_DEB_AMD64:-}" ] && bash "$ROOT/packaging/fetch-viewer.sh" linux-deb "$VIEWER_LINUX/ai-worker-viewer-amd64.deb" 2>/dev/null; }; then
+      printf '{"role":"staff","server":"%s","key":"%s"}\n' "${VIEWER_SETTINGS% *}" "${VIEWER_SETTINGS#* }" > "$VIEWER_LINUX/ai-worker-viewer.json"
+      cp "$ROOT/packaging/viewer/install-linux.sh" "$VIEWER_LINUX/"
+    else
+      rm -rf "$VIEWER_LINUX"; VIEWER_LINUX=""
+      say "Note: \"viewer\" is set but there is no AI Worker Viewer for Ubuntu (VIEWER_DEB_AMD64, or a linux-deb pin in packaging/viewer-lock.json); the Ubuntu package skips it" "Lưu ý: đã đặt \"viewer\" nhưng chưa có AI Worker Viewer cho Ubuntu (VIEWER_DEB_AMD64, hoặc bản ghim linux-deb trong packaging/viewer-lock.json); gói Ubuntu bỏ qua phần này" >&2
+    fi
+  fi
   NAME="$NAME"; SUFFIX="-company"
 fi
 # Windows needs CRLF for .bat files
@@ -186,7 +242,7 @@ fi
 
 # The Ubuntu installer as one .deb in dist/: the same setup/ folder in /opt/ai-worker, with the menu entry "Finish AI Worker setup"
 # Bộ cài Ubuntu dạng một file .deb trong dist/: cùng thư mục setup/ đặt trong /opt/ai-worker, kèm mục menu "Finish AI Worker setup"
-python3 "$ROOT/packaging/build-plugin-deb.py" "$SETUP" "$PKG/INSTALL-Linux.sh" "$OUT_DIR/$NAME-$VERSION${SUFFIX:-}-Ubuntu.deb" >&2 || exit 1
+python3 "$ROOT/packaging/build-plugin-deb.py" "$SETUP" "$PKG/INSTALL-Linux.sh" "$OUT_DIR/$NAME-$VERSION${SUFFIX:-}-Ubuntu.deb" ${VIEWER_LINUX:+"$VIEWER_LINUX"} >&2 || exit 1
 
 ZIP="$OUT_DIR/$NAME-$VERSION${SUFFIX:-}.zip"
 rm -f "$ZIP"

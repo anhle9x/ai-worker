@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -175,6 +177,15 @@ func runServer(dir string) error {
 	if err := run("ip", "link", "set", name, "up"); err != nil {
 		return err
 	}
+	// the board's computers are answered from the board's address (boardReplyRoute); without it only the Viewer's UDP fails, so a
+	// failure is said and the tunnel runs on
+	// các máy của bảng được trả lời bằng địa chỉ bảng (boardReplyRoute); thiếu nó chỉ UDP của Viewer hỏng, nên lỗi được báo và đường hầm
+	// vẫn chạy
+	if args := boardReplyRoute(c.address, outwardAddr(), name); args != nil {
+		if err := run("ip", args...); err != nil {
+			log.Println(err)
+		}
+	}
 	s.apply()
 	log.Printf("Tunnel server on %s %s, UDP %d, key %s, %d devices, %d board computers", name, c.address, c.port, c.publicKey, len(s.devices), len(s.board))
 
@@ -209,4 +220,20 @@ func runServer(dir string) error {
 			s.apply()
 		}
 	}
+}
+
+// outwardAddr is the address the kernel would send from to reach the Internet; a UDP "connect" sends nothing. Invalid when there is none.
+// outwardAddr là địa chỉ kernel sẽ dùng để gửi ra Internet; "connect" UDP không gửi gì. Không hợp lệ khi không có.
+func outwardAddr() netip.Addr {
+	c, err := net.Dial("udp4", "192.0.2.1:9")
+	if err != nil {
+		return netip.Addr{}
+	}
+	defer c.Close()
+	if a, ok := c.LocalAddr().(*net.UDPAddr); ok {
+		if ip, ok := netip.AddrFromSlice(a.IP.To4()); ok {
+			return ip
+		}
+	}
+	return netip.Addr{}
 }

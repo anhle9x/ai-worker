@@ -107,3 +107,5 @@ summary{cursor:pointer;color:var(--m);padding:6px 0}
 .qt-share-view small{overflow-wrap:anywhere}
 .qt-share-view video{flex:1;min-height:0;width:100%;object-fit:contain;background:#000;border-radius:6px}
 .qt-share-view video[hidden]{display:none}
+/* Windows with Tunnel, under the staff installers / Windows kèm Tunnel, dưới bộ cài nhân viên */
+.qt-subpart{margin-top:14px;padding-top:12px;border-top:1px solid var(--v);display:flex;flex-direction:column;gap:6px}

@@ -104,5 +104,13 @@
  "Too many people are waiting for an admin right now. Try again in a few minutes.": "Đang có nhiều người chờ admin. Thử lại sau vài phút.",
  "The team server returned {code}.": "Máy chủ nhóm trả lỗi {code}.",
  "The team server gave an answer this app does not understand.": "Máy chủ nhóm trả lời theo cách app này không hiểu.",
- "Could not open the browser. The link is copied: paste it into your browser within 10 minutes.": "Không mở được trình duyệt. Đã chép đường dẫn: dán vào trình duyệt trong vòng 10 phút."
+ "Could not open the browser. The link is copied: paste it into your browser within 10 minutes.": "Không mở được trình duyệt. Đã chép đường dẫn: dán vào trình duyệt trong vòng 10 phút.",
+ "Usage sent at {t}": "Đã gửi số liệu lúc {t}",
+ "No usage sent yet": "Chưa gửi số liệu",
+ "The team board is not taking this computer's usage": "Bảng nhóm chưa nhận số liệu của máy này",
+ "Could not open the browser.": "Không mở được trình duyệt.",
+ "Language": "Ngôn ngữ",
+ "Open Claude once, then try again.": "Mở Claude một lần rồi thử lại.",
+ "Tunnel is not responding": "Tunnel không phản hồi",
+ "Restart the computer, then try again. If it keeps happening, ask IT.": "Khởi động lại máy rồi thử lại. Nếu vẫn bị, hãy báo IT."
 }

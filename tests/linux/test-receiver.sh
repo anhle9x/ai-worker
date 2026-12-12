@@ -79,11 +79,14 @@ ip addr add "$IP/32" dev lo
 echo "$IP $NAME" >> /etc/hosts
 
 echo '== R2b another program holds port 443 of every address, as Caddy does without default_bind'
-python3 -m http.server 443 --bind 0.0.0.0 > /dev/null 2>&1 &
+python3 -m http.server 443 --bind 0.0.0.0 > /tmp/holder.log 2>&1 &
 HOLDER=$!
 sleep 1
+# the holder must still be up, or the check below says nothing useful: show why it stopped
+# chương trình giữ cổng phải còn chạy, nếu không thì kiểm ở dưới không nói được gì: in ra vì sao nó dừng
+if ! kill -0 "$HOLDER" 2>/dev/null; then echo "---- the program holding port 443 stopped:"; cat /tmp/holder.log; ss -ltnp | grep ':443 ' || true; fi
 run
-kill "$HOLDER"; wait "$HOLDER" 2>/dev/null
+kill "$HOLDER" 2>/dev/null; wait "$HOLDER" 2>/dev/null
 check 'exit 1, starts nothing' '[ "$RESULT" = 1 ] && [ ! -f "$UNIT" ]'
 check 'says who holds the port' 'grep -q "2. Another program listens on port 443" "$OUT" && grep -q python3 "$OUT"'
 

@@ -41,6 +41,7 @@ server/menubar/AI-Worker-Plugin.msi
 # bộ cài nhân viên cho Mac và Ubuntu, chép từ dist/ (packaging/build.sh) mỗi lần phát hành: chúng mang mã gửi
 server/menubar/AI-Worker-Plugin.dmg
 server/menubar/AI-Worker-Plugin.deb
+server/menubar/AI-Worker-Plugin-Mac.zip
 
 # the admin tunnel for macOS, built by packaging/tunnel/build-pkg.sh
 # đường hầm quản trị cho macOS, do packaging/tunnel/build-pkg.sh đóng gói

@@ -42,7 +42,7 @@ import threading
 import time
 from collections import deque
 
-from board import order, settings
+from board import order, settings, tunnel
 from board.devicekeys import DEVICE_KEYS
 from board.login import SESSIONS
 from board.devices import (
@@ -454,6 +454,9 @@ def apply_row(row, now: float, identities: dict, out: dict, people: set, delegat
             d[field] = v
     if isinstance(row.get("ip"), str) and row["ip"]:
         d["ip"] = row["ip"][:45]
+        # a staff computer sending through Tunnel via the receiver: remember which computer holds that place, as /ingest does
+        # máy nhân viên gửi qua Tunnel thông qua bộ nhận: nhớ máy nào giữ chỗ đó, như /ingest làm
+        tunnel.link_device(d["ip"], d["device"])
     if row["kind"] == "delegations":
         delegations.append((d, clean_delegations(row["v"].get("delegations"), at * 1000)))
         return

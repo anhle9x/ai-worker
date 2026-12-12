@@ -13,6 +13,16 @@ if not "%~1"=="" (
   for %%I in ("%~1\..\..") do set "USERPROFILE=%%~fI"
 )
 if not "%~2"=="" set "APPDATA=%~2"
+:: A staff computer in Tunnel tells the board first that it leaves, while Tunnel and the board's address in company.json are still there: the
+:: request goes through Tunnel, so the board takes out only this computer's place and its key no longer works, even from an old copy of
+:: the .msi. With Tunnel off or no network the board is not told and an admin turns it off on /admin. A few seconds at most.
+:: Máy nhân viên trong Tunnel báo bảng trước là nó rời đi, khi Tunnel và địa chỉ bảng trong company.json còn đó: yêu cầu đi qua Tunnel,
+:: nên bảng chỉ gỡ chỗ của máy này và khoá của nó hết dùng được, kể cả từ một bản .msi cũ. Tunnel đang tắt hay không có mạng thì bảng
+:: không được báo, và quản trị tắt nó trên /admin. Nhiều nhất vài giây.
+set "AIW_TUNNEL_EXE=%ProgramFiles%\AIWorkerTunnel\aiw-tunnel.exe"
+if defined ProgramW6432 set "AIW_TUNNEL_EXE=%ProgramW6432%\AIWorkerTunnel\aiw-tunnel.exe"
+set "AIW_COMPANY=%USERPROFILE%\claude-plugins-ai-worker\ai-worker\web\company.json"
+if exist "%AIW_TUNNEL_EXE%" if exist "%AIW_COMPANY%" powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $u = (Get-Content -Raw -Encoding UTF8 $env:AIW_COMPANY | ConvertFrom-Json).sharing.webhook; if ($u -match '^https?://[A-Za-z0-9.:-]+/?$') { Invoke-WebRequest -Uri ($u.TrimEnd('/') + '/ingest/leave') -Method Post -Body '{}' -ContentType 'application/json' -TimeoutSec 8 -UseBasicParsing | Out-Null } } catch { }"
 :: The claude command, found the same way as INSTALL-Windows.bat
 :: Lệnh claude, tìm giống INSTALL-Windows.bat
 set "CLAUDE="
@@ -29,9 +39,17 @@ if defined CLAUDE (
 set "DIR=%USERPROFILE%\claude-plugins-ai-worker"
 if exist "%DIR%\.claude-plugin\marketplace.json" rmdir /s /q "%DIR%"
 if exist "%USERPROFILE%\.claude\plugins\cache\ai-worker" rmdir /s /q "%USERPROFILE%\.claude\plugins\cache\ai-worker"
+:: The AI Worker icon in staff mode goes with AI Worker (one a manager paired stays). Its own .msi cannot run while this one does, so a copy of
+:: install-tray.ps1 in the temporary folder, started apart, removes it once this .msi has finished (it tries again for up to five minutes).
+:: Biểu tượng AI Worker ở chế độ nhân viên đi cùng AI Worker (biểu tượng quản lý đã ghép thì giữ). .msi của nó không chạy được khi .msi này đang chạy,
+:: nên một bản sao install-tray.ps1 trong thư mục tạm, chạy tách riêng, gỡ nó khi .msi này đã xong (thử lại tối đa năm phút).
+set "AIW_TRAY_REMOVE=%LOCALAPPDATA%\Temp\ai-worker-remove-tray-%RANDOM%.ps1"
+if exist "%APPDATA%\ai-worker\menubar-staff" if exist "%~dp0install-tray.ps1" copy /y "%~dp0install-tray.ps1" "%AIW_TRAY_REMOVE%" >nul 2>nul
+if exist "%AIW_TRAY_REMOVE%" powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Start-Process -FilePath powershell -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',('\"' + $env:AIW_TRAY_REMOVE + '\"'),'-Remove' } catch { }"
 :: AI Worker Viewer goes with AI Worker: its saved settings, then the program and its service (Windows asks for admin rights; "No" leaves it)
 :: AI Worker Viewer đi cùng AI Worker: xoá thiết lập đã lưu, rồi chương trình và dịch vụ của nó (Windows hỏi quyền quản trị; chọn "No" thì để lại)
 reg delete "HKCU\Software\AI Worker Plugin" /v Viewer /f >nul 2>nul
+reg delete "HKCU\Software\AI Worker Plugin" /v Tunnel /f >nul 2>nul
 :: the .msi removed its own values while Viewer was still there, so it left the key: delete it once nothing is in it
 :: .msi đã xoá các giá trị của nó lúc Viewer còn đó nên để lại khoá: xoá khoá khi không còn gì bên trong
 reg query "HKCU\Software\AI Worker Plugin" 2>nul | findstr /c:"REG_" >nul || reg delete "HKCU\Software\AI Worker Plugin" /f >nul 2>nul
@@ -40,4 +58,10 @@ reg query "HKCU\Software\AI Worker Plugin" 2>nul | findstr /c:"REG_" >nul || reg
 set "AIW_VIEWER=%ProgramFiles%\AIWorkerViewer\AIWorkerViewer.exe"
 if defined ProgramW6432 set "AIW_VIEWER=%ProgramW6432%\AIWorkerViewer\AIWorkerViewer.exe"
 if exist "%AIW_VIEWER%" powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Start-Process -FilePath $env:AIW_VIEWER -ArgumentList '--uninstall' -Verb RunAs -Wait } catch { }"
+:: Tunnel of a staff computer goes too (install-tunnel.ps1 -Remove): the service stops, so its card and route go, then the service, the program
+:: and the config with the computer's key are deleted. Windows asks for admin rights; "No" leaves it, and an admin turns it off on /admin.
+:: Tunnel của máy nhân viên cũng đi (install-tunnel.ps1 -Remove): dịch vụ dừng nên card và route đi theo, rồi xoá dịch vụ, chương trình
+:: và cấu hình có khoá của máy. Windows hỏi quyền quản trị; chọn "No" thì để lại, và quản trị tắt nó trên /admin.
+set "AIW_TUNNEL_SCRIPT=%~dp0install-tunnel.ps1"
+if exist "%AIW_TUNNEL_EXE%" if exist "%AIW_TUNNEL_SCRIPT%" powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Start-Process -FilePath powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',('\"' + $env:AIW_TUNNEL_SCRIPT + '\"'),'-Remove' -Verb RunAs -WindowStyle Hidden -Wait } catch { }"
 exit /b 0

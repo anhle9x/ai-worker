@@ -99,6 +99,14 @@ def tunnel_due(now: float) -> list:
                     said = tx("{by} made a Tunnel invite for {name}.", name=e["name"], by=e["by"])
                 elif e["what"] == "enroll":
                     said = tx("{name} joined Tunnel (invited by {by}).", name=e["name"], by=e["by"])
+                elif e["what"] == "staff":
+                    said = tx("{by} downloaded the Windows installer with Tunnel for {name}.", name=e["name"], by=e["by"])
+                elif e["what"] == "staff-mac":
+                    said = tx("{by} downloaded the Mac installer with Tunnel for {name}.", name=e["name"], by=e["by"])
+                elif e["what"] == "staff-ubuntu":
+                    said = tx("{by} downloaded the Ubuntu installer with Tunnel for {name}.", name=e["name"], by=e["by"])
+                elif e["what"] == "leave":
+                    said = tx("{name} left Tunnel: AI Worker was removed from that computer.", name=e["name"])
                 else:
                     said = tx("{by} revoked {name} from Tunnel.", name=e["name"], by=e["by"])
                 text = "🔐 AI Worker · " + said

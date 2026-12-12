@@ -237,20 +237,30 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   $top.Size = New-Object Drawing.Size(510, 40)
   $top.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 8)
   $pWelcome.Controls.Add($top)
-  $title = New-Label $top 'Install AI Worker' 'Cài AI Worker' 15 -Bold -width 300 # i18n-allow
+  $title = New-Label $top 'Install AI Worker' 'Cài AI Worker' 15 -Bold -width 250 # i18n-allow
   $title.Location = New-Object Drawing.Point(0, 0)
   # English / Vietnamese as two buttons side by side, like the switch on the Mac
   # English / Tiếng Việt là hai nút cạnh nhau, giống công tắc trên Mac
   $rbEn = New-Object Windows.Forms.RadioButton
   $rbVi = New-Object Windows.Forms.RadioButton
-  $x = 300
-  foreach ($rb in @($rbEn, $rbVi)) {
+  # each button as wide as its text needs (never under 100), laid out from the right edge, so the Vietnamese label is never cut at a
+  # larger text size or scale; a fixed 100 cut it on a staff computer
+  # mỗi nút rộng đúng như chữ của nó cần (không dưới 100), xếp từ mép phải, để "Tiếng Việt" không bao giờ bị cắt khi chữ hay tỉ lệ màn
+  # hình lớn hơn; bề rộng cố định 100 đã cắt nó trên một máy nhân viên
+  $langRow = New-Object Windows.Forms.FlowLayoutPanel
+  $langRow.FlowDirection = 'RightToLeft'
+  $langRow.WrapContents = $false
+  $langRow.Location = New-Object Drawing.Point(250, 0)
+  $langRow.Size = New-Object Drawing.Size(260, 40)
+  $top.Controls.Add($langRow)
+  foreach ($rb in @($rbVi, $rbEn)) {
     $rb.Appearance = 'Button'
     $rb.TextAlign = 'MiddleCenter'
-    $rb.Size = New-Object Drawing.Size(100, 28)
-    $rb.Location = New-Object Drawing.Point($x, 4)
-    $top.Controls.Add($rb)
-    $x += 102
+    $rb.AutoSize = $true
+    $rb.MinimumSize = New-Object Drawing.Size(100, 28)
+    $rb.Padding = New-Object Windows.Forms.Padding(6, 0, 6, 0)
+    $rb.Margin = New-Object Windows.Forms.Padding(2, 4, 0, 0)
+    $langRow.Controls.Add($rb)
   }
   $rbEn.Text = 'English'
   $rbVi.Text = 'Tiếng Việt' # i18n-allow
@@ -372,6 +382,12 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   $accIntro = New-Label $pAccount '' '' -Muted
   $accBox = New-Object Windows.Forms.Panel
   $accBox.Size = New-Object Drawing.Size(400, 58)
+  # taller when a long account wraps to a second line or the text is drawn larger, never shorter
+  # cao thêm khi tài khoản dài xuống dòng hay chữ được vẽ to hơn, không bao giờ thấp hơn
+  $accBox.MinimumSize = $accBox.Size
+  $accBox.AutoSize = $true
+  $accBox.AutoSizeMode = 'GrowOnly'
+  $accBox.Padding = New-Object Windows.Forms.Padding(0, 0, 0, 8)
   $accBox.BackColor = [Drawing.Color]::FromArgb(243, 244, 246)
   $accBox.Margin = New-Object Windows.Forms.Padding(0, 2, 0, 16)
   $pAccount.Controls.Add($accBox)
@@ -496,7 +512,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   $W.texts.RemoveAt($W.texts.Count - 1)
   $bCodexLater = New-Button $codexRow 'Later' 'Để sau' # i18n-allow
   $geminiBox = New-Box $orange
-  $geminiText = New-Label $geminiBox 'Gemini is installed. If you have not signed in yet, sign in with your Google account: click the button, sign in in the window that opens, then close that window.' 'Gemini đã cài. Nếu chưa đăng nhập tài khoản Google: bấm nút, đăng nhập trong cửa sổ mở ra, xong thì đóng cửa sổ đó.' -width 480 # i18n-allow
+  $geminiText = New-Label $geminiBox 'Gemini is installed. If you have not signed in yet, sign in with your Google account: click the button, sign in in the window that opens, then close that window. To do it later, just click Close.' 'Gemini đã cài. Nếu chưa đăng nhập tài khoản Google: bấm nút, đăng nhập trong cửa sổ mở ra, xong thì đóng cửa sổ đó. Để sau thì cứ bấm Đóng.' -width 480 # i18n-allow
   $geminiRow = New-Row $geminiBox
   $bGemini = New-Button $geminiRow 'Sign in to Gemini' 'Đăng nhập Gemini' # i18n-allow
   $manualBox = New-Box ([Drawing.Color]::FromArgb(232, 240, 254))
@@ -539,15 +555,25 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   $line.Size = New-Object Drawing.Size(570, 1)
   $line.BackColor = [Drawing.Color]::FromArgb(225, 225, 225)
   $form.Controls.Add($line)
+  # Back and Next laid out from the right edge, each as wide as its text needs (never under 110): a fixed width cuts a long label
+  # when the computer draws text larger
+  # Quay lại và Tiếp xếp từ mép phải, mỗi nút rộng đúng như chữ cần (không dưới 110): bề rộng cố định cắt chữ dài khi máy vẽ chữ to hơn
+  $bottomRow = New-Object Windows.Forms.FlowLayoutPanel
+  $bottomRow.FlowDirection = 'RightToLeft'
+  $bottomRow.WrapContents = $false
+  $bottomRow.Location = New-Object Drawing.Point(200, 534)
+  $bottomRow.Size = New-Object Drawing.Size(546, 40)
+  $form.Controls.Add($bottomRow)
   $btnNext = New-Object Windows.Forms.Button
-  $btnNext.Size = New-Object Drawing.Size(110, 30)
-  $btnNext.Location = New-Object Drawing.Point(632, 538)
-  $form.Controls.Add($btnNext)
   $btnBack = New-Object Windows.Forms.Button
-  $btnBack.Size = New-Object Drawing.Size(110, 30)
-  $btnBack.Location = New-Object Drawing.Point(514, 538)
+  foreach ($b in @($btnNext, $btnBack)) {
+    $b.AutoSize = $true
+    $b.MinimumSize = New-Object Drawing.Size(110, 30)
+    $b.Padding = New-Object Windows.Forms.Padding(8, 0, 8, 0)
+    $b.Margin = New-Object Windows.Forms.Padding(8, 4, 0, 0)
+    $bottomRow.Controls.Add($b)
+  }
   [void]$W.texts.Add(@($btnBack, 'Go Back', 'Quay lại')) # i18n-allow
-  $form.Controls.Add($btnBack)
   $form.AcceptButton = $btnNext
   $pages = @{ welcome = $pWelcome; lead = $pLead; account = $pAccount; helpers = $pHelpers; install = $pInstall }
 
@@ -669,7 +695,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     switch ($id) {
       'copy' { return (T 'Copy AI Worker to this computer' 'Chép AI Worker vào máy') } # i18n-allow
       'plugin' { return (T 'Add AI Worker to Claude Code' 'Cài AI Worker vào Claude Code') } # i18n-allow
-      'network' { return (T 'Check the connection to the team server' 'Thử kết nối tới máy chủ của nhóm') } # i18n-allow
+      'network' { return (T 'Check the connection to the server' 'Kiểm tra kết nối tới máy chủ') } # i18n-allow
       'helpers' { return (T 'Helper assistants' 'Các trợ lý') } # i18n-allow
       'lead' { return (T "AI Worker for $leadName" "AI Worker cho $leadName") } # i18n-allow
       'board' { return (T 'Show the other AI tools on the team board' 'Đưa các công cụ AI khác lên bảng nhóm') } # i18n-allow

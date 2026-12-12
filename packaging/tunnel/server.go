@@ -40,7 +40,7 @@ const (
 	serverIface = "aiws0"
 	// at most this many computers from the board's list, whatever the board says (board/tunnel.py MAX_DEVICES is the same)
 	// tối đa bấy nhiêu máy từ danh sách của bảng, dù bảng nói gì (board/tunnel.py MAX_DEVICES cũng vậy)
-	boardMax      = 16
+	boardMax      = 64
 	boardMaxBytes = 4096
 	// the default places; the service's unit can set others (TUNNEL_PEERS_FILE, RUNTIME_DIRECTORY)
 	// các chỗ mặc định; unit của dịch vụ có thể đặt chỗ khác (TUNNEL_PEERS_FILE, RUNTIME_DIRECTORY)
@@ -299,11 +299,11 @@ func readDevices(path, serverKey string) ([]peerEntry, error) {
 	return out, nil
 }
 
-// boardPeers reads the board's list with the rules tunnel-peers.sh held: a regular file (not a link) of at most 4096 bytes, at most 16
+// boardPeers reads the board's list with the rules tunnel-peers.sh held: a regular file (not a link) of at most 4096 bytes, at most 64
 // lines, each "address key" with the address from .128 to .254, no address or key twice. Missing or empty: no computer.
 // Any fault and the whole list is refused (the caller then keeps the computers it had).
 // boardPeers đọc danh sách của bảng theo đúng quy tắc tunnel-peers.sh từng giữ: file thường (không phải liên kết) tối đa 4096 byte, tối đa
-// 16 dòng, mỗi dòng "địa chỉ khoá" với địa chỉ từ .128 tới .254, không địa chỉ hay khoá nào hai lần. Thiếu hay rỗng: không có máy nào.
+// 64 dòng, mỗi dòng "địa chỉ khoá" với địa chỉ từ .128 tới .254, không địa chỉ hay khoá nào hai lần. Thiếu hay rỗng: không có máy nào.
 // Sai bất cứ chỗ nào là cả danh sách bị từ chối (bên gọi khi đó giữ các máy đang có).
 func boardPeers(path string) ([]peerEntry, error) {
 	st, err := os.Lstat(path)
@@ -548,4 +548,24 @@ func serverShow(dir, statusPath string, now int64, w io.Writer) error {
 	}
 	fmt.Fprintf(w, "  board computers: %d\n", len(st.Handshakes))
 	return nil
+}
+
+// boardReplyRoute is the route that makes the server answer the board's computers (the upper half of the tunnel's /24, .128 to .255) from
+// the board's own address: their Tunnel takes packets from that address only (board/tunnel.py gives them AllowedIPs = the board's IP/32).
+// A program that answers from a socket bound to every address, as the Viewer's ID server does on UDP, would otherwise answer from the
+// card's address (10.99.0.1) and the computer would drop every answer. from is the address the server reaches the Internet with, which is
+// the one the board's name points to. Nil when the tunnel is not a /24 or from is not a public-looking IPv4 outside the tunnel.
+// boardReplyRoute là route khiến máy chủ trả lời các máy của bảng (nửa trên của /24 đường hầm, .128 tới .255) bằng chính địa chỉ của
+// bảng: Tunnel của các máy đó chỉ nhận gói từ địa chỉ đó (board/tunnel.py cho chúng AllowedIPs = IP bảng/32). Chương trình trả lời từ
+// socket gắn mọi địa chỉ, như máy chủ ID của Viewer trên UDP, nếu không sẽ trả lời bằng địa chỉ của card (10.99.0.1) và máy sẽ bỏ mọi
+// câu trả lời. from là địa chỉ máy chủ dùng để ra Internet, cũng là địa chỉ tên bảng trỏ tới. Nil khi đường hầm không phải /24 hoặc from
+// không phải một IPv4 công khai nằm ngoài đường hầm.
+func boardReplyRoute(tunnel netip.Prefix, from netip.Addr, iface string) []string {
+	if !tunnel.Addr().Is4() || tunnel.Bits() != 24 || !from.Is4() || tunnel.Contains(from) ||
+		from.IsLoopback() || from.IsUnspecified() || from.IsLinkLocalUnicast() || from.IsMulticast() {
+		return nil
+	}
+	b := tunnel.Masked().Addr().As4()
+	b[3] = 128
+	return []string{"-4", "route", "replace", netip.PrefixFrom(netip.AddrFrom4(b), 25).String(), "dev", iface, "src", from.String()}
 }

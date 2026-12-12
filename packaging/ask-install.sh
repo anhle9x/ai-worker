@@ -124,7 +124,7 @@ while [ -z "$LEAD" ]; do
   if [ -n "$GUI" ]; then
     LEAD_Q=$(say "Choose the AI Lead: where you chat and give work. It hands side jobs to the helpers." "Chọn AI Lead: nơi bạn trò chuyện và giao việc. Gặp việc phụ, nó tự chia cho các trợ lý.") # i18n-allow
     CLAUDE_ROW="$(say "recommended" "khuyến nghị"), $(state_claude)" # i18n-allow
-    choice=$(zenity --list --radiolist --title "$TITLE" --width 520 --height 300 --text "$LEAD_Q" \
+    choice=$(zenity --list --radiolist --title "$TITLE" --width 520 --height 400 --text "$LEAD_Q" \
       --column "" --column "" --column "AI Lead" --column "" --hide-column 2 --print-column 2 \
       TRUE 1 "Claude Code" "$CLAUDE_ROW" \
       FALSE 2 "Codex" "$(state_tool "$P_codex")" FALSE 3 "Cursor" "$(state_tool "$P_cursor")" 2>/dev/null) || gui_quit # i18n-allow
@@ -234,7 +234,7 @@ if [ -z "$P_skiphelpers" ] && [ -n "$GUI" ]; then
   rows+=(FALSE gemini "Gemini (Antigravity)" "$(say "Web research, your own Google account" "Tra cứu web, tài khoản Google cá nhân")") # i18n-allow
   HELP_Q=$(say "Helpers for Lead $LEAD_NAME: it keeps the main work and hands side jobs to the helpers you tick." "Trợ lý cho Lead $LEAD_NAME: nó giữ phần việc chính và giao việc phụ cho các trợ lý bạn tích.") # i18n-allow
   HELP_COL=$(say "Helper" "Trợ lý") # i18n-allow
-  picked=$(zenity --list --checklist --title "$TITLE" --width 600 --height 320 --separator " " --text "$HELP_Q" \
+  picked=$(zenity --list --checklist --title "$TITLE" --width 600 --height 400 --separator " " --text "$HELP_Q" \
     --column "" --column "" --column "$HELP_COL" --column "" --hide-column 2 --print-column 2 "${rows[@]}" 2>/dev/null) || gui_quit
   case " $picked " in *" codex "*) ;; *) [ "$LEAD" != codex ] && H_CODEX=n ;; esac
   case " $picked " in *" gemma "*) ;; *) H_GEMMA=n ;; esac

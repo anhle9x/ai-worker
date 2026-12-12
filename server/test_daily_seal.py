@@ -289,5 +289,21 @@ class NewPlaceMessage(MorningMessage):
         self.assertEqual([m["to"] for m in sent], [int(self.ADMIN_TG)])
 
 
+class StaffInstallerMessage(MorningMessage):
+    """When an admin downloads a staff installer with Tunnel, the admins' chats are told which system it is for: Windows, Mac or Ubuntu.
+    Khi quản trị tải bộ cài nhân viên kèm Tunnel, chat của các quản trị được báo bộ cài đó cho hệ điều hành nào: Windows, Mac hay Ubuntu."""
+
+    def test_the_message_names_the_system_of_the_installer(self):
+        from board import tunnel
+        tunnel.take_told()
+        for what in ("staff", "staff-mac", "staff-ubuntu"):
+            tunnel.tell_admins(what, "KC", "boss", time.time())
+        out = chat.tunnel_due(time.time())
+        texts = [m["text"] for m in out if m["to"] == int(self.ADMIN_TG)]
+        self.assertEqual(len(texts), 3)
+        for text, system in zip(texts, ("Windows", "Mac", "Ubuntu")):
+            self.assertIn("boss downloaded the %s installer with Tunnel for KC." % system, text)
+
+
 if __name__ == "__main__":
     unittest.main()

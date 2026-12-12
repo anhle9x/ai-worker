@@ -140,6 +140,8 @@ jobs:
         run: sudo bash tests/linux/test-tunnel-server.sh
       - name: Test the move from the older Tunnel setup
         run: sudo bash tests/linux/test-tunnel-migrate.sh
+      - name: Test the staff Ubuntu installer with Tunnel
+        run: sudo env "PATH=$PATH" bash tests/linux/test-staff-tunnel-deb.sh
       - name: Test the menu bar script
         run: bash tests/menubar/test-menubar.sh
       - name: Test the steps behind the Mac installer app
@@ -252,7 +254,7 @@ jobs:
   # Gói cài plugin cho máy nhân viên (packaging/windows-msi): .msi mỏng bọc gói thường dựng ở trên,
   # có chuỗi giữ chỗ để máy chủ điền địa chỉ và mã gửi. Gói không chứa dữ liệu nào của nhóm, nên dựng ở đây được.
   plugin-msi:
-    needs: build
+    needs: [build, windows-app]
     if: needs.build.outputs.windows == 'true'
     runs-on: windows-latest
     steps:
@@ -261,11 +263,25 @@ jobs:
         with:
           name: package
           path: package
+      # the managers' tray app built above: the staff .msi carries it and installs it in staff mode (packaging/windows-msi/install-tray.ps1)
+      # app khay của quản lý dựng ở trên: .msi nhân viên mang theo và cài ở chế độ nhân viên (packaging/windows-msi/install-tray.ps1)
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-worker-msi
+          path: tray
       # AI Worker Viewer (remote support): the exact build packaging/viewer-lock.json pins, checked by SHA-256. No pin: the .msi is built without it.
       # AI Worker Viewer (hỗ trợ từ xa): đúng bản dựng packaging/viewer-lock.json ghim, kiểm bằng SHA-256. Chưa ghim: .msi dựng không kèm nó.
       - name: Fetch the pinned AI Worker Viewer
         shell: bash
         run: bash packaging/fetch-viewer.sh windows viewer/AIWorkerViewer-setup.exe || [ "$?" -eq 3 ]
+      # Tunnel for staff computers away from the office: aiw-tunnel.exe built here, and the wintun.dll packaging/tunnel/wintun-lock.json pins
+      # Tunnel cho máy nhân viên ở ngoài văn phòng: aiw-tunnel.exe dựng ở đây, và wintun.dll mà packaging/tunnel/wintun-lock.json ghim
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: packaging/tunnel/go.mod
+      - name: Build Tunnel for Windows
+        shell: bash
+        run: bash packaging/tunnel/build-windows.sh tunnel-win
       - name: Build AI Worker plugin.msi
         shell: pwsh
         run: |
@@ -277,8 +293,10 @@ jobs:
           # một bản cao hơn một số, cho các tình huống nâng cấp và hạ cấp của bài thử
           $v = [version]$version; $newer = "$($v.Major).$($v.Minor).$($v.Build + 1)"
           $viewer = if (Test-Path viewer\AIWorkerViewer-setup.exe) { (Resolve-Path viewer\AIWorkerViewer-setup.exe).Path } else { '' }
-          pwsh -NoProfile -File packaging/windows-msi/build-msi.ps1 -Package $zip -Version $version -Out "dist-msi\AI Worker plugin.msi" -Viewer $viewer
-          pwsh -NoProfile -File packaging/windows-msi/build-msi.ps1 -Package $zip -Version $newer -Out "dist-msi\AI Worker plugin newer.msi" -Viewer $viewer
+          $tray = if (Test-Path 'tray\AI Worker.msi') { (Resolve-Path 'tray\AI Worker.msi').Path } else { '' }
+          $tunnel = (Resolve-Path tunnel-win).Path
+          pwsh -NoProfile -File packaging/windows-msi/build-msi.ps1 -Package $zip -Version $version -Out "dist-msi\AI Worker plugin.msi" -Viewer $viewer -TrayApp $tray -Tunnel $tunnel
+          pwsh -NoProfile -File packaging/windows-msi/build-msi.ps1 -Package $zip -Version $newer -Out "dist-msi\AI Worker plugin newer.msi" -Viewer $viewer -TrayApp $tray -Tunnel $tunnel
       - name: Test install, setup, update, upgrade and removal
         shell: pwsh
         run: pwsh -NoProfile -File tests/windows/test-msi.ps1 -Msi "dist-msi\AI Worker plugin.msi" -NewerMsi "dist-msi\AI Worker plugin newer.msi"

@@ -1,0 +1,74 @@
+#!/bin/bash
+# Checks the staff installers the board hands out before they go to the server: every part each one must carry is really inside, and
+# nothing from the build computer came along. Usage: check-staff-installers.sh <AI-Worker-Plugin-Mac.zip> <AI-Worker-Plugin.deb>
+# Kiểm các bộ cài nhân viên bảng nhóm phát ra trước khi đưa lên máy chủ: mọi phần mỗi bộ phải có đều thật sự nằm bên trong, và không có
+# gì của máy dựng lọt vào. Cách dùng: check-staff-installers.sh <AI-Worker-Plugin-Mac.zip> <AI-Worker-Plugin.deb>
+set -u
+ZIP="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; DEB="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+TUNNEL_VERSION=$(tr -d '[:space:]' < "$HERE/tunnel/VERSION")
+MAC_APP_VERSION=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["mac"])' "$HERE/../server/menubar/app-versions.json")
+BAD=0
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; BAD=1; }
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+
+# Mac: the installer app with Tunnel, the Viewer, the staff menu bar app and the place for one computer's Tunnel lines
+# Mac: app cài với Tunnel, Viewer, app thanh menu nhân viên và chỗ cho các dòng Tunnel của một máy
+mkdir "$T/mac" && unzip -q "$ZIP" -d "$T/mac" || bad "Mac zip opens"
+APP=$(find "$T/mac" -maxdepth 2 -name 'Install AI Worker.app' | head -1)
+S="$APP/Contents/Resources/setup"
+[ -d "$APP" ] && ok "Mac: Install AI Worker.app" || bad "Mac: Install AI Worker.app"
+codesign --verify --strict --deep "$APP" 2>/dev/null && ok "Mac: seal valid" || bad "Mac: seal valid"
+[ "$("$S/tunnel/aiw-tunnel" version 2>/dev/null)" = "$TUNNEL_VERSION" ] && ok "Mac: Tunnel $TUNNEL_VERSION" || bad "Mac: Tunnel $TUNNEL_VERSION"
+for f in install-staff.sh uninstall.sh com.ai-worker.tunnel.plist LICENSES.txt; do [ -s "$S/tunnel/$f" ] && ok "Mac: tunnel/$f" || bad "Mac: tunnel/$f"; done
+[ "$(head -c 16 "$S/tunnel.conf" 2>/dev/null)" = AIWORKER-TUNNEL- ] && [ "$(wc -c < "$S/tunnel.conf" | tr -d ' ')" = 1024 ] && ok "Mac: place for the Tunnel lines" || bad "Mac: place for the Tunnel lines"
+for arch in arm64 x86_64; do
+  if [ -s "$S/viewer/AI-Worker-Viewer-$arch.pkg" ] && pkgutil --payload-files "$S/viewer/AI-Worker-Viewer-$arch.pkg" | grep -q 'AIWorkerViewer.app$'; then ok "Mac: Viewer ($arch)"
+  else bad "Mac: Viewer ($arch)"; fi
+done
+MB=$(find "$S/menubar" -maxdepth 1 -name '*.app' 2>/dev/null | head -1)
+if [ -n "$MB" ] && [ "$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$MB/Contents/Resources/config.json")" = "$MAC_APP_VERSION" ] &&
+   strings "$MB/Contents/MacOS/"* | grep -q turnTunnelOn; then ok "Mac: menu bar app $MAC_APP_VERSION with the staff menu"; else bad "Mac: menu bar app $MAC_APP_VERSION with the staff menu"; fi
+[ -s "$S/ai-worker/web/company.json" ] && ok "Mac: company settings" || bad "Mac: company settings"
+
+# Ubuntu: the plugin package the board puts Tunnel into (board/packages.py plugin_deb_tunnel)
+# Ubuntu: gói plugin mà bảng ghép Tunnel vào (board/packages.py plugin_deb_tunnel)
+mkdir -p "$T/deb/d" && (cd "$T/deb" && ar x "$DEB" && tar -xf data.tar.* -C d) || bad "Ubuntu deb opens"
+L="$T/deb/d/opt/ai-worker/setup"
+grep -q 'switching"] and not on)' "$L/menubar-linux/ai-worker-indicator.py" 2>/dev/null && ok "Ubuntu: indicator with the staff menu" || bad "Ubuntu: indicator with the staff menu"
+[ -s "$L/ai-worker/web/company.json" ] && ok "Ubuntu: company settings" || bad "Ubuntu: company settings"
+# the Viewer: the package packaging/viewer-lock.json pins (linux-deb), whole, with only AI Worker names; the staff role file with the ID
+# server and key; install-linux.sh; and the plugin's postinst that writes the role file
+# Viewer: đúng gói packaging/viewer-lock.json ghim (linux-deb), nguyên vẹn, chỉ mang tên AI Worker; file vai trò staff có máy chủ ID và
+# khoá; install-linux.sh; và postinst của plugin ghi file vai trò
+V="$L/viewer/ai-worker-viewer-amd64.deb"
+PIN=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["files"]["linux-deb"]["sha256"])' "$HERE/viewer-lock.json")
+if command -v sha256sum >/dev/null 2>&1; then GOT=$(sha256sum "$V" 2>/dev/null | cut -d' ' -f1); else GOT=$(shasum -a 256 "$V" 2>/dev/null | cut -d' ' -f1); fi
+[ -n "$PIN" ] && [ "$GOT" = "$PIN" ] && ok "Ubuntu: Viewer package as pinned" || bad "Ubuntu: Viewer package as pinned (linux-deb in packaging/viewer-lock.json)"
+mkdir -p "$T/viewer/d" && (cd "$T/viewer" && ar x "$V" 2>/dev/null && tar -xf data.tar.* -C d 2>/dev/null && tar -xf control.tar.* 2>/dev/null)
+grep -qx 'Package: ai-worker-viewer' "$T/viewer/control" 2>/dev/null && ok "Ubuntu: Viewer package name" || bad "Ubuntu: Viewer package name"
+for f in usr/share/aiworkerviewer/aiworkerviewer usr/share/aiworkerviewer/lib/libaiworkerviewer.so usr/share/aiworkerviewer/files/systemd/aiworkerviewer.service; do
+  [ -s "$T/viewer/d/$f" ] && ok "Ubuntu: Viewer /$f" || bad "Ubuntu: Viewer /$f"
+done
+grep -q 'aiworkerviewer' "$T/viewer/postinst" 2>/dev/null && ok "Ubuntu: Viewer starts its service" || bad "Ubuntu: Viewer starts its service"
+seen=$( (cd "$T/viewer" && find d -print; cat control postinst prerm postrm preinst 2>/dev/null) | grep -i -m3 'rustdesk')
+[ -z "$seen" ] && ok "Ubuntu: no original name in the Viewer's files and scripts" || bad "Ubuntu: original name in the Viewer: $seen"
+python3 - "$L/viewer/ai-worker-viewer.json" <<'PYEOF' && ok "Ubuntu: Viewer role file (staff, ID server, key)" || bad "Ubuntu: Viewer role file (staff, ID server, key)"
+import json, re, sys
+v = json.load(open(sys.argv[1]))
+ok = v.get("role") == "staff" and re.fullmatch(r"[A-Za-z0-9.\-]{1,253}(:[0-9]{1,5})?", v.get("server", "")) and re.fullmatch(r"[A-Za-z0-9+/]{43}=", v.get("key", ""))
+sys.exit(0 if ok else 1)
+PYEOF
+[ -s "$L/viewer/install-linux.sh" ] && ok "Ubuntu: viewer/install-linux.sh" || bad "Ubuntu: viewer/install-linux.sh"
+(cd "$T/deb" && tar -xf control.tar.* ./postinst 2>/dev/null || tar -xf control.tar.* postinst) 2>/dev/null
+grep -q 'viewer/install-linux.sh --role-only' "$T/deb/postinst" 2>/dev/null && ok "Ubuntu: postinst writes the Viewer role file" || bad "Ubuntu: postinst writes the Viewer role file"
+
+# nothing of the build computer: editor, cache and agent folders
+# không có gì của máy dựng: thư mục của trình soạn, bộ nhớ đệm và trợ lý
+for d in "$S/ai-worker" "$L/ai-worker"; do
+  junk=$(find "$d" \( -name .claude -o -name .ruff_cache -o -name __pycache__ -o -name .DS_Store -o -path '*/.claude-plugin/types' \) 2>/dev/null | head -3)
+  [ -z "$junk" ] && ok "nothing from the build computer in ${d#$T/}" || bad "build computer files: ${junk//$T\//}"
+done
+exit $BAD

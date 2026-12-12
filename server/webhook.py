@@ -362,14 +362,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         with LOAD.request():
             self.set_request_lang()
-            if self.shed() or (self.path != "/health" and self.bot_guard()):
+            if self.shed() or (self.path != "/health" and self.bot_guard()) or self.staff_gate():
                 return
             self.dispatch(find_get_route(self.path))
 
     def do_POST(self):
         with LOAD.request():
             self.set_request_lang()
-            if self.shed() or (self.path != "/ingest" and self.bot_guard()):
+            if self.shed() or (self.path != "/ingest" and self.bot_guard()) or self.staff_gate():
                 return
             # POST matches the whole string: a path with a query must not slip into another path's action
             # POST so khớp cả chuỗi: đường có query không được lọt vào việc của đường khác
@@ -380,9 +380,31 @@ class Handler(BaseHTTPRequestHandler):
         # chỉ cổng MCP mới bị hỏi bằng DELETE, do công cụ AI đóng một phiên mà máy chủ này chưa từng mở: trả 405 như với GET
         with LOAD.request():
             self.set_request_lang()
-            if self.shed() or self.bot_guard():
+            if self.shed() or self.bot_guard() or self.staff_gate():
                 return
             self.dispatch(GET_ROUTES.get(self.path) if self.path == "/mcp" else None)
+
+    def staff_gate(self) -> bool:
+        """A staff computer in Tunnel (10.99.0.192 to .254, board/tunnel.py) counts as the office for Caddy and OFFICE_NETS, which see the
+        whole tunnel as one network: here it reaches only what a staff computer needs (STAFF_PATHS), never the board, /admin or a login.
+        True means the request has been answered (403).
+        Máy nhân viên trong Tunnel (10.99.0.192 tới .254, board/tunnel.py) được Caddy và OFFICE_NETS tính là văn phòng, vì chúng thấy cả
+        đường hầm là một mạng: ở đây nó chỉ tới được những gì máy nhân viên cần (STAFF_PATHS), không bao giờ là bảng, /admin hay đăng nhập.
+        True nghĩa là yêu cầu đã được trả lời (403)."""
+        if not tunnel.is_staff_ip(self.client_ip()):
+            return False
+        path = self.path.split("?", 1)[0]
+        if path in STAFF_PATHS or path.startswith(STAFF_PREFIXES):
+            return False
+        self.reply(403, {"error": tx("A staff computer in Tunnel only sends numbers and fetches updates here.")}, quiet=True)
+        return True
+
+    def tunnel_out_with(self, device: str, user: str) -> None:
+        """Take out of Tunnel the staff place a computer sent through, when its key is revoked or it is deleted, and say so in the log.
+        Gỡ khỏi Tunnel chỗ nhân viên mà một máy đã gửi qua, khi khoá của nó bị thu hồi hay máy bị xoá, và ghi vào nhật ký."""
+        for name in tunnel.revoke_for_device(device):
+            AUDIT_LOG.write(action="tunnel-revoke", by=user, tv=name, device=device)
+            tunnel.tell_admins("revoke", name, user, time.time())
 
     def shed(self) -> bool:
         """When the server is busy, answer a send or a request from someone not logged in with 503 at once, so it costs almost nothing
@@ -787,6 +809,32 @@ class Handler(BaseHTTPRequestHandler):
         with open(package["path"], "rb") as f:
             body = f.read()
         AUDIT_LOG.write(action="menubar-app-update", tv=TV.id_of(token), system=system, clientIp=self.client_ip())
+        self.reply_page(200, body, content_type={"mac": "application/zip", "windows": "application/x-msi"}.get(system, "application/x-tar"))
+
+    def get_staff_app_update(self, y: "RequestCtx") -> None:
+        """The menu bar app on a staff computer updating itself with this computer's own key, as it has no manager's sign-in. /app/staff/mac
+        (windows, linux) gives the same signed manifest as /mini/app/mac; /app/staff/mac/package gives the package, a few times an hour per computer. The app checks
+        the signature against the key it carries, so the server only hands out what an admin's release signed. Never from a web page.
+        App thanh menu trên máy nhân viên tự cập nhật bằng khoá riêng của máy này, vì máy không có phiên đăng nhập của quản lý.
+        /app/staff/mac (windows, linux) trả cùng bản kê có chữ ký như /mini/app/mac; /app/staff/mac/package trả gói, vài lần mỗi giờ cho mỗi máy. App kiểm
+        chữ ký bằng khoá nó mang theo, nên máy chủ chỉ phát được thứ mà bản phát hành của quản trị đã ký. Không bao giờ từ trang web."""
+        if self.headers.get("Origin"):
+            return self.reply(403, {"error": tx("Wrong origin")})
+        token = self.bearer()
+        claims, reason = DEVICE_KEYS.check(token, y.now) if token.startswith(PREFIX + ".") else (None, "use this computer's own key")
+        if not claims:
+            return self.reply(401, {"error": reason}, quiet=True)
+        system = self.path.split("/")[3]
+        package = app_package(system)
+        if not package:
+            return self.reply(404, {"error": tx("Not found")})
+        if not self.path.endswith("/package"):
+            return self.reply(200, {"manifest": package["manifest"], "signature": package["signature"]})
+        if not STAFF_APP_LIMIT.allow(claims["device"], y.now):
+            return self.reply(429, {"error": tx("Too many tries. Wait a few minutes, then try again.")})
+        with open(package["path"], "rb") as f:
+            body = f.read()
+        AUDIT_LOG.write(action="menubar-app-update", device=claims["device"], system=system, clientIp=self.client_ip())
         self.reply_page(200, body, content_type={"mac": "application/zip", "windows": "application/x-msi"}.get(system, "application/x-tar"))
 
     def post_app_ticket(self, y: "RequestCtx") -> None:
@@ -1275,6 +1323,21 @@ class Handler(BaseHTTPRequestHandler):
         tunnel.tell_admins("enroll", dev["name"], dev["by"], y.now)
         self.reply(200, lines)
 
+    def post_ingest_leave(self, y: "RequestCtx") -> None:
+        """A staff computer in Tunnel takes its own place out while AI Worker is being removed from it (the Windows uninstall step): the
+        request comes through Tunnel, so its address is the one its key holds, and only that place goes. Every other address gets 403.
+        Máy nhân viên trong Tunnel tự gỡ chỗ của mình khi AI Worker đang bị gỡ khỏi máy (bước gỡ cài trên Windows): yêu cầu đi qua Tunnel,
+        nên địa chỉ của nó đúng là địa chỉ khoá của nó giữ, và chỉ chỗ đó bị gỡ. Mọi địa chỉ khác nhận 403."""
+        ip = self.client_ip()
+        if not tunnel.is_staff_ip(ip):
+            return self.reply(403, {"error": tx("Only a staff computer in Tunnel can leave it.")})
+        name = tunnel.leave(ip)
+        if not name:
+            return self.reply(404, {"error": tx("This computer is not in Tunnel.")})
+        AUDIT_LOG.write(action="tunnel-leave", tv=name, address=ip, clientIp=ip)
+        tunnel.tell_admins("leave", name, "", y.now)
+        self.reply(200, {"ok": True})
+
     def mini_action(self, y: "RequestCtx") -> None:
         """Handoff, settings and unpair for a paired computer. Only the computer's own pairing is touched.
         Đổi mã, cài đặt và bỏ ghép cho máy đã ghép. Chỉ đụng tới lần ghép của chính máy đó."""
@@ -1328,6 +1391,59 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, {"error": tx("Not found")})
         self.audit_request(y, action="plugin-msi")
         self.reply_page(200, package, content_type="application/x-msi", cache_control="no-store")
+
+    def post_plugin_tunnel_msi(self, y: "RequestCtx") -> None:
+        """The same .msi with a place in Tunnel for one staff computer written in (board/tunnel.py make_staff): installed at home, the
+        computer sends through Tunnel at once and an admin can help on it with the Viewer. The server makes the key pair; the package
+        holds the private key, so it is for one person, the OTP is asked again, and the place can be turned off in Paired devices and keys.
+        Cùng gói .msi đó, có ghi thêm một chỗ trong Tunnel cho một máy nhân viên (board/tunnel.py make_staff): cài ở nhà, máy gửi qua Tunnel
+        ngay và quản trị hỗ trợ được bằng Viewer. Máy chủ tạo cặp khoá; gói giữ khoá riêng, nên chỉ cho một người, phải nhập lại OTP, và chỗ
+        đó tắt được ở Thiết bị và khoá đã ghép."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if not 0 < n <= 256:
+            return self.reply(413, {"error": tx("Too large")})
+        try:
+            body = json.loads(self.rfile.read(n))
+        except ValueError:
+            body = None
+        if not SESSIONS.is_confirmed(y.cookie, y.now):
+            self.audit_request(y, action="confirm-required")
+            return self.reply(403, {"error": tx("Enter the OTP code again"), "needsConfirm": True})
+        # the same place for Mac (/admin/plugin-tunnel.zip, packages.plugin_mac_zip) and Ubuntu (/admin/plugin-tunnel.deb, plugin_deb_tunnel)
+        # cùng một chỗ cho Mac (/admin/plugin-tunnel.zip, packages.plugin_mac_zip) và Ubuntu (/admin/plugin-tunnel.deb, plugin_deb_tunnel)
+        system = {".zip": "mac", ".deb": "ubuntu"}.get(self.path[-4:], "windows")
+        board_url = self.board_url_from_host()
+        if not board_url or not packages.plugin_tunnel_available(system):
+            return self.reply(404 if board_url else 400, {"error": tx("Not found") if board_url else tx("Invalid address")})
+        name = body.get("name") if isinstance(body, dict) else None
+        host = urlparse(board_url).hostname or ""
+        try:
+            dev, lines = tunnel.make_staff(name, y.user, tunnel.board_ip(host), y.now)
+        except ValueError as e:
+            return self.reply(400, {"error": {"name": tx("Give the computer a name, such as the person's name"),
+                                              "full": tx("Tunnel is full: revoke a computer on the Admin page first.")}.get(str(e), tx("Tunnel is not running on the server."))})
+        if system == "mac":
+            package, kind = packages.plugin_mac_zip(lines), "application/zip"
+        elif system == "ubuntu":
+            package, kind = (packages.plugin_deb_tunnel(lines, {"server": settings.VIEWER_SERVER, "key": settings.VIEWER_KEY}),
+                             packages.PLUGIN_STAFF_FILES["ubuntu"][1])
+        else:
+            package, kind = packages.plugin_msi(board_url, settings.INGEST_KEY, packages.release_signers(assets.RELEASES_DIR),
+                                                {"server": settings.VIEWER_SERVER, "key": settings.VIEWER_KEY}, tunnel=lines), "application/x-msi"
+        if package is None:
+            # no package to carry it: the place is given back at once
+            # không có gói nào mang nó: trả lại chỗ ngay
+            tunnel.revoke(dev["id"])
+            return self.reply(404, {"error": tx("Not found")})
+        action = {"mac": "plugin-mac-tunnel", "ubuntu": "plugin-ubuntu-tunnel"}.get(system, "plugin-msi-tunnel")
+        self.audit_request(y, action=action, id=dev["id"], tv=dev["name"], address=dev["address"], key=dev["publicKey"][:8])
+        # the Telegram line names the system of the installer: "staff" alone is the Windows one
+        # dòng Telegram ghi đúng hệ điều hành của bộ cài: "staff" trơn là bộ cài Windows
+        tunnel.tell_admins({"mac": "staff-mac", "ubuntu": "staff-ubuntu"}.get(system, "staff"), dev["name"], y.user, y.now)
+        self.reply_page(200, package, content_type=kind, cache_control="no-store")
 
     def get_plugin_staff_file(self, y: "RequestCtx") -> None:
         """The staff installer for Mac (.dmg) or Ubuntu (.deb), built with the company settings: like the .msi it carries the send code,
@@ -1524,6 +1640,9 @@ class Handler(BaseHTTPRequestHandler):
         # the IP is written by the server, the sending device cannot claim one; a send the Go receiver passes on carries what it saw
         # IP do máy chủ tự ghi, máy gửi không tự khai được; lần gửi bộ nhận Go chuyển tới mang địa chỉ bộ nhận đã thấy
         d["ip"] = self.receiver_ip or self.client_ip()
+        # a staff computer sending through Tunnel: remember which computer holds that place, for revoking (board/tunnel.py)
+        # máy nhân viên gửi qua Tunnel: nhớ máy nào giữ chỗ đó, để thu hồi (board/tunnel.py)
+        tunnel.link_device(d["ip"], d["device"])
         known_before = list(INGEST_GATE.identities.get(d["device"]) or [])
         rejection = INGEST_GATE.check(d, d["ip"], time.time(), DEVICES.count())
         if rejection:
@@ -1957,6 +2076,9 @@ class Handler(BaseHTTPRequestHandler):
                     if not DEVICE_KEYS.revoke(device, time.time()):
                         raise ValueError(tx("This computer has no key to revoke"))
                     details = {"action": "device-revoked", "device": device, "personName": name, "personAccount": account}
+                    # a staff computer that came through Tunnel (the Windows package with Tunnel) loses its place in it too
+                    # máy nhân viên vào qua Tunnel (gói Windows kèm Tunnel) cũng mất chỗ trong đó
+                    self.tunnel_out_with(device, user)
                 else:
                     # let it back: it enrols again with the shared key at its next send, as a new computer would
                     # cho máy quay lại: ở lần gửi sau nó ghi danh lại bằng khoá chung, như một máy mới
@@ -1977,6 +2099,7 @@ class Handler(BaseHTTPRequestHandler):
                 INGEST_GATE.forget(device)
                 DEVICE_KEYS.forget(device)
                 details = {"action": "device-deleted", "device": device, "personName": name, "personAccount": account}
+                self.tunnel_out_with(device, user)
             elif self.path == "/admin/plugin-policy":
                 details = pluginpolicy.set_policy(body, user, time.time())
             elif self.path == "/admin/telegram-protect":
@@ -2238,6 +2361,12 @@ class Handler(BaseHTTPRequestHandler):
         Either one is enough, so a sender that adds the mark itself only shuts itself out. With neither set, nothing is away (as before).
         True khi yêu cầu này tới từ ngoài văn phòng: địa chỉ không nằm trong OFFICE_NETS, hoặc Caddy đã đánh dấu bằng X-AiWorker-Away.
         Chỉ cần một trong hai, nên máy gửi tự thêm dấu đó chỉ tự khoá mình. Không đặt cả hai thì không gì bị tính là ở ngoài (như trước)."""
+        # a staff computer in Tunnel (.192 to .254) is never away: it reaches only its own paths (staff_gate), and Caddy's template keeps
+        # the whole tunnel in @away so admins' phones and computers in Tunnel still count as outside
+        # máy nhân viên trong Tunnel (.192 tới .254) không bao giờ ở ngoài: nó chỉ tới được các đường của nó (staff_gate), và mẫu Caddy giữ
+        # cả đường hầm trong @away để điện thoại và máy của quản trị trong Tunnel vẫn tính là ở ngoài
+        if tunnel.is_staff_ip(self.client_ip()):
+            return False
         if self.headers.get("X-AiWorker-Away") is not None:
             return True
         return bool(settings.OFFICE_NETS) and not in_networks(self.client_ip(), settings.OFFICE_NETS)
@@ -2360,6 +2489,9 @@ PROJECT_LIMIT = CallLimit(PROJECT_SENDS_PER_KEY, PROJECT_SENDS_WINDOW_SECONDS)
 # số lần thử /tunnel/enroll từ một IP: mã mời được dùng ngay lần đầu, nên giới hạn này chỉ làm chậm việc đoán; đủ chỗ cho mọi máy
 # đường hầm nhận (chúng dùng chung một IP của văn phòng) cộng vài lần nhầm
 TUNNEL_LIMIT = CallLimit(tunnel.MAX_DEVICES + 4, 600)
+# downloads of the menu bar app by one staff computer (/app/staff/mac/package): an update and a few retries an hour
+# số lần một máy nhân viên tải app thanh menu (/app/staff/mac/package): một lần cập nhật và vài lần thử lại mỗi giờ
+STAFF_APP_LIMIT = CallLimit(6, 3600)
 # the key of the Telegram bot process, from this machine only: see Handler.from_this_machine
 # khoá của tiến trình bot Telegram, chỉ từ chính máy này: xem Handler.from_this_machine
 PERM_BOT_KEY = "bot-key"
@@ -2436,6 +2568,14 @@ class Route(NamedTuple):
     phone_approve: bool = False
 
 
+# What a staff computer in Tunnel may reach (Handler.staff_gate): sending and its key, updates of the plugin and of the tray app, the
+# health check, and the Gemma server's key check; the Viewer has ports of its own, opened by the server's firewall
+# Những gì máy nhân viên trong Tunnel được tới (Handler.staff_gate): gửi số liệu và khoá của nó, bản cập nhật của plugin và app khay,
+# kiểm tra sức khoẻ, và bước kiểm khoá của máy chủ Gemma; Viewer có cổng riêng, do tường lửa của máy chủ mở
+STAFF_PATHS = frozenset(("/health", "/ingest", "/ingest/route", "/ingest/leave", "/gemma/auth"))
+STAFF_PREFIXES = ("/releases/", "/app/staff/")
+
+
 # Every path of the server is listed here; one that is not here is 404. Add a new path to the permission table in test_webhook.py too.
 # Mọi đường dẫn của máy chủ nằm ở đây, không có ở đây là 404. Thêm đường mới thì thêm vào bảng quyền trong test_webhook.py.
 GET_ROUTES = {
@@ -2467,6 +2607,8 @@ GET_ROUTES = {
     "/mini/app/windows/package": Route(Handler.get_app_update, PERM_LOGIN),
     "/mini/app/linux": Route(Handler.get_app_update, PERM_LOGIN),
     "/mini/app/linux/package": Route(Handler.get_app_update, PERM_LOGIN),
+    **{"/app/staff/" + system + end: Route(Handler.get_staff_app_update, PERM_PUBLIC)
+       for system in ("mac", "windows", "linux") for end in ("", "/package")},
     "/ext/state": Route(Handler.get_ext_state, PERM_DEVICE_KEY),
     "/ext/data": Route(Handler.get_ext_data, PERM_DEVICE_KEY),
     "/ext/mini": Route(Handler.get_ext_mini, PERM_DEVICE_KEY, allow_query=True),
@@ -2548,6 +2690,7 @@ POST_ROUTES = {
     "/telegram/unlink": Route(Handler.telegram_unlink, PERM_NOT_WALL, origin_policy=ORIGIN_IF_PRESENT),
     "/tv/request-code": Route(Handler.tv_pair, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     "/tunnel/enroll": Route(Handler.post_tunnel_enroll, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
+    "/ingest/leave": Route(Handler.post_ingest_leave, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     "/tv/poll": Route(Handler.tv_pair, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     # "Let IT see my screen": the plugin asks for a ticket with this computer's own key (no Origin: never from a web page); the person's
     # page then holds its session in a cookie, and only from the board's own page
@@ -2589,6 +2732,13 @@ POST_ROUTES = {
     # let one computer send numbers and fetch updates from any network, or take that back (OFFICE_NETS)
     # cho một máy gửi số liệu và tải bản cập nhật từ mọi mạng, hoặc thôi cho (OFFICE_NETS)
     "/admin/device-roam": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
+    # the .msi with a place in Tunnel for one staff computer: it holds that computer's Tunnel key, so the OTP is asked again (in the handler,
+    # which answers with the file, not with JSON)
+    # gói .msi kèm một chỗ trong Tunnel cho một máy nhân viên: gói giữ khoá Tunnel của máy, nên phải nhập lại OTP (trong hàm xử lý,
+    # vì nó trả về file, không phải JSON)
+    "/admin/plugin-tunnel.msi": Route(Handler.post_plugin_tunnel_msi, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED),
+    "/admin/plugin-tunnel.zip": Route(Handler.post_plugin_tunnel_msi, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED),
+    "/admin/plugin-tunnel.deb": Route(Handler.post_plugin_tunnel_msi, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED),
     "/admin/share-ticket": Route(Handler.share_admin, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True, share=True),
     "/admin/share-claim": Route(Handler.share_admin, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True, share=True),
     "/admin/share-poll": Route(Handler.share_admin, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, share=True),

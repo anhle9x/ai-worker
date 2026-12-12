@@ -386,6 +386,21 @@ class ViaHttp(unittest.TestCase):
             stores.LOCATIONS.mutate(lambda d: views.edit_location(d, {"ip": network, "remove": True, "confirm": True}))
 
 
+class LocationNames(unittest.TestCase):
+    def test_a_new_location_with_the_name_of_one_there_joins_it(self):
+        # an admin picks the province again for a second network of an office already named after it: the network joins that office,
+        # so the board never lists the same name twice
+        # quản trị chọn lại tỉnh cho mạng thứ hai của văn phòng đã mang tên tỉnh đó: mạng vào văn phòng ấy, để bảng không bao giờ có
+        # hai tên giống nhau
+        d = {}
+        views.edit_location(d, {"ip": "198.51.100.1", "name": "Ho Chi Minh City", "lat": 10.8, "lon": 106.7})
+        views.edit_location(d, {"ip": "198.51.100.2", "name": " ho  chi minh CITY ", "lat": 10.8, "lon": 106.7})
+        self.assertEqual(len(d["branches"]), 1)
+        self.assertEqual(d["ipToLocation"]["198.51.100.2"], d["branches"][0]["id"])
+        views.edit_location(d, {"ip": "198.51.100.3", "name": "Can Tho", "lat": 10.0, "lon": 105.8})
+        self.assertEqual(len(d["branches"]), 2)
+
+
 class SafeDefaults(unittest.TestCase):
     def test_listens_internal_and_has_timeout(self):
         with open(settings.__file__, encoding="utf-8") as f:
@@ -774,6 +789,14 @@ class RoutePermissions(unittest.TestCase):
         "/mini/app/windows/package": (401, 403, 403, 403, 403 if packages.app_package("windows") else 404),
         "/mini/app/linux": (401, 403, 403, 403, 200 if packages.app_package("linux") else 404),
         "/mini/app/linux/package": (401, 403, 403, 403, 403 if packages.app_package("linux") else 404),
+        # the staff Mac's menu bar app: only with a computer's own key, never with a sign-in
+        # app thanh menu trên Mac nhân viên: chỉ bằng khoá riêng của máy, không bao giờ bằng phiên đăng nhập
+        "/app/staff/mac": (401, 401, 401, 401, 401),
+        "/app/staff/mac/package": (401, 401, 401, 401, 401),
+        "/app/staff/windows": (401, 401, 401, 401, 401),
+        "/app/staff/windows/package": (401, 401, 401, 401, 401),
+        "/app/staff/linux": (401, 401, 401, 401, 401),
+        "/app/staff/linux/package": (401, 401, 401, 401, 401),
         # the extension's key goes only in the Authorization header: no cookie, not even a TV's, opens it
         # khoá của tiện ích chỉ đi trong header Authorization: không cookie nào, kể cả của TV, mở được
         "/ext/state": (401, 401, 401, 401, 401),
@@ -863,10 +886,13 @@ class RoutePermissions(unittest.TestCase):
     POST_ADMIN = ("/locations", "/team-csv", "/team-sale", "/admin/confirm", "/admin/accounts", "/admin/sessions",
                      "/admin/tv-view", "/admin/tv-approve", "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-reload", "/admin/tv-app",
                      "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam", "/admin/gemma-server", "/admin/gemma-check",
-                     "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke", "/admin/phone-approve")
+                     "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke", "/admin/phone-approve",
+                     "/admin/plugin-tunnel.msi",
+                     "/admin/plugin-tunnel.zip", "/admin/plugin-tunnel.deb")
     NEEDS_OTP_CONFIRM = ("/admin/accounts", "/admin/sessions", "/admin/tv-view", "/admin/tv-approve",
                         "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-app", "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam",
-                        "/admin/gemma-server", "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke", "/admin/phone-approve")
+                        "/admin/gemma-server", "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke", "/admin/phone-approve",
+                        "/admin/plugin-tunnel.msi", "/admin/plugin-tunnel.zip", "/admin/plugin-tunnel.deb")
 
     @classmethod
     def setUpClass(cls):
@@ -1635,7 +1661,7 @@ class RoutePermissions(unittest.TestCase):
                                                                        "/mcp", "/mcp/request-code", "/mcp/poll", "/bot/telegram", "/tg/session", "/tg/unpair", "/tg/settings",
                                                                        "/tg/phone-pair", "/tg/phone-unpair", "/phone/code", "/approve/away", "/approve/open", "/approve/poll", "/tg/approve",
                                                                        "/projects/ingest", "/admin/project-key", "/admin/project-prices", "/admin/project-delete",
-                                                                       "/internal/rows", "/internal/ingest", "/sse/ticket", "/tunnel/enroll",
+                                                                       "/internal/rows", "/internal/ingest", "/sse/ticket", "/tunnel/enroll", "/ingest/leave",
                                                                        "/share/ticket", "/share/open", "/share/poll", "/share/allow", "/share/refuse", "/share/end",
                                                                        "/admin/share-ticket", "/admin/share-claim", "/admin/share-poll", "/admin/share-answer", "/admin/share-end"})
 
@@ -1884,20 +1910,362 @@ class RemoteAccess(unittest.TestCase):
             os.remove(older)
 
     def test_full_and_limited(self):
-        keys = [base64.b64encode(bytes([i]) * 32).decode() for i in range(1, self.tunnel.MAX_DEVICES + 1)]
-        # one computer each: the same computer enrolling again would replace its own key
-        # mỗi khoá một máy: cùng một máy ghép lại sẽ thay khoá của chính nó
-        made = []
-        self.addCleanup(lambda: [stores.TV.revoke(tv) for tv in made])
-        for n, k in enumerate(keys):
-            made.append(stores.TV.create({"name": "Mac %d" % n, "approvedBy": "adm", "owner": "fill%d" % n, "ip": IP_PUBLIC, "device": "menubar"}, time.time())[0])
-            code = self.invite(made[-1])[1]["code"]
-            self.assertEqual(self.call("POST", "/tunnel/enroll", None, {"code": code, "publicKey": k})[0], 200)
-        self.assertEqual(len(self.peers().splitlines()), self.tunnel.MAX_DEVICES)
+        # the ceiling counts every computer, staff places included: all but one taken, one more invite is spent, then nothing fits
+        # trần tính mọi máy, cả chỗ nhân viên: còn trống một chỗ thì một mã mời nữa dùng được, rồi không còn chỗ
+        def fill(d):
+            d.setdefault("devices", {})
+            for n in range(self.tunnel.MAX_DEVICES - 1):
+                d["devices"]["%012x" % n] = {"name": "Fill %d" % n, "address": "10.99.0.%d" % (129 + n), "tv": "", "by": "adm", "createdAt": 0,
+                                             "publicKey": base64.b64encode(bytes([n + 1]) * 32).decode()}
+        self.tunnel.STORE.mutate(fill)
+        code = self.invite()[1]["code"]
+        self.assertEqual(self.call("POST", "/tunnel/enroll", None, {"code": code, "publicKey": self.MAC_PUBLIC})[1]["address"], "10.99.0.128/32")
+        self.assertEqual(len(self.tunnel.STORE.d["devices"]), self.tunnel.MAX_DEVICES)
         self.assertEqual(self.invite()[0], 400)
-        for _ in range(12):
+        for _ in range(self.tunnel.MAX_DEVICES + 8):
             status = self.call("POST", "/tunnel/enroll", None, {"code": "y" * 20, "publicKey": self.MAC_PUBLIC})[0]
         self.assertEqual(status, 429)
+
+    # Tunnel for staff computers (board/tunnel.py make_staff): the Windows package an admin downloads with the OTP carries a place in
+    # .192 to .254 with its own key; from that part the board answers only the paths a staff computer needs (Handler.staff_gate); revoking
+    # the computer's own key takes its place out.
+    # Tunnel cho máy nhân viên (board/tunnel.py make_staff): gói Windows quản trị tải với OTP mang một chỗ trong .192 tới .254 cùng khoá
+    # riêng; từ phần đó bảng chỉ trả lời các đường máy nhân viên cần (Handler.staff_gate); thu hồi khoá riêng của máy thì gỡ chỗ đó.
+    def staff_setup(self):
+        self.addCleanup(setattr, settings, "TRUST_PROXY", settings.TRUST_PROXY)
+        settings.TRUST_PROXY = True
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        with open(os.path.join(self.folder, packages.PLUGIN_MSI_NAME), "wb") as f:
+            f.write(b"head" + packages.PLUGIN_MSI_PLACEHOLDER + b"tail")
+        patch = mock.patch.object(packages, "MENUBAR_DIR", self.folder)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def raw(self, method, path, token=None, body=None, ip=None):
+        security.BOT.__init__()
+        headers = {"Origin": "http://aiworker.example.com", "Host": "aiworker.example.com"}
+        if token:
+            headers["Cookie"] = "session=" + token
+        if ip:
+            headers["X-Forwarded-For"] = ip
+        conn = http.client.HTTPConnection("127.0.0.1", self.port)
+        try:
+            conn.request(method, path, body if isinstance(body, (str, bytes)) or body is None else json.dumps(body), headers)
+            r = conn.getresponse()
+            return r.status, r.read()
+        finally:
+            conn.close()
+
+    def settings_in(self, package):
+        return json.loads(base64.b64decode(package[4:4 + len(packages.PLUGIN_MSI_PLACEHOLDER)].strip()))
+
+    def test_the_package_carries_its_own_place_and_key(self):
+        self.staff_setup()
+        status, package = self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "KC"})
+        self.assertEqual(status, 200, package[:200])
+        t = self.settings_in(package)["tunnel"]
+        self.assertEqual((t["address"], t["serverKey"], t["endpoint"], t["allowedIPs"], t["keepalive"]),
+                         ("10.99.0.192/32", self.SERVER_PUBLIC, "203.0.113.10:51820", "203.0.113.10/32", 25))
+        # the server keeps only the public half, and it is the one of the private key in the package
+        # máy chủ chỉ giữ nửa công khai, và đúng là nửa của khoá riêng trong gói
+        public = base64.b64encode(self.tunnel.x25519(base64.b64decode(t["privateKey"]), (9).to_bytes(32, "little"))).decode()
+        self.assertEqual(self.peers(), "10.99.0.192 %s\n" % public)
+        self.assertNotIn(t["privateKey"], json.dumps(self.tunnel.STORE.d))
+        view = views.admin_data(time.time(), "", "")["tunnel"]["devices"]
+        self.assertEqual([(d["name"], d["staff"], d["address"]) for d in view], [("KC", True, "10.99.0.192")])
+        self.assertEqual([e["what"] for e in self.tunnel.take_told()], ["staff"])
+        self.assertIn("plugin-msi-tunnel", [r.get("action") for r in all_audit_rows()])
+        # an admin's invite still takes the admin part / mã mời của quản trị vẫn lấy phần quản trị
+        code = self.invite()[1]["code"]
+        self.assertEqual(self.call("POST", "/tunnel/enroll", None, {"code": code, "publicKey": self.MAC_PUBLIC})[1]["address"], "10.99.0.128/32")
+
+    def test_a_second_download_for_the_same_name_takes_the_unused_place(self):
+        # downloading again for a computer whose first package never connected keeps one row: the same place, a new key, so only
+        # the newest package works; a place that connected, or holds a computer, or is older than a day stays and a new one is made
+        # tải lại cho một máy mà gói trước chưa từng kết nối vẫn giữ một dòng: cùng chỗ, khoá mới, nên chỉ gói mới nhất dùng được;
+        # chỗ đã kết nối, đã gắn máy, hay cũ hơn một ngày thì giữ nguyên và tạo chỗ mới
+        self.staff_setup()
+        first = self.settings_in(self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "BK"})[1])["tunnel"]
+        second = self.settings_in(self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": " bk "})[1])["tunnel"]
+        self.assertEqual((first["address"], second["address"]), ("10.99.0.192/32", "10.99.0.192/32"))
+        self.assertNotEqual(first["privateKey"], second["privateKey"])
+        public = base64.b64encode(self.tunnel.x25519(base64.b64decode(second["privateKey"]), (9).to_bytes(32, "little"))).decode()
+        self.assertEqual(self.peers(), "10.99.0.192 %s\n" % public)
+        self.assertEqual(len(self.tunnel.STORE.d["devices"]), 1)
+        # the place connected: the next download is a second computer / chỗ đã kết nối: lần tải sau là máy thứ hai
+        with open(settings.TUNNEL_STATUS, "w") as f:
+            json.dump({"publicKey": self.SERVER_PUBLIC, "port": 51820, "at": time.time(), "handshakes": {public: int(time.time())}}, f)
+        self.assertEqual(self.settings_in(self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "BK"})[1])["tunnel"]["address"],
+                         "10.99.0.193/32")
+        # a computer sent through .193, or .193 is older than a day: kept / máy đã gửi qua .193, hay .193 cũ hơn một ngày: giữ nguyên
+        self.tunnel.link_device("10.99.0.193", "device-bk")
+        self.assertEqual(self.settings_in(self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "BK"})[1])["tunnel"]["address"],
+                         "10.99.0.194/32")
+
+        def age(d):
+            for v in d["devices"].values():
+                if v["address"] == "10.99.0.194":
+                    v["createdAt"] -= 25 * 3600 * 1000
+        self.tunnel.STORE.mutate(age)
+        self.assertEqual(self.settings_in(self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "BK"})[1])["tunnel"]["address"],
+                         "10.99.0.195/32")
+        self.assertEqual(len(self.tunnel.STORE.d["devices"]), 4)
+
+    def test_the_package_needs_the_otp_a_name_and_the_tunnel_server(self):
+        self.staff_setup()
+        login.SESSIONS.confirmed_at.clear()
+        status, body = self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "KC"})
+        self.assertEqual(status, 403)
+        self.assertTrue(json.loads(body)["needsConfirm"])
+        login.SESSIONS.confirmed_at["tok-adm"] = time.time()
+        self.assertEqual(self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "  "})[0], 400)
+        self.running(False)
+        self.assertEqual(self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "KC"})[0], 400)
+        self.assertEqual(self.tunnel.STORE.d.get("devices") or {}, {})
+
+    def test_the_staff_part_fills_up_apart_from_the_admin_part(self):
+        self.staff_setup()
+        made = 0
+        while self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "Staff %d" % made})[0] == 200:
+            made += 1
+        self.assertEqual(made, self.tunnel.LAST - self.tunnel.STAFF_FIRST + 1)
+        addresses = [line.split()[0] for line in self.peers().splitlines()]
+        self.assertEqual((addresses[0], addresses[-1]), ("10.99.0.192", "10.99.0.254"))
+        code = self.invite()[1]["code"]
+        self.assertEqual(self.call("POST", "/tunnel/enroll", None, {"code": code, "publicKey": self.MAC_PUBLIC})[0], 200)
+
+    def test_a_staff_computer_reaches_only_its_own_paths(self):
+        self.staff_setup()
+        staff, admin = "10.99.0.200", "10.99.0.130"
+        for path in ("/", "/admin", "/admin/data", "/data", "/mini/state", "/robots.txt", "/share", "/menubar/install-windows.msi"):
+            with self.subTest(path=path):
+                status, body = self.raw("GET", path, "tok-adm", ip=staff)
+                self.assertEqual(status, 403)
+                self.assertIn(b"staff computer in Tunnel", body)
+        for path in ("/login", "/admin/plugin-tunnel.msi", "/admin/device-revoke", "/tunnel/enroll"):
+            with self.subTest(path=path):
+                self.assertEqual(self.raw("POST", path, "tok-adm", {"name": "x"}, ip=staff)[0], 403)
+        # its own paths go on to their usual answers; the admin part and other networks are not touched
+        # các đường của nó đi tiếp tới câu trả lời thường; phần quản trị và mạng khác không bị đụng tới
+        for method, path in (("GET", "/health"), ("POST", "/ingest"), ("GET", "/app/staff/windows"), ("GET", "/releases/latest.json"), ("GET", "/ingest/route")):
+            with self.subTest(path=path):
+                self.assertNotIn(b"staff computer in Tunnel", self.raw(method, path, None, "{}" if method == "POST" else None, ip=staff)[1])
+        for ip in (admin, "198.51.100.9", "10.99.0.191"):
+            with self.subTest(ip=ip):
+                self.assertEqual(self.raw("GET", "/admin/data", "tok-adm", ip=ip)[0], 200)
+
+    def test_revoking_the_computers_key_takes_its_place_out(self):
+        self.staff_setup()
+        self.assertEqual(self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "KC"})[0], 200)
+        self.assertEqual(self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "Other"})[0], 200)
+        w.DEVICE_KEYS.note_used("device-tunnelkc", int(time.time()), time.time())
+        # the computer sends through its place: the board notes which computer holds it, once
+        # máy gửi qua chỗ của nó: bảng ghi máy nào giữ chỗ đó, một lần
+        self.tunnel.link_device("10.99.0.192", "device-tunnelkc")
+        self.tunnel.link_device("10.99.0.130", "device-other")
+        self.assertEqual([d["device"] for d in views.admin_data(time.time(), "", "")["tunnel"]["devices"]], ["device-tunnelkc", ""])
+        status, b = self.call("POST", "/admin/device-revoke", "tok-adm", {"device": "device-tunnelkc"})
+        self.assertEqual(status, 200, b)
+        self.assertEqual([line.split()[0] for line in self.peers().splitlines()], ["10.99.0.193"])
+        self.assertIn("revoke", [e["what"] for e in self.tunnel.take_told()])
+        self.assertTrue(self.tunnel.is_staff_ip("10.99.0.254") and not self.tunnel.is_staff_ip("10.99.0.191") and not self.tunnel.is_staff_ip("x"))
+
+    def test_a_staff_computer_in_tunnel_is_not_away_even_when_caddy_marks_it(self):
+        # Caddy keeps the whole tunnel in @away (admins' phones still count as outside); a staff place is never away, so the shared send
+        # key it carries is looked at (a wrong one gets 401, not the "outside the office" 403), while an admin place stays away
+        # Caddy giữ cả đường hầm trong @away (điện thoại quản trị vẫn tính là ở ngoài); chỗ nhân viên không bao giờ ở ngoài, nên khoá gửi chung
+        # nó mang được xét (khoá sai nhận 401, không phải 403 "ở ngoài văn phòng"), còn chỗ quản trị vẫn ở ngoài
+        self.staff_setup()
+        for ip, status in (("10.99.0.200", 401), ("10.99.0.130", 403)):
+            with self.subTest(ip=ip):
+                conn = http.client.HTTPConnection("127.0.0.1", self.port)
+                try:
+                    conn.request("POST", "/ingest", "{}", {"X-Forwarded-For": ip, "X-AiWorker-Away": "1", "Authorization": "Bearer wrong-key",
+                                                           "Content-Type": "application/json"})
+                    self.assertEqual(conn.getresponse().status, status)
+                finally:
+                    conn.close()
+
+    def mac_zip(self, program: bytes, seal_extra: bytes = b""):
+        """A stand-in for AI-Worker-Plugin-Mac.zip: the placeholder, a seal that holds its hashes, a program that holds the seal's hash.
+        Bản thế chỗ AI-Worker-Plugin-Mac.zip: chuỗi giữ chỗ, tệp niêm phong giữ dấu băm của nó, chương trình giữ dấu băm của tệp niêm phong."""
+        ph = packages.MAC_TUNNEL_PLACEHOLDER
+        seal = (b"<plist><key>Resources/setup/tunnel.conf</key><data>" + base64.b64encode(hashlib.sha1(ph).digest()) + b"</data>"
+                b"<key>hash2</key><data>" + base64.b64encode(hashlib.sha256(ph).digest()) + b"</data>" + seal_extra + b"</plist>")
+        with zipfile.ZipFile(os.path.join(self.folder, packages.PLUGIN_MAC_ZIP), "w") as z:
+            z.writestr(packages.MAC_APP + "Resources/setup/tunnel.conf", ph)
+            z.writestr(packages.MAC_APP + "_CodeSignature/CodeResources", seal)
+            info = zipfile.ZipInfo(packages.MAC_APP + "MacOS/Installer")
+            info.external_attr = 0o100755 << 16
+            z.writestr(info, program + hashlib.sha256(seal).digest() + b"--" + hashlib.sha256(seal).digest())
+            z.writestr(packages.MAC_APP + "Info.plist", b"<plist/>")
+
+    def test_the_mac_package_carries_its_place_and_keeps_its_seal(self):
+        self.staff_setup()
+        before = self.peers()
+        self.assertEqual(self.raw("POST", "/admin/plugin-tunnel.zip", "tok-adm", {"name": "KC"})[0], 404)
+        self.assertEqual(self.peers(), before)
+        self.mac_zip(b"\xcf\xfa\xed\xfe")
+        self.assertEqual(views.admin_data(time.time(), "", "")["pluginTunnel"], ["windows", "mac"])
+        self.tunnel.take_told()
+        status, package = self.raw("POST", "/admin/plugin-tunnel.zip", "tok-adm", {"name": "KC"})
+        self.assertEqual(status, 200, package[:200])
+        self.assertEqual([e["what"] for e in self.tunnel.take_told()], ["staff-mac"])
+        with zipfile.ZipFile(io.BytesIO(package)) as z:
+            conf = z.read(packages.MAC_APP + "Resources/setup/tunnel.conf")
+            seal = z.read(packages.MAC_APP + "_CodeSignature/CodeResources")
+            program = z.read(packages.MAC_APP + "MacOS/Installer")
+            mode = z.getinfo(packages.MAC_APP + "MacOS/Installer").external_attr >> 16
+        self.assertEqual(len(conf), len(packages.MAC_TUNNEL_PLACEHOLDER))
+        self.assertTrue(conf.startswith(b"[Interface]\nPrivateKey = "))
+        self.assertIn(b"Address = 10.99.0.19", conf)
+        self.assertIn(base64.b64encode(hashlib.sha256(conf).digest()), seal)
+        self.assertIn(base64.b64encode(hashlib.sha1(conf).digest()), seal)
+        self.assertEqual(program.count(hashlib.sha256(seal).digest()), 2)
+        self.assertEqual(mode, 0o100755)
+        self.assertIn("plugin-mac-tunnel", [r.get("action") for r in all_audit_rows()])
+        # an app signed with a Developer ID cannot take it: the place is given back
+        # app ký bằng Developer ID thì không nhận được: chỗ được trả lại
+        self.mac_zip(b"Apple Certification Authority")
+        made = self.peers()
+        self.assertEqual(self.raw("POST", "/admin/plugin-tunnel.zip", "tok-adm", {"name": "Other"})[0], 404)
+        self.assertEqual(self.peers(), made)
+
+    @unittest.skipUnless(shutil.which("codesign") and os.path.isfile("/usr/bin/true"), "needs macOS codesign")
+    def test_macos_still_finds_the_mac_app_intact(self):
+        # a real app signed as packaging/macos-installer/build.sh signs it, zipped, filled in, unzipped: codesign checks it
+        # một app thật ký như packaging/macos-installer/build.sh ký, nén zip, điền vào, giải nén: codesign kiểm nó
+        self.staff_setup()
+        work = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, work, True)
+        app = os.path.join(work, "Install AI Worker.app")
+        os.makedirs(os.path.join(app, "Contents", "MacOS"))
+        os.makedirs(os.path.join(app, "Contents", "Resources", "setup"))
+        shutil.copyfile("/usr/bin/true", os.path.join(app, "Contents", "MacOS", "Installer"))
+        os.chmod(os.path.join(app, "Contents", "MacOS", "Installer"), 0o755)
+        with open(os.path.join(app, "Contents", "Resources", "setup", "tunnel.conf"), "wb") as f:
+            f.write(packages.MAC_TUNNEL_PLACEHOLDER)
+        with open(os.path.join(app, "Contents", "Info.plist"), "w") as f:
+            f.write('<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.t</string>'
+                    '<key>CFBundleExecutable</key><string>Installer</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>')
+        import subprocess
+        subprocess.run(["codesign", "--force", "--sign", "-", "--options", "runtime", "--timestamp=none", app], check=True, capture_output=True)
+        subprocess.run(["ditto", "-c", "-k", "--norsrc", "--noextattr", "--keepParent", app, os.path.join(self.folder, packages.PLUGIN_MAC_ZIP)],
+                       check=True)
+        status, package = self.raw("POST", "/admin/plugin-tunnel.zip", "tok-adm", {"name": "KC"})
+        self.assertEqual(status, 200, package[:200])
+        out = os.path.join(work, "out")
+        with open(os.path.join(work, "filled.zip"), "wb") as f:
+            f.write(package)
+        subprocess.run(["ditto", "-x", "-k", os.path.join(work, "filled.zip"), out], check=True)
+        checked = subprocess.run(["codesign", "--verify", "--strict", "--deep", os.path.join(out, "Install AI Worker.app")], capture_output=True, text=True)
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        with open(os.path.join(out, "Install AI Worker.app", "Contents", "Resources", "setup", "tunnel.conf"), "rb") as f:
+            self.assertTrue(f.read().startswith(b"[Interface]"))
+
+    def test_the_ubuntu_package_carries_tunnel_on_and_leaves_with_it(self):
+        self.staff_setup()
+        plugin_postinst = b"#!/bin/sh\nset -e\necho finish\nexit 0\n"
+        plugin = packages._ar([("debian-binary", b"2.0\n"),
+                               ("control.tar.gz", packages._tar_gz([("control", b"Package: ai-worker\nVersion: 1\nArchitecture: all\nDepends: bash, curl\n"
+                                                                                 b"Installed-Size: 1\nDescription: AI Worker installer\n x\n", 0o644),
+                                                                    ("postinst", plugin_postinst, 0o755)])),
+                               ("data.tar.gz", packages._tar_gz([("opt/ai-worker/setup/ai-worker/web/company.json", b"{}", 0o644)]))])
+        with open(os.path.join(self.folder, "AI-Worker-Plugin.deb"), "wb") as f:
+            f.write(plugin)
+        self.assertEqual(self.raw("POST", "/admin/plugin-tunnel.deb", "tok-adm", {"name": "KC"})[0], 404)
+        for arch in ("amd64", "arm64"):
+            tunnel = packages._ar([("debian-binary", b"2.0\n"), ("control.tar.gz", packages._tar_gz([("control", b"Package: ai-worker-tunnel\n", 0o644)])),
+                                   ("data.tar.gz", packages._tar_gz([(packages.TUNNEL_LIB + "/aiw-tunnel", b"ELF-" + arch.encode(), 0o755),
+                                                                     ("usr/bin/aiw-tunnel", b"#!/bin/sh\n", 0o755),
+                                                                     ("lib/systemd/system/ai-worker-tunnel.service", b"[Unit]\n", 0o644)]))])
+            with open(os.path.join(self.folder, "ai-worker-tunnel_%s.deb" % arch), "wb") as f:
+                f.write(tunnel)
+        self.tunnel.take_told()
+        status, package = self.raw("POST", "/admin/plugin-tunnel.deb", "tok-adm", {"name": "KC"})
+        self.assertEqual(status, 200, package[:200])
+        self.assertEqual([e["what"] for e in self.tunnel.take_told()], ["staff-ubuntu"])
+        members = packages._deb_members_of(package)
+        data = {p: (d, m) for p, d, m in packages._tar_files(members["data.tar.gz"])}
+        control = {p: d for p, d, _m in packages._tar_files(members["control.tar.gz"])}
+        conf, mode = data[packages.TUNNEL_STATE + "/tunnel.conf"]
+        self.assertTrue(conf.startswith(b"[Interface]\nPrivateKey = ") and b"Address = 10.99.0.19" in conf)
+        self.assertEqual(mode, 0o600)
+        self.assertEqual(data[packages.TUNNEL_STATE + "/users-may-switch"], (b"staff\n", 0o600))
+        self.assertEqual(data[packages.TUNNEL_STATE + "/state"], (b"on\n", 0o600))
+        # apt purge takes out the Viewer's staff role file, never an admin's
+        # apt purge xoá file vai trò nhân viên của Viewer, không bao giờ xoá file của quản trị
+        self.assertIn(b'[ "$1" = purge ] && grep -qs \'"role" *: *"staff"\' /etc/ai-worker-viewer/ai-worker-viewer.json', control["postrm"])
+        self.assertEqual((data[packages.TUNNEL_LIB + "/aiw-tunnel-amd64"][0], data[packages.TUNNEL_LIB + "/aiw-tunnel-arm64"][0]),
+                         (b"ELF-amd64", b"ELF-arm64"))
+        self.assertIn(b"aiw-tunnel-$chip", data[packages.TUNNEL_LIB + "/aiw-tunnel"][0])
+        self.assertIn("opt/ai-worker/setup/ai-worker/web/company.json", data)
+        self.assertIn(b"Conflicts: ai-worker-tunnel\n", control["control"])
+        self.assertIn(b"Depends: bash, curl, iproute2, systemd\n", control["control"])
+        # Tunnel comes up before the plugin's own step; prerm tells the board before it stops Tunnel, only when removed for good
+        # Tunnel lên trước bước riêng của plugin; prerm báo bảng trước khi dừng Tunnel, chỉ khi gỡ hẳn
+        self.assertLess(control["postinst"].index(b"ai-worker-tunnel.service"), control["postinst"].index(b"echo finish"))
+        prerm = control["prerm"]
+        self.assertLess(prerm.index(b"/ingest/leave"), prerm.index(b"disable --now"))
+        self.assertIn(b'"$1" = remove', prerm)
+        self.assertIn("plugin-ubuntu-tunnel", [r.get("action") for r in all_audit_rows()])
+
+    def test_the_ubuntu_package_gives_the_viewer_this_servers_id_server_and_key(self):
+        # the plugin .deb carries the Viewer (packaging/build.sh): the role file it was built with gives way to the server's own settings
+        # gói .deb plugin mang Viewer (packaging/build.sh): file vai trò lúc dựng nhường chỗ cho cài đặt của chính máy chủ
+        self.staff_setup()
+        viewer = packages.DEB_VIEWER
+        plugin = packages._ar([("debian-binary", b"2.0\n"),
+                               ("control.tar.gz", packages._tar_gz([("control", b"Package: ai-worker\nVersion: 1\nArchitecture: all\nDepends: bash\n"
+                                                                                 b"Installed-Size: 1\nDescription: AI Worker installer\n x\n", 0o644),
+                                                                    ("postinst", b"#!/bin/sh\nset -e\nexit 0\n", 0o755)])),
+                               ("data.tar.gz", packages._tar_gz([(viewer + "ai-worker-viewer-amd64.deb", b"!<arch>\n", 0o644),
+                                                                 (viewer + "ai-worker-viewer.json", b'{"role":"staff","server":"old.example.com"}\n', 0o644)]))])
+        with open(os.path.join(self.folder, "AI-Worker-Plugin.deb"), "wb") as f:
+            f.write(plugin)
+        for arch in ("amd64", "arm64"):
+            tunnel = packages._ar([("debian-binary", b"2.0\n"), ("control.tar.gz", packages._tar_gz([("control", b"Package: ai-worker-tunnel\n", 0o644)])),
+                                   ("data.tar.gz", packages._tar_gz([(packages.TUNNEL_LIB + "/aiw-tunnel", b"ELF", 0o755)]))])
+            with open(os.path.join(self.folder, "ai-worker-tunnel_%s.deb" % arch), "wb") as f:
+                f.write(tunnel)
+        key = "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkE="
+        old = (settings.VIEWER_SERVER, settings.VIEWER_KEY)
+        settings.VIEWER_SERVER, settings.VIEWER_KEY = "aiworker.example.com", key
+        try:
+            status, package = self.raw("POST", "/admin/plugin-tunnel.deb", "tok-adm", {"name": "KC"})
+        finally:
+            settings.VIEWER_SERVER, settings.VIEWER_KEY = old
+        self.assertEqual(status, 200, package[:200])
+        data = {p: (d, m) for p, d, m in packages._tar_files(packages._deb_members_of(package)["data.tar.gz"])}
+        self.assertEqual(json.loads(data[viewer + "ai-worker-viewer.json"][0]), {"role": "staff", "server": "aiworker.example.com", "key": key})
+        self.assertEqual(data[viewer + "ai-worker-viewer.json"][1], 0o644)
+        self.assertEqual(data[viewer + "ai-worker-viewer-amd64.deb"][0], b"!<arch>\n")
+        # without settings on the server, the role file of the build stays
+        # máy chủ chưa đặt gì thì file vai trò lúc dựng giữ nguyên
+        status, package = self.raw("POST", "/admin/plugin-tunnel.deb", "tok-adm", {"name": "KD"})
+        data = {p: d for p, d, _m in packages._tar_files(packages._deb_members_of(package)["data.tar.gz"])}
+        self.assertEqual(data[viewer + "ai-worker-viewer.json"], b'{"role":"staff","server":"old.example.com"}\n')
+
+    def test_a_staff_computer_takes_only_its_own_place_out_when_ai_worker_is_removed(self):
+        self.staff_setup()
+        self.assertEqual(self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "KC"})[0], 200)
+        self.assertEqual(self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "Other"})[0], 200)
+        self.tunnel.take_told()
+        # an admin's place, another network and an address that holds nothing cannot take anything out
+        # chỗ của quản trị, mạng khác và địa chỉ không giữ gì thì không gỡ được gì
+        for ip, status in (("10.99.0.130", 403), ("198.51.100.9", 403), ("10.99.0.250", 404)):
+            with self.subTest(ip=ip):
+                self.assertEqual(self.raw("POST", "/ingest/leave", None, "{}", ip=ip)[0], status)
+        self.assertEqual(len(self.peers().splitlines()), 2)
+        # the computer at .192 leaves: only its place goes, the admins are told, and it is in the audit log
+        # máy ở .192 rời đi: chỉ chỗ của nó bị gỡ, quản trị được báo, và có trong nhật ký kiểm toán
+        status, body = self.raw("POST", "/ingest/leave", None, "{}", ip="10.99.0.192")
+        self.assertEqual(status, 200, body)
+        self.assertEqual([line.split()[0] for line in self.peers().splitlines()], ["10.99.0.193"])
+        self.assertEqual([(e["what"], e["name"]) for e in self.tunnel.take_told()], [("leave", "KC")])
+        self.assertIn("tunnel-leave", [r.get("action") for r in all_audit_rows()])
+        self.assertEqual(self.raw("POST", "/ingest/leave", None, "{}", ip="10.99.0.192")[0], 404)
 
 
 class ShareScreen(unittest.TestCase):
@@ -2018,6 +2386,42 @@ class ShareScreen(unittest.TestCase):
         # the person's paths need the board's own page
         # các đường của người dùng cần chính trang của bảng
         self.assertEqual(self.call("POST", "/share/open", {"ticket": "x" * 20})[0], 403)
+
+    def test_the_staff_app_updates_with_the_computers_own_key(self):
+        import tempfile
+        old_app = packages.MENUBAR_MAC_APP
+        old_limit = w.STAFF_APP_LIMIT
+        with tempfile.TemporaryDirectory() as d:
+            try:
+                w.STAFF_APP_LIMIT = w.CallLimit(2, 3600)
+                packages.MENUBAR_MAC_APP = os.path.join(d, "AI-Worker-menu-bar-mac-app.zip")
+                with zipfile.ZipFile(packages.MENUBAR_MAC_APP, "w") as z:
+                    z.writestr("AI Worker.app/Contents/Resources/config.json", json.dumps({"server": "https://x", "version": "7.0"}))
+                # no signed manifest: nothing to hand out
+                # chưa có bản kê có chữ ký: không có gì để phát
+                self.assertEqual(self.call("GET", "/app/staff/mac", Authorization="Bearer " + self.key)[0], 404)
+                with open(packages.MENUBAR_MAC_APP + ".manifest", "w") as f:
+                    f.write("app=ai-worker-menubar-mac\nversion=7.0\n")
+                with open(packages.MENUBAR_MAC_APP + ".manifest.sig", "w") as f:
+                    f.write("-----BEGIN SSH SIGNATURE-----\nabc\n-----END SSH SIGNATURE-----\n")
+                # not the shared key, not without a key, not from a web page
+                # không bằng khoá chung, không thiếu khoá, không từ trang web
+                self.assertEqual(self.call("GET", "/app/staff/mac", Authorization="Bearer " + settings.INGEST_KEY)[0], 401)
+                self.assertEqual(self.call("GET", "/app/staff/mac/package")[0], 401)
+                self.assertEqual(self.call("GET", "/app/staff/mac", Authorization="Bearer " + self.key, Origin=self.origin)[0], 403)
+                status, b, _, _ = self.call("GET", "/app/staff/mac", Authorization="Bearer " + self.key)
+                self.assertEqual(status, 200)
+                self.assertIn("version=7.0", b["manifest"])
+                with open(packages.MENUBAR_MAC_APP, "rb") as f:
+                    zipped = f.read()
+                for _ in range(2):
+                    status, b, _, _ = self.call("GET", "/app/staff/mac/package", Authorization="Bearer " + self.key)
+                    self.assertEqual((status, b), (200, zipped))
+                # a few downloads an hour per computer
+                # vài lần tải mỗi giờ cho mỗi máy
+                self.assertEqual(self.call("GET", "/app/staff/mac/package", Authorization="Bearer " + self.key)[0], 429)
+            finally:
+                packages.MENUBAR_MAC_APP, w.STAFF_APP_LIMIT = old_app, old_limit
 
     def test_codes_need_the_otp_and_wrong_ones_are_counted(self):
         code, _ = self.open_page()

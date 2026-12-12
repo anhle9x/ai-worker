@@ -13,6 +13,7 @@ import stat
 import threading
 import time
 import unittest
+from unittest import mock
 
 # imported first: it points the server at temporary folders before any board module reads its settings
 # nhập trước tiên: nó trỏ máy chủ sang thư mục tạm trước khi module board nào đọc cấu hình
@@ -245,6 +246,18 @@ class Receiver(unittest.TestCase):
         batch["seq"] = 2
         self.internal("POST", "/internal/rows", batch)
         self.assertEqual(devices.read_device("device-rcva")["ledger"][h]["usdMicro"], 99)
+
+    def test_a_row_through_tunnel_ties_the_staff_place_to_the_computer(self):
+        """A staff computer the receiver takes sends from its Tunnel address: the board notes which computer holds that place, as on /ingest.
+        Máy nhân viên mà bộ nhận nhận gửi từ địa chỉ Tunnel của nó: bảng ghi máy nào giữ chỗ đó, như ở /ingest."""
+        self.enrol("device-rcva")
+        h = str(int(time.time() // 3600))
+        row = self.row("device-rcva", {"ledger": {h: {"usdMicro": 5}}})
+        row["ip"] = "10.99.0.202"
+        with mock.patch.object(receiver.tunnel, "link_device") as link:
+            status, _ = self.internal("POST", "/internal/rows", {"src": "go-1", "boot": "b-tunnel", "seq": 1, "rows": [row]})
+        self.assertEqual(status, 200)
+        link.assert_called_once_with("10.99.0.202", "device-rcva")
 
     def test_a_row_older_than_a_send_written_here_is_left_out(self):
         """The computer sent a newer book straight here while its row waited in a batch of the receiver: the row, taken by the receiver

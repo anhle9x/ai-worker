@@ -18,7 +18,7 @@ WANT=${TUNNEL_PEERS_FILE:-/opt/ai-worker/data/tunnel/peers}
 OUT=${TUNNEL_STATUS_DIR:-/run/ai-worker-tunnel-peers}
 WG=${WG:-wg}
 IFACE=wg0
-MAX=16
+MAX=64
 LINE='^10\.99\.0\.(12[89]|1[3-9][0-9]|2[0-4][0-9]|25[0-4]) [A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$'
 ADDR='^10\.99\.0\.(12[89]|1[3-9][0-9]|2[0-4][0-9]|25[0-4])/32$'
 

@@ -27,7 +27,9 @@ const fileSDDL = "D:P(A;;FA;;;SY)(A;;FA;;;BA)"
 
 func isAdmin() bool { return windows.GetCurrentProcessToken().IsElevated() }
 
-func listenControl() (net.Listener, error) {
+// staff changes nothing here: the pipe already lets every account knock (pipeSDDL)
+// staff không đổi gì ở đây: pipe vốn đã cho mọi tài khoản gõ cửa (pipeSDDL)
+func listenControl(_ bool) (net.Listener, error) {
 	sd, err := windows.SecurityDescriptorFromString(pipeSDDL)
 	if err != nil {
 		return nil, err

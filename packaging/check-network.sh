@@ -11,7 +11,7 @@ URL=$(sed -n 's/.*"webhook": *"\([^"]*\)".*/\1/p' "$F" | head -1)
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -m 10 -X POST "${URL%/}/ingest" 2>/dev/null)
 case "$CODE" in
   401)
-    say "Connection test done: this computer can reach the team server." "Đã thử kết nối: máy này tới được máy chủ của nhóm."
+    say "Connection test done: this computer can reach the team server." "Đã kiểm tra: máy này tới được máy chủ."
     ;;
   403)
     echo
@@ -20,7 +20,7 @@ case "$CODE" in
     ;;
   *)
     echo
-    say "NOTE: could not reach the team server (code ${CODE:-000}), so this computer's numbers are not on the team board yet." "LƯU Ý: chưa tới được máy chủ của nhóm (mã ${CODE:-000}), số liệu máy này chưa lên bảng nhóm."
+    say "NOTE: could not reach the team server (code ${CODE:-000}), so this computer's numbers are not on the team board yet." "LƯU Ý: chưa tới được máy chủ (mã ${CODE:-000}), số liệu máy này chưa lên bảng nhóm."
     say "This may be the network right now. If it keeps happening, take a screenshot of this line and send it to your admin." "Có thể do mạng lúc này. Nếu kéo dài, chụp dòng này gửi người quản trị."
     ;;
 esac

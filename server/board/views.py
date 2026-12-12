@@ -408,6 +408,13 @@ def edit_location(d: dict, body: dict) -> None:
     lat, lon = float(body.get("lat")), float(body.get("lon"))
     if not name or not (8 <= lat <= 24 and 102 <= lon <= 118):
         raise ValueError(tx("the name is missing or the position is wrong"))
+    # a place with that name already: the network joins it, so the board never shows one name twice (the province picked again)
+    # đã có địa điểm mang tên đó: mạng vào địa điểm ấy, để bảng không bao giờ hiện một tên hai lần (chọn lại tỉnh lần nữa)
+    key = " ".join(name.split()).casefold()
+    same = next((b["id"] for b in locations + all_branches(auto=False) if " ".join(b["name"].split()).casefold() == key), None)
+    if same:
+        ip_map[ip] = same
+        return
     if len(locations) >= 100:
         raise ValueError(tx("location limit reached"))
     location_id = "loc" + secrets.token_hex(4)
@@ -1099,6 +1106,14 @@ def admin_data(now: float, cookie: str, month: str) -> dict:
             "delegations": AUDIT_LOG.read_delegations(month, 50), "delegationTotals": AUDIT_LOG.delegation_totals(month), "menubarDmg": bool(menubar_mac_dmg()), "menubarMacPkg": bool(menubar_mac_pkg()), "menubarTunnelPkg": bool(menubar_tunnel_pkg()), "menubarTunnelDeb": [a for a in ("amd64", "arm64") if menubar_tunnel_deb(a)], "tunnel": tunnel.admin_view(now),
             "menubarMsi": os.path.isfile(os.path.join(packages.MENUBAR_DIR, "AI-Worker.msi")), "menubarExtension": bool(menubar_extension()), "pluginMsi": packages.plugin_msi_available(),
             "pluginDmg": bool(packages.plugin_staff_file("mac")), "pluginDeb": bool(packages.plugin_staff_file("ubuntu")),
+            # the staff installers with Tunnel the server can make, one file for each computer (packages.plugin_tunnel_available)
+            # các bộ cài nhân viên kèm Tunnel máy chủ làm được, mỗi file cho một máy (packages.plugin_tunnel_available)
+            "pluginTunnel": [s for s in ("windows", "mac", "ubuntu") if packages.plugin_tunnel_available(s)],
+            # AI Worker Viewer set up on this server (viewer-server.sh writes both): with Tunnel too, the Admin page leaves out the older
+            # ways to reach a staff computer (View a screen, "any network")
+            # AI Worker Viewer đã dựng trên máy chủ này (viewer-server.sh ghi cả hai): có thêm Tunnel thì trang Quản trị bỏ các cách cũ để
+            # tới máy nhân viên (Xem màn hình, "mọi mạng")
+            "viewerReady": bool(settings.VIEWER_SERVER and settings.VIEWER_KEY),
             # asking the board from Telegram: whether it is turned on, and what the bot process last said about itself
             # hỏi bảng qua Telegram: có đang bật không, và tiến trình bot nói gì gần nhất về chính nó
             "telegramAsk": dict(TELEGRAM_BOT.read(), on=settings.TELEGRAM_ASK_ENABLED, app=settings.TELEGRAM_APP_ENABLED, protect=telegram_protected()),

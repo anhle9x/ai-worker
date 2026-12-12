@@ -142,14 +142,23 @@ func TestBoardList(t *testing.T) {
 			t.Errorf("bad list accepted: %q", bad)
 		}
 	}
-	var many strings.Builder
+	// the whole ceiling (admins .128 to .191 and staff from .192) is taken; one more line and the list is refused
+	// cả trần (quản trị .128 tới .191 và nhân viên từ .192) được nhận; thêm một dòng là cả danh sách bị từ chối
 	letters := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-	for i := 0; i < 17; i++ {
-		fmt.Fprintf(&many, "10.99.0.%d %s%c%cA=\n", 128+i, strings.Repeat("C", 40), letters[i], letters[i])
+	lines := func(n int) string {
+		var many strings.Builder
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&many, "10.99.0.%d %s%c%cA=\n", 128+i, strings.Repeat("C", 40), letters[i%52], letters[i/52])
+		}
+		return many.String()
 	}
-	writeFile(t, p, many.String(), 0o640)
+	writeFile(t, p, lines(boardMax), 0o640)
+	if got, err := boardPeers(p); err != nil || len(got) != boardMax {
+		t.Errorf("a full list of %d refused: %v", boardMax, err)
+	}
+	writeFile(t, p, lines(boardMax+1), 0o640)
 	if _, err := boardPeers(p); err == nil {
-		t.Error("more than 16 lines accepted")
+		t.Errorf("more than %d lines accepted", boardMax)
 	}
 	writeFile(t, p, strings.Repeat("#", 5000), 0o640)
 	if _, err := boardPeers(p); err == nil {
@@ -265,5 +274,25 @@ func TestServerCheckAndShow(t *testing.T) {
 	out.Reset()
 	if err := serverShow(dir, st, 1000, &out); err != nil || !strings.Contains(out.String(), "phone") || !strings.Contains(out.String(), "10s ago") {
 		t.Errorf("show: %v %s", err, out.String())
+	}
+}
+
+// The board's computers are answered from the board's address, never from the card's: their Tunnel takes only that address.
+// Các máy của bảng được trả lời bằng địa chỉ bảng, không bao giờ bằng địa chỉ card: Tunnel của chúng chỉ nhận địa chỉ đó.
+func TestBoardReplyRoute(t *testing.T) {
+	tun := netip.MustParsePrefix("10.99.0.1/24")
+	got := strings.Join(boardReplyRoute(tun, netip.MustParseAddr("203.0.113.10"), "aiws0"), " ")
+	if want := "-4 route replace 10.99.0.128/25 dev aiws0 src 203.0.113.10"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	for _, c := range []struct{ tun, from string }{
+		{"10.99.0.1/24", "10.99.0.1"},   // the card itself
+		{"10.99.0.1/24", "127.0.0.1"},   // no way out
+		{"10.99.0.1/24", "::1"},         // not IPv4
+		{"10.99.0.1/16", "203.0.113.5"}, // not the /24 the board's halves are cut from
+	} {
+		if r := boardReplyRoute(netip.MustParsePrefix(c.tun), netip.MustParseAddr(c.from), "aiws0"); r != nil {
+			t.Errorf("%s from %s: want no route, got %v", c.tun, c.from, r)
+		}
 	}
 }

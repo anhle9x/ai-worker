@@ -33,10 +33,16 @@ function Fill([string]$source, [string]$target) {
   $code = @'
 import sys
 sys.path.insert(0, sys.argv[1])
-from board import packages
+from board import packages, tunnel
 packages.MENUBAR_DIR = sys.argv[2]
+# a place in Tunnel as /admin makes it for "with Tunnel": a real key pair, an address of the staff part, a server nobody answers at (TEST-NET-1)
+# một chỗ trong Tunnel như /admin tạo cho "kèm Tunnel": cặp khoá thật, địa chỉ phần nhân viên, máy chủ không ai trả lời (TEST-NET-1)
+private, _ = tunnel.new_key_pair()
+_, server = tunnel.new_key_pair()
 package = packages.plugin_msi("https://aiworker.example.com/", "TESTSENDKEY234567", "ai-worker ssh-ed25519 AAAAtestkey\n",
-                              {"server": "viewer.example.com", "key": "A" * 43 + "="})
+                              {"server": "viewer.example.com", "key": "A" * 43 + "="},
+                              tunnel={"privateKey": private, "address": "10.99.0.200/32", "serverKey": server, "endpoint": "192.0.2.10:51820",
+                                      "allowedIPs": "192.0.2.10/32", "keepalive": 25})
 assert package, "the server did not fill the .msi"
 open(sys.argv[3], "wb").write(package)
 '@
@@ -123,6 +129,54 @@ $bad = Join-Path $root 'bad-viewer.json'
 Set-Content -Path $bad -Value '{"role":"admin","server":"a b","key":"x"}'
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$programDir\install-viewer.ps1" -Exe "$programDir\install-viewer.ps1" -Config $bad *> (Join-Path $root 'bad-viewer.txt')
 Check 'install-viewer.ps1 refuses odd settings before asking for admin rights' { $LASTEXITCODE -eq 1 -and (Get-Content -Raw (Join-Path $root 'bad-viewer.txt')) -match 'not valid' }
+# Tunnel, only in a build that carries it (build-msi.ps1 -Tunnel): the setup above set it up for real, in the same step as the Viewer.
+# The card is the real Wintun driver; the server address is TEST-NET-1, so no handshake ever comes, and nothing else is routed.
+# Tunnel, chỉ ở bản dựng có kèm (build-msi.ps1 -Tunnel): bước cài ở trên đã cài thật, cùng bước với Viewer.
+# Card là driver Wintun thật; địa chỉ máy chủ là TEST-NET-1, nên không bao giờ có bắt tay, và không gì khác bị route.
+$tunnelDir = Join-Path $env:ProgramFiles 'AIWorkerTunnel'
+$tunnelData = Join-Path $env:ProgramData 'AIWorkerTunnel'
+$withTunnel = Test-Path "$programDir\aiw-tunnel.exe"
+$bad = Join-Path $root 'bad-tunnel.json'
+Set-Content -Path $bad -Value '{"privateKey":"x","address":"10.99.0.130/32","serverKey":"y","endpoint":"a b","allowedIPs":"0.0.0.0/0","keepalive":25}'
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$programDir\install-tunnel.ps1" -Config $bad *> (Join-Path $root 'bad-tunnel.txt')
+Check 'install-tunnel.ps1 refuses odd settings before asking for admin rights' { $LASTEXITCODE -eq 1 -and (Get-Content -Raw (Join-Path $root 'bad-tunnel.txt')) -match 'not valid' }
+if ($withTunnel) {
+  Write-Host '== M2c Tunnel: set up in the step with admin rights, on, and the person may switch it'
+  if (-not (Test-Path "$tunnelDir\aiw-tunnel.exe")) {
+    # why it did not install: what the setup said, the service, and its events
+    # vì sao chưa cài được: bước cài nói gì, dịch vụ, và sự kiện của nó
+    Write-Host '--- Tunnel diagnostics'
+    Write-Host $r.Out
+    Get-Service -Name 'AIWorkerTunnel' -ErrorAction SilentlyContinue | Format-List * | Out-String | Write-Host
+    foreach ($d in $tunnelDir, $tunnelData) { Write-Host "[$d]"; Get-ChildItem -Force -ErrorAction SilentlyContinue $d | ForEach-Object { Write-Host "  $($_.Name) $($_.Length)" } }
+    Get-WinEvent -FilterHashtable @{ LogName = 'System'; StartTime = (Get-Date).AddMinutes(-10) } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'AIWorkerTunnel|AI Worker Tunnel' } | Select-Object -First 10 | ForEach-Object { Write-Host "  $($_.TimeCreated) $($_.Message)" }
+    Write-Host '--- end'
+    Check 'Tunnel is installed by the setup' { $false }
+  } else {
+  $status = (& "$tunnelDir\aiw-tunnel.exe" status 2>&1 | Out-String)
+  if (-not (Get-Service -Name 'AIWorkerTunnel' -ErrorAction SilentlyContinue)) { Write-Host $r.Out }
+  Check 'the service is there, automatic, and running' { $sv = Get-Service -Name 'AIWorkerTunnel'; $sv.Status -eq 'Running' -and $sv.StartType -eq 'Automatic' } $status
+  Check 'it took its settings' { $status -match '"configured":true' } $status
+  Check 'wintun.dll is the pinned one' { (Get-FileHash -Algorithm SHA256 "$tunnelDir\wintun.dll").Hash -eq 'E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE' }
+  Check 'the licenses are next to the program' { (Test-Path "$tunnelDir\wintun-LICENSE.txt") -and (Test-Path "$tunnelDir\LICENSES.txt") }
+  Check 'the config holds the staff address, readable by SYSTEM and Administrators only' {
+    $acl = Get-Acl "$tunnelData\tunnel.conf"
+    $sids = $acl.Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }
+    (Get-Content -Raw "$tunnelData\tunnel.conf") -match 'Address = 10\.99\.0\.200/32' -and $acl.AreAccessRulesProtected -and -not ($sids | Where-Object { $_ -notin 'S-1-5-18', 'S-1-5-32-544' })
+  } ((Get-Acl "$tunnelData\tunnel.conf").Access | Out-String)
+  Check 'on after installing, and the person may switch it' { (Get-Content -Raw "$tunnelData\state").Trim() -eq 'on' -and (Test-Path "$tunnelData\users-may-switch") }
+  Check 'the copy of its settings in the registry is deleted once set up' { -not (Get-ItemProperty $regKey -Name Tunnel -ErrorAction SilentlyContinue) } $r.Out
+  # the real test of Tunnel's core on Windows: the Wintun card named "AI Worker" with the staff address, and the one route
+  # phép thử thật của lõi Tunnel trên Windows: card Wintun tên "AI Worker" với địa chỉ nhân viên, và đúng một route
+  $until = (Get-Date).AddSeconds(30)
+  while ((Get-Date) -lt $until -and -not (Get-NetIPAddress -InterfaceAlias 'AI Worker' -AddressFamily IPv4 -ErrorAction SilentlyContinue)) { Start-Sleep -Seconds 2 }
+  $card = "card: $(Get-NetAdapter -Name 'AI Worker' -ErrorAction SilentlyContinue | Out-String) address: $(Get-NetIPAddress -InterfaceAlias 'AI Worker' -ErrorAction SilentlyContinue | Out-String) status: $(& "$tunnelDir\aiw-tunnel.exe" status 2>&1)"
+  Check 'the AI Worker card is up with 10.99.0.200' { (Get-NetIPAddress -InterfaceAlias 'AI Worker' -AddressFamily IPv4).IPAddress -eq '10.99.0.200' } $card
+  Check 'only the board address goes through it' { $routes = @(Get-NetRoute -InterfaceAlias 'AI Worker' -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.DestinationPrefix -notlike '10.99.0.200/32' -and $_.DestinationPrefix -notlike '255.*' -and $_.DestinationPrefix -notlike '224.*' }); $routes.DestinationPrefix -contains '192.0.2.10/32' -and -not ($routes.DestinationPrefix -contains '0.0.0.0/0') } (Get-NetRoute -InterfaceAlias 'AI Worker' -ErrorAction SilentlyContinue | Out-String)
+  Check 'off and on again from the control channel' { (& "$tunnelDir\aiw-tunnel.exe" off) -match '"on":false' -and ((& "$tunnelDir\aiw-tunnel.exe" on) -match '"on":true') } (& "$tunnelDir\aiw-tunnel.exe" status 2>&1)
+}
+}
+
 # only in a build that carries the Viewer (build-msi.ps1 -Viewer): the setup above installed it for real
 # chỉ ở bản dựng có kèm Viewer (build-msi.ps1 -Viewer): bước cài ở trên đã cài thật
 $viewerDir = Join-Path $env:ProgramFiles 'AIWorkerViewer'
@@ -196,7 +250,40 @@ Check 'msiexec refuses' { (Install $company) -ne 0 }
 Check 'the plugin is untouched' { (Version) -eq '99.0.0' }
 
 Write-Host '== M6 uninstall: the plugin folder and the registry go, the person''s own data stays'
+# a staff computer in Tunnel tells the board it leaves before Tunnel goes: the board's address in company.json points at a listener here
+# máy nhân viên trong Tunnel báo bảng là nó rời đi trước khi Tunnel bị gỡ: địa chỉ bảng trong company.json trỏ tới một máy nghe ở đây
+$leaveFile = Join-Path $root 'leave.txt'
+$leaveJob = $null
+if ($withTunnel -and (Test-Path "$tunnelDir\aiw-tunnel.exe")) {
+  $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+  $listener.Start(); $leavePort = $listener.LocalEndpoint.Port; $listener.Stop()
+  $companyFile = Join-Path $pluginDir 'ai-worker\web\company.json'
+  $c = Get-Content -Raw $companyFile | ConvertFrom-Json
+  $c.sharing.webhook = "http://127.0.0.1:$leavePort"
+  [IO.File]::WriteAllText($companyFile, ($c | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding $false))
+  $leaveJob = Start-Job -ArgumentList $leavePort, $leaveFile -ScriptBlock {
+    param($port, $out)
+    $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port)
+    $l.Start()
+    $task = $l.AcceptTcpClientAsync()
+    if ($task.Wait(240000)) {
+      $client = $task.Result
+      $stream = $client.GetStream()
+      $reader = New-Object IO.StreamReader($stream)
+      [IO.File]::WriteAllText($out, $reader.ReadLine())
+      $bytes = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Length: 2`r`nConnection: close`r`n`r`n{}")
+      $stream.Write($bytes, 0, $bytes.Length); $client.Close()
+    }
+    $l.Stop()
+  }
+  Start-Sleep -Seconds 2
+}
 Check 'msiexec exits 0' { (Uninstall $companyNewer) -eq 0 }
+if ($leaveJob) {
+  Wait-Job $leaveJob -Timeout 30 | Out-Null
+  Check 'it told the board it leaves Tunnel, before Tunnel went' { (Get-Content -Raw -ErrorAction SilentlyContinue $leaveFile) -match '^POST /ingest/leave ' } (Get-Content -Raw -ErrorAction SilentlyContinue $leaveFile)
+  Remove-Job $leaveJob -Force
+}
 Check 'LocalAppData\Programs\AI Worker Plugin is gone' { -not (Test-Path $programDir) }
 Check 'the plugin folder with company.json is gone' { -not (Test-Path $pluginDir) } (Get-Content -Raw -ErrorAction SilentlyContinue "$root\uninstall.log" | Select-String -Pattern 'UninstallPlugin' | Out-String)
 Check 'the registry key is gone' { -not (Test-Path $regKey) }
@@ -205,6 +292,11 @@ if ($withViewer) {
   while ((Get-Date) -lt $until -and ((Get-Service -Name 'AIWorkerViewer' -ErrorAction SilentlyContinue) -or (Test-Path "$viewerDir\AIWorkerViewer.exe"))) { Start-Sleep -Seconds 3 }
   $left = "service: $((Get-Service -Name 'AIWorkerViewer' -ErrorAction SilentlyContinue).Status); program still there: $(Test-Path "$viewerDir\AIWorkerViewer.exe"); " + (Get-Content -Raw -ErrorAction SilentlyContinue "$root\uninstall.log" | Select-String -Pattern 'UninstallPlugin' -AllMatches | Out-String)
   Check 'the Viewer and its service are gone with AI Worker' { -not (Get-Service -Name 'AIWorkerViewer' -ErrorAction SilentlyContinue) -and -not (Test-Path "$viewerDir\AIWorkerViewer.exe") } $left
+}
+if ($withTunnel) {
+  $until = (Get-Date).AddSeconds(90)
+  while ((Get-Date) -lt $until -and ((Get-Service -Name 'AIWorkerTunnel' -ErrorAction SilentlyContinue) -or (Test-Path "$tunnelDir\aiw-tunnel.exe"))) { Start-Sleep -Seconds 3 }
+  Check 'Tunnel, its service, its card and its key are gone with AI Worker' { -not (Get-Service -Name 'AIWorkerTunnel' -ErrorAction SilentlyContinue) -and -not (Test-Path $tunnelDir) -and -not (Test-Path $tunnelData) -and -not (Get-NetAdapter -Name 'AI Worker' -ErrorAction SilentlyContinue) } "service: $((Get-Service -Name 'AIWorkerTunnel' -ErrorAction SilentlyContinue).Status); program: $(Test-Path $tunnelDir); config: $(Test-Path $tunnelData)"
 }
 Check 'the Start menu entry is gone' { -not (Test-Path $shortcut) }
 Check 'user.json stays' { (UserFile).name -eq 'Nguyễn Thị Lan' } # i18n-allow

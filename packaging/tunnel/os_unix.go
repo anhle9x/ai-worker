@@ -14,7 +14,11 @@ import (
 
 func isAdmin() bool { return os.Geteuid() == 0 }
 
-func listenControl() (net.Listener, error) {
+// listenControl opens the socket. On a staff computer (usersMaySwitch) every account signed in may knock (0666), so a person who is not
+// an admin of the computer can still see Tunnel and turn it back on; what they may ask stays staffMay (serve.go handle).
+// listenControl mở socket. Trên máy nhân viên (usersMaySwitch) mọi tài khoản đăng nhập đều gõ cửa được (0666), để người không phải quản
+// trị máy vẫn xem được Tunnel và bật lại; những gì họ được hỏi vẫn chỉ là staffMay (serve.go handle).
+func listenControl(staff bool) (net.Listener, error) {
 	_ = os.Remove(sockPath)
 	l, err := net.Listen("unix", sockPath)
 	if err != nil {
@@ -24,7 +28,11 @@ func listenControl() (net.Listener, error) {
 		l.Close()
 		return nil, err
 	}
-	if err := os.Chmod(sockPath, 0o660); err != nil {
+	mode := os.FileMode(0o660)
+	if staff {
+		mode = 0o666
+	}
+	if err := os.Chmod(sockPath, mode); err != nil {
 		l.Close()
 		return nil, err
 	}

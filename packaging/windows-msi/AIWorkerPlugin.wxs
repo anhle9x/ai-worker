@@ -48,6 +48,25 @@
         <?if $(var.HasViewer) = 1 ?>
         <File Id="ViewerSetup" Source="$(var.StageDir)\AIWorkerViewer-setup.exe" />
         <?endif?>
+        <!-- the icon next to the clock in staff mode (Share my screen): the script is always there; the menu bar app's own AI-Worker.msi only when -->
+        <!-- the .msi was built with one (build-msi.ps1 -TrayApp). setup.cmd installs it per user; it then updates itself from the team server -->
+        <!-- biểu tượng cạnh đồng hồ ở chế độ nhân viên (Chia sẻ màn hình): script luôn có; AI-Worker.msi của app thanh menu chỉ có khi -->
+        <!-- .msi được dựng kèm nó (build-msi.ps1 -TrayApp). setup.cmd cài nó cho riêng người dùng; sau đó nó tự cập nhật từ máy chủ nhóm -->
+        <File Source="$(var.StageDir)\install-tray.ps1" />
+        <!-- Tunnel for a staff computer away from the office: the script is always there; the program, the driver library and their licenses -->
+        <!-- only when the .msi was built with them (build-msi.ps1 -Tunnel). Set up only from a file downloaded "with Tunnel" on /admin -->
+        <!-- Tunnel cho máy nhân viên ở ngoài văn phòng: script luôn có; chương trình, thư viện driver và giấy phép của chúng -->
+        <!-- chỉ có khi .msi được dựng kèm (build-msi.ps1 -Tunnel). Chỉ được cài từ file tải "kèm Tunnel" trên /admin -->
+        <File Source="$(var.StageDir)\install-tunnel.ps1" />
+        <?if $(var.HasTunnel) = 1 ?>
+        <File Id="TunnelExe" Source="$(var.StageDir)\aiw-tunnel.exe" />
+        <File Id="WintunDll" Source="$(var.StageDir)\wintun.dll" />
+        <File Id="WintunLicense" Source="$(var.StageDir)\wintun-LICENSE.txt" />
+        <File Id="TunnelLicenses" Source="$(var.StageDir)\LICENSES.txt" />
+        <?endif?>
+        <?if $(var.HasTrayApp) = 1 ?>
+        <File Id="TrayMsi" Source="$(var.StageDir)\AI-Worker.msi" />
+        <?endif?>
         <File Id="UninstallCmd" Source="$(var.StageDir)\uninstall.cmd" />
         <RegistryValue Root="HKCU" Key="Software\AI Worker Plugin" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
         <RemoveFolder Id="RemoveInstallDir" On="uninstall" />

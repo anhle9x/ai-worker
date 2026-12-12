@@ -9,14 +9,22 @@ try {
   if (-not (Test-Path $f)) { exit 0 }
   $url = (Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json).sharing.webhook
   if (-not $url) { exit 0 }
-  $code = 0
-  try {
-    $code = (Invoke-WebRequest -Uri ($url.TrimEnd('/') + '/ingest') -Method Post -TimeoutSec 10 -UseBasicParsing).StatusCode
-  } catch {
-    if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
+  # with Tunnel just switched on, the first answers can still come before the tunnel is up: try a few times
+  # Tunnel vừa bật thì vài lần đầu có thể chưa qua đường hầm: thử lại vài lần
+  $tries = 1
+  if ($env:AI_WORKER_TUNNEL_CONFIG) { $tries = 4 }
+  for ($i = 1; $i -le $tries; $i++) {
+    $code = 0
+    try {
+      $code = (Invoke-WebRequest -Uri ($url.TrimEnd('/') + '/ingest') -Method Post -TimeoutSec 10 -UseBasicParsing).StatusCode
+    } catch {
+      if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
+    }
+    if ($code -eq 401 -or $i -eq $tries) { break }
+    Start-Sleep -Seconds 3
   }
   if ($code -eq 401) {
-    Say-Text 'Connection test done: this computer can reach the team server.' 'Đã thử kết nối: máy này tới được máy chủ của nhóm.'
+    Say-Text 'Connection test done: this computer can reach the team server.' 'Đã kiểm tra: máy này tới được máy chủ.'
   } elseif ($code -eq 403) {
     Write-Host ''
     # in the installer window (AI_WORKER_STEPS=1) the same line is a note on its last page
@@ -26,6 +34,6 @@ try {
   } else {
     Write-Host ''
     if ($env:AI_WORKER_STEPS -eq '1') { Write-Host '@@note ' -NoNewline }
-    Say-Text "NOTE: could not reach the team server (code $code). If it keeps happening, take a screenshot of this line and send it to your admin." "LƯU Ý: chưa tới được máy chủ của nhóm (mã $code). Nếu kéo dài, chụp dòng này gửi người quản trị."
+    Say-Text "NOTE: could not reach the team server (code $code). If it keeps happening, take a screenshot of this line and send it to your admin." "LƯU Ý: chưa tới được máy chủ (mã $code). Nếu kéo dài, chụp dòng này gửi người quản trị."
   }
 } catch { exit 0 }

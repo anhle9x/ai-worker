@@ -238,7 +238,7 @@ def release_signers(releases_dir: str) -> str:
     return text if re.search(r"(?m)^\s*ai-worker\s+ssh-", text) else ""
 
 
-def plugin_msi(board_url: str, ingest_key: str, signers: str, viewer: dict | None = None):
+def plugin_msi(board_url: str, ingest_key: str, signers: str, viewer: dict | None = None, tunnel: dict | None = None):
     """The plugin .msi with this server's address, the send code and the signing keys filled in; None without a package or a send code,
     with an odd address, settings too long for the placeholder, or a placeholder not found exactly once.
     Gói .msi plugin đã điền địa chỉ máy chủ này, mã gửi và khoá ký; None khi không có gói hay mã gửi,
@@ -254,6 +254,12 @@ def plugin_msi(board_url: str, ingest_key: str, signers: str, viewer: dict | Non
     # AI Worker Viewer: máy chủ ID và khoá công khai, cho phần điều khiển từ xa mà bước cài đặt cài (bước này hỏi quyền quản trị máy)
     if viewer and viewer.get("server") and viewer.get("key"):
         settings["viewer"] = {"server": viewer["server"], "key": viewer["key"]}
+    # Tunnel for a staff computer (board/tunnel.py make_staff): its own private key, its address and the server's lines; the setup hands
+    # them to the Tunnel service with the computer's admin rights and turns it on (packaging/windows-msi/install-tunnel.ps1)
+    # Tunnel cho máy nhân viên (board/tunnel.py make_staff): khoá riêng của máy, địa chỉ và các dòng của máy chủ; bước cài giao chúng
+    # cho dịch vụ Tunnel bằng quyền quản trị máy và bật lên (packaging/windows-msi/install-tunnel.ps1)
+    if tunnel:
+        settings["tunnel"] = {k: tunnel[k] for k in ("privateKey", "address", "serverKey", "endpoint", "allowedIPs", "keepalive")}
     filled = base64.b64encode(json.dumps(settings, separators=(",", ":")).encode("utf-8"))
     if len(filled) > len(PLUGIN_MSI_PLACEHOLDER):
         return None
@@ -262,6 +268,209 @@ def plugin_msi(board_url: str, ingest_key: str, signers: str, viewer: dict | Non
     if package.count(PLUGIN_MSI_PLACEHOLDER) != 1:
         return None
     return package.replace(PLUGIN_MSI_PLACEHOLDER, filled.ljust(len(PLUGIN_MSI_PLACEHOLDER)))
+
+
+# ---- Tunnel for staff Macs and Ubuntu computers ----
+# ---- Tunnel cho máy nhân viên Mac và Ubuntu ----
+
+def tunnel_conf(tunnel: dict) -> str:
+    """The lines aiw-tunnel serve reads (packaging/tunnel/main.go), from board/tunnel.py make_staff: the computer's private key included.
+    Các dòng aiw-tunnel serve đọc (packaging/tunnel/main.go), từ board/tunnel.py make_staff: gồm cả khoá riêng của máy."""
+    return ("[Interface]\nPrivateKey = %(privateKey)s\nAddress = %(address)s\n\n[Peer]\nPublicKey = %(serverKey)s\nEndpoint = %(endpoint)s\n"
+            "AllowedIPs = %(allowedIPs)s\nPersistentKeepalive = %(keepalive)d\n") % tunnel
+
+
+# The staff installer for Mac with Tunnel: "Install AI Worker.app" zipped (packaging/macos-installer/build.sh), next to the .dmg. The app
+# carries a file of this fixed size at Contents/Resources/setup/tunnel.conf; the server writes one computer's lines into it. The app is
+# signed (ad hoc, or with a Developer ID), and the signature holds a hash of each file: the hash of that file in _CodeSignature/CodeResources
+# and the hash of CodeResources in the program's signature are swapped for the new ones, so macOS still finds the app intact. The hashes
+# have a fixed length, so nothing moves. With a Developer ID signature this no longer holds (the signature itself covers those hashes):
+# plugin_mac_zip then returns None.
+# Bộ cài nhân viên cho Mac kèm Tunnel: "Install AI Worker.app" nén zip (packaging/macos-installer/build.sh), cạnh file .dmg. App mang
+# một file cỡ cố định ở Contents/Resources/setup/tunnel.conf; máy chủ ghi các dòng của một máy vào đó. App có chữ ký (tạm, hay bằng
+# Developer ID), và chữ ký giữ dấu băm của từng file: dấu băm của file đó trong _CodeSignature/CodeResources và dấu băm của CodeResources
+# trong chữ ký của chương trình được thay bằng dấu mới, nên macOS vẫn thấy app nguyên vẹn. Dấu băm dài cố định, nên không gì xê dịch.
+# Với chữ ký Developer ID thì không còn đúng (chính chữ ký phủ lên các dấu băm đó): khi đó plugin_mac_zip trả None.
+PLUGIN_MAC_ZIP = "AI-Worker-Plugin-Mac.zip"
+MAC_APP = "Install AI Worker.app/Contents/"
+MAC_TUNNEL_PLACEHOLDER = b"AIWORKER-TUNNEL-" + b"0" * 1008
+
+
+def plugin_tunnel_available(system: str) -> bool:
+    """Whether the server can make a staff installer with Tunnel for 'windows', 'mac' or 'ubuntu', for the buttons on the Admin page.
+    Máy chủ có làm được bộ cài nhân viên kèm Tunnel cho 'windows', 'mac' hay 'ubuntu' không, cho các nút ở trang Quản trị."""
+    if system == "windows":
+        return plugin_msi_available()
+    if system == "mac":
+        return os.path.isfile(os.path.join(MENUBAR_DIR, PLUGIN_MAC_ZIP))
+    return system == "ubuntu" and bool(plugin_staff_file("ubuntu") and menubar_tunnel_deb("amd64") and menubar_tunnel_deb("arm64"))
+
+
+def plugin_mac_zip(tunnel: dict):
+    """The staff Mac installer with one computer's Tunnel lines written in; None without the zip, or when its signature cannot take them.
+    Bộ cài nhân viên Mac có ghi các dòng Tunnel của một máy; None khi không có file zip, hoặc chữ ký của nó không nhận được chúng."""
+    path = os.path.join(MENUBAR_DIR, PLUGIN_MAC_ZIP)
+    if not os.path.isfile(path):
+        return None
+    filled = tunnel_conf(tunnel).encode()
+    if len(filled) > len(MAC_TUNNEL_PLACEHOLDER):
+        return None
+    filled = filled.ljust(len(MAC_TUNNEL_PLACEHOLDER), b"\n")
+    names = {"conf": MAC_APP + "Resources/setup/tunnel.conf", "seal": MAC_APP + "_CodeSignature/CodeResources",
+             "program": MAC_APP + "MacOS/Installer"}
+    with zipfile.ZipFile(path) as z:
+        entries = [(info, z.read(info)) for info in z.infolist()]
+    data = {key: next((d for i, d in entries if i.filename == name), None) for key, name in names.items()}
+    if data["conf"] != MAC_TUNNEL_PLACEHOLDER or data["seal"] is None or data["program"] is None:
+        return None
+    seal, program = data["seal"], data["program"]
+    for h in (hashlib.sha1, hashlib.sha256):
+        old, new = base64.b64encode(h(MAC_TUNNEL_PLACEHOLDER).digest()), base64.b64encode(h(filled).digest())
+        if seal.count(old) != 1:
+            return None
+        seal = seal.replace(old, new)
+    # the program's signature holds the seal's SHA-256, once for each chip (Apple silicon, Intel); a CMS signature (Developer ID) is refused
+    # chữ ký của chương trình giữ SHA-256 của tệp niêm phong, một lần cho mỗi loại chip (Apple silicon, Intel); chữ ký CMS (Developer ID) bị từ chối
+    old, new = hashlib.sha256(data["seal"]).digest(), hashlib.sha256(seal).digest()
+    if program.count(old) < 1 or b"Apple Certification Authority" in program:
+        return None
+    program = program.replace(old, new)
+    swap = {names["conf"]: filled, names["seal"]: seal, names["program"]: program}
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for info, d in entries:
+            z.writestr(info, swap.get(info.filename, d))
+    return out.getvalue()
+
+
+# The staff Ubuntu installer with Tunnel: AI-Worker-Plugin.deb with the Tunnel service of the ai-worker-tunnel packages for both chips (the
+# right program is picked when it runs) and one computer's lines in /var/lib/ai-worker-tunnel, readable by root only. apt runs postinst as
+# root, so Tunnel is on before the finish window opens; prerm tells the board the computer leaves (through Tunnel, POST /ingest/leave),
+# then stops it; apt remove takes the key away with the package.
+# Bộ cài nhân viên Ubuntu kèm Tunnel: AI-Worker-Plugin.deb thêm dịch vụ Tunnel của các gói ai-worker-tunnel cho cả hai loại chip (chương
+# trình đúng loại được chọn lúc chạy) và các dòng của một máy trong /var/lib/ai-worker-tunnel, chỉ root đọc được. apt chạy postinst bằng
+# root, nên Tunnel bật trước khi cửa sổ hoàn tất mở; prerm báo bảng máy rời đi (qua Tunnel, POST /ingest/leave), rồi dừng nó; apt remove
+# mang khoá đi cùng gói.
+TUNNEL_LIB = "usr/lib/ai-worker-tunnel"
+TUNNEL_STATE = "var/lib/ai-worker-tunnel"
+# Tunnel first: the finish window checks the connection to the board through it
+# Tunnel trước: cửa sổ hoàn tất kiểm kết nối tới bảng qua nó
+STAFF_TUNNEL_POSTINST = """systemctl daemon-reload >/dev/null 2>&1 || true
+systemctl enable ai-worker-tunnel.service >/dev/null 2>&1 || true
+systemctl restart ai-worker-tunnel.service >/dev/null 2>&1 || true
+i=0
+while [ $i -lt 20 ] && [ ! -S /run/ai-worker-tunnel.sock ]; do sleep 0.5; i=$((i+1)); done
+"""
+# Removed for good (not upgraded): tell the board first, through Tunnel, so it takes out this computer's place and key (a few seconds at
+# most); then stopping the service removes its rule, table and card
+# Gỡ hẳn (không phải nâng cấp): báo bảng trước, qua Tunnel, để bảng gỡ chỗ và khoá của máy này (nhiều nhất vài giây); rồi dừng dịch vụ là
+# gỡ luật, bảng và card của nó
+STAFF_TUNNEL_PRERM = """#!/bin/sh
+if [ "$1" = remove ]; then
+  u=$(sed -n 's|.*"webhook"[[:space:]]*:[[:space:]]*"\\(https\\{0,1\\}://[A-Za-z0-9.:-]*\\)/\\{0,1\\}".*|\\1|p' /opt/ai-worker/setup/ai-worker/web/company.json 2>/dev/null | head -1)
+  [ -n "$u" ] && curl -fsS -m 8 -X POST -H 'Content-Type: application/json' -d '{}' "$u/ingest/leave" >/dev/null 2>&1 || true
+fi
+systemctl disable --now ai-worker-tunnel.service >/dev/null 2>&1 || true
+exit 0
+"""
+# apt purge: the key and the staff role file of the Viewer go too (an admin's role file is left as it is)
+# apt purge: khoá và file vai trò nhân viên của Viewer cũng bị xoá (file vai trò của quản trị để nguyên)
+STAFF_TUNNEL_POSTRM = """#!/bin/sh
+systemctl daemon-reload >/dev/null 2>&1 || true
+[ "$1" = purge ] && rm -rf /%s
+[ "$1" = purge ] && grep -qs '"role" *: *"staff"' /etc/ai-worker-viewer/ai-worker-viewer.json && rm -f /etc/ai-worker-viewer/ai-worker-viewer.json && rmdir /etc/ai-worker-viewer 2>/dev/null
+exit 0
+""" % TUNNEL_STATE
+# the program for this computer's chip
+# chương trình cho loại chip của máy này
+STAFF_TUNNEL_PICK = """#!/bin/sh
+case "$(uname -m)" in aarch64|arm64) chip=arm64 ;; *) chip=amd64 ;; esac
+exec /%s/aiw-tunnel-$chip "$@"
+""" % TUNNEL_LIB
+
+
+# Where the plugin .deb keeps the Ubuntu AI Worker Viewer part (packaging/build.sh): its postinst copies the role file to /etc, the setup
+# window installs the Viewer package
+# Chỗ gói .deb plugin giữ phần AI Worker Viewer cho Ubuntu (packaging/build.sh): postinst của nó chép file vai trò vào /etc, cửa sổ thiết
+# lập cài gói Viewer
+DEB_VIEWER = "opt/ai-worker/setup/viewer/"
+
+
+def plugin_deb_tunnel(tunnel: dict, viewer: dict | None = None):
+    """The staff Ubuntu installer with one computer's Tunnel lines; None without the plugin .deb or the two tunnel packages. When the
+    package carries the Viewer, its role file takes this server's ID server and key (settings.VIEWER_SERVER / VIEWER_KEY), if set.
+    Bộ cài nhân viên Ubuntu kèm các dòng Tunnel của một máy; None khi thiếu gói .deb plugin hay hai gói đường hầm. Khi gói mang Viewer,
+    file vai trò của nó lấy máy chủ ID và khoá của máy chủ này (settings.VIEWER_SERVER / VIEWER_KEY), nếu đã đặt."""
+    if not plugin_tunnel_available("ubuntu"):
+        return None
+    plugin = _deb_members(plugin_staff_file("ubuntu"))
+    files = _tar_files(plugin["data.tar.gz"])
+    server, key = str((viewer or {}).get("server") or ""), str((viewer or {}).get("key") or "")
+    if (any(name == DEB_VIEWER + "ai-worker-viewer-amd64.deb" for name, _, _ in files)
+            and re.fullmatch(r"[A-Za-z0-9.\-]{1,253}(:[0-9]{1,5})?", server) and re.fullmatch(r"[A-Za-z0-9+/]{43}=", key)):
+        role = json.dumps({"role": "staff", "server": server, "key": key}, separators=(",", ":")).encode() + b"\n"
+        files = [f for f in files if f[0] != DEB_VIEWER + "ai-worker-viewer.json"] + [(DEB_VIEWER + "ai-worker-viewer.json", role, 0o644)]
+    control_files = {name: data for name, data, _mode in _tar_files(plugin["control.tar.gz"])}
+    for arch in ("amd64", "arm64"):
+        for name, data, mode in _tar_files(_deb_members(menubar_tunnel_deb(arch))["data.tar.gz"]):
+            if name == TUNNEL_LIB + "/aiw-tunnel":
+                files.append((name + "-" + arch, data, 0o755))
+            elif arch == "amd64":
+                files.append((name, data, mode))
+    files.append((TUNNEL_LIB + "/aiw-tunnel", STAFF_TUNNEL_PICK.encode(), 0o755))
+    # on after installing, and the person may turn it back on, never off (packaging/tunnel/serve.go usersMaySwitch, staffMay)
+    # bật sẵn sau khi cài, và người dùng bật lại được, không tắt được (packaging/tunnel/serve.go usersMaySwitch, staffMay)
+    files += [(TUNNEL_STATE + "/tunnel.conf", tunnel_conf(tunnel).encode(), 0o600), (TUNNEL_STATE + "/users-may-switch", b"staff\n", 0o600),
+              (TUNNEL_STATE + "/state", b"on\n", 0o600)]
+    control = control_files.get("control", b"").decode()
+    control = re.sub(r"(?m)^Depends: (.+)$", r"Depends: \1, iproute2, systemd", control, count=1)
+    control = re.sub(r"(?m)^Installed-Size: .*$", "Installed-Size: %d" % max(1, sum(len(d) for _, d, _ in files) // 1024), control)
+    control = control.rstrip("\n") + "\n"
+    control = control.replace("\nDescription:", "\nConflicts: ai-worker-tunnel\nReplaces: ai-worker-tunnel\n"
+                                                "Provides: ai-worker-tunnel\nDescription:", 1)
+    postinst = control_files.get("postinst", b"#!/bin/sh\nset -e\nexit 0\n").decode()
+    if "set -e\n" not in postinst:
+        return None
+    postinst = postinst.replace("set -e\n", "set -e\n" + STAFF_TUNNEL_POSTINST, 1)
+    md5 = "".join("%s  %s\n" % (hashlib.md5(d).hexdigest(), p) for p, d, _ in files)
+    members = [("debian-binary", b"2.0\n"),
+               ("control.tar.gz", _tar_gz([("control", control.encode(), 0o644), ("md5sums", md5.encode(), 0o644),
+                                           ("postinst", postinst.encode(), 0o755), ("prerm", STAFF_TUNNEL_PRERM.encode(), 0o755),
+                                           ("postrm", STAFF_TUNNEL_POSTRM.encode(), 0o755)])),
+               ("data.tar.gz", _tar_gz(files, private_dirs=(TUNNEL_STATE,)))]
+    return _ar(members)
+
+
+def _tar_gz(entries: list, private_dirs: tuple = ()) -> bytes:
+    """A .tar.gz of (path, bytes, mode), owned by root, with every folder above each file; folders in private_dirs get mode 700.
+    Một .tar.gz từ (đường dẫn, nội dung, quyền), thuộc root, kèm mọi thư mục phía trên mỗi file; thư mục trong private_dirs có quyền 700."""
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz", format=tarfile.GNU_FORMAT) as tar:
+        made: set = set()
+        for path, data, mode in entries:
+            parts = path.split("/")[:-1]
+            for i in range(1, len(parts) + 1):
+                d = "/".join(parts[:i])
+                if d and d not in made:
+                    made.add(d)
+                    info = tarfile.TarInfo("./" + d)
+                    info.type, info.mode, info.mtime = tarfile.DIRTYPE, 0o700 if d in private_dirs else 0o755, 1767225600
+                    tar.addfile(info)
+            info = tarfile.TarInfo("./" + path)
+            info.size, info.mode, info.mtime = len(data), mode, 1767225600
+            tar.addfile(info, io.BytesIO(data))
+    return out.getvalue()
+
+
+def _ar(members: list) -> bytes:
+    """A .deb (an ar archive) from (name, bytes).
+    Một file .deb (kho ar) từ (tên, nội dung)."""
+    out = io.BytesIO()
+    out.write(b"!<arch>\n")
+    for name, data in members:
+        out.write(("%-16s%-12d%-6d%-6d%-8s%-10d`\n" % (name, 1767225600, 0, 0, "100644", len(data))).encode())
+        out.write(data + (b"\n" if len(data) % 2 else b""))
+    return out.getvalue()
 
 
 def menubar_zip(board_url: str, system: str) -> bytes:
@@ -391,7 +600,12 @@ def _deb_members(path: str) -> dict:
     """The members of a .deb (an ar archive) by name: debian-binary, control.tar.gz, data.tar.gz.
     Các thành phần của một file .deb (kho ar) theo tên: debian-binary, control.tar.gz, data.tar.gz."""
     with open(path, "rb") as f:
-        raw = f.read()
+        return _deb_members_of(f.read())
+
+
+def _deb_members_of(raw: bytes) -> dict:
+    """The same, from the bytes of a .deb.
+    Như trên, từ nội dung của một file .deb."""
     if not raw.startswith(b"!<arch>\n"):
         raise ValueError("not a .deb")
     out, at = {}, 8

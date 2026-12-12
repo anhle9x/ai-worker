@@ -388,6 +388,7 @@ final class Installer: ObservableObject {
     case "locate": return tx("Install the location app")
     case "menubar": return tx("Menu bar app (Share my screen)")
     case "viewer": return tx("Remote support (asks for the admin password)")
+    case "tunnel": return tx("Tunnel and remote support (asks for the admin password)")
     default: return nil
     }
   }

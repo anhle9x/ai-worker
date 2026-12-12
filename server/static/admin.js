@@ -14,10 +14,10 @@
     'tv-revoked-key-used': tx('Revoked device asked again'), 'telegram-seal': tx('Sent the day\'s fingerprint to Telegram'), 'mcp-rate-limited': tx('Key for an AI tool asked too often'),
     'device-revoked': tx('Revoked a computer\'s key'), 'device-forgotten': tx('Let a computer enrol again'),
     'device-deleted': tx('Deleted a silent computer'), 'plugin-policy': tx('Changed the plugin update settings'),
-    'device-roaming-on': tx('Let a computer send from any network'), 'device-roaming-off': tx('Kept a computer to the office network'),
+    'device-roaming-on': tx('Let a computer send from any network'), 'plugin-msi-tunnel': tx('Downloaded the Windows installer with Tunnel'), 'plugin-mac-tunnel': tx('Downloaded the Mac installer with Tunnel'), 'plugin-ubuntu-tunnel': tx('Downloaded the Ubuntu installer with Tunnel'), 'device-roaming-off': tx('Kept a computer to the office network'),
     'location-auto-join': tx('A network joined a location by itself'), 'location-auto-new': tx('A location was found by itself'), 'telegram-new-place': tx('Told admins of a network with no location'), 'device-secret-rotated': tx('Renewed the secret of the computers\' keys'), 'menubar-pair-failed': tx('Menu bar pairing failed'), 'menubar-pair-refused': tx('Menu bar pairing refused'), 'menubar-self-pair': tx('Paired a menu bar app'), 'menubar-app-update': tx('A menu bar app downloaded its update'), 'project-rate-limited': tx('Key for an AI project sent too often'), 'telegram-alert': tx('Sent an alert to Telegram'), 'telegram-alerts-on': tx('Turned alerts on for a chat'), 'telegram-alerts-off': tx('Turned alerts off for a chat'), 'telegram-rate-limited': tx('Telegram chat asked too often'), 'telegram-stop': tx('A chat stopped the bot'),
     'tunnel-invite': tx('Made a Tunnel invite'), 'tunnel-invite-fetched': tx('A computer took its Tunnel invite'), 'tunnel-enroll': tx('A computer connected to Tunnel'),
-    'tunnel-enroll-failed': tx('Tunnel invite refused'), 'tunnel-revoke': tx('Revoked a computer from Tunnel'), 'telegram-tunnel': tx('Told admins of a Tunnel change'),
+    'tunnel-enroll-failed': tx('Tunnel invite refused'), 'tunnel-revoke': tx('Revoked a computer from Tunnel'), 'tunnel-leave': tx('A computer left Tunnel when AI Worker was removed'), 'telegram-tunnel': tx('Told admins of a Tunnel change'),
     'share-screen-on': tx('Turned screen sharing on'), 'share-screen-off': tx('Turned screen sharing off'), 'phone-approve-on': tx('Turned approving from a phone on'), 'phone-approve-off': tx('Turned approving from a phone off'),
     'phone-code': tx('A computer asked for a code to pair a phone'), 'phone-pair': tx('Paired a phone with a computer'), 'phone-pair-refused': tx('Wrong code to pair a phone'), 'phone-unpair': tx('Unpaired a phone from its computers'), 'telegram-phone-alert': tx('Told a phone its computer waits'),
     'approve-away-on': tx('Turned away mode on'), 'approve-away-off': tx('Turned away mode off'), 'approve-open': tx('A computer asked its phone for a permission'), 'approve-allow': tx('Allowed once from a phone'), 'approve-deny': tx('Denied from a phone'), 'approve-expire': tx('A request to a phone ran out'), 'approve-refused': tx('Wrong away code typed on a phone'), 'telegram-approve-ask': tx('Told a phone of a request'), 'telegram-protect-on': tx('Blocked screenshots of bot messages'), 'telegram-protect-off': tx('Allowed screenshots of bot messages'), 'gemma-server-set': tx('Set the Gemma server'), 'gemma-server-off': tx('Turned the Gemma server off'), 'gemma-check': tx('Checked a Gemma server'),
@@ -497,13 +497,25 @@
     p.append(o('div', 'qt-row', tx('{active} with a key, {revoked} revoked.', { active: k.active, revoked: k.revoked }) + ' ' + (modes[k.sharedKeyMode] || '')))
     // sending from outside the office: the server needs the office networks (OFFICE_NETS) to tell who is outside
     // gửi từ ngoài văn phòng: máy chủ cần các mạng văn phòng (OFFICE_NETS) để biết ai ở ngoài
-    if (!k.officeNets) p.append(o('div', 'qt-hint', tx('The server does not know the office networks (OFFICE_NETS is empty), so only Caddy tells the office from outside. Set OFFICE_NETS before letting a computer send from any network.')))
-    else if (k.viewerAway && k.viewerTunnel) p.append(o('div', 'qt-row', tx('You are connected through Tunnel, so you count as outside the office. This is expected: computers in the office are not affected.')))
-    else if (k.viewerAway) p.append(o('div', 'qt-hint', tx('Your address is counted as outside the office. If you are in the office, OFFICE_NETS and the list in Caddy differ: computers in the office would be refused.')))
-    if (!k.computers.length) return p
+    // with Tunnel and the Viewer (tunnelMode) where a computer sends from no longer matters here: no office-network lines, no "any network"
+    // có Tunnel và Viewer (tunnelMode) thì máy gửi từ đâu không còn quan trọng ở đây: không có dòng mạng văn phòng, không có "mọi mạng"
+    const tunnelOnly = tunnelMode()
+    if (!tunnelOnly && !k.officeNets) p.append(o('div', 'qt-hint', tx('The server does not know the office networks (OFFICE_NETS is empty), so only Caddy tells the office from outside. Set OFFICE_NETS before letting a computer send from any network.')))
+    else if (!tunnelOnly && k.viewerAway && k.viewerTunnel) p.append(o('div', 'qt-row', tx('You are connected through Tunnel, so you count as outside the office. This is expected: computers in the office are not affected.')))
+    else if (!tunnelOnly && k.viewerAway) p.append(o('div', 'qt-hint', tx('Your address is counted as outside the office. If you are in the office, OFFICE_NETS and the list in Caddy differ: computers in the office would be refused.')))
+    // staff places in Tunnel (each from its own installer): the server ties one to a computer at its first send through it (tunnel.link_device),
+    // so it shows on that computer's row; a place no computer sent through yet gets a row of its own
+    // chỗ nhân viên trong Tunnel (mỗi chỗ từ một bộ cài riêng): máy chủ gắn chỗ với máy ở lần gửi đầu qua nó (tunnel.link_device), nên
+    // nó hiện trên dòng của máy đó; chỗ chưa có máy nào gửi qua thì thành một dòng riêng
+    const places = ((snapshot.tunnel && snapshot.tunnel.devices) || []).filter(d => d.staff)
+    const placeOf = device => places.find(d => d.device && d.device === device)
+    const known = new Set(k.computers.map(x => x.device))
+    const waiting = places.filter(d => !d.device || !known.has(d.device))
+    const linked = places.some(d => d.device && known.has(d.device))
+    if (!k.computers.length && !waiting.length) return p
     const board = o('table', 'qt-table small')
     const head = o('tr')
-    for (const c of [tx('Person'), tx('Computer'), tx('Key issued'), tx('State'), tx('Sends from'), '']) head.append(o('th', '', c))
+    for (const c of [tx('Person'), tx('Computer'), tx('Key issued'), tx('State'), ...(linked ? [tx('Address'), tx('Made by'), tx('Last connected')] : []), ...(tunnelOnly ? [] : [tx('Sends from')]), '']) head.append(o('th', '', c))
     board.append(head)
     const states = { active: tx('Sending with its key'), expired: tx('Key too old, enrols again at its next send'), revoked: tx('Revoked') }
     for (const x of k.computers) {
@@ -518,32 +530,53 @@
         control.title = tx('Open AI Worker Viewer to this computer')
         act.append(control)
       }
+      // its place in Tunnel can be turned off alone: the computer keeps sending from the office
+      // chỗ Tunnel của máy tắt riêng được: máy vẫn gửi được từ văn phòng
+      const own = placeOf(x.device)
+      if (own) {
+        act.append(button(tx('Turn Tunnel off'), () => {
+          if (confirm(tx('Turn Tunnel off for {name}? Within a minute it can no longer reach the board from outside the office; in the office it works as before.', { name: who }))) post('/admin/tunnel-revoke', { id: own.id }, () => toast(tx('Tunnel turned off for {name}', { name: who })))
+        }))
+      }
       if (x.state === 'revoked') {
         act.append(button(tx('Let back'), () => {
           if (confirm(tx('Let {device} of {name} send again? It enrols with the key in the install package at its next send.', { device: x.device, name: who }))) post('/admin/device-forget', { device: x.device }, () => toast(tx('{device} may send again', { device: x.device })))
         }))
       } else {
         act.append(button(tx('Block sending'), () => {
-          if (confirm(tx('Revoke {device} of {name}? It stops sending at once, and the key in the install package cannot bring it back until you let it back.', { device: x.device, name: who }))) post('/admin/device-revoke', { device: x.device }, () => toast(tx('Revoked {device}', { device: x.device })))
+          if (confirm(tx('Revoke {device} of {name}? It stops sending at once, and the key in the install package cannot bring it back until you let it back.', { device: x.device, name: who }) +
+            (placeOf(x.device) ? ' ' + tx('Its Tunnel is turned off too.') : ''))) post('/admin/device-revoke', { device: x.device }, () => toast(tx('Revoked {device}', { device: x.device })))
         }))
       }
       // only a computer sending with its own key can be let send from any network; taking it back is always possible
       // chỉ máy đang gửi bằng khoá riêng mới được cho gửi từ mọi mạng; thôi cho thì lúc nào cũng được
-      if (x.roamingSince) {
+      if (!tunnelOnly && x.roamingSince) {
         act.append(button(tx('Office only'), () => {
           if (confirm(tx('Keep {device} of {name} to the office network? From outside the office it stops sending and updating at once.', { device: x.device, name: who }))) post('/admin/device-roam', { device: x.device, roaming: false }, () => toast(tx('{device} sends from the office only', { device: x.device })))
         }))
-      } else if (x.state === 'active') {
+      } else if (!tunnelOnly && x.state === 'active') {
         act.append(button(tx('Any network'), () => {
           if (confirm(tx('Let {device} of {name} send numbers and fetch updates from any network (home, 4G)? Its own key is still checked. The board will show the addresses it sends from.', { device: x.device, name: who }))) post('/admin/device-roam', { device: x.device, roaming: true }, () => toast(tx('{device} may send from any network', { device: x.device })))
         }))
       }
       const from = x.roamingSince ? tx('Any network') + ' · ' + dateTime(x.roamingSince) : tx('Office only')
-      h.append(o('td', '', who), o('td', '', x.device), o('td', '', x.issuedAt ? dateTime(x.issuedAt) : '—'), o('td', '', x.state === 'revoked' && x.revokedAt ? states.revoked + ' · ' + dateTime(x.revokedAt) : states[x.state] || x.state), o('td', '', from), act)
+      const place = placeOf(x.device)
+      h.append(o('td', '', who), o('td', '', x.device), o('td', '', x.issuedAt ? dateTime(x.issuedAt) : '—'), o('td', '', x.state === 'revoked' && x.revokedAt ? states.revoked + ' · ' + dateTime(x.revokedAt) : states[x.state] || x.state),
+        ...(linked ? [o('td', 'qt-keep', place ? place.address : '—'), o('td', '', place ? place.by || '—' : '—'),
+          o('td', '', !place ? '—' : place.lastHandshake ? dateTime(place.lastHandshake) : tx('Not yet'))] : []), ...(tunnelOnly ? [] : [o('td', '', from)]), act)
       board.append(h)
     }
-    p.append(addLabel(board))
+    if (k.computers.length) p.append(addLabel(board))
     if (k.total > k.computers.length) p.append(o('small', '', tx('Showing {shown} of {total}.', { shown: k.computers.length, total: k.total })))
+    // installers with Tunnel no computer has sent through yet: not a computer, so a line under the table, with only a way to cancel it
+    // bộ cài kèm Tunnel chưa máy nào gửi qua: chưa phải máy, nên chỉ là một dòng dưới bảng, với đường huỷ nó
+    for (const d of waiting) {
+      const line = o('div', 'qt-row')
+      line.append(o('span', 'qt-muted', tx('Installer for {name} ({address}, made by {by}) not used yet.', { name: d.name, address: d.address, by: d.by || '—' })), button(tx('Cancel installer'), () => {
+        if (confirm(tx('Cancel the installer for {name}? It can no longer join Tunnel.', { name: d.name }))) post('/admin/tunnel-revoke', { id: d.id }, () => toast(tx('Installer for {name} cancelled', { name: d.name })))
+      }))
+      p.append(line)
+    }
     return p
   }
 
@@ -635,7 +668,7 @@
     onRow.append(on, words)
     p.append(onRow)
     if (!sw.on) return p
-    p.append(o('p', 'qt-hint', tx('Ask the person to choose Share my screen from the AI Worker icon in the menu bar, or type /ai-worker:share-screen in Claude, then read you the 4-digit code. If neither works, send them a link.')))
+    p.append(o('p', 'qt-hint', tx('Ask the person to type /ai-worker:share-screen in Claude, then read you the 4-digit code. If that does not work, send them a link.')))
     const form = o('form', 'qt-row')
     const code = o('input')
     code.inputMode = 'numeric'
@@ -1061,7 +1094,7 @@
       const ids = new Set(snapshot.screens.map(t => t.id))
       // a computer that paired again under a new row keeps its old Tunnel key, so a recent connection means it is still in use
       // máy ghép lại thành dòng mới vẫn giữ khoá Tunnel cũ, nên vừa kết nối gần đây là vẫn đang có máy dùng
-      for (const d of r.devices.filter(d => !ids.has(d.tv))) {
+      for (const d of r.devices.filter(d => !d.staff && !ids.has(d.tv))) {
         const row = o('div', 'qt-row')
         const inUse = d.lastHandshake && Date.now() - d.lastHandshake < 10 * 60 * 1000
         const text = !d.lastHandshake ? tx('{name} is still in Tunnel but no longer paired, never connected.', { name: d.name })
@@ -1396,7 +1429,7 @@
   }
   function installSection() {
     const p = section(tx('Installers'), tx('Files from this server, with its address already inside.'))
-    if (!snapshot.pluginMsi && !snapshot.pluginDmg && !snapshot.pluginDeb) {
+    if (!snapshot.pluginMsi && !snapshot.pluginDmg && !snapshot.pluginDeb && !(snapshot.pluginTunnel || []).length) {
       menubarPart(p)
       return p
     }
@@ -1432,32 +1465,139 @@
   function pluginPart(p) {
     part(p, tx('Plugin for staff computers'), tx('One file per system that installs AI Worker with its AI Lead, already set up for this board'))
     const row = o('div', 'qt-row')
+    // with Tunnel on the server, each file carries a place in Tunnel for one computer (Windows, Mac, Ubuntu: snapshot.pluginTunnel): the
+    // button asks who it is for first
+    // máy chủ có Tunnel thì mỗi file mang một chỗ trong Tunnel cho một máy (Windows, Mac, Ubuntu: snapshot.pluginTunnel): nút hỏi máy cho ai trước
+    const ready = !!(snapshot.tunnel && snapshot.tunnel.ready)
+    const tunnelFor = system => ready && (snapshot.pluginTunnel || []).includes(system)
+    const ask = o('div', 'qt-row')
+    ask.hidden = true
+    const name = o('input')
+    name.placeholder = tx('Who is this computer for?')
+    name.setAttribute('aria-label', tx('Who is this computer for?'))
+    name.maxLength = 40
+    let system = ''
+    // one download at a time: each one takes a new place in Tunnel, so a second click while the first runs would waste one
+    // mỗi lần chỉ một lượt tải: lượt nào cũng lấy một chỗ mới trong Tunnel, nên bấm lần hai khi lượt đầu đang chạy sẽ phí một chỗ
+    const go = () => {
+      if (download.disabled) return
+      const n = name.value.trim()
+      if (!n) return toast(tx('Give the computer a name, such as the person\'s name'), true)
+      downloadTunnelInstaller(system, n, download)
+    }
+    const download = button(tx('Download'), go, 'qt-button primary')
+    name.addEventListener('keydown', e => { if (e.key === 'Enter') go() })
+    ask.append(name, download)
     // one button per system the server has a file for, each with this board's send code inside
     // mỗi hệ điều hành máy chủ có file thì một nút, file nào cũng có sẵn mã gửi của bảng này
-    for (const [on, label, href, name] of [
-      [snapshot.pluginDmg, tx('Download for macOS'), '/plugin/install-mac.dmg', 'AI-Worker-Plugin.dmg'],
-      [snapshot.pluginMsi, tx('Download for Windows'), '/plugin/install-windows.msi', 'AI-Worker-Plugin.msi'],
-      [snapshot.pluginDeb, tx('Download for Ubuntu (.deb)'), '/plugin/install-ubuntu.deb', 'AI-Worker-Plugin.deb'],
+    for (const [key, on, label, href, file] of [
+      ['mac', snapshot.pluginDmg, tx('Download for macOS'), '/plugin/install-mac.dmg', 'AI-Worker-Plugin.dmg'],
+      ['windows', snapshot.pluginMsi, tx('Download for Windows'), '/plugin/install-windows.msi', 'AI-Worker-Plugin.msi'],
+      ['ubuntu', snapshot.pluginDeb, tx('Download for Ubuntu (.deb)'), '/plugin/install-ubuntu.deb', 'AI-Worker-Plugin.deb'],
     ]) {
+      if (tunnelFor(key)) {
+        row.append(button(label, () => { system = key; ask.hidden = false; name.focus() }))
+        continue
+      }
       if (!on) continue
       const link = o('a', 'qt-button', label)
       link.href = href
-      link.download = name
+      link.download = file
       row.append(link)
     }
-    p.append(row)
+    p.append(row, ask)
     const steps = o('ol', 'qt-steps')
-    for (const text of [
+    // with Tunnel: one line per system and what is the same for all of them first; the old lines stay for a server without Tunnel
+    // có Tunnel: mỗi hệ điều hành một dòng, phần giống nhau nói trước; các dòng cũ giữ cho máy chủ chưa có Tunnel
+    const texts = ready && (snapshot.pluginTunnel || []).length ? [
+      tx('Each file is for one computer: type who it is for, then your 6-digit code, and send it only to that person. It holds this board\'s send code and the computer\'s own Tunnel key, so the computer sends from home too and you can help on it with the Viewer. Tunnel is on after installing and stays on.'),
+      ...(tunnelFor('mac') ? [tx('macOS: open AI-Worker-Plugin-Mac.zip, then Install AI Worker; it asks for the Mac\'s password once, for Tunnel. If it is blocked the first time: System Settings > Privacy & Security > Open Anyway.')] : []),
+      ...(tunnelFor('windows') ? [tx('Windows: open AI-Worker-Plugin.msi, click Install, leave "Finish the setup now" ticked and click Finish. If Windows says "Windows protected your PC": More info, then Run anyway.')] : []),
+      ...(tunnelFor('ubuntu') ? [tx('Ubuntu: in a Terminal, sudo apt install ./AI-Worker-Plugin.deb; the setup opens by itself.')] : []),
+      tx('Updates come with /update. To take a computer out: Block sending, in Computers and their keys; its Tunnel is turned off too.'),
+    ] : [
       tx('The file holds this board\'s send code: send it only to your own staff, through your team\'s channels. Each download is written in the log below.'),
       ...(snapshot.pluginDmg ? [tx('macOS: open AI-Worker-Plugin.dmg, then Install AI Worker inside; a window asks for the AI Lead and the display name, then installs. If it is blocked the first time: System Settings > Privacy & Security > Open Anyway.')] : []),
       ...(snapshot.pluginMsi ? [tx('Windows: open AI-Worker-Plugin.msi and click Install (no admin rights needed). If Windows says "Windows protected your PC", click More info, then Run anyway.'),
         tx('Leave "Finish the setup now" ticked and click Finish: a window checks that Claude is signed in, asks the full name and registers the plugin. It can be run again from the Start menu: Finish AI Worker setup.')] : []),
       ...(snapshot.pluginDeb ? [tx('Ubuntu: in a Terminal, sudo apt install ./AI-Worker-Plugin.deb opens the setup right away (installed from App Center: Finish AI Worker setup in the app menu); it asks for the AI Lead and the display name.')] : []),
       tx('Updates come with /update.') + (snapshot.pluginMsi ? ' ' + tx('To remove it on Windows: Settings > Apps > AI Worker plugin.') : ''),
-    ]) steps.append(o('li', '', text))
+    ]
+    for (const text of texts) steps.append(o('li', '', text))
     p.append(steps)
   }
 
+  // An installer with Tunnel: the same staff file with a place in Tunnel for one computer (Windows .msi, Mac .zip, Ubuntu .deb), so it sends
+  // from home and an admin can help on it with the Viewer. The server makes the key and writes it into the file, so the OTP is asked again
+  // and each file is for one person.
+  // Bộ cài kèm Tunnel: cùng file nhân viên có thêm một chỗ trong Tunnel cho một máy (Windows .msi, Mac .zip, Ubuntu .deb), để máy gửi được
+  // từ nhà và quản trị hỗ trợ được bằng Viewer. Máy chủ tạo khoá và ghi vào file, nên phải nhập lại OTP và mỗi file chỉ cho một người.
+  // The server makes the package first (no progress to show), then sends it with its size: the button says which of the two is going on,
+  // with the share already received, and stays off until the save dialog opens
+  // Máy chủ tạo gói trước (không có tiến độ để hiện), rồi gửi kèm kích thước: nút cho biết đang ở bước nào, kèm phần đã nhận được, và
+  // tắt cho tới khi hộp lưu file mở ra
+  async function downloadTunnelInstaller(system, name, btn) {
+    const label = btn ? btn.textContent : ''
+    const show = text => { if (btn) btn.textContent = text }
+    if (btn) btn.disabled = true
+    try {
+      await fetchTunnelInstaller(system, name, show)
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = label }
+    }
+  }
+  async function readWithProgress(r, show) {
+    const total = Number(r.headers.get('Content-Length')) || 0
+    if (!r.body || !r.body.getReader) return r.blob()
+    const reader = r.body.getReader()
+    const parts = []
+    let got = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      parts.push(value)
+      got += value.length
+      show(total ? tx('Downloading {pct}%', { pct: Math.min(99, Math.floor(got * 100 / total)) })
+        : tx('Downloading {mb} MB', { mb: (got / 1048576).toFixed(1) }))
+    }
+    return new Blob(parts, { type: r.headers.get('Content-Type') || '' })
+  }
+  async function fetchTunnelInstaller(system, name, show) {
+    const [path, file] = { mac: ['/admin/plugin-tunnel.zip', 'AI-Worker-Plugin-Mac.zip'], ubuntu: ['/admin/plugin-tunnel.deb', 'AI-Worker-Plugin.deb'] }[system] ||
+      ['/admin/plugin-tunnel.msi', 'AI-Worker-Plugin.msi']
+    for (let attempt = 0; attempt < 2; attempt++) {
+      // the server reports no progress while it makes the package: the seconds show the page is still waiting on it
+      // máy chủ không báo tiến độ lúc tạo gói: số giây cho thấy trang vẫn đang chờ
+      const started = Date.now()
+      const making = () => show(tx('Making the installer… {s} s', { s: Math.round((Date.now() - started) / 1000) }))
+      making()
+      const ticking = setInterval(making, 1000)
+      let r
+      try {
+        r = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
+      } finally {
+        clearInterval(ticking)
+      }
+      if (r.status === 401) return location.reload()
+      if (r.ok) {
+        const link = o('a')
+        link.href = URL.createObjectURL(await readWithProgress(r, show))
+        link.download = file
+        document.body.append(link)
+        link.click()
+        link.remove()
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+        toast(tx('Downloaded the installer with Tunnel for {name}', { name }))
+        return load()
+      }
+      const d = await r.json().catch(() => ({}))
+      if (d.needsConfirm && attempt === 0) {
+        if (!(await askOtp())) return
+        continue
+      }
+      return toast(d.error || tx('Server refused ({status})', { status: r.status }), true)
+    }
+  }
   // Menu bar icon for managers: the installers come from this server with its address already inside; the code the icon shows is approved in Paired devices and keys.
   // Biểu tượng thanh menu cho quản lý: gói cài lấy từ máy chủ này, đã có sẵn địa chỉ; mã biểu tượng hiện ra được duyệt ở mục Thiết bị và khoá đã ghép.
   function menubarPart(p) {
@@ -1546,6 +1686,14 @@
     p.append(o('small', '', tx('A paired computer sees short names and costs, like a wall screen. Each account may pair 2 computers; deleting the account or ending its sessions removes them.')))
   }
 
+  // Tunnel and the Viewer both set up on the server: staff computers send through Tunnel from anywhere and an admin controls them with the
+  // Viewer, so the older ways (View a screen, "any network") stay out of the page. A server without them keeps all of it.
+  // Máy chủ đã dựng cả Tunnel lẫn Viewer: máy nhân viên gửi qua Tunnel từ mọi nơi và quản trị điều khiển bằng Viewer, nên các cách cũ (Xem
+  // màn hình, "mọi mạng") không hiện trên trang. Máy chủ chưa có chúng thì vẫn giữ đủ.
+  function tunnelMode() {
+    return !!(snapshot.tunnel && snapshot.tunnel.ready && snapshot.viewerReady)
+  }
+
   function render() {
     const head = o('header', 'qt-head')
     const backLink = o('a', 'qt-button', tx('← Back to board'))
@@ -1562,7 +1710,7 @@
     if (snapshot.olderHours && snapshot.olderHours.hours > 0) {
       column.append(o('div', 'qt-hint', tx('Since this server started, {hours} hours sent by {computers} computers came older than the numbers already kept and were left out: a send that arrived late, or a computer whose clock went back. The newer numbers stay, so nothing is lost. If the count keeps growing, check the clock of those computers.', { hours: snapshot.olderHours.hours, computers: snapshot.olderHours.computers })))
     }
-    column.append(accountsSection(), shareSection(), tvSection(), computersSection(), silentSection(), updatesSection(), gemmaSection(), ...(snapshot.projectsOn ? [projectsSection()] : []), ...(snapshot.mcpCalls.length ? [mcpCallsSection()] : []), installSection(), locationsSection(), teamSection(), sessionsSection(), ...(snapshot.blocked7d ? [blockedSection()] : []), ...((snapshot.delegations || []).length ? [delegationsSection()] : []), auditSection())
+    column.append(accountsSection(), ...(tunnelMode() ? [] : [shareSection()]), tvSection(), computersSection(), silentSection(), updatesSection(), gemmaSection(), ...(snapshot.projectsOn ? [projectsSection()] : []), ...(snapshot.mcpCalls.length ? [mcpCallsSection()] : []), installSection(), locationsSection(), teamSection(), sessionsSection(), ...(snapshot.blocked7d ? [blockedSection()] : []), ...((snapshot.delegations || []).length ? [delegationsSection()] : []), auditSection())
     root.replaceChildren(head, notice, column)
   }
 

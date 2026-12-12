@@ -12,6 +12,8 @@
 # (aiw-tunnel server, dịch vụ ai-worker-tunnel-server) áp chúng chỉ vào dải địa chỉ riêng của nó, rồi báo khoá công khai, cổng và lần
 # bắt tay gần nhất của máy chủ trong TUNNEL_STATUS. Máy chủ còn ở cách dựng trước 0.71.0 có dịch vụ root tunnel-peers.sh làm cùng việc,
 # với cùng các file; server_status đọc bên nào đang chạy.
+import base64
+import ipaddress
 import json
 import os
 import re
@@ -27,10 +29,22 @@ from board.stores import DocumentStore, sha256_hex
 # dải máy chủ Tunnel nhận từ bảng; tunnel-server.sh cấp số trống nhỏ nhất từ .2 tới .127, nên hai bên không bao giờ gặp nhau
 NET = "10.99.0."
 FIRST, LAST = 128, 254
-# at most this many computers through invites; the Tunnel server holds its own ceiling and does not trust this one
-# tối đa bấy nhiêu máy qua mã mời; máy chủ Tunnel giữ trần riêng của nó, không tin con số này
-MAX_DEVICES = 16
+# admins' and managers' computers (invites) take .128 to .191; staff computers (the Windows package with Tunnel) take .192 to .254.
+# The board lets the staff part reach only what a staff computer needs (webhook.py, staff_gate), whatever Caddy and OFFICE_NETS say
+# of the whole /24, and the server's firewall keeps it to the board and the Viewer ports (docs/INSTALL.md)
+# máy quản trị và quản lý (mã mời) lấy .128 tới .191; máy nhân viên (gói Windows kèm Tunnel) lấy .192 tới .254.
+# Bảng chỉ cho phần nhân viên tới những gì máy nhân viên cần (webhook.py, staff_gate), dù Caddy và OFFICE_NETS nói gì về cả /24,
+# và tường lửa của máy chủ giữ nó ở bảng và các cổng Viewer (docs/INSTALL.vi.md)
+ADMIN_LAST = 191
+STAFF_FIRST = 192
+STAFF_NET = ipaddress.ip_network("10.99.0.192/26")
+# at most this many computers in all; the Tunnel server holds its own ceiling (packaging/tunnel/server.go boardMax) and does not trust this one
+# tối đa bấy nhiêu máy tất cả; máy chủ Tunnel giữ trần riêng của nó (packaging/tunnel/server.go boardMax), không tin con số này
+MAX_DEVICES = 64
 INVITE_SECONDS = 15 * 60
+# a staff place downloaded again under the same name within this time, and never connected, is reused (make_staff)
+# chỗ nhân viên được tải lại cùng tên trong khoảng này, mà chưa từng kết nối, thì được dùng lại (make_staff)
+REDO_SECONDS = 24 * 3600
 # the status is written every few seconds (each minute on the older setup): older than this, the service is taken as not running
 # trạng thái được ghi mỗi vài giây (mỗi phút ở cách dựng cũ): cũ hơn mức này thì coi như dịch vụ không chạy
 STATUS_FRESH_SECONDS = 5 * 60
@@ -170,7 +184,7 @@ def enroll(code: str, public_key: str, board_ip: str, now: float) -> tuple:
         if len(d["devices"]) >= MAX_DEVICES:
             raise ValueError("full")
         used = {v["address"] for v in d["devices"].values()}
-        free = next((NET + str(n) for n in range(FIRST, LAST + 1) if NET + str(n) not in used), "")
+        free = next((NET + str(n) for n in range(FIRST, ADMIN_LAST + 1) if NET + str(n) not in used), "")
         if not free:
             raise ValueError("full")
         dev_id = secrets.token_hex(6)
@@ -194,6 +208,158 @@ def revoke(dev_id: str) -> str:
             raise ValueError("unknown device")
         write_peers(d["devices"])
         return dev["name"]
+    return STORE.mutate(edit)
+
+
+# X25519 (RFC 7748), for the keys of a staff computer made on the server: the standard library has no such curve, and the server
+# installs nothing else. Only a key pair is made with it, once per download; the Tunnel itself is the Go library's.
+# X25519 (RFC 7748), cho khoá của máy nhân viên tạo trên máy chủ: thư viện chuẩn không có đường cong này, và máy chủ không cài thêm
+# gì. Chỉ dùng để tạo một cặp khoá, mỗi lần tải một cặp; bản thân Tunnel là của thư viện Go.
+_P = 2 ** 255 - 19
+_A24 = 121665
+
+
+def x25519(scalar: bytes, point: bytes) -> bytes:
+    k = bytearray(scalar)
+    k[0] &= 248
+    k[31] = (k[31] & 127) | 64
+    k = int.from_bytes(k, "little")
+    u = int.from_bytes(point, "little") & ((1 << 255) - 1)
+    x1, x2, z2, x3, z3, swap = u, 1, 0, u, 1, 0
+    for t in reversed(range(255)):
+        bit = (k >> t) & 1
+        swap ^= bit
+        if swap:
+            x2, x3, z2, z3 = x3, x2, z3, z2
+        swap = bit
+        a, b = (x2 + z2) % _P, (x2 - z2) % _P
+        aa, bb = a * a % _P, b * b % _P
+        e = (aa - bb) % _P
+        c, d = (x3 + z3) % _P, (x3 - z3) % _P
+        da, cb = d * a % _P, c * b % _P
+        x3, z3 = (da + cb) ** 2 % _P, x1 * (da - cb) ** 2 % _P
+        x2, z2 = aa * bb % _P, e * (aa + _A24 * e) % _P
+    if swap:
+        x2, z2 = x3, z3
+    return (x2 * pow(z2, _P - 2, _P) % _P).to_bytes(32, "little")
+
+
+def new_key_pair() -> tuple:
+    """(private, public), each 44 characters of base64 as the Tunnel config writes them.
+    (riêng, công khai), mỗi khoá 44 ký tự base64 như cấu hình Tunnel ghi."""
+    priv = bytearray(secrets.token_bytes(32))
+    priv[0] &= 248
+    priv[31] = (priv[31] & 127) | 64
+    pub = x25519(bytes(priv), (9).to_bytes(32, "little"))
+    return base64.b64encode(bytes(priv)).decode(), base64.b64encode(pub).decode()
+
+
+def is_staff_ip(ip: str) -> bool:
+    """Whether an address is one the board gives staff computers in Tunnel (.192 to .254).
+    Địa chỉ có thuộc phần bảng cấp cho máy nhân viên trong Tunnel không (.192 tới .254)."""
+    try:
+        return ipaddress.ip_address(str(ip or "").strip()) in STAFF_NET
+    except ValueError:
+        return False
+
+
+def make_staff(name: str, by: str, board_ip: str, now: float) -> tuple:
+    """A staff computer's place in Tunnel, for the Windows package an admin downloads: the server makes the key pair, keeps only the
+    public half, and returns (device record, the lines for the package, private key included). Whoever holds the package holds the
+    key until an admin turns it off (the package's row in Paired devices and keys, or revoking the computer's own key). A second download
+    for the same name, while the first never connected, takes back that place with a new key. ValueError("name"), ("full") or ("not-ready").
+    Chỗ của một máy nhân viên trong Tunnel, cho gói Windows quản trị tải: máy chủ tạo cặp khoá, chỉ giữ nửa công khai, và trả
+    (bản ghi thiết bị, các dòng cho gói, gồm cả khoá riêng). Ai cầm gói là cầm khoá tới khi quản trị tắt nó (dòng của gói ở Thiết bị và
+    khoá đã ghép, hoặc thu hồi khoá riêng của máy). Tải lần nữa cho cùng tên khi gói đầu chưa từng kết nối thì lấy lại chỗ đó với khoá
+    mới. ValueError("name"), ("full") hay ("not-ready")."""
+    status = server_status(now)
+    if not status or not board_ip:
+        raise ValueError("not-ready")
+    name = re.sub(r"\s+", " ", str(name or "")).strip()[:40]
+    if not name:
+        raise ValueError("name")
+    priv, pub = new_key_pair()
+
+    def edit(d):
+        _live(d, now)
+        # downloading again for the same name, while the earlier package never connected: the same place with a new key, so the
+        # Admin page keeps one row and only the newest package works
+        # tải lại cho cùng tên khi gói trước chưa từng kết nối: cùng chỗ với khoá mới, để trang Quản trị giữ một dòng và chỉ gói
+        # mới nhất dùng được
+        seen = status.get("handshakes") or {}
+        again = next((k for k, v in d["devices"].items()
+                      if v.get("staff") and v["name"].casefold() == name.casefold() and not v.get("device")
+                      and not seen.get(v["publicKey"]) and now * 1000 - v.get("createdAt", 0) < REDO_SECONDS * 1000), "")
+        if again:
+            free, dev_id = d["devices"][again]["address"], again
+        else:
+            if len(d["devices"]) >= MAX_DEVICES:
+                raise ValueError("full")
+            used = {v["address"] for v in d["devices"].values()}
+            free = next((NET + str(n) for n in range(STAFF_FIRST, LAST + 1) if NET + str(n) not in used), "")
+            if not free:
+                raise ValueError("full")
+            dev_id = secrets.token_hex(6)
+        d["devices"][dev_id] = {"name": name, "address": free, "publicKey": pub, "tv": "", "staff": True, "by": by,
+                                "createdAt": int(now * 1000)}
+        write_peers(d["devices"])
+        return dict(d["devices"][dev_id], id=dev_id)
+    dev = STORE.mutate(edit)
+    lines = {"privateKey": priv, "address": dev["address"] + "/32", "serverKey": status["publicKey"],
+             "endpoint": "%s:%d" % (board_ip, status["port"]), "allowedIPs": board_ip + "/32", "keepalive": 25}
+    return dev, lines
+
+
+def link_device(ip: str, device: str) -> None:
+    """Note which computer (its device id on the board) sends through a staff place in Tunnel, so revoking that computer's own key
+    turns its Tunnel off too. Written only when it changes.
+    Ghi máy nào (mã thiết bị trên bảng) đang gửi qua một chỗ nhân viên trong Tunnel, để thu hồi khoá riêng của máy đó cũng tắt luôn
+    Tunnel của nó. Chỉ ghi khi có thay đổi."""
+    if not device or not is_staff_ip(ip):
+        return
+    if not any(v.get("staff") and v["address"] == ip and v.get("device") != device for v in (STORE.d.get("devices") or {}).values()):
+        return
+
+    def edit(d):
+        for v in (d.get("devices") or {}).values():
+            if v.get("staff") and v["address"] == ip:
+                v["device"] = device
+    STORE.mutate(edit)
+
+
+def leave(ip: str) -> str:
+    """A staff computer takes its own place out when AI Worker is removed from it: it asks through Tunnel, so the address it comes from is
+    the one its key holds, and it can only take out its own place. Returns the name taken out, or "" when that address holds no staff place.
+    Máy nhân viên tự gỡ chỗ của mình khi AI Worker bị gỡ khỏi máy: nó hỏi qua Tunnel, nên địa chỉ nó gửi từ đúng là địa chỉ khoá của nó giữ,
+    và nó chỉ gỡ được chỗ của chính mình. Trả tên đã gỡ, hoặc "" khi địa chỉ đó không giữ chỗ nhân viên nào."""
+    if not is_staff_ip(ip):
+        return ""
+    ip = str(ip).strip()
+    if not any(v.get("staff") and v["address"] == ip for v in (STORE.d.get("devices") or {}).values()):
+        return ""
+
+    def edit(d):
+        d.setdefault("devices", {})
+        names = [d["devices"].pop(k)["name"] for k in [k for k, v in d["devices"].items() if v.get("staff") and v["address"] == ip]]
+        if names:
+            write_peers(d["devices"])
+        return names[0] if names else ""
+    return STORE.mutate(edit)
+
+
+def revoke_for_device(device: str) -> list:
+    """Take out the staff places in Tunnel a computer sent through (link_device): its key was revoked or the computer deleted.
+    Returns the names taken out.
+    Gỡ các chỗ nhân viên trong Tunnel mà một máy đã gửi qua (link_device): khoá của nó bị thu hồi hay máy bị xoá. Trả tên các chỗ bị gỡ."""
+    if not device or not any(v.get("device") == device for v in (STORE.d.get("devices") or {}).values()):
+        return []
+
+    def edit(d):
+        d.setdefault("devices", {})
+        names = [d["devices"].pop(k)["name"] for k in [k for k, v in d["devices"].items() if v.get("device") == device]]
+        if names:
+            write_peers(d["devices"])
+        return names
     return STORE.mutate(edit)
 
 
@@ -233,7 +399,7 @@ def admin_view(now: float) -> dict:
     seen = status.get("handshakes") or {}
     d = STORE.d
     devices = [{"id": k, "name": v["name"], "address": v["address"], "key": v["publicKey"][:8], "by": v["by"], "createdAt": v["createdAt"], "tv": v.get("tv", ""),
-                "lastHandshake": int(seen.get(v["publicKey"], 0)) * 1000 or None}
+                "staff": bool(v.get("staff")), "device": v.get("device", ""), "lastHandshake": int(seen.get(v["publicKey"], 0)) * 1000 or None}
                for k, v in sorted((d.get("devices") or {}).items(), key=lambda kv: kv[1]["createdAt"])]
     # an invite the computer took is no longer news once that computer has connected after it was made (it already had Tunnel,
     # so it never spent the code): it stays out of the list until it runs out

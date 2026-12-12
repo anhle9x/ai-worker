@@ -20,14 +20,27 @@ _spec = importlib.util.spec_from_file_location("menubar_core", os.path.join(HERE
 core = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(core)
 
-# the .deb puts the board's address in config.json next to this file; a per-user menubar.json still wins
-# gói .deb để địa chỉ bảng trong config.json cạnh file này; menubar.json riêng của người dùng vẫn được ưu tiên
+# Staff mode: the staff installer (packaging/install-steps.sh) copies this app into the person's own folder and writes a file named
+# menubar-staff in its data folder. The icon then opens a short menu (Open board, Tunnel, Language); no window, no pairing, no count. A copy
+# installed by the managers' .deb under /usr never takes this mode, so a manager's icon is never turned into a staff one.
+# Chế độ nhân viên: bộ cài nhân viên (packaging/install-steps.sh) chép app này vào thư mục riêng của người dùng và ghi một file tên
+# menubar-staff trong thư mục dữ liệu của nó. Biểu tượng khi đó mở một menu ngắn (Mở bảng, Tunnel, Ngôn ngữ); không khung, không ghép, không số.
+# Bản do gói .deb của quản lý cài dưới /usr không bao giờ vào chế độ này, nên biểu tượng của quản lý không bao giờ thành của nhân viên.
+STAFF_MARK = os.path.join(core.CONFIG_DIR, "menubar-staff")
+STAFF = os.path.isfile(STAFF_MARK) and not HERE.startswith("/usr/")
+
+# the .deb puts the board's address in config.json next to this file; a per-user menubar.json still wins, except in staff mode,
+# where only the address the installer wrote next to this file counts: this computer's own key works on that server only
+# gói .deb để địa chỉ bảng trong config.json cạnh file này; menubar.json riêng của người dùng vẫn được ưu tiên, trừ ở chế độ nhân viên,
+# nơi chỉ địa chỉ bộ cài ghi cạnh file này mới tính: khoá riêng của máy này chỉ dùng được trên máy chủ đó
 # the language the person chose in the window's Settings is kept in their own menubar.json and wins over everything
 # ngôn ngữ người dùng chọn trong Cài đặt của khung được giữ trong menubar.json của họ và thắng mọi thứ khác
 CHOSEN_LANG = core.CFG.get("lang") if core.CFG.get("lang") in ("en", "vi") else ""
-if not core.CFG.get("server"):
+if STAFF or not core.CFG.get("server"):
     core.CFG = core.load_json(os.path.join(HERE, "config.json"), {})
-    lang = CHOSEN_LANG or core.CFG.get("lang") or "auto"
+    # a staff computer starts in English until the person picks a language in the menu
+    # máy nhân viên bắt đầu bằng tiếng Anh cho tới khi người dùng chọn ngôn ngữ trong menu
+    lang = CHOSEN_LANG or ("en" if STAFF else core.CFG.get("lang") or "auto")
     core.LANG = lang if lang in ("en", "vi") else ("vi" if os.environ.get("LANG", "").startswith("vi") else "en")
 
 
@@ -76,6 +89,18 @@ def tunnel_stopped_line(st):
         return ""
     return tx("Turned off by itself at {t}: lost the connection to the server",
               t=time.strftime("%H:%M", time.localtime(st["stoppedAt"])))
+
+
+def tunnel_line(st, now=None):
+    """The line under Tunnel: what went wrong, why it is off, or when it last reached the server.
+    Dòng dưới Tunnel: lỗi gì, vì sao nó tắt, hay lần gần nhất tới được máy chủ."""
+    if st.get("error"):
+        return tx(st["error"])
+    if not st.get("on"):
+        return tunnel_stopped_line(st)
+    hs = st.get("handshake") or 0
+    now = time.time() if now is None else now
+    return tx("Connected at {t}", t=time.strftime("%H:%M", time.localtime(hs))) if now - hs < 180 else tx("Connecting…")
 
 
 def check_tunnel_stopped():
@@ -190,8 +215,12 @@ def can_update_itself():
     Được gói .deb cài kèm chương trình phụ và nửa công khai của khoá phát hành, có pkexec và ssh-keygen. Đây là làm được hay không,
     không phải có nên làm: Update trong menu vẫn cài tại chỗ khi công tắc tự cập nhật tắt (auto_update_on)."""
     import shutil
-    return (os.path.isfile(HELPER) and os.path.getsize(SIGNERS) > 20 if os.path.isfile(SIGNERS) else False) \
-        and bool(shutil.which("pkexec")) and bool(shutil.which("ssh-keygen"))
+    has_files = os.path.isfile(HELPER) and os.path.getsize(SIGNERS) > 20 if os.path.isfile(SIGNERS) else False
+    # a staff copy lives in the person's own folder: the helper runs as them, no password asked
+    # bản của nhân viên nằm trong thư mục riêng của người dùng: chương trình phụ chạy bằng tài khoản của họ, không hỏi mật khẩu
+    if STAFF:
+        return has_files and os.access(HERE, os.W_OK) and bool(shutil.which("ssh-keygen"))
+    return has_files and bool(shutil.which("pkexec")) and bool(shutil.which("ssh-keygen"))
 
 
 def auto_update_on():
@@ -200,16 +229,22 @@ def auto_update_on():
     return read_text(AUTO_UPDATE) != "off"
 
 
-def fetch_update(server, version, progress=lambda pct: None):
+def fetch_update(server, version, progress=lambda pct: None, key=""):
     """Fetch the signed manifest, check it with the installed key (the helper checks again as root), fetch the package with a
     one-time ticket and check its size and sha256. Returns the folder holding package.tar, manifest and manifest.sig; ValueError says why not.
+    With key (staff mode: this computer's own key, as there is no manager's sign-in) it asks /app/staff/linux instead, with no ticket.
     Lấy bản kê có chữ ký, kiểm bằng khoá đã cài (chương trình phụ kiểm lại bằng root), lấy gói bằng vé dùng một lần và kiểm cỡ, sha256.
-    Trả thư mục chứa package.tar, manifest và manifest.sig; ValueError nói lý do khi không được."""
+    Trả thư mục chứa package.tar, manifest và manifest.sig; ValueError nói lý do khi không được.
+    Có key (chế độ nhân viên: khoá riêng của máy này, vì không có phiên đăng nhập của quản lý) thì hỏi /app/staff/linux, không cần vé."""
     import hashlib
     import tempfile
     import urllib.request
     cookie = "session=" + read_session()
-    status, data, _ = core.call(server, "GET", "/mini/app/linux", cookie=cookie)
+    auth = {"Authorization": "Bearer " + key} if key else {}
+    if key:
+        status, data, _ = core.call(server, "GET", "/app/staff/linux", headers=auth)
+    else:
+        status, data, _ = core.call(server, "GET", "/mini/app/linux", cookie=cookie)
     manifest, signature = (data or {}).get("manifest"), (data or {}).get("signature")
     if status != 200 or not isinstance(manifest, str) or not isinstance(signature, str):
         raise ValueError(tx("Cannot reach the server"))
@@ -227,10 +262,13 @@ def fetch_update(server, version, progress=lambda pct: None):
     if fields.get("app") != "ai-worker-menubar-linux" or fields.get("version") != version or not is_newer(version, VERSION) \
             or not 0 < size < 20_000_000 or not re.fullmatch(r"[0-9a-f]{64}", fields.get("sha256", "")):
         raise ValueError(tx("the update is for another app or is not newer"))
-    status, data, _ = core.call(server, "POST", "/mini/app/ticket", cookie=cookie)
-    if status != 200 or not isinstance((data or {}).get("ticket"), str):
-        raise ValueError(tx("Cannot reach the server"))
-    req = urllib.request.Request(server.rstrip("/") + "/mini/app/linux/package", headers={"User-Agent": core.UA, "Cookie": cookie, "X-Ticket": data["ticket"]})
+    if key:
+        req = urllib.request.Request(server.rstrip("/") + "/app/staff/linux/package", headers={"User-Agent": core.UA, **auth})
+    else:
+        status, data, _ = core.call(server, "POST", "/mini/app/ticket", cookie=cookie)
+        if status != 200 or not isinstance((data or {}).get("ticket"), str):
+            raise ValueError(tx("Cannot reach the server"))
+        req = urllib.request.Request(server.rstrip("/") + "/mini/app/linux/package", headers={"User-Agent": core.UA, "Cookie": cookie, "X-Ticket": data["ticket"]})
     got, digest, last = bytearray(), hashlib.sha256(), -1
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *args, **kwargs):
@@ -282,6 +320,120 @@ def remind_update(update):
         pass
     core.save_private(seen, update["version"])
     core.notify(tx("A new version of {name} is ready", name=NAME), tx("Open the icon's menu and choose Update to version {v}", v=update["version"]))
+
+
+# ---- staff mode: what the short menu needs, read from the AI Worker plugin's store and asked of the server with this computer's own key ----
+# ---- chế độ nhân viên: những gì menu ngắn cần, đọc từ kho của plugin AI Worker và hỏi máy chủ bằng khoá riêng của máy này ----
+STORE_DIR = os.path.join(os.path.expanduser("~"), ".claude", "plugins", "store")
+DEVICE_KEY = re.compile(r"awd1\.[A-Za-z0-9._-]{16,2048}")
+
+
+def plugin_stores():
+    """The AI Worker plugin's stores in Claude Code (ai-worker_*.json, more than one when the plugin was installed more than once),
+    newest first, as dicts. A file that is too big or not JSON is skipped.
+    Các kho của plugin AI Worker trong Claude Code (ai-worker_*.json, nhiều hơn một khi plugin được cài nhiều lần), mới nhất trước,
+    dạng dict. File quá lớn hay không phải JSON thì bỏ qua."""
+    try:
+        names = [n for n in os.listdir(STORE_DIR) if n.startswith("ai-worker_") and n.endswith(".json")]
+    except OSError:
+        return []
+    found = []
+    for name in names:
+        path = os.path.join(STORE_DIR, name)
+        try:
+            if os.path.getsize(path) >= 5_000_000:
+                continue
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            found.append((os.path.getmtime(path), data))
+        except (OSError, ValueError):
+            continue
+    return [d for _, d in sorted(found, key=lambda pair: -pair[0]) if isinstance(d, dict)]
+
+
+def device_key():
+    """This computer's own key from the team server ("awd1.…"), as the plugin keeps it; the newest store with a key of the right shape.
+    The key goes into a header, so only the shape the server issues is taken. Empty when there is none.
+    Khoá riêng của máy này từ máy chủ nhóm ("awd1.…"), như plugin giữ; kho mới nhất có khoá đúng dạng.
+    Khoá đi vào một header, nên chỉ nhận đúng dạng máy chủ cấp. Rỗng khi không có."""
+    for store in plugin_stores():
+        key = store.get("deviceKey")
+        if isinstance(key, str) and DEVICE_KEY.fullmatch(key):
+            return key
+    return ""
+
+
+def last_sent_line(now=None):
+    """The last time this computer's usage reached the team board, as the plugin keeps it (hooks/send.ts, sharedLast and shareRefused):
+    a line for the menu, the time alone when it is today.
+    Lần gần nhất số liệu của máy này tới được bảng nhóm, như plugin giữ (hooks/send.ts, sharedLast và shareRefused):
+    một dòng cho menu, chỉ giờ khi là hôm nay."""
+    def number(value):
+        return value if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
+    at = refused_until = 0
+    for store in plugin_stores():
+        shared, refused = store.get("sharedLast"), store.get("shareRefused")
+        at = max(at, number(shared.get("at")) if isinstance(shared, dict) else 0)
+        refused_until = max(refused_until, number(refused.get("until")) if isinstance(refused, dict) else 0)
+    now = time.time() if now is None else now
+    if refused_until > now * 1000:
+        return tx("The team board is not taking this computer's usage")
+    if at <= 0:
+        return tx("No usage sent yet")
+    when = time.localtime(at / 1000)
+    today = time.strftime("%Y-%m-%d", when) == time.strftime("%Y-%m-%d", time.localtime(now))
+    return tx("Usage sent at {t}", t=time.strftime("%H:%M" if today else "%d/%m %H:%M", when))
+
+
+def board_page():
+    """The page of this computer's sessions, the one /me opens in Claude: the plugin copies it next to the session files
+    (hooks/register.tsx, WEB_DIR). Empty before Claude has run once with the plugin.
+    Trang các phiên của máy này, trang mà /me mở trong Claude: plugin chép nó vào cạnh các file phiên (hooks/register.tsx, WEB_DIR).
+    Rỗng khi Claude chưa chạy lần nào với plugin."""
+    page = os.path.join(os.path.expanduser("~"), ".local", "share", "ai-worker", "index.html")
+    return page if os.path.isfile(page) else ""
+
+
+def staff_update_version(server):
+    """The newer app the team server hands out to staff computers (/app/staff/linux, asked with this computer's own key), or "" when
+    there is none, no key, or no answer. Only the version is read here; fetch_update checks the signature before anything is installed.
+    App mới hơn máy chủ nhóm phát cho máy nhân viên (/app/staff/linux, hỏi bằng khoá riêng của máy này), hoặc "" khi không có, không có
+    khoá hay không trả lời. Ở đây chỉ đọc số bản; fetch_update kiểm chữ ký trước khi cài bất cứ thứ gì."""
+    key = device_key()
+    if not core.server_ok(server) or not key:
+        return ""
+    try:
+        status, data, _ = core.call(server, "GET", "/app/staff/linux", headers={"Authorization": "Bearer " + key})
+    except (OSError, ValueError):
+        return ""
+    manifest = data.get("manifest") if status == 200 and isinstance(data, dict) else None
+    if not isinstance(manifest, str):
+        return ""
+    version = next((line[8:] for line in manifest.splitlines() if line.startswith("version=")), "")
+    return version if is_newer(version, VERSION) else ""
+
+
+def open_link(url):
+    """Open a link in the person's browser; False when there is no way to.
+    Mở đường dẫn bằng trình duyệt của người dùng; False khi không có cách nào."""
+    import shutil
+    opener = shutil.which("xdg-open")
+    if not opener:
+        return False
+    try:
+        subprocess.Popen([opener, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    except OSError:
+        return False
+
+
+def staff_look():
+    """What the staff menu shows now, for --once: {state: staff, server, sent, key, update, board, lang}.
+    Menu nhân viên đang hiện gì, cho --once: {state: staff, server, sent, key, update, board, lang}."""
+    server = core.CFG.get("server", "").rstrip("/")
+    return {"state": "staff" if core.server_ok(server) else "unset", "server": server, "sent": last_sent_line(),
+            "key": bool(device_key()), "update": staff_update_version(server), "version": VERSION,
+            "board": board_page(), "lang": core.LANG}
 
 
 def look():
@@ -377,15 +529,34 @@ AUTOSTART = os.path.join(os.path.expanduser("~"), ".config", "autostart", "ai-wo
 
 def starts_at_login():
     """The .deb starts the icon for everyone; a user turns it off with their own copy marked Hidden.
-    Gói .deb cho biểu tượng chạy với mọi người; mỗi người tắt bằng bản riêng có Hidden.""" 
+    A staff copy starts only from the person's own entry, which the installer writes (with the same name, so it stands in for the .deb's).
+    Gói .deb cho biểu tượng chạy với mọi người; mỗi người tắt bằng bản riêng có Hidden.
+    Bản của nhân viên chỉ chạy từ mục riêng của người dùng do bộ cài ghi (cùng tên, nên nó thay cho mục của gói .deb)."""
     try:
         with open(AUTOSTART, encoding="utf-8") as f:
             return "Hidden=true" not in f.read()
     except OSError:
-        return True
+        return not STAFF
+
+
+def staff_launcher():
+    """The command that starts this staff copy: the launcher the installer put next to it, else this file with Python.
+    Lệnh mở bản của nhân viên này: chương trình mở bộ cài đặt cạnh nó, không có thì chạy file này bằng Python."""
+    launcher = os.path.join(HERE, MENUBAR_LAUNCHER)
+    return [launcher] if os.access(launcher, os.X_OK) else [sys.executable, os.path.abspath(__file__)]
 
 
 def set_start_at_login(on):
+    if STAFF:
+        # the entry names this copy in the person's folder; off keeps it, marked Hidden
+        # mục ghi đúng bản này trong thư mục của người dùng; tắt thì giữ mục, đánh dấu Hidden
+        command = " ".join('"%s"' % part.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("`", "\\`")
+                           for part in staff_launcher())
+        os.makedirs(os.path.dirname(AUTOSTART), exist_ok=True)
+        with open(AUTOSTART, "w", encoding="utf-8") as f:
+            f.write("[Desktop Entry]\nType=Application\nName=AI Worker\nExec=%s\nIcon=%s\nTerminal=false\n%s" % (
+                command, MENUBAR_LAUNCHER, "" if on else "Hidden=true\n"))
+        return
     if on:
         core.remove(AUTOSTART)
         return
@@ -451,7 +622,9 @@ def run_gui():
 
     def set_updating(text):
         updating["text"] = text
-        if latest.get("view"):
+        if STAFF:
+            show_staff()
+        elif latest.get("view"):
             show(latest["view"])
         if web.get("tell"):
             web["tell"]()
@@ -469,17 +642,27 @@ def run_gui():
             import shutil
             folder = ""
             try:
-                folder = fetch_update(server, version, lambda pct: GLib.idle_add(set_updating, tx("Downloading version {v}… {p}%", v=version, p=pct)))
+                # a staff computer has no manager's sign-in: it asks with this computer's own key instead, and needs no ticket
+                # máy nhân viên không có phiên đăng nhập của quản lý: hỏi bằng khoá riêng của máy này, và không cần vé
+                key = device_key() if STAFF else ""
+                if STAFF and not key:
+                    raise ValueError(tx("This computer has no key of its own from the team server yet."))
+                folder = fetch_update(server, version, lambda pct: GLib.idle_add(set_updating, tx("Downloading version {v}… {p}%", v=version, p=pct)), key=key)
                 GLib.idle_add(set_updating, tx("Installing version {v}…", v=version))
-                done = subprocess.run(["pkexec", HELPER] + [os.path.join(folder, n) for n in ("package.tar", "manifest", "manifest.sig")],
-                                      capture_output=True, text=True, timeout=600)
+                files = [os.path.join(folder, n) for n in ("package.tar", "manifest", "manifest.sig")]
+                # the staff copy is in the person's own folder: the helper checks again and swaps the files as them, with no password
+                # bản của nhân viên nằm trong thư mục của người dùng: chương trình phụ kiểm lại và thay file bằng tài khoản của họ, không hỏi mật khẩu
+                done = subprocess.run(([sys.executable, HELPER] if STAFF else ["pkexec", HELPER]) + files, capture_output=True, text=True, timeout=600)
                 if done.returncode != 0:
                     # 126/127: the password box was cancelled or refused
                     # 126/127: hộp mật khẩu bị huỷ hoặc từ chối
-                    raise ValueError(tx("the password was not given") if done.returncode in (126, 127) else (done.stderr.strip() or "helper"))
+                    raise ValueError(tx("the password was not given") if done.returncode in (126, 127) and not STAFF else (done.stderr.strip() or "helper"))
                 core.save_private(UPDATE_FROM, VERSION)
-                subprocess.Popen(["/usr/bin/" + MENUBAR_LAUNCHER] if os.path.exists("/usr/bin/" + MENUBAR_LAUNCHER) else [sys.executable, os.path.abspath(__file__)],
-                                 start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if STAFF:
+                    again = staff_launcher()
+                else:
+                    again = ["/usr/bin/" + MENUBAR_LAUNCHER] if os.path.exists("/usr/bin/" + MENUBAR_LAUNCHER) else [sys.executable, os.path.abspath(__file__)]
+                subprocess.Popen(again, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 GLib.idle_add(Gtk.main_quit)
             except (ValueError, OSError, subprocess.SubprocessError) as e:
                 core.save_private(UPDATE_FAILED, version)
@@ -803,14 +986,7 @@ def run_gui():
         toggle.set_active(on)
         toggle.connect("activate", lambda _w: in_background(lambda: tunnel_switch("off" if on else "on")))
         menu.append(toggle)
-        line = ""
-        if st.get("error"):
-            line = tx(st["error"])
-        elif not on and tunnel_stopped_line(st):
-            line = tunnel_stopped_line(st)
-        elif on:
-            hs = st.get("handshake") or 0
-            line = tx("Connected at {t}", t=time.strftime("%H:%M", time.localtime(hs))) if time.time() - hs < 180 else tx("Connecting…")
+        line = tunnel_line(st)
         if line:
             menu.append(item(line))
 
@@ -874,7 +1050,160 @@ def run_gui():
         in_background(work)
         return False
 
+    # ---- staff mode: the short menu ----
+    # ---- chế độ nhân viên: menu ngắn ----
+    staff = {"update": "", "sent": None, "tunnel": None, "switching": False}
+
+    def show_staff():
+        menu = Gtk.Menu()
+        if updating["text"]:
+            menu.append(item(updating["text"]))
+            menu.append(Gtk.SeparatorMenuItem())
+        elif staff["update"]:
+            newer = staff["update"]
+            menu.append(item(tx("Update to version {v}", v=newer), lambda: staff_update_now(newer)))
+            menu.append(Gtk.SeparatorMenuItem())
+        menu.append(item(tx("Open board"), open_board))
+        st = staff["tunnel"]
+        # Tunnel, when this computer has it and it is set up: staff keep it on (packaging/tunnel/serve.go staffMay), so the item only
+        # turns it back on when it is off, like the Windows tray; ticked and greyed while it is on
+        # Tunnel, khi máy này có nó và đã thiết lập: nhân viên giữ nó bật (packaging/tunnel/serve.go staffMay), nên mục này chỉ bật lại
+        # khi nó đang tắt, như khay Windows; đang bật thì có dấu tích và mờ
+        if st is not None and st.get("configured") is not False:
+            on = bool(st.get("on"))
+            toggle = Gtk.CheckMenuItem(label=tx("Tunnel"))
+            toggle.set_active(on)
+            toggle.set_sensitive(not staff["switching"] and not on)
+            toggle.connect("activate", lambda _w: switch_tunnel("on"))
+            menu.append(toggle)
+            line = tx("Connecting…") if staff["switching"] else tunnel_line(st)
+            if line:
+                menu.append(item(line))
+        staff["sent"] = item(last_sent_line())
+        menu.append(staff["sent"])
+        menu.append(Gtk.SeparatorMenuItem())
+        login = Gtk.CheckMenuItem(label=tx("Start at login"))
+        login.set_active(starts_at_login())
+        login.connect("toggled", lambda w: set_start_at_login(w.get_active()))
+        menu.append(login)
+        language = Gtk.MenuItem(label=tx("Language"))
+        languages = Gtk.Menu()
+        for code, name in (("en", "English"), ("vi", "Tiếng Việt")):  # i18n-allow
+            choice = Gtk.CheckMenuItem(label=name)
+            choice.set_draw_as_radio(True)
+            choice.set_active(core.LANG == code)
+            choice.connect("activate", lambda _w, c=code: pick_language(c))
+            languages.append(choice)
+        language.set_submenu(languages)
+        menu.append(language)
+        menu.append(Gtk.SeparatorMenuItem())
+        menu.append(item(tx("Quit"), Gtk.main_quit))
+        menu.show_all()
+        ind.set_menu(menu)
+        return False
+
+    def pick_language(code):
+        if set_language(code):
+            GLib.idle_add(show_staff)
+
+    def open_board():
+        page = board_page()
+        if not page:
+            staff_alert(tx("Open Claude once, then try again."), "")
+        elif not open_link(page):
+            staff_alert(tx("Could not open the browser."), "")
+
+    def tunnel_poll():
+        """Asks the tunnel service off the screen's thread; the menu is drawn again only when what it shows changed.
+        Hỏi dịch vụ đường hầm ngoài luồng của màn hình; menu chỉ được vẽ lại khi điều nó hiện đã đổi."""
+        def work():
+            st = tunnel_ask("status") if os.path.exists(TUNNEL_SOCKET) else None
+            GLib.idle_add(tunnel_seen, st)
+        if not staff["switching"]:
+            in_background(work)
+        return True
+
+    def tunnel_seen(st):
+        before = staff["tunnel"]
+        staff["tunnel"] = st
+        if (before or {}).get("on") != (st or {}).get("on") or (before is None) != (st is None) or tunnel_line(before or {}) != tunnel_line(st or {}):
+            show_staff()
+        return False
+
+    def switch_tunnel(want):
+        if staff["switching"]:
+            return
+        staff["switching"] = True
+        GLib.idle_add(show_staff)
+        def work():
+            r = tunnel_ask(want)
+            GLib.idle_add(switched, r)
+        in_background(work)
+
+    def switched(r):
+        staff["switching"] = False
+        if r is None:
+            staff_alert(tx("Tunnel is not responding"), tx("Restart the computer, then try again. If it keeps happening, ask IT."))
+        elif r.get("error"):
+            staff_alert(tx("Tunnel"), tx(r["error"]))
+        tunnel_poll()
+        return False
+
+    def refresh_sent():
+        # the usage line changes as the plugin sends: its label is set in place, so an open menu is not rebuilt under the pointer
+        # dòng số liệu đổi theo lúc plugin gửi: nhãn được đặt tại chỗ, để menu đang mở không bị dựng lại dưới con trỏ
+        if staff["sent"] is not None:
+            staff["sent"].set_label(last_sent_line())
+        return True
+
+    def staff_update_now(version):
+        if can_update_itself() and not updating["text"]:
+            core.remove(UPDATE_FAILED)
+            start_update(version)
+
+    def staff_check():
+        """Asks the team server with this computer's own key which app it hands out; a newer one installs by itself (the signature is
+        checked in fetch_update and again by the helper), and stays in the menu if that fails. Says nothing when the server cannot be reached.
+        Hỏi máy chủ nhóm bằng khoá riêng của máy này xem nó đang phát app nào; bản mới hơn tự cài (chữ ký được kiểm trong fetch_update và
+        lại một lần bởi chương trình phụ), và nằm lại trong menu nếu cài hỏng. Không báo gì khi không tới được máy chủ."""
+        def work():
+            newer = staff_update_version(core.CFG.get("server", "").rstrip("/"))
+            GLib.idle_add(staff_found, newer)
+        if not updating["text"]:
+            in_background(work)
+        return True
+
+    def staff_found(newer):
+        staff["update"] = newer
+        if newer and not updating["text"] and can_update_itself() and read_text(UPDATE_FAILED) != newer:
+            start_update(newer)
+        else:
+            show_staff()
+        return False
+
+    def staff_alert(title, detail):
+        dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.INFO, buttons=Gtk.ButtonsType.OK, text=title)
+        if detail:
+            dialog.format_secondary_text(detail)
+        dialog.set_title(NAME)
+        dialog.set_keep_above(True)
+        dialog.run()
+        dialog.destroy()
+
     after_update()
+    if STAFF:
+        # only the icon at start: the server is asked nothing but the update check a minute later, then every six hours
+        # lúc mở chỉ có biểu tượng: không hỏi máy chủ gì ngoài lần kiểm bản mới một phút sau, rồi sáu giờ một lần
+        ind.set_icon_full(icon_file("ok"), NAME)
+        ind.set_label("", "99")
+        show_staff()
+        GLib.timeout_add_seconds(60, lambda: staff_check() and False)
+        GLib.timeout_add_seconds(6 * 3600, staff_check)
+        GLib.timeout_add_seconds(60, refresh_sent)
+        tunnel_poll()
+        GLib.timeout_add_seconds(20, tunnel_poll)
+        Gtk.main()
+        return
     show({"state": "off", "count": 0, "people": [], "code": "", "server": core.CFG.get("server", "").rstrip("/")})
     tick()
     Gtk.main()
@@ -882,6 +1211,6 @@ def run_gui():
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--once"]:
-        print(json.dumps(look(), ensure_ascii=False))
+        print(json.dumps(staff_look() if STAFF else look(), ensure_ascii=False))
     else:
         run_gui()

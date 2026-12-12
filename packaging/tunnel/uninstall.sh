@@ -12,8 +12,17 @@ if [ "$(id -u)" != 0 ]; then
   say "Run it with: sudo bash $0 [--purge]" "Hãy chạy bằng: sudo bash $0 [--purge]"
   exit 1
 fi
+# A staff Mac (install-staff.sh wrote the board's address) tells the board first that it leaves, while Tunnel is still up: the request goes
+# through Tunnel, so the board takes out only this computer's place and its key no longer works. A few seconds at most.
+# Máy Mac nhân viên (install-staff.sh đã ghi địa chỉ bảng) báo bảng trước là nó rời đi, khi Tunnel còn chạy: yêu cầu đi qua Tunnel, nên
+# bảng chỉ gỡ chỗ của máy này và khoá của nó hết dùng được. Nhiều nhất vài giây.
+BOARD=$(head -1 "$DIR/board" 2>/dev/null || true)
+if printf '%s' "$BOARD" | grep -Eq '^https?://[A-Za-z0-9.:-]+$'; then
+  curl -fsS -m 8 -X POST -H 'Content-Type: application/json' -d '{}' "$BOARD/ingest/leave" >/dev/null 2>&1 || true
+fi
 launchctl bootout system/com.ai-worker.tunnel 2>/dev/null || true   # the service removes its route and card as it stops
-rm -f /Library/LaunchDaemons/com.ai-worker.tunnel.plist /var/run/ai-worker-tunnel.sock "$DIR/aiw-tunnel" "$DIR/state" "$DIR/uninstall.sh" "$DIR/com.ai-worker.tunnel.plist"
+rm -f /Library/LaunchDaemons/com.ai-worker.tunnel.plist /var/run/ai-worker-tunnel.sock "$DIR/aiw-tunnel" "$DIR/state" "$DIR/uninstall.sh" "$DIR/com.ai-worker.tunnel.plist" \
+  "$DIR/users-may-switch" "$DIR/board"
 pkgutil --forget com.ai-worker.tunnel >/dev/null 2>&1 || true
 if [ "${1:-}" = --purge ]; then
   [ -f "$DIR/tunnel.conf" ] && rm -P "$DIR/tunnel.conf"

@@ -221,10 +221,9 @@ if errorlevel 1 (
 )
 :after_register
 
-:: Company package: check whether this computer can reach the server
-:: Gói công ty: thử xem máy này có tới được máy chủ không
-if exist "%CD%\ASK-NAME" if exist "%CD%\check-network.ps1" call :step network
-if exist "%CD%\ASK-NAME" if exist "%CD%\check-network.ps1" powershell -NoProfile -ExecutionPolicy Bypass -File "%CD%\check-network.ps1"
+:: Company package: check whether this computer can reach the server (with Tunnel: after the Tunnel step, below)
+:: Gói công ty: thử xem máy này có tới được máy chủ không (có Tunnel thì làm sau bước Tunnel, ở dưới)
+if not defined AI_WORKER_TUNNEL_CONFIG call :network
 
 :: Helper AI assistants: Codex (default), Gemma by computer size, Gemini optional
 :: Nhân viên AI phụ: Codex (mặc định), Gemma theo máy, Gemini tuỳ chọn
@@ -236,6 +235,7 @@ if not defined AI_WORKER_SKIP_HELPERS if exist "%CD%\helpers.ps1" powershell -No
 set "AI_WORKER_CLAUDE=%CLAUDE%"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%CD%\after-install.ps1"
 call :viewer
+if defined AI_WORKER_TUNNEL_CONFIG call :network
 if "%AI_WORKER_STEPS%"=="1" echo @@done ok
 if "%AI_WORKER_STEPS%"=="1" exit /b 0
 pause
@@ -263,11 +263,13 @@ goto :after_ask
 :: Các bước cửa sổ liệt kê, theo thứ tự; bước nào rốt cuộc không chạy thì bị bỏ khỏi danh sách khi cài xong
 if not "%AI_WORKER_STEPS%"=="1" exit /b 0
 set "STEPS=copy plugin"
-if exist "%CD%\ASK-NAME" if exist "%CD%\check-network.ps1" set "STEPS=%STEPS% network"
+if not defined AI_WORKER_TUNNEL_CONFIG if exist "%CD%\ASK-NAME" if exist "%CD%\check-network.ps1" set "STEPS=%STEPS% network"
 if not defined AI_WORKER_SKIP_HELPERS set "STEPS=%STEPS% helpers"
 if not "%LEAD%"=="claude" set "STEPS=%STEPS% lead"
 if not "%AI_WORKER_DEVTOOLS%"=="n" set "STEPS=%STEPS% devtools"
 if defined AI_WORKER_VIEWER_CONFIG set "STEPS=%STEPS% viewer"
+if not defined AI_WORKER_VIEWER_CONFIG if defined AI_WORKER_TUNNEL_CONFIG set "STEPS=%STEPS% viewer"
+if defined AI_WORKER_TUNNEL_CONFIG if exist "%CD%\ASK-NAME" if exist "%CD%\check-network.ps1" set "STEPS=%STEPS% network"
 echo @@steps %STEPS%
 exit /b 0
 
@@ -286,14 +288,25 @@ if defined AI_WORKER_HIDDEN exit /b 0
 pause
 exit /b 0
 
+:network
+:: Check whether this computer reaches the team server, in a company package only
+:: Thử xem máy này có tới được máy chủ của nhóm không, chỉ trong gói công ty
+if not exist "%CD%\ASK-NAME" exit /b 0
+if not exist "%CD%\check-network.ps1" exit /b 0
+call :step network
+powershell -NoProfile -ExecutionPolicy Bypass -File "%CD%\check-network.ps1"
+exit /b 0
+
 :viewer
 :: Remote support (AI Worker Viewer), only from a company .msi that carries it (setup.cmd sets these): asks for admin rights once.
 :: A failure or a "No" does not change the result of the plugin setup; the step can be run again from the Start menu.
 :: Hỗ trợ từ xa (AI Worker Viewer), chỉ từ gói .msi công ty có mang nó (setup.cmd đặt các biến này): hỏi quyền quản trị một lần.
 :: Lỗi hay chọn "No" không đổi kết quả cài plugin; bước này chạy lại được từ menu Start.
-if not defined AI_WORKER_VIEWER_CONFIG exit /b 0
+:: Tunnel for a staff computer (setup.cmd sets AI_WORKER_TUNNEL_CONFIG) runs in the same step, under the same prompt.
+:: Tunnel cho máy nhân viên (setup.cmd đặt AI_WORKER_TUNNEL_CONFIG) chạy trong cùng bước, dưới cùng hộp hỏi.
+if not defined AI_WORKER_VIEWER_CONFIG if not defined AI_WORKER_TUNNEL_CONFIG exit /b 0
 call :step viewer
-powershell -NoProfile -ExecutionPolicy Bypass -File "%AI_WORKER_VIEWER_SCRIPT%" -Exe "%AI_WORKER_VIEWER_EXE%" -Config "%AI_WORKER_VIEWER_CONFIG%"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%AI_WORKER_VIEWER_SCRIPT%" -Exe "%AI_WORKER_VIEWER_EXE%" -Config "%AI_WORKER_VIEWER_CONFIG%" -Tunnel "%AI_WORKER_TUNNEL_CONFIG%"
 exit /b 0
 
 :say

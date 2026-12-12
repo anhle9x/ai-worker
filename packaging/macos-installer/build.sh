@@ -36,6 +36,28 @@ done
 [ -d "$SETUP/menubar" ] && ditto "$SETUP/menubar" "$APP/Contents/Resources/setup/menubar"
 [ -d "$SETUP/viewer" ] && ditto "$SETUP/viewer" "$APP/Contents/Resources/setup/viewer"
 cp "$HERE/vi.json" "$APP/Contents/Resources/vi.json"
+# Tunnel for staff Macs: the program (built from packaging/tunnel, for Apple silicon and Intel), its service file and the part that runs
+# with the admin password, plus a file of fixed size the server fills with one computer's lines (board/packages.py plugin_mac_zip).
+# Without Go and without a built program the app has no Tunnel, and no .zip is made for the server.
+# Tunnel cho máy Mac nhân viên: chương trình (dựng từ packaging/tunnel, cho chip Apple lẫn Intel), file dịch vụ của nó và phần chạy bằng
+# mật khẩu quản trị, kèm một file cỡ cố định mà máy chủ điền các dòng của một máy (board/packages.py plugin_mac_zip).
+# Không có Go và chưa có chương trình dựng sẵn thì app không có Tunnel, và không tạo file .zip cho máy chủ.
+# Only a company package (with a board) carries it.
+# Chỉ gói công ty (có bảng) mới mang nó.
+TUNNEL_SRC="$HERE/../tunnel"
+TUNNEL=""
+if grep -q '"webhook"[[:space:]]*:[[:space:]]*"http' "$SETUP/ai-worker/web/company.json" 2>/dev/null; then
+  if command -v go >/dev/null 2>&1; then bash "$TUNNEL_SRC/build.sh" >/dev/null; fi
+fi
+if [ -x "$TUNNEL_SRC/dist/aiw-tunnel" ] && grep -q '"webhook"[[:space:]]*:[[:space:]]*"http' "$SETUP/ai-worker/web/company.json" 2>/dev/null; then
+  TUNNEL="$APP/Contents/Resources/setup/tunnel"
+  mkdir -p "$TUNNEL"
+  cp "$TUNNEL_SRC/dist/aiw-tunnel" "$TUNNEL_SRC/install-staff.sh" "$TUNNEL_SRC/uninstall.sh" "$TUNNEL_SRC/LICENSES.txt" \
+    "$TUNNEL_SRC/pkg/com.ai-worker.tunnel.plist" "$TUNNEL/"
+  # the same text as MAC_TUNNEL_PLACEHOLDER in server/board/packages.py: 1024 bytes
+  # đúng chữ MAC_TUNNEL_PLACEHOLDER trong server/board/packages.py: 1024 byte
+  printf 'AIWORKER-TUNNEL-%01008d' 0 > "$APP/Contents/Resources/setup/tunnel.conf"
+fi
 
 # the app's icon: the same outline G as the menu bar app
 # biểu tượng của app: cùng chữ G viền như app thanh menu
@@ -71,6 +93,13 @@ codesign --verify --strict "$APP"
 echo "Built: $APP"
 
 [ -n "$DMG" ] || exit 0
+# the same app zipped, for the server's "Download for Mac" with Tunnel: copy it to server/menubar/AI-Worker-Plugin-Mac.zip at a release
+# cùng app đó nén zip, cho nút "Tải cho Mac" kèm Tunnel của máy chủ: chép thành server/menubar/AI-Worker-Plugin-Mac.zip khi phát hành
+if [ -n "$TUNNEL" ]; then
+  rm -f "${DMG%.dmg}.zip"
+  ditto -c -k --norsrc --noextattr --keepParent "$APP" "${DMG%.dmg}.zip"
+  echo "Built: ${DMG%.dmg}.zip"
+fi
 # the same app as a disk image: opening it shows only the installer, with the app's logo on the disk
 # cùng app đó dạng ổ đĩa ảo: mở ra chỉ thấy bộ cài, ổ đĩa mang logo của app
 STAGE="$BUILD/dmg"

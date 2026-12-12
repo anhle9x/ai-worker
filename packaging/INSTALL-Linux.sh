@@ -14,7 +14,7 @@ if [ -z "${AI_WORKER_LANG:-}" ]; then
   # Trên máy có màn hình và zenity (Ubuntu có sẵn), các câu hỏi mở thành cửa sổ; không thì hỏi bằng chữ ở đây
   if [ "$(uname -s)" = Linux ] && [ "${AI_WORKER_NO_WINDOW:-}" != 1 ] && [ -t 0 ] && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; } && command -v zenity >/dev/null 2>&1; then
     LANG_Q="Language / Ngôn ngữ" # i18n-allow
-    pick=$(zenity --list --radiolist --title "AI Worker" --text "$LANG_Q" --width 360 --height 220 \
+    pick=$(zenity --list --radiolist --title "AI Worker" --text "$LANG_Q" --width 360 --height 320 \
       --column "" --column "" --column "" --hide-column 2 --print-column 2 --hide-header \
       TRUE 1 English FALSE 2 "Tiếng Việt" 2>/dev/null) || { echo "Cancelled."; exit 1; } # i18n-allow
   else

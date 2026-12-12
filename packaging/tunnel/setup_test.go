@@ -74,3 +74,41 @@ func TestSetupRefuses(t *testing.T) {
 		}
 	}
 }
+
+// usersMaySwitch: only a private file next to the config lets people who are not admins turn Tunnel on and off
+// usersMaySwitch: chỉ một file riêng cạnh cấu hình mới cho người không phải quản trị bật tắt Tunnel
+func TestUsersMaySwitch(t *testing.T) {
+	dir := t.TempDir()
+	conf := filepath.Join(dir, "tunnel.conf")
+	if usersMaySwitch(conf) {
+		t.Fatal("allowed with no file")
+	}
+	marker := filepath.Join(dir, usersMayFile)
+	if err := os.WriteFile(marker, []byte("staff\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if usersMaySwitch(conf) {
+		t.Error("allowed with a file others can read or write")
+	}
+	if err := os.Chmod(marker, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !usersMaySwitch(conf) {
+		t.Error("refused with the private file")
+	}
+	os.Remove(marker)
+	os.Mkdir(marker, 0o700)
+	if usersMaySwitch(conf) {
+		t.Error("allowed with a folder in place of the file")
+	}
+}
+
+// staffMay: a person on a staff computer turns Tunnel on and reads it, never turns it off or sets it up
+// staffMay: người dùng máy nhân viên bật Tunnel và xem nó, không bao giờ tắt hay dựng nó
+func TestStaffMayOnlyTurnItOn(t *testing.T) {
+	for cmd, want := range map[string]bool{"on": true, "status": true, "off": false, "setup": false, "pubkey": false, "": false} {
+		if got := staffMay(cmd); got != want {
+			t.Errorf("staffMay(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+}
