@@ -292,6 +292,27 @@ if [ "$(uname -s)" = Linux ]; then
   printf '[Desktop Entry]\nHidden=true\n' > "$H/.config/autostart/ai-worker-menubar.desktop"
   OUT=$(AI_WORKER_NAME=Someone linux_steps install)
   check "Ubuntu: start at login turned off stays off" 'grep -q "^Hidden=true" "$H/.config/autostart/ai-worker-menubar.desktop" && [[ "$OUT" == *"@@done ok"* ]]'
+  # in a desktop session the icon is started and keeps running, yet the installer's output closes at once: ask-install.sh reads
+  # it to the end, and a launch that held it open left the Terminal installer hanging after its last step (needs the icon's libraries)
+  # trong phiên màn hình biểu tượng được mở và chạy mãi, vậy mà đầu ra của bộ cài đóng ngay: ask-install.sh đọc nó tới hết, và một
+  # cách mở giữ nó lại từng làm bộ cài Terminal treo sau bước cuối (cần thư viện của biểu tượng)
+  if /usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "3.0")
+try:
+    gi.require_version("AyatanaAppIndicator3", "0.1")
+except ValueError:
+    gi.require_version("AppIndicator3", "0.1")' 2>/dev/null; then
+    printf '#!/bin/sh\necho started > "$HOME/icon-started"\nsleep 20\n' > "$SETUP/menubar-linux/ai-worker-menubar"
+    new_home; fake_pkill
+    T0=$(date +%s)
+    OUT=$(AI_WORKER_NAME=Someone DISPLAY=:99 WAYLAND_DISPLAY="" AI_WORKER_MANAGER_MENUBAR="$WORK/none" steps install)
+    T1=$(date +%s)
+    sleep 1
+    check "Ubuntu: the icon starts and the installer's output ends without waiting for it" '[ $((T1 - T0)) -lt 15 ] && [ -f "$H/icon-started" ] && [[ "$OUT" == *"@@done ok"* ]]'
+    pkill -f "$H/.local/share/ai-worker/menubar/ai-worker-menubar" 2>/dev/null || true
+    printf '#!/bin/sh\nexit 0\n' > "$SETUP/menubar-linux/ai-worker-menubar"
+  else
+    echo "skip Ubuntu: the icon's libraries are missing here, so it is not started"
+  fi
   new_home; fake_pkill
   mkdir -p "$H/.config/ai-worker" && echo token > "$H/.config/ai-worker/menubar-session"
   OUT=$(AI_WORKER_NAME=Someone linux_steps install)

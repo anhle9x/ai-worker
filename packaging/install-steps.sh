@@ -510,10 +510,12 @@ except ValueError:
     echo "@@note $(say "The menu bar icon needs the package gir1.2-ayatanaappindicator3-0.1: ask your admin to install it, then log out and in again." "Biểu tượng thanh menu cần gói gir1.2-ayatanaappindicator3-0.1: nhờ quản trị cài gói này, rồi đăng xuất và đăng nhập lại.")" # i18n-allow
     return 0
   fi
-  # started now only in a desktop session; it holds none of the installer's output open
-  # chỉ mở ngay khi đang trong phiên màn hình; nó không giữ đầu ra nào của bộ cài
+  # started now only in a desktop session; it holds none of the installer's output open: the redirections are on the subshell
+  # itself, which becomes the icon (exec), since a subshell left waiting for it kept the pipe to ask-install.sh open forever
+  # chỉ mở ngay khi đang trong phiên màn hình; nó không giữ đầu ra nào của bộ cài: chuyển hướng đặt trên chính subshell, và subshell
+  # trở thành biểu tượng (exec), vì một subshell ngồi chờ nó từng giữ ống tới ask-install.sh mãi không đóng
   if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
-    (cd / && setsid "$dest/ai-worker-menubar" < /dev/null > /dev/null 2>&1 &)
+    (cd / && exec setsid "$dest/ai-worker-menubar") < /dev/null > /dev/null 2>&1 &
   fi
   return 0
 }

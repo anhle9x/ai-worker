@@ -2,6 +2,13 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.78.2 - 2026-12-14
+
+### Fixed
+
+- **The Ubuntu Terminal installer no longer hangs after its last step.** It started the menu bar icon from a subshell that kept the installer's output open while the icon ran, so the window stayed on "MCP Chrome DevTools" and never showed "Done", though everything was installed. The icon now starts with none of that output.
+- **`packaging/check-staff-installers.sh` checks the Tunnel version of the Ubuntu staff installer too.** The board builds that installer from `server/menubar/ai-worker-tunnel_amd64.deb` and `_arm64.deb`, which are not rebuilt with the rest: in 0.78.1 they were still Tunnel 0.5.0, so Ubuntu staff computers missed the Tunnel 0.5.1 fix until `python3 packaging/tunnel/build-deb.py` was run and the two files copied to the server. The check now fails when their version differs from `packaging/tunnel/VERSION`.
+
 ## 0.78.1 - 2026-12-14
 
 ### Fixed

@@ -65,6 +65,28 @@ PYEOF
 (cd "$T/deb" && tar -xf control.tar.* ./postinst 2>/dev/null || tar -xf control.tar.* postinst) 2>/dev/null
 grep -q 'viewer/install-linux.sh --role-only' "$T/deb/postinst" 2>/dev/null && ok "Ubuntu: postinst writes the Viewer role file" || bad "Ubuntu: postinst writes the Viewer role file"
 
+# the Ubuntu Tunnel packages the board puts into the .deb are this Tunnel version: build-deb.py is run again whenever VERSION changes
+# các gói Tunnel cho Ubuntu mà bảng ghép vào .deb đúng số bản Tunnel này: mỗi lần VERSION đổi phải chạy lại build-deb.py
+for arch in amd64 arm64; do
+  have=$(python3 - "$HERE/../server/menubar/ai-worker-tunnel_$arch.deb" <<'PYEOF' 2>/dev/null
+import io, sys, tarfile
+data = open(sys.argv[1], "rb").read()
+pos = 8
+while pos + 60 <= len(data):
+    name, size = data[pos:pos + 16].decode().strip().rstrip("/"), int(data[pos + 48:pos + 58])
+    if name.startswith("control.tar"):
+        with tarfile.open(fileobj=io.BytesIO(data[pos + 60:pos + 60 + size])) as t:
+            for m in t.getmembers():
+                if m.name.lstrip("./") == "control":
+                    for line in t.extractfile(m).read().decode().splitlines():
+                        if line.startswith("Version:"):
+                            print(line.split(":", 1)[1].strip())
+    pos += 60 + size + size % 2
+PYEOF
+)
+  [ "$have" = "$TUNNEL_VERSION" ] && ok "Ubuntu ($arch): Tunnel $TUNNEL_VERSION" || bad "Ubuntu ($arch): Tunnel $TUNNEL_VERSION, found ${have:-none} (python3 packaging/tunnel/build-deb.py)"
+done
+
 # the Viewer update key compiled into each Tunnel the staff installers carry (packaging/tunnel/viewer-signers.sh): without it the computers
 # never take a newer Viewer. The Ubuntu Tunnel comes from the ai-worker-tunnel packages the board puts into the .deb
 # khoá cập nhật Viewer biên dịch vào mỗi Tunnel mà bộ cài nhân viên mang (packaging/tunnel/viewer-signers.sh): thiếu nó thì máy không
