@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unsafe"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 )
@@ -40,6 +42,26 @@ func viewerInstalled() bool {
 
 func system32(name string) string {
 	return filepath.Join(os.Getenv("SystemRoot"), "System32", name)
+}
+
+// viewerVersion: the product version in the installed program's version resource, "" when it cannot be read
+// viewerVersion: phiên bản sản phẩm trong phần thông tin phiên bản của chương trình đã cài, "" khi không đọc được
+func viewerVersion() string {
+	exe := filepath.Join(viewerDir(), "AIWorkerViewer.exe")
+	size, err := windows.GetFileVersionInfoSize(exe, nil)
+	if err != nil || size == 0 || size > 1<<20 {
+		return ""
+	}
+	buf := make([]byte, size)
+	if err := windows.GetFileVersionInfo(exe, 0, size, unsafe.Pointer(&buf[0])); err != nil {
+		return ""
+	}
+	var info *windows.VS_FIXEDFILEINFO
+	var n uint32
+	if err := windows.VerQueryValue(unsafe.Pointer(&buf[0]), `\`, unsafe.Pointer(&info), &n); err != nil || info == nil || n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d.%d.%d", info.ProductVersionMS>>16, info.ProductVersionMS&0xffff, info.ProductVersionLS>>16)
 }
 
 // viewerSessionActive: someone is connected while the Viewer's connection window runs (AIWorkerViewer.exe --cm). The command lines are

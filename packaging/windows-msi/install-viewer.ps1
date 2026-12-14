@@ -60,37 +60,58 @@ if ($Elevated) {
     # install, or put a newer Viewer over an older one; the same or an older setup program leaves the installed one alone
     # cài, hoặc đè bản Viewer mới lên bản cũ; chương trình cài cùng bản hay cũ hơn thì để nguyên bản đang có
     if (-not (Test-Path $installed) -or (Version-Of $Exe) -gt (Version-Of $installed)) {
+      # the Viewer already there, to tell when the setup has put the new one in its place
+      # bản Viewer đang có, để biết lúc chương trình cài đã đặt bản mới vào chỗ của nó
+      $before = Get-Item $installed -ErrorAction SilentlyContinue
       # what the setup program prints is kept, so a failure says why
       # giữ lại những gì chương trình cài in ra, để khi hỏng biết vì sao
       $p = Start-Process -FilePath $Exe -ArgumentList '--silent-install' -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Config.setup-out" -RedirectStandardError "$Config.setup-err"
       $p.WaitForExit(120000) | Out-Null
-      # the setup program hands over to the Viewer it unpacked: wait for the installed file and its service
-      # chương trình cài giao việc cho bản Viewer nó giải nén: chờ file đã cài và dịch vụ của nó
-      $until = (Get-Date).AddSeconds(60)
-      while ((Get-Date) -lt $until -and -not ((Test-Path $installed) -and (Get-Service -Name 'AIWorkerViewer' -ErrorAction SilentlyContinue))) { Start-Sleep -Seconds 2 }
+      # the setup program hands over to the Viewer it unpacked: wait for the installed file and its service. Over an older Viewer the
+      # old file is there from the start, so wait until it is replaced: that copy clears the folder, the role file with it
+      # chương trình cài giao việc cho bản Viewer nó giải nén: chờ file đã cài và dịch vụ của nó. Khi đè lên bản cũ thì file cũ có sẵn
+      # từ đầu, nên chờ tới khi nó được thay: lần chép đó dọn sạch thư mục, cả file vai trò
+      $until = (Get-Date).AddSeconds(120)
+      while ((Get-Date) -lt $until) {
+        $now = Get-Item $installed -ErrorAction SilentlyContinue
+        $replaced = $now -and (-not $before -or $now.LastWriteTimeUtc -ne $before.LastWriteTimeUtc -or $now.Length -ne $before.Length)
+        if ($replaced -and (Get-Service -Name 'AIWorkerViewer' -ErrorAction SilentlyContinue)) { break }
+        Start-Sleep -Seconds 2
+      }
+      # the copy may still be going on for a few seconds after the program file
+      # việc chép có thể còn chạy vài giây sau file chương trình
+      Start-Sleep -Seconds 5
       if (-not (Test-Path $installed)) {
         $said = (@("$Config.setup-out", "$Config.setup-err") | Where-Object { Test-Path $_ } | ForEach-Object { [IO.File]::ReadAllText($_) }) -join ' '
         throw ("the Viewer did not install (setup program " + $(if ($p.HasExited) { "ended with code $($p.ExitCode)" } else { 'still running' }) + ") $said").Trim()
       }
     }
     $json = $settings | ConvertTo-Json -Compress
-    [IO.File]::WriteAllText($roleFile, $json, (New-Object Text.UTF8Encoding $false))
-    # the service reads the file when it starts
-    # dịch vụ đọc file này lúc khởi động
-    # right after the install the Viewer's own setup may still be changing its service, which then cannot be opened for a while: try again
-    # ngay sau khi cài, chương trình cài của Viewer có thể còn đang sửa dịch vụ, nên một lúc chưa mở được: thử lại
-    $tries = 0
-    while ($true) {
-      try {
-        if (Get-Service -Name 'AIWorkerViewer' -ErrorAction SilentlyContinue) { Restart-Service -Name 'AIWorkerViewer' -Force -ErrorAction Stop }
-        break
-      } catch {
-        $tries++
-        if ($tries -ge 15) { throw }
-        Start-Sleep -Seconds 2
+    # Without the role file the Viewer does not know the team's server (it shows offline on /admin) and Tunnel refuses its updates.
+    # Write it, restart the service so it reads the file, then look again a little later: a setup still running in the background
+    # may have cleared the folder meanwhile. Up to three rounds.
+    # Thiếu file vai trò thì Viewer không biết máy chủ của nhóm (trang Quản trị thấy offline) và Tunnel từ chối các bản cập nhật của nó.
+    # Ghi file, khởi động lại dịch vụ để nó đọc file, rồi xem lại sau một lúc: chương trình cài còn chạy ngầm có thể đã dọn thư mục trong lúc đó.
+    # Tối đa ba vòng.
+    for ($round = 1; $round -le 3; $round++) {
+      [IO.File]::WriteAllText($roleFile, $json, (New-Object Text.UTF8Encoding $false))
+      # right after the install the Viewer's own setup may still be changing its service, which then cannot be opened for a while: try again
+      # ngay sau khi cài, chương trình cài của Viewer có thể còn đang sửa dịch vụ, nên một lúc chưa mở được: thử lại
+      $tries = 0
+      while ($true) {
+        try {
+          if (Get-Service -Name 'AIWorkerViewer' -ErrorAction SilentlyContinue) { Restart-Service -Name 'AIWorkerViewer' -Force -ErrorAction Stop }
+          break
+        } catch {
+          $tries++
+          if ($tries -ge 15) { throw }
+          Start-Sleep -Seconds 2
+        }
       }
+      Start-Sleep -Seconds 10
+      if ((Test-Path $roleFile) -and [IO.File]::ReadAllText($roleFile) -eq $json) { exit 0 }
     }
-    exit 0
+    throw 'the Viewer role file did not stay in place after the install'
   } catch {
     [IO.File]::WriteAllText($errorFile, [string]$_.Exception.Message, (New-Object Text.UTF8Encoding $false))
     exit 1

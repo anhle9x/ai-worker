@@ -269,3 +269,69 @@ func TestViewerUpdateRound(t *testing.T) {
 		t.Fatalf("the board was not told: %+v", b.told)
 	}
 }
+
+// A computer just installed has the Viewer its installer brought: the first round takes the board's same version as installed
+// instead of installing it again, and a different version is installed as before.
+// Máy vừa cài có sẵn Viewer bộ cài mang theo: vòng đầu coi cùng phiên bản trên bảng là đã cài thay vì cài lại, còn phiên bản khác thì
+// vẫn cài như trước.
+func TestViewerFirstRoundSameVersion(t *testing.T) {
+	priv, pub := newKey(t)
+	target := "windows-amd64"
+	pkg := []byte("the viewer package")
+	b := &fakeBoard{pkg: pkg}
+	srv := b.server(t, target)
+	defer srv.Close()
+	adminOnly = func(string, os.FileInfo) error { return nil }
+	defer func() { adminOnly = checkAdminOnly }()
+	installs := 0
+	have := "1.5.5"
+	newUpdater := func(dir string) *viewerUpdater {
+		return &viewerUpdater{dir: dir, board: srv.URL, target: target, keys: []ssh.PublicKey{pub}, client: srv.Client(),
+			installed: func() bool { return true }, version: func() string { return have },
+			sessionActive: func() bool { return false }, install: func(string) error { installs++; return nil }}
+	}
+	b.manifest = manifestFor(target, 20, pkg)
+	b.signature = signSSH(t, priv, viewerNamespace, []byte(b.manifest))
+
+	// the same version, with a failure left from before: taken as installed, nothing downloaded, the failure forgotten
+	// cùng phiên bản, còn dấu hỏng từ trước: coi là đã cài, không tải gì, dấu hỏng bị bỏ
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "viewer-failed"), []byte("20\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	u := newUpdater(dir)
+	if st := u.check(); st.Result != "current" || st.Serial != 20 || st.Version != "1.5.5-1" || installs != 0 || b.downloads != 0 {
+		t.Fatalf("the same Viewer installed again: %+v", st)
+	}
+	if readSerial(filepath.Join(dir, "viewer-serial")) != 20 {
+		t.Error("the serial was not kept")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "viewer-failed")); !os.IsNotExist(err) {
+		t.Error("the old failure was kept")
+	}
+	// a computer that has a serial goes by serials only: a newer one is installed even with the same version number
+	// máy đã có số thứ tự chỉ xét số thứ tự: số mới hơn vẫn được cài dù cùng số phiên bản
+	b.manifest = manifestFor(target, 21, pkg)
+	b.signature = signSSH(t, priv, viewerNamespace, []byte(b.manifest))
+	if st := u.check(); st.Result != "installed" || installs != 1 {
+		t.Fatalf("a newer serial not installed: %+v", st)
+	}
+
+	// another version, or one that cannot be read: installed as before
+	// phiên bản khác, hay không đọc được: cài như trước
+	for _, v := range []string{"1.5.3", ""} {
+		have = v
+		before := installs
+		if st := newUpdater(t.TempDir()).check(); st.Result != "installed" || installs != before+1 {
+			t.Fatalf("version %q: %+v", v, st)
+		}
+	}
+}
+
+func TestVersionNumber(t *testing.T) {
+	for in, want := range map[string]string{"1.5.5-1": "1.5.5", "1.5.5.0": "1.5.5", "v1.5.3": "1.5.3", " 1.5.5\n": "1.5.5", "": "", "abc": ""} {
+		if got := versionNumber(in); got != want {
+			t.Errorf("versionNumber(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

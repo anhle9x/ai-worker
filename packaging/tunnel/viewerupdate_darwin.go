@@ -29,6 +29,16 @@ func viewerInstalled() bool {
 	return err == nil && st.Mode().IsRegular()
 }
 
+// viewerVersion: CFBundleShortVersionString of the installed app, "" when it cannot be read
+// viewerVersion: CFBundleShortVersionString của app đã cài, "" khi không đọc được
+func viewerVersion() string {
+	out, err := exec.Command("/usr/bin/defaults", "read", viewerApp+"/Contents/Info", "CFBundleShortVersionString").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
 // viewerSessionActive: someone is connected while the Viewer's connection window runs (AIWorkerViewer --cm)
 // viewerSessionActive: có người đang kết nối khi cửa sổ kết nối của Viewer đang chạy (AIWorkerViewer --cm)
 func viewerSessionActive() bool {

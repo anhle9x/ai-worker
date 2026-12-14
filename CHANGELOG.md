@@ -2,6 +2,13 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.78.1 - 2026-12-14
+
+### Fixed
+
+- **A Windows staff computer that already had an older AI Worker Viewer keeps its Viewer settings after an install.** The Viewer's own setup kept copying in the background and cleared the folder after the installer had written the settings file, so the Viewer showed offline on the Admin page and Tunnel refused its updates ("this computer's Viewer is not a staff one"). The installer now waits until the new Viewer is in place, and checks the file is still there after restarting the Viewer, writing it again if needed. A computer already hit is mended by Start menu > Finish AI Worker setup.
+- **A computer just installed no longer reinstalls the same AI Worker Viewer in its first half hour.** Tunnel had no record of the Viewer the installer brought, so its first check took the board's same Viewer for an update and installed it again: a few minutes in which the Admin page showed the computer offline. Tunnel 0.5.1 now takes the same version as installed on that first check, and installs only a different one.
+
 ## 0.78.0 - 2026-12-14
 
 ### Added

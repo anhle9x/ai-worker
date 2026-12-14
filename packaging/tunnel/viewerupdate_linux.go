@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -30,6 +31,18 @@ func viewerInstalled() bool {
 		}
 	}
 	return false
+}
+
+// viewerVersion: the installed package's version as dpkg knows it, "" when it is not installed through dpkg
+// viewerVersion: phiên bản gói đã cài theo dpkg, "" khi nó không được cài qua dpkg
+func viewerVersion() string {
+	cmd := exec.Command("/usr/bin/dpkg-query", "-W", "-f=${Version}", "ai-worker-viewer")
+	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C"}
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // viewerSessionActive: someone is connected while the Viewer's connection window runs (aiworkerviewer --cm)

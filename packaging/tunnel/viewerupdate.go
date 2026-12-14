@@ -204,7 +204,10 @@ type viewerUpdater struct {
 	client *http.Client
 	// the steps that differ by system (viewerupdate_<os>.go), replaced in tests
 	// các bước khác nhau theo hệ (viewerupdate_<os>.go), thay được trong bài kiểm
-	installed     func() bool
+	installed func() bool
+	// the installed Viewer's own version ("1.5.5"), "" when it cannot be read
+	// phiên bản của chính Viewer đang cài ("1.5.5"), "" khi không đọc được
+	version       func() string
 	sessionActive func() bool
 	install       func(path string) error
 }
@@ -223,6 +226,16 @@ func readBoard(dir string) string {
 		return ""
 	}
 	return u
+}
+
+var reVersionNumber = regexp.MustCompile(`^[0-9]{1,4}(\.[0-9]{1,4}){1,2}`)
+
+// versionNumber is the dotted number a version starts with, three parts at most ("1.5.5" of "1.5.5-1", "v1.5.5" or Windows' "1.5.5.0"),
+// "" when there is none
+// versionNumber là dãy số có dấu chấm mà một phiên bản bắt đầu bằng, tối đa ba phần ("1.5.5" của "1.5.5-1", "v1.5.5" hay "1.5.5.0" của
+// Windows), "" khi không có
+func versionNumber(v string) string {
+	return reVersionNumber.FindString(strings.TrimPrefix(strings.TrimSpace(v), "v"))
 }
 
 func readSerial(path string) int64 {
@@ -247,7 +260,7 @@ func newViewerUpdater(confPath string) (*viewerUpdater, error) {
 	}
 	return &viewerUpdater{dir: dir, board: board, target: target, keys: keys,
 		client:    &http.Client{Timeout: 10 * time.Minute},
-		installed: viewerInstalled, sessionActive: viewerSessionActive, install: installViewer}, nil
+		installed: viewerInstalled, version: viewerVersion, sessionActive: viewerSessionActive, install: installViewer}, nil
 }
 
 // errNoUpdate: the board has no Viewer update for this system (404), which is not a failure
@@ -309,6 +322,22 @@ func (u *viewerUpdater) check() viewerState {
 	if m.Serial <= st.Serial {
 		st.Result = "current"
 		return st
+	}
+	// A computer just installed has no serial yet, though its installer brought the Viewer the board hands out: taking that one as
+	// installed spares the computer reinstalling the same Viewer, a few minutes in which nobody can help on it. Only the version
+	// number is compared ("1.5.5" of "1.5.5-1"), so a rebuild of the same version is taken at the next serial.
+	// Máy vừa cài chưa có số thứ tự, dù bộ cài đã mang đúng Viewer bảng đang phát: coi bản đó là đã cài giúp máy khỏi cài lại cùng
+	// một Viewer, vài phút không ai hỗ trợ được trên máy. Chỉ so số phiên bản ("1.5.5" của "1.5.5-1"), nên một bản dựng lại của
+	// cùng phiên bản được nhận ở số thứ tự sau.
+	if st.Serial == 0 && u.version != nil {
+		if have := versionNumber(u.version()); have != "" && have == versionNumber(m.Version) {
+			if err := os.WriteFile(serialFile, []byte(strconv.FormatInt(m.Serial, 10)+"\n"), 0o600); err != nil {
+				st.Result, st.Detail = "error", err.Error()
+				return st
+			}
+			_ = os.Remove(failedFile)
+			return viewerState{Version: m.Version, Serial: m.Serial, Result: "current"}
+		}
 	}
 	if readSerial(failedFile) == m.Serial {
 		st.Result, st.Detail, st.Version = "failed", "this update failed here before", m.Version
