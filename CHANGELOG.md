@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.78.0 - 2026-12-14
+
+### Added
+
+- **`ce-noslop` knows the tells of Vietnamese review and grading text (V39–V41).** Praise that names nothing from the work ("full of potential", "very impressive"), the same Strengths / To improve / Advice frame at the same length for every entry, and advice that fits any project ("keep developing the product"), each with its fix. V25 now also covers glossing a word the reader already uses, such as "PR (pull request)" for developers.
+
 ## 0.77.1 - 2026-12-14
 
 ### Fixed
