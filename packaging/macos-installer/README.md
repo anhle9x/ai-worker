@@ -33,7 +33,7 @@ bash packaging/macos-installer/build.sh <setup-folder> <out-folder> [file.dmg]
 |---|---|
 | `main.swift` | the window (SwiftUI), for macOS 13 or newer, Apple chip and Intel |
 | `../install-steps.sh` (in `packaging/`) | the steps, without questions: `probe`, `desktop`, `cursor`, `codex`, `claude-code`, `install`; talks to the window through `@@` lines; the Terminal installers share it |
-| `vi.json` | the Vietnamese text of the window, keyed by the English text |
+| `vi.json` | the Vietnamese text of the window, keyed by the English text; the Ubuntu window uses the same file ([../linux-installer/README.md](../linux-installer/README.md)) |
 | `build.sh` | compiles, puts the plugin inside the app, signs, makes the `.dmg` |
 
 The plugin, `company.json` and `ASK-NAME` go **inside** the app (`Contents/Resources/setup/`) before it is signed. A downloaded app that is not signed with an Apple Developer ID runs from a random read-only folder (App Translocation), so it cannot use a `setup/` folder next to it.

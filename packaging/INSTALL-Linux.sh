@@ -1,11 +1,31 @@
 #!/bin/bash
-# Install AI Worker on Ubuntu/Linux in a Terminal. Run: bash INSTALL-Linux.sh. The .deb package runs this file from its menu entry "Finish AI Worker setup".
-# Cài AI Worker trên Ubuntu/Linux trong Terminal. Chạy: bash INSTALL-Linux.sh. Gói .deb chạy file này từ mục menu "Finish AI Worker setup".
+# Install AI Worker on Ubuntu/Linux. Run: bash INSTALL-Linux.sh. The .deb package runs it from its menu entry "Finish AI Worker setup" with --window.
+# Cài AI Worker trên Ubuntu/Linux. Chạy: bash INSTALL-Linux.sh. Gói .deb chạy file này từ mục menu "Finish AI Worker setup" kèm --window.
+# On a desktop with GTK 3 for Python (Ubuntu has it) it opens the setup window, like the Mac and Windows installers; else it asks in the
+# Terminal. --window comes from the menu entry, which has no Terminal: without GTK it opens one, so the questions can still be answered.
+# Trên máy có màn hình và GTK 3 cho Python (Ubuntu có sẵn) nó mở cửa sổ cài, như bộ cài Mac và Windows; không thì hỏi trong Terminal.
+# --window do mục menu truyền vào, lúc đó không có Terminal: thiếu GTK thì nó tự mở một Terminal, để vẫn trả lời được các câu hỏi.
 cd "$(dirname "$0")" || exit 1
+SELF="$(pwd)/$(basename "$0")"
+WINDOW=""
+[ "${1:-}" = --window ] && WINDOW=1
 # The helper files and the plugin sit in setup/, so only the installers show at the top of the zip
 # File phụ và plugin nằm trong setup/, để ngoài cùng của zip chỉ còn các file cài
 [ -d setup ] && cd setup
 [ -f ./lang.sh ] && [ -f ./ask-install.sh ] || { echo "Files are missing in the setup folder: unzip the whole zip file and run again. / Thiếu file trong thư mục setup: giải nén cả file zip rồi chạy lại."; exit 1; } # i18n-allow
+# The window: not with AI_WORKER_NO_WINDOW=1, not without a screen, and not when answers come through a pipe (tests), as on Windows
+# Cửa sổ: không khi có AI_WORKER_NO_WINDOW=1, không khi không có màn hình, và không khi câu trả lời đi qua ống (bài kiểm), như trên Windows
+if [ "${AI_WORKER_NO_WINDOW:-}" != 1 ] && { [ -n "$WINDOW" ] || [ -t 0 ]; } && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; } &&
+  [ -f ./setup-window.py ] && /usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "3.0"); from gi.repository import Gtk' 2>/dev/null; then
+  exec /usr/bin/python3 ./setup-window.py
+fi
+# From the menu with no GTK: the same questions in a Terminal window
+# Mở từ menu mà thiếu GTK: cùng các câu hỏi trong một cửa sổ Terminal
+if [ -n "$WINDOW" ] && [ ! -t 0 ]; then
+  if command -v gnome-terminal >/dev/null 2>&1; then exec gnome-terminal -- bash "$SELF"; fi
+  if command -v x-terminal-emulator >/dev/null 2>&1; then exec x-terminal-emulator -e bash "$SELF"; fi
+  exit 1
+fi
 # Language: AI_WORKER_LANG (en or vi) wins; else the first question, English by default (also when nobody answers)
 # Ngôn ngữ: AI_WORKER_LANG (en hoặc vi) thắng; không có thì hỏi ở câu đầu tiên, mặc định tiếng Anh (cả khi không ai trả lời)
 if [ -z "${AI_WORKER_LANG:-}" ]; then

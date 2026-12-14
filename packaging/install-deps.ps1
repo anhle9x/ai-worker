@@ -49,6 +49,10 @@ if (-not $hasPy) {
 }
 $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe")
 if (-not ($chrome | Where-Object { Test-Path $_ })) {
+  # Only checked, never installed (it needs an admin password); @@chrome lets the installer window show it on the Done page with a
+  # download button, as install-deps.sh does
+  # Chỉ kiểm, không cài (cần mật khẩu quản trị); @@chrome để cửa sổ cài hiện nó ở trang Hoàn tất kèm nút tải, như install-deps.sh
+  if ($env:AI_WORKER_STEPS -eq '1') { Write-Host '@@chrome' }
   $missing += (
     Say-Text -AsString 'Google Chrome (for the web testing skill): download it from https://www.google.com/chrome' 'Google Chrome (cho skill kiểm thử web): tải tại https://www.google.com/chrome')
 }

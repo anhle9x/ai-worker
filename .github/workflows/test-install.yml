@@ -146,6 +146,8 @@ jobs:
         run: bash tests/menubar/test-menubar.sh
       - name: Test the steps behind the Mac installer app
         run: bash tests/macos-installer/test-install-steps.sh
+      - name: Test the Ubuntu setup window
+        run: python3 tests/linux-installer/test_setup_window.py
       - name: Test the Ubuntu menu bar package
         run: BADGE_OUT="$RUNNER_TEMP/badge.png" bash tests/menubar/test-deb.sh
         timeout-minutes: 15

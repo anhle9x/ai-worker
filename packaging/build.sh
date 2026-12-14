@@ -65,6 +65,10 @@ cp "$ROOT/packaging/ask-name.ps1" "$ROOT/packaging/install-window.ps1" \
 # The coding tools (Node.js and two MCP servers for the AI Lead): the last step of every install, unless company.json says "devTools": false
 # Công cụ lập trình (Node.js và hai máy chủ MCP cho AI Lead): bước cuối của mọi lần cài, trừ khi company.json ghi "devTools": false
 cp "$ROOT/packaging/install-deps.sh" "$ROOT/packaging/install-deps.ps1" "$SETUP/"
+# The setup window on Ubuntu (Python 3 + GTK 3), with the Mac app's Vietnamese text, so both windows say the same words
+# Cửa sổ cài trên Ubuntu (Python 3 + GTK 3), kèm chữ tiếng Việt của app Mac, để hai cửa sổ nói cùng một lời
+cp "$ROOT/packaging/linux-installer/setup-window.py" "$SETUP/"
+cp "$ROOT/packaging/macos-installer/vi.json" "$SETUP/setup-window.vi.json"
 # The installer window's own icon on Windows
 # Biểu tượng của cửa sổ cài trên Windows
 cp "$ROOT/server/menubar/windows-app/app.ico" "$SETUP/ai-worker.ico"

@@ -2,14 +2,14 @@
 # Builds the Ubuntu installer of the AI Worker plugin, one .deb, from the setup/ folder packaging/build.sh makes, with the standard library
 # only. Usage: python3 build-plugin-deb.py <setup folder> <INSTALL-Linux.sh> <out.deb> [<Ubuntu Viewer folder>]
 # The package puts the installer in /opt/ai-worker (apt installs it for the whole computer, with the computer's password) and adds the
-# menu entry "Finish AI Worker setup". That entry runs INSTALL-Linux.sh in a Terminal as the person signed in, because the plugin goes
-# into their own home folder, like "Finish AI Worker setup" of the Windows .msi. apt remove takes the installer away; the plugin in the
-# home folder stays, as it does on Windows.
+# menu entry "Finish AI Worker setup". That entry opens the setup window (INSTALL-Linux.sh --window, setup/setup-window.py, GTK 3) as the
+# person signed in, because the plugin goes into their own home folder, like "Finish AI Worker setup" of the Windows .msi. apt remove takes
+# the installer away; the plugin in the home folder stays, as it does on Windows.
 # Dựng bộ cài Ubuntu của plugin AI Worker, một file .deb, từ thư mục setup/ mà packaging/build.sh tạo, chỉ bằng thư viện chuẩn.
 # Cách dùng: python3 build-plugin-deb.py <thư mục setup> <INSTALL-Linux.sh> <file.deb> [<thư mục Viewer Ubuntu>]
-# Gói đặt bộ cài vào /opt/ai-worker (apt cài cho cả máy, bằng mật khẩu máy) và thêm mục menu "Finish AI Worker setup". Mục đó chạy
-# INSTALL-Linux.sh trong Terminal bằng tài khoản đang đăng nhập, vì plugin nằm trong thư mục nhà của người đó, giống "Finish AI Worker
-# setup" của gói .msi trên Windows. apt remove gỡ bộ cài; plugin trong thư mục nhà vẫn ở lại, như trên Windows.
+# Gói đặt bộ cài vào /opt/ai-worker (apt cài cho cả máy, bằng mật khẩu máy) và thêm mục menu "Finish AI Worker setup". Mục đó mở cửa sổ
+# cài (INSTALL-Linux.sh --window, setup/setup-window.py, GTK 3) bằng tài khoản đang đăng nhập, vì plugin nằm trong thư mục nhà của người
+# đó, giống "Finish AI Worker setup" của gói .msi trên Windows. apt remove gỡ bộ cài; plugin trong thư mục nhà vẫn ở lại, như trên Windows.
 import hashlib
 import io
 import json
@@ -34,16 +34,23 @@ Name=Finish AI Worker setup
 Name[vi]=%s
 Comment=Choose your AI Lead and helpers, then install AI Worker for your account
 Comment[vi]=%s
-Exec=bash /%s/INSTALL-Linux.sh
+Exec=bash /%s/INSTALL-Linux.sh --window
 Icon=/%s/icon.png
-Terminal=true
+Terminal=false
+StartupWMClass=ai-worker-setup
 Categories=Development;Utility;
 """ % (VI_NAME, VI_COMMENT, OPT, OPT)
 
 # apt runs this as root. Installed from a Terminal with sudo, it opens the finish window for the person who typed it, as that person;
-# installed from App Center there is no such person to find, and the menu entry is there instead.
+# installed from App Center there is no such person to find, and the menu entry is there instead. sudo drops WAYLAND_DISPLAY: it is
+# found again from the person's own runtime folder, so the GTK window opens on Wayland, where X11 would also need the Xwayland key.
+# The window stays in the person's login session (runuser opens no new one), so pkexec finds the session's password agent.
+# setsid -f takes it out of apt's process group: when apt finishes it ends that group, and a window started with a plain & closed with it.
 # apt chạy file này bằng root. Cài từ Terminal bằng sudo thì nó mở cửa sổ hoàn tất cho đúng người đã gõ lệnh, bằng tài khoản của họ;
-# cài từ App Center thì không tìm ra người đó, và mục menu nằm sẵn ở đó.
+# cài từ App Center thì không tìm ra người đó, và mục menu nằm sẵn ở đó. sudo bỏ WAYLAND_DISPLAY: biến này được tìm lại từ thư mục chạy
+# của chính người đó, để cửa sổ GTK mở được trên Wayland, nơi X11 còn cần thêm khoá của Xwayland.
+# Cửa sổ vẫn ở trong phiên đăng nhập của người đó (runuser không mở phiên mới), nên pkexec tìm được trình hỏi mật khẩu của phiên.
+# setsid -f tách nó khỏi nhóm tiến trình của apt: apt xong thì kết thúc nhóm đó, và cửa sổ mở bằng & thường đã bị đóng theo.
 POSTINST = """#!/bin/sh
 set -e
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q /usr/share/applications || true
@@ -52,8 +59,10 @@ command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q
 if [ "$1" = configure ] && [ -f /%s/setup/viewer/install-linux.sh ]; then bash /%s/setup/viewer/install-linux.sh --role-only || true; fi
 if [ "$1" = configure ] && [ -n "${SUDO_UID:-}" ] && [ "$SUDO_UID" != 0 ] && [ -S "/run/user/$SUDO_UID/bus" ]; then
   user=$(getent passwd "$SUDO_UID" | cut -d: -f1)
-  [ -n "$user" ] && runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$SUDO_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$SUDO_UID/bus" \\
-    DISPLAY="${DISPLAY:-:0}" gio launch /usr/share/applications/ai-worker-setup.desktop >/dev/null 2>&1 &
+  wl=""
+  for s in /run/user/$SUDO_UID/wayland-*; do if [ -S "$s" ]; then wl=$(basename "$s"); break; fi; done
+  [ -n "$user" ] && setsid -f runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$SUDO_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$SUDO_UID/bus" \\
+    DISPLAY="${DISPLAY:-:0}" ${wl:+WAYLAND_DISPLAY="$wl"} gio launch /usr/share/applications/ai-worker-setup.desktop </dev/null >/dev/null 2>&1 || true
 fi
 exit 0
 """ % (OPT, OPT)
@@ -141,7 +150,7 @@ def build(setup: str, installer: str, out_path: str, icon: str = "", viewer: str
         recommends += (", python3-gi, gir1.2-gtk-3.0, gir1.2-ayatanaappindicator3-0.1 | gir1.2-appindicator3-0.1, openssh-client,"
                        " libnotify-bin, wl-clipboard | xclip")
     control = ("Package: %s\nVersion: %s\nArchitecture: all\nMaintainer: AI Worker <noreply@localhost>\nSection: devel\nPriority: optional\n"
-               "Depends: bash, curl, perl, xdg-utils\nRecommends: %s\nInstalled-Size: %d\nDescription: AI Worker installer\n"
+               "Depends: bash, curl, perl, xdg-utils, python3, python3-gi, gir1.2-gtk-3.0\nRecommends: %s\nInstalled-Size: %d\nDescription: AI Worker installer\n"
                " Installs AI Worker for Claude Code, Codex or Cursor in the home folder of the person signed in:\n"
                " open \"Finish AI Worker setup\" from the app menu after installing this package.\n"
                ) % (NAME, version, recommends, max(1, sum(len(d) for _, d, _ in files) // 1024))

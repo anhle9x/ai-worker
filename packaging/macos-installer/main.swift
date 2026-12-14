@@ -160,6 +160,12 @@ final class Installer: ObservableObject {
   @Published var devTools = true
   @Published var skipHelpers = false
   @Published var wantsLocate = false
+  /// The computer cannot run Gemma (probe line gemma=weak: RAM, graphics or free disk, as helpers.sh decides)
+  /// Máy không chạy nổi Gemma (dòng gemma=weak của bước dò: RAM, card đồ hoạ hay ổ trống, như helpers.sh quyết định)
+  @Published var gemmaWeak = false
+  /// Google Chrome is not on the computer (the @@chrome line of install-deps.sh)
+  /// Máy chưa có Google Chrome (dòng @@chrome của install-deps.sh)
+  @Published var chromeMissing = false
   // the answers
   // các câu trả lời
   @Published var lead: Lead = .claude
@@ -281,6 +287,8 @@ final class Installer: ObservableObject {
       self.devTools = found["devtools"] != "0"
       self.skipHelpers = found["skiphelpers"] == "1"
       self.wantsLocate = found["locate"] == "1"
+      self.gemmaWeak = found["gemma"] == "weak"
+      if self.gemmaWeak { self.help["gemma"] = false }
       if first {
         // the full name of the computer's account, never the computer's name; the person can change it
         // tên đầy đủ của tài khoản máy, không bao giờ là tên máy tính; người dùng sửa được
@@ -337,6 +345,7 @@ final class Installer: ObservableObject {
     log = ""
     steps = []
     notes = []
+    chromeMissing = false
     manual = []
     outcome = nil
     let yn = { (b: Bool?) in b == true ? "y" : "n" }
@@ -369,6 +378,7 @@ final class Installer: ObservableObject {
     case "locate": locatePath = value
     case "skills": skills = Int(value) ?? 0
     case "board": boardNames = value
+    case "chrome": chromeMissing = true
     case "done": outcome = value == "ok" ? .ok : value == "manual" ? .manual : .failed
     default: log += line + "\n"
     }
@@ -738,9 +748,17 @@ struct HelpersPage: View {
       Text(tx("Helpers for Lead {lead}", ["lead": m.lead.name])).font(.title2).bold()
       Text(tx("{lead} is the Lead: it keeps the main work and hands side jobs to the helpers you tick.", ["lead": m.lead.name])).foregroundColor(.secondary)
       ForEach(m.helpers) { h in
-        Choice(selected: m.help[h.id] == true, radio: false, title: h.name,
-               tags: h.id == "claude" ? [m.claudeSignedIn ? Tag(text: tx("ready"), color: .green) : Tag(text: tx("needs sign-in"), color: .orange)] : [],
-               detail: h.detail) { m.help[h.id] = !(m.help[h.id] ?? false) }
+        if h.id == "gemma" && m.gemmaWeak {
+          // a computer that cannot run Gemma: not ticked and not tickable, with what it would need
+          // máy không chạy nổi Gemma: không tích và không tích được, kèm máy cần gì
+          Choice(selected: false, radio: false, title: h.name, tags: [Tag(text: tx("not for this computer"))],
+                 detail: tx("Needs at least 32 GB RAM, an Apple chip and 25 GB free disk space; this computer falls short.")) {}
+            .opacity(0.6)
+        } else {
+          Choice(selected: m.help[h.id] == true, radio: false, title: h.name,
+                 tags: h.id == "claude" ? [m.claudeSignedIn ? Tag(text: tx("ready"), color: .green) : Tag(text: tx("needs sign-in"), color: .orange)] : [],
+                 detail: h.detail) { m.help[h.id] = !(m.help[h.id] ?? false) }
+        }
       }
       if m.lead != .claude {
         Text(tx("Handing jobs from {lead} to these helpers comes in a later version; the installer sets them up now.", ["lead": m.lead.name]))
@@ -871,6 +889,12 @@ struct Summary: View {
           Text(tx("Take a screenshot of this window, with the details open, and send it to your admin."))
         }
         ForEach(m.notes, id: \.self) { n in Row(mark: .warn, text: n) }
+        if m.chromeMissing && m.outcome != .failed {
+          Note(text: tx("Google Chrome is not on this computer: the web testing skill needs it.")) {
+            Button(tx("Download Chrome")) { NSWorkspace.shared.open(URL(string: "https://www.google.com/chrome/")!) }
+          }
+          .padding(.top, 4)
+        }
         if !m.codexCommand.isEmpty { chatGPT.padding(.top, 4) }
         Details(text: m.log, open: $showLog)
       }

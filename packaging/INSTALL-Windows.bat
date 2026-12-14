@@ -209,6 +209,10 @@ exit /b 0
 :have_cmd
 call :say "Registering and installing the plugin ..." "Đăng ký và cài plugin ..."
 call "%CLAUDE%" plugin marketplace add "%INSTALL_DIR%" || call "%CLAUDE%" plugin marketplace update ai-worker
+:: Installed over an earlier copy, the plugin already loads from the new folder, but Claude Code keeps the old version number in
+:: /plugin until update records it again (the same as install-steps.sh); nothing to do when it is current
+:: Cài đè lên bản trước thì plugin đã nạp từ thư mục mới, nhưng Claude Code vẫn ghi số phiên bản cũ trong /plugin cho tới khi
+:: update ghi lại (như install-steps.sh); đã đúng bản thì lệnh này không làm gì
 call "%CLAUDE%" plugin install ai-worker@ai-worker
 if errorlevel 1 (
   if "%LEAD%"=="claude" (
@@ -218,6 +222,7 @@ if errorlevel 1 (
   )
 ) else (
   set "AI_WORKER_PLUGIN_IN=1"
+  call "%CLAUDE%" plugin update ai-worker@ai-worker >nul 2>&1
 )
 :after_register
 

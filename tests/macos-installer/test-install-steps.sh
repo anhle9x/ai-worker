@@ -49,6 +49,16 @@ OUT=$(steps probe)
 check "probe finds the claude command" '[[ "$OUT" == *"claude=$H/.local/bin/claude"* ]]'
 check "probe reads the signed-in account, lower case" '[[ "$OUT" == *"account=staff@example.com"* ]]'
 check "probe sees a company package" '[[ "$OUT" == *"askname=1"* ]]'
+check "probe says nothing of Gemma without helpers.sh" '[[ "$OUT" != *"gemma="* ]]'
+# a helpers.sh that answers --gemma-weak with a reason: the window must grey Gemma out
+# một helpers.sh trả lời --gemma-weak bằng một lý do: cửa sổ phải làm mờ Gemma
+printf '%s\n' '[ "$1" = --gemma-weak ] && echo "too little RAM"' > "$SETUP/helpers.sh"
+OUT=$(steps probe)
+check "probe reports a computer too weak for Gemma" '[[ "$OUT" == *"gemma=weak"* ]]'
+printf '%s\n' '[ "$1" = --gemma-weak ] && echo ""' > "$SETUP/helpers.sh"
+OUT=$(steps probe)
+check "probe stays quiet when Gemma can run" '[[ "$OUT" != *"gemma="* ]]'
+mv "$SETUP/helpers.sh" "$WORK/helpers-fake.sh"
 
 OUT=$(AI_WORKER_NAME='Nguyen "Test"' AI_WORKER_ACCOUNT=other@example.com steps install)
 check "install ends ok" '[[ "$OUT" == *"@@done ok"* ]]'
@@ -58,6 +68,7 @@ check "the name is saved without quotes, with the signed-in account, the languag
   'grep -q "\"name\": \"Nguyen Test\", \"account\": \"staff@example.com\", \"language\": \"en\", \"lead\": \"claude\"" "$H/.local/share/ai-worker/user.json"'
 check "the plugin is copied" '[ -f "$H/claude-plugins-ai-worker/ai-worker/web/index.html" ] && [ -f "$H/claude-plugins-ai-worker/.claude-plugin/marketplace.json" ]'
 check "the plugin is registered and installed" 'grep -q "plugin marketplace add $H/claude-plugins-ai-worker" "$H/claude-calls.log" && grep -q "plugin install ai-worker@ai-worker" "$H/claude-calls.log"'
+check "the plugin is updated after install, so a reinstall records the new version" 'grep -A1 "plugin install ai-worker@ai-worker" "$H/claude-calls.log" | grep -q "plugin update ai-worker@ai-worker"'
 
 OUT=$(AI_WORKER_LANG=vi steps install)
 check "a second install keeps the name and changes only the language" 'grep -q "\"name\": \"Nguyen Test\", \"account\": \"staff@example.com\", \"language\": \"vi\", \"lead\": \"claude\"" "$H/.local/share/ai-worker/user.json"'

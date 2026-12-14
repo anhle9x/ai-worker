@@ -9,7 +9,9 @@
 # Usage: install-steps.sh probe | desktop | cursor | codex | claude-code | install
 # Cách dùng: install-steps.sh probe | desktop | cursor | codex | claude-code | install
 #   probe        prints key=value lines: what is on this computer, who is signed in, what to ask
+#                (gemma=weak: this computer cannot run Gemma, so the window unticks it)
 #   probe        in các dòng khoá=giá trị: máy có gì, ai đang đăng nhập, cần hỏi gì
+#                (gemma=weak: máy này không chạy nổi Gemma, nên cửa sổ bỏ tích nó)
 #   desktop      installs Claude Desktop on a Mac (install-desktop.sh, answered yes: the asking part asked first)
 #   desktop      cài Claude Desktop trên Mac (install-desktop.sh, trả lời có sẵn: phần hỏi đã hỏi trước)
 #   cursor       installs Cursor on a Mac from cursor.com, after checking its signature (install-cursor.sh)
@@ -23,9 +25,9 @@
 #   install      cài. Nhận AI_WORKER_LEAD (claude, codex hoặc cursor), AI_WORKER_NAME, AI_WORKER_ACCOUNT,
 #                AI_WORKER_CODEX, AI_WORKER_GEMMA, AI_WORKER_GEMINI (y hoặc n), AI_WORKER_DEVTOOLS (n để bỏ công cụ lập trình)
 # Lines starting with @@ are for the asking part: @@steps, @@step, @@manual, @@note, @@codex-login, @@page, @@locate, @@skills,
-# @@board, @@done ok|manual|fail. The other lines go to its log.
+# @@board, @@chrome (Google Chrome is missing), @@done ok|manual|fail. The other lines go to its log.
 # Dòng bắt đầu bằng @@ là cho phần hỏi: @@steps, @@step, @@manual, @@note, @@codex-login, @@page, @@locate, @@skills,
-# @@board, @@done ok|manual|fail. Các dòng khác vào nhật ký của nó.
+# @@board, @@chrome (máy thiếu Google Chrome), @@done ok|manual|fail. Các dòng khác vào nhật ký của nó.
 set -u
 cd "$(dirname "$0")" || exit 1
 [ -f ./lang.sh ] || { echo "lang.sh is missing next to install-steps.sh"; echo "@@done fail"; exit 1; }
@@ -178,6 +180,7 @@ case "${1:-}" in
     if company_flag devTools false; then echo "devtools=0"; fi
     if [ -n "${AI_WORKER_SKIP_HELPERS:-}" ]; then echo "skiphelpers=1"; fi
     if [ -n "$WANTS_LOCATE" ]; then echo "locate=1"; fi
+    if [ -f helpers.sh ] && [ -n "$(bash helpers.sh --gemma-weak 2>/dev/null)" ]; then echo "gemma=weak"; fi
     exit 0
     ;;
   desktop)
@@ -362,6 +365,11 @@ register_plugin() {
   say "Registering and installing the plugin ..." "Đăng ký và cài plugin ..."
   "$CLAUDE" plugin marketplace add "$INSTALL_DIR" < /dev/null || "$CLAUDE" plugin marketplace update ai-worker < /dev/null
   "$CLAUDE" plugin install ai-worker@ai-worker < /dev/null || return 1
+  # Installed over an earlier copy, the plugin already loads from the new folder, but Claude Code keeps the old version number
+  # in /plugin until update records it again; nothing to do when it is current
+  # Cài đè lên bản trước thì plugin đã nạp từ thư mục mới, nhưng Claude Code vẫn ghi số phiên bản cũ trong /plugin cho tới khi
+  # update ghi lại; đã đúng bản thì lệnh này không làm gì
+  "$CLAUDE" plugin update ai-worker@ai-worker < /dev/null > /dev/null 2>&1 || true
   PLUGIN_IN=1
 }
 

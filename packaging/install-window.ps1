@@ -6,10 +6,10 @@
 # Nó gọi các hàm của ask-name.ps1: Find-Claude, Signed-In-Email, Find-Codex, Codex-Email, Has-Cursor, Full-Name, và đọc $Claude, $HasApp.
 # After Install the window stays: it runs INSTALL-Windows.bat again, hidden (AI_WORKER_STEPS=1), reads what it prints, and turns
 # the @@ lines into its progress page, like the Mac installer app with install-steps.sh: @@steps, @@step, @@manual, @@note,
-# @@codex-login, @@gemini-login, @@page, @@done ok|manual|fail; every other line goes to the log. Nothing waits in a console.
+# @@codex-login, @@gemini-login, @@page, @@chrome, @@done ok|manual|fail; every other line goes to the log. Nothing waits in a console.
 # Sau khi bấm Cài đặt, cửa sổ vẫn ở lại: nó chạy lại INSTALL-Windows.bat, ẩn (AI_WORKER_STEPS=1), đọc những gì file đó in ra, và biến
 # các dòng @@ thành trang tiến trình, như app cài trên Mac với install-steps.sh: @@steps, @@step, @@manual, @@note, @@codex-login,
-# @@gemini-login, @@page, @@done ok|manual|fail; các dòng khác vào nhật ký. Không có gì chờ trong cửa sổ dòng lệnh.
+# @@gemini-login, @@page, @@chrome, @@done ok|manual|fail; các dòng khác vào nhật ký. Không có gì chờ trong cửa sổ dòng lệnh.
 
 # Whether to open the window. AI_WORKER_WINDOW_AUTO (tests) always opens it and clicks through it by itself.
 # Có mở cửa sổ không. AI_WORKER_WINDOW_AUTO (bài kiểm) luôn mở và tự bấm qua các trang.
@@ -77,6 +77,9 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     log = New-Object Text.StringBuilder
     status = ''; outcome = ''; code = $null; lastPage = ''; logCopied = $false
     manual = New-Object Collections.ArrayList; copied = @{}; notes = New-Object Collections.ArrayList
+    # Google Chrome missing (@@chrome from install-deps.ps1): the Done page shows it with a download button
+    # thiếu Google Chrome (@@chrome từ install-deps.ps1): trang Hoàn tất hiện nó kèm nút tải
+    chrome = $false
     # the ChatGPT sign-in (codex login, hidden), the page it asks the browser to open, and how it stands: waiting, ok, failed, later
     # đăng nhập ChatGPT (codex login, ẩn), trang nó nhờ trình duyệt mở, và tình trạng: waiting, ok, failed, later
     codexCmd = ''; codexProc = $null; codexLog = ''; codexUrl = ''; codexState = ''
@@ -425,9 +428,25 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   $helpTitle = New-Label $pHelpers '' '' 15 -Bold
   $helpIntro = New-Label $pHelpers '' '' -Muted
   $helpRows = [ordered]@{}
+  # Whether this computer can run Gemma, by the same rule as helpers.ps1: 32 GB RAM, a dedicated NVIDIA / AMD Radeon card,
+  # 25 GB free on the user's drive. A computer that cannot gets Gemma unticked and greyed out, as on a Mac and Ubuntu.
+  # Máy này có chạy được Gemma không, theo đúng luật của helpers.ps1: 32 GB RAM, card rời NVIDIA / AMD Radeon,
+  # 25 GB trống trên ổ của người dùng. Máy không chạy nổi thì Gemma bị bỏ tích và làm mờ, như trên Mac và Ubuntu.
+  $gemmaWeak = $false
+  try {
+    $ram = [math]::Floor((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+    $card = (Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name }) -join ' '
+    $free = [math]::Floor((Get-PSDrive ($env:USERPROFILE.Substring(0, 1))).Free / 1GB)
+    $gemmaWeak = ($ram -lt 32) -or ($card -notmatch 'NVIDIA|Radeon RX|Radeon Pro') -or ($free -lt 25)
+  } catch { }
+  $gemmaRow = if ($gemmaWeak) {
+    @('gemma', 'Gemma (runs on this computer) - not for this computer', 'Gemma (chạy ngay trên máy) - máy không đủ mạnh', 'Needs at least 32 GB RAM, a dedicated NVIDIA or AMD Radeon graphics card and 25 GB free disk space; this computer falls short.', 'Cần ít nhất 32 GB RAM, card đồ hoạ rời NVIDIA hoặc AMD Radeon và 25 GB ổ trống; máy này chưa đủ.') # i18n-allow
+  } else {
+    @('gemma', 'Gemma (runs on this computer)', 'Gemma (chạy ngay trên máy)', 'Handles sensitive data, which never leaves this computer. About 17 GB, downloaded in the background; installed only on a computer with at least 32 GB RAM and a graphics card.', 'Lo dữ liệu nhạy cảm, không ra khỏi máy. Khoảng 17 GB, tải ngầm; chỉ cài trên máy có từ 32 GB RAM và card đồ hoạ rời.') # i18n-allow
+  }
   $helpList = @(
     @('codex', 'ChatGPT (Codex)', 'ChatGPT (Codex)', 'Reviews code and finds bugs. The browser opens to sign in to ChatGPT during the install.', 'Review code, tìm lỗi. Trình duyệt mở trang đăng nhập ChatGPT trong lúc cài.'), # i18n-allow
-    @('gemma', 'Gemma (runs on this computer)', 'Gemma (chạy ngay trên máy)', 'Handles sensitive data, which never leaves this computer. About 17 GB, downloaded in the background; installed only on a computer with at least 32 GB RAM and a graphics card.', 'Lo dữ liệu nhạy cảm, không ra khỏi máy. Khoảng 17 GB, tải ngầm; chỉ cài trên máy có từ 32 GB RAM và card đồ hoạ rời.'), # i18n-allow
+    $gemmaRow,
     @('gemini', 'Gemini (Antigravity)', 'Gemini (Antigravity)', 'Web research, with your own Google account.', 'Tra cứu web, dùng tài khoản Google cá nhân.') # i18n-allow
   )
   foreach ($row in $helpList) {
@@ -444,6 +463,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     $cb.add_CheckedChanged({ $W.help[[string]$this.Tag] = $this.Checked })
     $helpRows[$row[0]] = @{ cb = $cb; detail = $d }
   }
+  if ($gemmaWeak) { $W.help.gemma = $false; $helpRows.gemma.cb.Checked = $false; $helpRows.gemma.cb.Enabled = $false }
   $helpLater = New-Label $pHelpers '' '' 8.25 -Muted
   $openBox = New-Object Windows.Forms.CheckBox
   $openBox.AutoSize = $true
@@ -526,13 +546,17 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   $manualBox.Controls.Add($manualRows)
   $notesBox = New-Box ([Drawing.Color]::FromArgb(243, 244, 246))
   $notesText = New-Label $notesBox '' '' -width 480
+  $chromeBox = New-Box $orange
+  $chromeText = New-Label $chromeBox 'Google Chrome is not on this computer: the web testing skill needs it.' 'Máy chưa có Google Chrome: skill kiểm thử web cần nó.' -width 480 # i18n-allow
+  $chromeRow = New-Row $chromeBox
+  $bChrome = New-Button $chromeRow 'Download Chrome' 'Tải Chrome' # i18n-allow
   $failBox = New-Box ([Drawing.Color]::FromArgb(254, 226, 226))
   $failText = New-Label $failBox 'A step went wrong (marked with a cross). Click Copy the log and send it to your admin; the log is below.' 'Một bước bị lỗi (đánh dấu chữ X). Bấm Chép nhật ký rồi gửi cho người quản trị; nhật ký ở bên dưới.' -width 480 # i18n-allow
   $failRow = New-Row $failBox
   $bCopyLog = New-Button $failRow '' ''
   $W.texts.RemoveAt($W.texts.Count - 1)
-  foreach ($b in @($bCodexOpen, $bCodexLater, $bGemini, $bCopyLog)) { $b.BackColor = [Drawing.SystemColors]::Control }
-  foreach ($l in @($codexText, $geminiText, $manualText, $notesText, $failText)) { $l.BackColor = $l.Parent.BackColor }
+  foreach ($b in @($bCodexOpen, $bCodexLater, $bGemini, $bChrome, $bCopyLog)) { $b.BackColor = [Drawing.SystemColors]::Control }
+  foreach ($l in @($codexText, $geminiText, $manualText, $notesText, $chromeText, $failText)) { $l.BackColor = $l.Parent.BackColor }
   $logRow = New-Row $pInstall
   $bLog = New-Button $logRow '' ''
   $W.texts.RemoveAt($W.texts.Count - 1)
@@ -790,6 +814,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
       $btn.Text = if ($W.copied[[string]$btn.Tag]) { T 'Copied' 'Đã chép' } else { T 'Copy' 'Chép' } # i18n-allow
     }
     $notesBox.Visible = $W.notes.Count -gt 0
+    $chromeBox.Visible = $W.chrome -and $W.outcome -and $W.outcome -ne 'fail'
     $notesText.Text = (@($W.notes) | ForEach-Object { [string][char]0x2022 + ' ' + $_ }) -join "`r`n"
     $failBox.Visible = $W.outcome -eq 'fail'
     $bCopyLog.Text = if ($W.logCopied) { T 'Log copied' 'Đã chép nhật ký' } else { T 'Copy the log' 'Chép nhật ký' } # i18n-allow
@@ -970,6 +995,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
       'codex-login' { $W.codexCmd = $value; Start-CodexLogin }
       'gemini-login' { $W.geminiCmd = $value; if ($W.auto) { Write-Host '[window] gemini sign-in offered' } }
       'page' { $W.officePage = $value }
+      'chrome' { $W.chrome = $true }
       'done' { Finish-Run $value }
       default { [void]$W.log.AppendLine($line) }
     }
@@ -1164,6 +1190,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     }
     Update-View
   })
+  $bChrome.add_Click({ if (-not $env:AI_WORKER_NO_OPEN) { try { Start-Process 'https://www.google.com/chrome/' } catch { } } })
   $bCursorPage.add_Click({ if (-not $env:AI_WORKER_NO_OPEN) { try { Start-Process 'https://cursor.com/download' } catch { } } })
   $bLook.add_Click({ $W.cursor = [bool](Has-Cursor); Update-View })
   $bCodexOpen.add_Click({

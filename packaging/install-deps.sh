@@ -7,8 +7,8 @@
 # Không làm hỏng việc cài: thiếu gì thì báo ở cuối, và thành dòng @@note cho màn hình cuối của bộ cài.
 # Use: AI_WORKER_LEAD=claude|codex|cursor CLAUDE=<claude> CODEX=<codex> bash install-deps.sh
 # Dùng: AI_WORKER_LEAD=claude|codex|cursor CLAUDE=<claude> CODEX=<codex> bash install-deps.sh
-# Lines starting with @@ (@@step node|playwright|chromedevtools, @@note) are for the installer; a Terminal shows them as they are.
-# Dòng bắt đầu bằng @@ (@@step node|playwright|chromedevtools, @@note) là cho bộ cài; Terminal hiện nguyên như vậy.
+# Lines starting with @@ (@@step node|playwright|chromedevtools, @@note, @@chrome) are for the installer; a Terminal shows them as they are.
+# Dòng bắt đầu bằng @@ (@@step node|playwright|chromedevtools, @@note, @@chrome) là cho bộ cài; Terminal hiện nguyên như vậy.
 # Two extras are installed only when asked beforehand: AI_WORKER_WITH_STAGESHOW=y, AI_WORKER_WITH_VIDEO=y.
 # Hai phần thêm chỉ cài khi được yêu cầu trước: AI_WORKER_WITH_STAGESHOW=y, AI_WORKER_WITH_VIDEO=y.
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -80,9 +80,16 @@ if ! has_python; then
 say "Python 3 (for ui-ux-pro-max): on a Mac run  xcode-select --install, on Ubuntu  sudo apt install python3" "Python 3 (cho ui-ux-pro-max): trên Mac chạy  xcode-select --install, trên Ubuntu  sudo apt install python3"
 )"
 fi
-[ -d /Applications/"Google Chrome.app" ] || [ -d "$HOME/Applications/Google Chrome.app" ] || command -v google-chrome >/dev/null 2>&1 || miss "$(
+# Google Chrome is only checked, never installed (it needs an admin password and, on Ubuntu, Google's own package source);
+# @@chrome lets the installer window show it on the Done screen with a download button
+# Google Chrome chỉ được kiểm, không cài (cần mật khẩu quản trị và, trên Ubuntu, kho gói riêng của Google);
+# @@chrome để cửa sổ cài hiện nó ở màn Hoàn tất kèm nút tải
+if ! { [ -d /Applications/"Google Chrome.app" ] || [ -d "$HOME/Applications/Google Chrome.app" ] || command -v google-chrome >/dev/null 2>&1; }; then
+  echo "@@chrome"
+  miss "$(
 say "Google Chrome (for the web testing skill): download it from https://www.google.com/chrome" "Google Chrome (cho skill kiểm thử web): tải tại https://www.google.com/chrome"
 )"
+fi
 
 # One MCP server added to the AI Lead. $1 name, $2 the npm package with its version, the rest its own arguments.
 # Pinned to the versions tried (2026-11-04): @latest can change how it runs without notice.

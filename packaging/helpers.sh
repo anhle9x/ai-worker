@@ -29,6 +29,59 @@ ask_yes() {
   [ "$reply" != n ] && [ "$reply" != N ]
 }
 
+# Whether this computer runs Gemma: sets RAM_GB, SLOW, FREE_GB, the model's numbers and WEAK, empty when it can.
+# install-steps.sh probe asks the same through --gemma-weak, so the installer windows untick Gemma on a computer that cannot run it.
+# Máy này có chạy được Gemma không: đặt RAM_GB, SLOW, FREE_GB, các con số của mô hình và WEAK, để trống khi chạy được.
+# Bước dò của install-steps.sh hỏi đúng điều này qua --gemma-weak, để cửa sổ cài bỏ tích Gemma trên máy không chạy nổi.
+gemma_check() {
+  if [ "$(uname -s)" = Darwin ]; then
+    RAM_GB=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824 ))
+    # An Intel Mac runs models much slower than Apple silicon: too slow for this model
+    # Mac chip Intel chạy mô hình chậm hơn hẳn chip Apple: quá chậm cho mô hình này
+    SLOW=""
+    if [ "$(uname -m)" = x86_64 ]; then
+      SLOW=$(
+      say "Intel chip" "chip Intel"
+      )
+    fi
+  else
+    RAM_GB=$(( $(awk '/^MemTotal:/{print $2}' /proc/meminfo 2>/dev/null || echo 0) / 1048576 ))
+    # Without an NVIDIA card Ollama runs on the CPU: too slow for this model
+    # Không có card NVIDIA thì Ollama chạy bằng CPU: quá chậm cho mô hình này
+    SLOW=""
+    if ! command -v nvidia-smi >/dev/null 2>&1; then
+      SLOW=$(
+      say "no NVIDIA graphics card" "không có card đồ hoạ NVIDIA"
+      )
+    fi
+  fi
+  FREE_GB=$(df -Pk "$HOME" 2>/dev/null | awk 'NR==2{print int($4/1048576)}')
+  # One size only: a computer that cannot run it gets no smaller one (hooks/workers.ts, GEMMA_MODEL)
+  # Chỉ một cỡ: máy không chạy nổi thì không nhận bản nhỏ hơn (hooks/workers.ts, GEMMA_MODEL)
+  GEMMA=gemma4:26b; SIZE_GB=17; NEED_RAM_GB=32; NEED_GB=25
+  # Why this computer does not run it, empty when it can
+  # Vì sao máy này không chạy được nó, để trống khi chạy được
+  WEAK=""
+  if [ "$RAM_GB" -lt "$NEED_RAM_GB" ]; then
+    WEAK=$(
+    say "it needs at least $NEED_RAM_GB GB RAM" "cần ít nhất $NEED_RAM_GB GB RAM"
+    )
+  elif [ -n "$SLOW" ]; then
+    WEAK=$(
+    say "this computer would run it too slowly" "máy này chạy nó quá chậm"
+    )
+  elif [ -n "$FREE_GB" ] && [ "$FREE_GB" -lt "$NEED_GB" ]; then
+    WEAK=$(
+    say "it needs at least $NEED_GB GB free" "cần trống ít nhất $NEED_GB GB"
+    )
+  fi
+}
+if [ "${1:-}" = --gemma-weak ]; then
+  gemma_check
+  printf '%s\n' "$WEAK"
+  exit 0
+fi
+
 echo
 case "${AI_WORKER_LEAD:-claude}" in codex) LEAD_NAME=Codex ;; cursor) LEAD_NAME=Cursor ;; *) LEAD_NAME="Claude Code" ;; esac
 say "== Helpers for Lead $LEAD_NAME ==" "== Trợ lý cho Lead $LEAD_NAME =="
@@ -67,48 +120,8 @@ fi
 
 # ---- Gemma (Ollama): gemma4:26b on a computer strong enough, else none here (the plugin asks a Gemma server when one is set) ----
 # ---- Gemma (Ollama): gemma4:26b trên máy đủ mạnh, nếu không thì không cài ở đây (plugin hỏi máy chủ Gemma khi có cấu hình) ----
-if [ "$(uname -s)" = Darwin ]; then
-  RAM_GB=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824 ))
-  # An Intel Mac runs models much slower than Apple silicon: too slow for this model
-  # Mac chip Intel chạy mô hình chậm hơn hẳn chip Apple: quá chậm cho mô hình này
-  SLOW=""
-  if [ "$(uname -m)" = x86_64 ]; then
-    SLOW=$(
-    say "Intel chip" "chip Intel"
-    )
-  fi
-else
-  RAM_GB=$(( $(awk '/^MemTotal:/{print $2}' /proc/meminfo 2>/dev/null || echo 0) / 1048576 ))
-  # Without an NVIDIA card Ollama runs on the CPU: too slow for this model
-  # Không có card NVIDIA thì Ollama chạy bằng CPU: quá chậm cho mô hình này
-  SLOW=""
-  if ! command -v nvidia-smi >/dev/null 2>&1; then
-    SLOW=$(
-    say "no NVIDIA graphics card" "không có card đồ hoạ NVIDIA"
-    )
-  fi
-fi
-FREE_GB=$(df -Pk "$HOME" 2>/dev/null | awk 'NR==2{print int($4/1048576)}')
-# One size only: a computer that cannot run it gets no smaller one (hooks/workers.ts, GEMMA_MODEL)
-# Chỉ một cỡ: máy không chạy nổi thì không nhận bản nhỏ hơn (hooks/workers.ts, GEMMA_MODEL)
-GEMMA=gemma4:26b; SIZE_GB=17; NEED_RAM_GB=32; NEED_GB=25
+gemma_check
 TAGS=$(curl -s -m 2 http://127.0.0.1:11434/api/tags 2>/dev/null || true)
-# Why this computer does not run it, empty when it can
-# Vì sao máy này không chạy được nó, để trống khi chạy được
-WEAK=""
-if [ "$RAM_GB" -lt "$NEED_RAM_GB" ]; then
-  WEAK=$(
-  say "it needs at least $NEED_RAM_GB GB RAM" "cần ít nhất $NEED_RAM_GB GB RAM"
-  )
-elif [ -n "$SLOW" ]; then
-  WEAK=$(
-  say "this computer would run it too slowly" "máy này chạy nó quá chậm"
-  )
-elif [ -n "$FREE_GB" ] && [ "$FREE_GB" -lt "$NEED_GB" ]; then
-  WEAK=$(
-  say "it needs at least $NEED_GB GB free" "cần trống ít nhất $NEED_GB GB"
-  )
-fi
 DESC=$(
 say "This computer has ${RAM_GB} GB RAM and ${FREE_GB:-?} GB free disk space${SLOW:+, $SLOW}" "Máy có ${RAM_GB} GB RAM, ổ còn trống ${FREE_GB:-?} GB${SLOW:+, $SLOW}"
 )
@@ -135,7 +148,17 @@ elif ask_yes "$GEMMA_Q" "${AI_WORKER_GEMMA:-}"; then
     else
       say "Installing Ollama (the official installer)..." "Cài Ollama (bộ cài chính thức)..."
     fi
-    curl -fsSL https://ollama.com/install.sh | sh || true
+    # On Linux from the setup window there is no terminal for sudo either: the official script runs as root through pkexec, so
+    # Ubuntu asks for the computer's password in its own box. As root the script needs no sudo.
+    # Trên Linux chạy từ cửa sổ cài cũng không có cửa sổ dòng lệnh cho sudo: script chính thức chạy bằng root qua pkexec, nên
+    # Ubuntu hỏi mật khẩu máy trong hộp của chính nó. Chạy bằng root thì script không cần sudo.
+    if [ "$(uname -s)" = Linux ] && [ ! -t 0 ] && [ "$(id -u)" != 0 ] && command -v pkexec >/dev/null 2>&1; then
+      say "Gemma: Ubuntu now asks for this computer's password, to install Ollama." "Gemma: Ubuntu sẽ hỏi mật khẩu của máy này, để cài Ollama."
+      OLLAMA_SH=$(mktemp) && curl -fsSL https://ollama.com/install.sh -o "$OLLAMA_SH" && pkexec /bin/sh "$OLLAMA_SH" || true
+      rm -f "$OLLAMA_SH"
+    else
+      curl -fsSL https://ollama.com/install.sh | sh || true
+    fi
     if ! command -v ollama >/dev/null 2>&1 && [ ! -d /Applications/Ollama.app ]; then
       say "Could not install Ollama. Take a screenshot and send it to your admin." "Cài Ollama chưa được. Chụp màn hình gửi người quản trị."
     fi

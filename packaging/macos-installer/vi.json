@@ -119,5 +119,15 @@
  "signed in": "đã đăng nhập",
  "{lead} is the Lead: it keeps the main work and hands side jobs to the helpers you tick.": "{lead} là Lead: nó giữ phần việc chính và giao việc phụ cho các trợ lý bạn tích.",
  "{service} account": "Tài khoản {service}",
- "{tools} now show on the team board (session counts only)": "{tools} đã hiện lên bảng nhóm (chỉ gửi số phiên)"
+ "{tools} now show on the team board (session counts only)": "{tools} đã hiện lên bảng nhóm (chỉ gửi số phiên)",
+ "Claude Code is not on this computer. The installer uses Anthropic's official installer.": "Máy chưa có Claude Code. Bộ cài dùng bộ cài chính thức của Anthropic.",
+ "Cursor is not on this computer. Download it from cursor.com and install it, then come back: the installer notices it.": "Máy chưa có Cursor. Tải từ cursor.com, cài xong quay lại đây: bộ cài sẽ tự nhận.",
+ "Install Claude Code": "Cài Claude Code",
+ "Installing Claude Code…": "Đang cài Claude Code…",
+ "Open Claude Code and type /me to see your sessions. If it is already open, type /reload-plugins first.": "Mở Claude Code, gõ /me để xem các phiên của bạn. Nếu đang mở sẵn thì gõ /reload-plugins trước.",
+ "not for this computer": "máy không đủ mạnh",
+ "Needs at least 32 GB RAM, an Apple chip and 25 GB free disk space; this computer falls short.": "Cần ít nhất 32 GB RAM, chip Apple và 25 GB ổ trống; máy này chưa đủ.",
+ "Needs at least 32 GB RAM, an NVIDIA graphics card and 25 GB free disk space; this computer falls short.": "Cần ít nhất 32 GB RAM, card đồ hoạ NVIDIA và 25 GB ổ trống; máy này chưa đủ.",
+ "Google Chrome is not on this computer: the web testing skill needs it.": "Máy chưa có Google Chrome: skill kiểm thử web cần nó.",
+ "Download Chrome": "Tải Chrome"
 }

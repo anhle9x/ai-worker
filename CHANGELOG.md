@@ -2,6 +2,18 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.79.0 - 2026-12-14
+
+### Changed
+
+- **The Ubuntu staff installer opens a real setup window, the same as on a Mac and Windows.** **Finish AI Worker setup** (and `sudo apt install ./<file>.deb`) used to open a Terminal with small pop-up questions. It now opens one window with the same screens, words and order as the Mac window: Introduction with the language switch, AI Lead, Account, Helper assistants, Installation with a progress bar and Details, Done. Passwords for remote support and for Gemma (Ollama) go through Ubuntu's own password box. It needs only Python 3 and GTK 3, which Ubuntu 22.04 and 24.04 desktops have; with no screen, or with `AI_WORKER_NO_WINDOW=1`, `bash INSTALL-Linux.sh` asks in the Terminal as before. See `packaging/linux-installer/README.md`.
+
+### Fixed
+
+- **Installing again over an older AI Worker now records the new plugin version.** `claude plugin install` does nothing to a plugin that is already there, so Claude Code kept showing the old version number, though the new code was the one loaded. The installers on Mac, Windows and Ubuntu now run `claude plugin update ai-worker@ai-worker` right after it.
+- **The setup windows no longer tick Gemma on a computer that cannot run it.** The installer already skipped Gemma below 32 GB RAM, without a graphics card (an Apple chip on a Mac, NVIDIA on Ubuntu, NVIDIA or AMD Radeon on Windows) or with less than 25 GB free, but the window still showed it ticked. On such a computer Gemma is now unticked and greyed out, with what the computer lacks, on all three.
+- **A computer without Google Chrome is told so on the Done screen.** The web testing skill needs Chrome, and the only sign was a line in Details. The Done screen of the Mac, Windows and Ubuntu windows now shows an orange box with a **Download Chrome** button. Chrome is still not installed by itself: that needs administrator rights and Google's software source.
+
 ## 0.78.2 - 2026-12-14
 
 ### Fixed

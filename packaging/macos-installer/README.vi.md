@@ -33,7 +33,7 @@ bash packaging/macos-installer/build.sh <thư-mục-setup> <thư-mục-ra> [file
 |---|---|
 | `main.swift` | cửa sổ (SwiftUI), cho macOS 13 trở lên, chip Apple và Intel |
 | `../install-steps.sh` (trong `packaging/`) | các bước, không hỏi gì: `probe`, `desktop`, `cursor`, `codex`, `claude-code`, `install`; báo cho cửa sổ bằng các dòng `@@`; các bộ cài Terminal dùng chung |
-| `vi.json` | chữ tiếng Việt của cửa sổ, khoá là chữ tiếng Anh |
+| `vi.json` | chữ tiếng Việt của cửa sổ, khoá là chữ tiếng Anh; cửa sổ Ubuntu dùng chung file này ([../linux-installer/README.vi.md](../linux-installer/README.vi.md)) |
 | `build.sh` | biên dịch, đưa plugin vào trong app, ký, tạo file `.dmg` |
 
 Plugin, `company.json` và `ASK-NAME` nằm **trong** app (`Contents/Resources/setup/`) và được đưa vào trước khi ký. App tải về mà không ký bằng Apple Developer ID sẽ bị macOS chạy từ một thư mục ngẫu nhiên chỉ đọc (App Translocation), nên app không dùng được thư mục `setup/` nằm cạnh nó.
