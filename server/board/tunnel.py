@@ -327,6 +327,48 @@ def link_device(ip: str, device: str) -> None:
     STORE.mutate(edit)
 
 
+# what a staff computer's Tunnel says after each Viewer update round (packaging/tunnel/viewerupdate.go), shown on the Admin page
+# những gì Tunnel của máy nhân viên báo sau mỗi vòng cập nhật Viewer (packaging/tunnel/viewerupdate.go), hiện trên trang Quản trị
+VIEWER_RESULTS = frozenset(("installed", "current", "none", "waiting", "failed", "refused", "error", "no-viewer"))
+
+
+def staff_place(ip: str) -> bool:
+    """Whether a staff place in Tunnel holds this address: a request from it came through Tunnel with that place's key.
+    Có chỗ nhân viên nào trong Tunnel giữ địa chỉ này không: yêu cầu từ nó đã đi qua Tunnel bằng khoá của chỗ đó."""
+    ip = str(ip or "").strip()
+    return is_staff_ip(ip) and any(v.get("staff") and v["address"] == ip for v in (STORE.d.get("devices") or {}).values())
+
+
+def viewer_report(ip: str, state, now: float) -> bool:
+    """Keep what a staff computer's Tunnel says about its AI Worker Viewer: the version it put in, the update's serial number, how the
+    last round went and when. Anything else in the report is dropped. False when no staff place holds that address.
+    Giữ những gì Tunnel của máy nhân viên báo về AI Worker Viewer của nó: số bản đã cài, số thứ tự bản cập nhật, vòng gần nhất ra sao
+    và lúc nào. Mọi thứ khác trong báo cáo bị bỏ. False khi không chỗ nhân viên nào giữ địa chỉ đó."""
+    if not staff_place(ip) or not isinstance(state, dict):
+        return False
+    ip = str(ip).strip()
+    result = state.get("result") if state.get("result") in VIEWER_RESULTS else "error"
+    version = state.get("version") if isinstance(state.get("version"), str) and re.fullmatch(r"[0-9]{1,4}(\.[0-9]{1,4}){1,3}(-[0-9]{1,4})?", state["version"]) else ""
+    serial = state.get("serial") if isinstance(state.get("serial"), int) and 0 < state["serial"] < 10 ** 16 else 0
+    detail = re.sub(r"[^ -~]", "", str(state.get("detail") or ""))[:160]
+
+    def edit(d):
+        for v in (d.get("devices") or {}).values():
+            if v.get("staff") and v["address"] == ip:
+                old = v.get("viewer") or {}
+                # the version is known only when this computer installed it; a round with nothing new keeps the last one
+                # số bản chỉ biết khi chính máy này cài; vòng không có gì mới giữ số bản trước
+                installed = result == "installed" and version
+                v["viewer"] = {"version": version if installed else old.get("version", ""), "serial": serial or old.get("serial", 0),
+                               "result": result, "offered": version if not installed else "", "detail": detail, "at": int(now * 1000)}
+                if installed:
+                    v["viewer"]["installedAt"] = int(now * 1000)
+                elif old.get("installedAt"):
+                    v["viewer"]["installedAt"] = old["installedAt"]
+    STORE.mutate(edit)
+    return True
+
+
 def leave(ip: str) -> str:
     """A staff computer takes its own place out when AI Worker is removed from it: it asks through Tunnel, so the address it comes from is
     the one its key holds, and it can only take out its own place. Returns the name taken out, or "" when that address holds no staff place.
@@ -399,7 +441,8 @@ def admin_view(now: float) -> dict:
     seen = status.get("handshakes") or {}
     d = STORE.d
     devices = [{"id": k, "name": v["name"], "address": v["address"], "key": v["publicKey"][:8], "by": v["by"], "createdAt": v["createdAt"], "tv": v.get("tv", ""),
-                "staff": bool(v.get("staff")), "device": v.get("device", ""), "lastHandshake": int(seen.get(v["publicKey"], 0)) * 1000 or None}
+                "staff": bool(v.get("staff")), "device": v.get("device", ""), "lastHandshake": int(seen.get(v["publicKey"], 0)) * 1000 or None,
+                "viewer": v.get("viewer") or None}
                for k, v in sorted((d.get("devices") or {}).items(), key=lambda kv: kv[1]["createdAt"])]
     # an invite the computer took is no longer news once that computer has connected after it was made (it already had Tunnel,
     # so it never spent the code): it stays out of the list until it runs out

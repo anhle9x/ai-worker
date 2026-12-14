@@ -49,8 +49,12 @@ function Read-TunnelSettings([string]$path) {
   if ([string]$c.allowedIPs -notmatch "^$ip/32$") { throw 'the board address in this installer is not valid' }
   $keepalive = [int]$c.keepalive
   if ($keepalive -lt 0 -or $keepalive -gt 600) { $keepalive = 25 }
+  # the board's address, for the Viewer updates (packaging/tunnel/viewerupdate.go); an installer without it still sets Tunnel up
+  # địa chỉ bảng, cho việc cập nhật Viewer (packaging/tunnel/viewerupdate.go); bộ cài không có nó vẫn cài được Tunnel
+  $board = ([string]$c.board).TrimEnd('/')
+  if ($board -notmatch '^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$') { $board = '' }
   return [ordered]@{ privateKey = [string]$c.privateKey; address = [string]$c.address; serverKey = [string]$c.serverKey
-    endpoint = [string]$c.endpoint; allowedIPs = [string]$c.allowedIPs; keepalive = $keepalive }
+    endpoint = [string]$c.endpoint; allowedIPs = [string]$c.allowedIPs; keepalive = $keepalive; board = $board }
 }
 
 # Only SYSTEM and Administrators, nothing inherited: what aiw-tunnel checks before it reads a private file (os_windows.go checkPrivate).
@@ -110,7 +114,9 @@ function Install-Tunnel([string]$ConfigPath, [string]$FromDir) {
   Set-PrivateFile $conf
   # on after installing, and the person may turn it back on, never off (packaging/tunnel/serve.go usersMaySwitch, staffMay)
   # bật sẵn sau khi cài, và người dùng bật lại được, không tắt được (packaging/tunnel/serve.go usersMaySwitch, staffMay)
-  foreach ($pair in @(@('state', "on`n"), @('users-may-switch', "staff`n"))) {
+  $files = @(@('state', "on`n"), @('users-may-switch', "staff`n"))
+  if ($s.board) { $files += ,@('board', "$($s.board)`n") }
+  foreach ($pair in $files) {
     $f = Join-Path $dataDir $pair[0]
     [IO.File]::WriteAllText($f, $pair[1], $utf8)
     Set-PrivateFile $f

@@ -797,6 +797,14 @@ class RoutePermissions(unittest.TestCase):
         "/app/staff/windows/package": (401, 401, 401, 401, 401),
         "/app/staff/linux": (401, 401, 401, 401, 401),
         "/app/staff/linux/package": (401, 401, 401, 401, 401),
+        "/app/staff/viewer/windows-amd64": (403, 403, 403, 403, 403),
+        "/app/staff/viewer/windows-amd64/package": (403, 403, 403, 403, 403),
+        "/app/staff/viewer/mac-arm64": (403, 403, 403, 403, 403),
+        "/app/staff/viewer/mac-arm64/package": (403, 403, 403, 403, 403),
+        "/app/staff/viewer/mac-x64": (403, 403, 403, 403, 403),
+        "/app/staff/viewer/mac-x64/package": (403, 403, 403, 403, 403),
+        "/app/staff/viewer/linux-amd64": (403, 403, 403, 403, 403),
+        "/app/staff/viewer/linux-amd64/package": (403, 403, 403, 403, 403),
         # the extension's key goes only in the Authorization header: no cookie, not even a TV's, opens it
         # khoá của tiện ích chỉ đi trong header Authorization: không cookie nào, kể cả của TV, mở được
         "/ext/state": (401, 401, 401, 401, 401),
@@ -1661,7 +1669,7 @@ class RoutePermissions(unittest.TestCase):
                                                                        "/mcp", "/mcp/request-code", "/mcp/poll", "/bot/telegram", "/tg/session", "/tg/unpair", "/tg/settings",
                                                                        "/tg/phone-pair", "/tg/phone-unpair", "/phone/code", "/approve/away", "/approve/open", "/approve/poll", "/tg/approve",
                                                                        "/projects/ingest", "/admin/project-key", "/admin/project-prices", "/admin/project-delete",
-                                                                       "/internal/rows", "/internal/ingest", "/sse/ticket", "/tunnel/enroll", "/ingest/leave",
+                                                                       "/internal/rows", "/internal/ingest", "/sse/ticket", "/tunnel/enroll", "/ingest/leave", "/app/staff/viewer/state",
                                                                        "/share/ticket", "/share/open", "/share/poll", "/share/allow", "/share/refuse", "/share/end",
                                                                        "/admin/share-ticket", "/admin/share-claim", "/admin/share-poll", "/admin/share-answer", "/admin/share-end"})
 
@@ -1942,9 +1950,9 @@ class RemoteAccess(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def raw(self, method, path, token=None, body=None, ip=None):
+    def raw(self, method, path, token=None, body=None, ip=None, origin=True):
         security.BOT.__init__()
-        headers = {"Origin": "http://aiworker.example.com", "Host": "aiworker.example.com"}
+        headers = {"Origin": "http://aiworker.example.com", "Host": "aiworker.example.com"} if origin else {"Host": "aiworker.example.com"}
         if token:
             headers["Cookie"] = "session=" + token
         if ip:
@@ -2171,7 +2179,8 @@ class RemoteAccess(unittest.TestCase):
                                ("control.tar.gz", packages._tar_gz([("control", b"Package: ai-worker\nVersion: 1\nArchitecture: all\nDepends: bash, curl\n"
                                                                                  b"Installed-Size: 1\nDescription: AI Worker installer\n x\n", 0o644),
                                                                     ("postinst", plugin_postinst, 0o755)])),
-                               ("data.tar.gz", packages._tar_gz([("opt/ai-worker/setup/ai-worker/web/company.json", b"{}", 0o644)]))])
+                               ("data.tar.gz", packages._tar_gz([("opt/ai-worker/setup/ai-worker/web/company.json",
+                                                                  b'{"sharing": {"webhook": "https://aiworker.example.com/"}}', 0o644)]))])
         with open(os.path.join(self.folder, "AI-Worker-Plugin.deb"), "wb") as f:
             f.write(plugin)
         self.assertEqual(self.raw("POST", "/admin/plugin-tunnel.deb", "tok-adm", {"name": "KC"})[0], 404)
@@ -2194,6 +2203,9 @@ class RemoteAccess(unittest.TestCase):
         self.assertEqual(mode, 0o600)
         self.assertEqual(data[packages.TUNNEL_STATE + "/users-may-switch"], (b"staff\n", 0o600))
         self.assertEqual(data[packages.TUNNEL_STATE + "/state"], (b"on\n", 0o600))
+        # the board's address for the Viewer updates, which only root may change (packaging/tunnel/viewerupdate.go readBoard)
+        # địa chỉ bảng cho việc cập nhật Viewer, chỉ root sửa được (packaging/tunnel/viewerupdate.go readBoard)
+        self.assertEqual(data[packages.TUNNEL_STATE + "/board"], (b"https://aiworker.example.com\n", 0o644))
         # apt purge takes out the Viewer's staff role file, never an admin's
         # apt purge xoá file vai trò nhân viên của Viewer, không bao giờ xoá file của quản trị
         self.assertIn(b'[ "$1" = purge ] && grep -qs \'"role" *: *"staff"\' /etc/ai-worker-viewer/ai-worker-viewer.json', control["postrm"])
@@ -2266,6 +2278,63 @@ class RemoteAccess(unittest.TestCase):
         self.assertEqual([(e["what"], e["name"]) for e in self.tunnel.take_told()], [("leave", "KC")])
         self.assertIn("tunnel-leave", [r.get("action") for r in all_audit_rows()])
         self.assertEqual(self.raw("POST", "/ingest/leave", None, "{}", ip="10.99.0.192")[0], 404)
+
+    def test_a_staff_computers_tunnel_fetches_the_viewer_update_and_says_how_it_went(self):
+        self.staff_setup()
+        self.assertEqual(self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "KC"})[0], 200)
+        folder = tempfile.mkdtemp()
+        old = packages.VIEWER_UPDATE_DIR
+        packages.VIEWER_UPDATE_DIR = folder
+        try:
+            # nothing signed yet: nothing offered
+            # chưa có gì được ký: không đưa ra gì
+            self.assertEqual(self.raw("GET", "/app/staff/viewer/windows-amd64", None, ip="10.99.0.192", origin=False)[0], 404)
+            os.makedirs(os.path.join(folder, "windows-amd64"))
+            path = os.path.join(folder, "windows-amd64", "package")
+            with open(path, "wb") as f:
+                f.write(b"MZ viewer")
+            with open(path + ".manifest", "w") as f:
+                f.write("app=ai-worker-viewer\ntarget=windows-amd64\nversion=1.5.5-1\nserial=7\nsize=9\nsha256=" + "0" * 64 + "\n")
+            with open(path + ".manifest.sig", "w") as f:
+                f.write("-----BEGIN SSH SIGNATURE-----\nAAAA\n-----END SSH SIGNATURE-----\n")
+            # only from an address a staff place holds: an admin's place, another network, a staff address with no place
+            # chỉ từ địa chỉ một chỗ nhân viên đang giữ: chỗ của quản trị, mạng khác, địa chỉ nhân viên không có chỗ
+            for ip in ("10.99.0.130", "198.51.100.9", "10.99.0.250"):
+                with self.subTest(ip=ip, origin=False):
+                    self.assertEqual(self.raw("GET", "/app/staff/viewer/windows-amd64", None, ip=ip, origin=False)[0], 403)
+                    self.assertEqual(self.raw("GET", "/app/staff/viewer/windows-amd64/package", None, ip=ip, origin=False)[0], 403)
+                    self.assertEqual(self.raw("POST", "/app/staff/viewer/state", None, {"result": "current"}, ip=ip, origin=False)[0], 403)
+            # the Tunnel service never sends an Origin: a request from a web page is refused
+            # dịch vụ Tunnel không bao giờ gửi Origin: yêu cầu từ trang web bị từ chối
+            self.assertEqual(self.raw("GET", "/app/staff/viewer/windows-amd64", None, ip="10.99.0.192")[0], 403)
+            status, body = self.raw("GET", "/app/staff/viewer/windows-amd64", None, ip="10.99.0.192", origin=False)
+            self.assertEqual(status, 200, body)
+            self.assertIn("target=windows-amd64", json.loads(body)["manifest"])
+            # a manifest for another system is never handed out under this one
+            # bản kê của hệ khác không bao giờ được phát dưới tên hệ này
+            self.assertEqual(self.raw("GET", "/app/staff/viewer/mac-arm64", None, ip="10.99.0.192", origin=False)[0], 404)
+            status, body = self.raw("GET", "/app/staff/viewer/windows-amd64/package", None, ip="10.99.0.192", origin=False)
+            self.assertEqual((status, body), (200, b"MZ viewer"))
+            self.assertIn("viewer-update-download", [r.get("action") for r in all_audit_rows()])
+            # the report: only the known fields are kept, and the Admin page shows them on the place
+            # báo cáo: chỉ giữ các trường đã biết, và trang Quản trị hiện chúng trên chỗ đó
+            status, body = self.raw("POST", "/app/staff/viewer/state", None,
+                                    {"result": "installed", "version": "1.5.5-1", "serial": 7, "detail": "ok\u0007", "extra": "x" * 50}, ip="10.99.0.192", origin=False)
+            self.assertEqual(status, 200, body)
+            place = next(d for d in w.tunnel.admin_view(time.time())["devices"] if d["address"] == "10.99.0.192")
+            self.assertEqual({k: place["viewer"][k] for k in ("version", "serial", "result", "detail")},
+                             {"version": "1.5.5-1", "serial": 7, "result": "installed", "detail": "ok"})
+            self.assertNotIn("extra", place["viewer"])
+            # a later round with nothing new keeps the version it installed; a result it does not know is an error
+            # vòng sau không có gì mới giữ số bản đã cài; kết quả lạ thành lỗi
+            self.assertEqual(self.raw("POST", "/app/staff/viewer/state", None, {"result": "rm -rf", "serial": 7}, ip="10.99.0.192", origin=False)[0], 200)
+            place = next(d for d in w.tunnel.admin_view(time.time())["devices"] if d["address"] == "10.99.0.192")
+            self.assertEqual((place["viewer"]["version"], place["viewer"]["result"]), ("1.5.5-1", "error"))
+            self.assertEqual(self.raw("POST", "/app/staff/viewer/state", None, "[1]", ip="10.99.0.192", origin=False)[0], 400)
+            self.assertEqual(self.raw("POST", "/app/staff/viewer/state", None, "{" + " " * 2000 + "}", ip="10.99.0.192", origin=False)[0], 413)
+        finally:
+            packages.VIEWER_UPDATE_DIR = old
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 class ShareScreen(unittest.TestCase):

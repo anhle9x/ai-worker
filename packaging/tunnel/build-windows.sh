@@ -40,7 +40,10 @@ for name, dest in (("wintun/bin/amd64/wintun.dll", "wintun.dll"), ("wintun/LICEN
     open(sys.argv[2] + "/" + dest, "wb").write(z.read(name))
 PYEOF
 [ "$(sha "$WORK/wintun.dll")" = "$DLLSHA" ] || { echo "wintun.dll: sha256 differs from wintun-lock.json. Not used." >&2; exit 1; }
-(cd "$HERE" && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -X main.version=$VERSION" -o "$WORK/aiw-tunnel.exe" .)
+# the keys of AI Worker Viewer updates, compiled in (viewerupdate.go); none: this Tunnel never updates the Viewer
+# khoá của bản cập nhật AI Worker Viewer, biên dịch vào (viewerupdate.go); không có: Tunnel này không bao giờ cập nhật Viewer
+SIGNERS="$(bash "$HERE/viewer-signers.sh")"
+(cd "$HERE" && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -X main.version=$VERSION -X 'main.viewerSigners=$SIGNERS'" -o "$WORK/aiw-tunnel.exe" .)
 cp "$WORK/aiw-tunnel.exe" "$WORK/wintun.dll" "$WORK/wintun-LICENSE.txt" "$OUT/"
 cp "$HERE/LICENSES.txt" "$OUT/LICENSES.txt"
 echo "Tunnel $VERSION for Windows: $OUT"

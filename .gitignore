@@ -55,5 +55,6 @@ packaging/locate-mac/build/
 # bản cập nhật app thanh menu ký bằng packaging/sign-app-updates.sh, và khoá công khai gói .deb Ubuntu mang theo: tạo mỗi lần phát hành
 server/menubar/AI-Worker.msi.manifest
 server/menubar/AI-Worker.msi.manifest.sig
+server/menubar/viewer-updates/
 server/menubar/AI-Worker-linux-app.tar*
 server/menubar/update-signers

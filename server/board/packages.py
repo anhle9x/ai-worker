@@ -422,6 +422,15 @@ def plugin_deb_tunnel(tunnel: dict, viewer: dict | None = None):
     # bật sẵn sau khi cài, và người dùng bật lại được, không tắt được (packaging/tunnel/serve.go usersMaySwitch, staffMay)
     files += [(TUNNEL_STATE + "/tunnel.conf", tunnel_conf(tunnel).encode(), 0o600), (TUNNEL_STATE + "/users-may-switch", b"staff\n", 0o600),
               (TUNNEL_STATE + "/state", b"on\n", 0o600)]
+    # the board's address from the package's company settings, for the Viewer updates (packaging/tunnel/viewerupdate.go)
+    # địa chỉ bảng lấy từ thiết lập công ty trong gói, cho việc cập nhật Viewer (packaging/tunnel/viewerupdate.go)
+    try:
+        company = json.loads(next(d for n, d, _ in files if n == "opt/ai-worker/setup/ai-worker/web/company.json"))
+        board = str(company["sharing"]["webhook"]).rstrip("/")
+    except (StopIteration, ValueError, KeyError, TypeError):
+        board = ""
+    if re.fullmatch(r"https?://[A-Za-z0-9.\-]{1,253}(:[0-9]{1,5})?", board):
+        files.append((TUNNEL_STATE + "/board", board.encode() + b"\n", 0o644))
     control = control_files.get("control", b"").decode()
     control = re.sub(r"(?m)^Depends: (.+)$", r"Depends: \1, iproute2, systemd", control, count=1)
     control = re.sub(r"(?m)^Installed-Size: .*$", "Installed-Size: %d" % max(1, sum(len(d) for _, d, _ in files) // 1024), control)
@@ -572,6 +581,34 @@ def app_package(system: str) -> dict:
     except OSError:
         return {}
     if not os.path.isfile(path) or "-----BEGIN SSH SIGNATURE-----" not in signature:
+        return {}
+    return {"path": path, "manifest": manifest, "signature": signature}
+
+
+# AI Worker Viewer updates for staff computers (packaging/tunnel/viewerupdate.go): one folder per system and chip under
+# server/menubar/viewer-updates, each with the package and its manifest signed by packaging/sign-viewer-updates.sh
+# Bản cập nhật AI Worker Viewer cho máy nhân viên (packaging/tunnel/viewerupdate.go): mỗi hệ và loại chip một thư mục trong
+# server/menubar/viewer-updates, mỗi thư mục có gói và bản kê do packaging/sign-viewer-updates.sh ký
+VIEWER_TARGETS = ("windows-amd64", "mac-arm64", "mac-x64", "linux-amd64")
+VIEWER_UPDATE_DIR = os.path.join(MENUBAR_DIR, "viewer-updates")
+
+
+def viewer_update(target: str) -> dict:
+    """The Viewer update a staff computer's Tunnel may fetch: {path, manifest, signature}, or {} when there is none for that system.
+    The server only hands it out: the Tunnel checks the signature with keys compiled into it, which the server never holds.
+    Bản cập nhật Viewer mà Tunnel của máy nhân viên được tải: {path, manifest, signature}, hoặc {} khi không có cho hệ đó.
+    Máy chủ chỉ phát: Tunnel kiểm chữ ký bằng khoá biên dịch sẵn trong nó, máy chủ không bao giờ giữ khoá đó."""
+    if target not in VIEWER_TARGETS:
+        return {}
+    path = os.path.join(VIEWER_UPDATE_DIR, target, "package")
+    try:
+        with open(path + ".manifest", encoding="utf-8") as f:
+            manifest = f.read(4096)
+        with open(path + ".manifest.sig", encoding="utf-8") as f:
+            signature = f.read(4096)
+    except OSError:
+        return {}
+    if not os.path.isfile(path) or "-----BEGIN SSH SIGNATURE-----" not in signature or "\ntarget=%s\n" % target not in "\n" + manifest:
         return {}
     return {"path": path, "manifest": manifest, "signature": signature}
 

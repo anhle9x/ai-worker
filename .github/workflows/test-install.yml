@@ -279,8 +279,14 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: packaging/tunnel/go.mod
+      # the public keys of AI Worker Viewer updates, compiled into the Tunnel (packaging/tunnel/viewer-signers.sh); a fork without the
+      # variable builds a Tunnel that never updates the Viewer
+      # khoá công khai của bản cập nhật AI Worker Viewer, biên dịch vào Tunnel (packaging/tunnel/viewer-signers.sh); bản fork không có
+      # biến này dựng Tunnel không bao giờ cập nhật Viewer
       - name: Build Tunnel for Windows
         shell: bash
+        env:
+          VIEWER_UPDATE_SIGNERS: ${{ vars.VIEWER_UPDATE_SIGNERS }}
         run: bash packaging/tunnel/build-windows.sh tunnel-win
       - name: Build AI Worker plugin.msi
         shell: pwsh

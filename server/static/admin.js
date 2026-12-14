@@ -515,9 +515,18 @@
     if (!k.computers.length && !waiting.length) return p
     const board = o('table', 'qt-table small')
     const head = o('tr')
-    for (const c of [tx('Person'), tx('Computer'), tx('Key issued'), tx('State'), ...(linked ? [tx('Address'), tx('Made by'), tx('Last connected')] : []), ...(tunnelOnly ? [] : [tx('Sends from')]), '']) head.append(o('th', '', c))
+    for (const c of [tx('Person'), tx('Computer'), tx('Key issued'), tx('State'), ...(linked ? [tx('Address'), tx('Made by'), tx('Last connected'), tx('Viewer')] : []), ...(tunnelOnly ? [] : [tx('Sends from')]), '']) head.append(o('th', '', c))
     board.append(head)
     const states = { active: tx('Sending with its key'), expired: tx('Key too old, enrols again at its next send'), revoked: tx('Revoked') }
+    // what the computer's Tunnel last said about AI Worker Viewer updates (packaging/tunnel/viewerupdate.go, board/tunnel.py viewer_report)
+    // điều Tunnel của máy báo gần nhất về bản cập nhật AI Worker Viewer (packaging/tunnel/viewerupdate.go, board/tunnel.py viewer_report)
+    const viewerText = v => {
+      if (!v) return '—'
+      const notes = { waiting: tx('update {v} waits for the remote session to end', { v: v.offered }), failed: tx('update {v} failed', { v: v.offered }),
+        refused: tx('update refused: bad signature'), error: tx('could not check'), 'no-viewer': tx('not installed') }
+      const note = notes[v.result]
+      return [v.version || (note ? '' : tx('as installed')), note].filter(Boolean).join(' · ') + ' · ' + dateTime(v.at)
+    }
     for (const x of k.computers) {
       const h = o('tr', x.state === 'revoked' ? 'qt-bad-row' : '')
       const who = x.name || x.account || '—'
@@ -563,7 +572,8 @@
       const place = placeOf(x.device)
       h.append(o('td', '', who), o('td', '', x.device), o('td', '', x.issuedAt ? dateTime(x.issuedAt) : '—'), o('td', '', x.state === 'revoked' && x.revokedAt ? states.revoked + ' · ' + dateTime(x.revokedAt) : states[x.state] || x.state),
         ...(linked ? [o('td', 'qt-keep', place ? place.address : '—'), o('td', '', place ? place.by || '—' : '—'),
-          o('td', '', !place ? '—' : place.lastHandshake ? dateTime(place.lastHandshake) : tx('Not yet'))] : []), ...(tunnelOnly ? [] : [o('td', '', from)]), act)
+          o('td', '', !place ? '—' : place.lastHandshake ? dateTime(place.lastHandshake) : tx('Not yet')),
+          o('td', place && place.viewer && ['failed', 'refused'].includes(place.viewer.result) ? 'qt-bad' : '', place ? viewerText(place.viewer) : '—')] : []), ...(tunnelOnly ? [] : [o('td', '', from)]), act)
       board.append(h)
     }
     if (k.computers.length) p.append(addLabel(board))

@@ -65,6 +65,33 @@ PYEOF
 (cd "$T/deb" && tar -xf control.tar.* ./postinst 2>/dev/null || tar -xf control.tar.* postinst) 2>/dev/null
 grep -q 'viewer/install-linux.sh --role-only' "$T/deb/postinst" 2>/dev/null && ok "Ubuntu: postinst writes the Viewer role file" || bad "Ubuntu: postinst writes the Viewer role file"
 
+# the Viewer update key compiled into each Tunnel the staff installers carry (packaging/tunnel/viewer-signers.sh): without it the computers
+# never take a newer Viewer. The Ubuntu Tunnel comes from the ai-worker-tunnel packages the board puts into the .deb
+# khoá cập nhật Viewer biên dịch vào mỗi Tunnel mà bộ cài nhân viên mang (packaging/tunnel/viewer-signers.sh): thiếu nó thì máy không
+# bao giờ nhận Viewer mới hơn. Tunnel cho Ubuntu lấy từ các gói ai-worker-tunnel mà bảng ghép vào .deb
+VKEY=$(bash "$HERE/tunnel/viewer-signers.sh" 2>/dev/null | cut -d';' -f1 | cut -d' ' -f2)
+if [ -z "$VKEY" ]; then
+  bad "Viewer update key (~/.ai-worker-keys/viewer-update-signers, see packaging/sign-viewer-updates.sh)"
+else
+  LC_ALL=C grep -aqF "$VKEY" "$S/tunnel/aiw-tunnel" 2>/dev/null && ok "Mac: Tunnel takes Viewer updates" || bad "Mac: Tunnel takes Viewer updates (rebuild it with the key)"
+  for arch in amd64 arm64; do
+    python3 - "$HERE/../server/menubar/ai-worker-tunnel_$arch.deb" "$VKEY" <<'PYEOF' && ok "Ubuntu ($arch): Tunnel takes Viewer updates" || bad "Ubuntu ($arch): Tunnel takes Viewer updates (rebuild it with the key)"
+import io, sys, tarfile
+data = open(sys.argv[1], "rb").read()
+pos, found = 8, False
+while pos + 60 <= len(data):
+    name, size = data[pos:pos + 16].decode().strip().rstrip("/"), int(data[pos + 48:pos + 58])
+    if name.startswith("data.tar"):
+        with tarfile.open(fileobj=io.BytesIO(data[pos + 60:pos + 60 + size])) as t:
+            for m in t.getmembers():
+                if m.name.lstrip("./") == "usr/lib/ai-worker-tunnel/aiw-tunnel":
+                    found = sys.argv[2].encode() in t.extractfile(m).read()
+    pos += 60 + size + size % 2
+sys.exit(0 if found else 1)
+PYEOF
+  done
+fi
+
 # nothing of the build computer: editor, cache and agent folders
 # không có gì của máy dựng: thư mục của trình soạn, bộ nhớ đệm và trợ lý
 for d in "$S/ai-worker" "$L/ai-worker"; do

@@ -837,6 +837,59 @@ class Handler(BaseHTTPRequestHandler):
         AUDIT_LOG.write(action="menubar-app-update", device=claims["device"], system=system, clientIp=self.client_ip())
         self.reply_page(200, body, content_type={"mac": "application/zip", "windows": "application/x-msi"}.get(system, "application/x-tar"))
 
+    def get_staff_viewer_update(self, y: "RequestCtx") -> None:
+        """AI Worker Viewer updates for a staff computer's Tunnel (packaging/tunnel/viewerupdate.go): /app/staff/viewer/<system-chip> gives
+        the signed manifest, /package the package, a few times an hour per computer. Only through Tunnel, from an address a staff place
+        holds: the Tunnel service has no other key. It checks the signature with keys compiled into it, so the server only hands out what
+        an admin signed. Never from a web page.
+        Bản cập nhật AI Worker Viewer cho Tunnel của máy nhân viên (packaging/tunnel/viewerupdate.go): /app/staff/viewer/<hệ-chip> trả
+        bản kê có chữ ký, /package trả gói, vài lần mỗi giờ cho mỗi máy. Chỉ qua Tunnel, từ địa chỉ một chỗ nhân viên đang giữ: dịch vụ
+        Tunnel không có khoá nào khác. Nó kiểm chữ ký bằng khoá biên dịch sẵn, nên máy chủ chỉ phát được thứ quản trị đã ký. Không bao giờ
+        từ trang web."""
+        ip = self.client_ip()
+        if self.headers.get("Origin"):
+            return self.reply(403, {"error": tx("Wrong origin")})
+        if not tunnel.staff_place(ip):
+            return self.reply(403, {"error": tx("Only a staff computer in Tunnel can fetch this.")}, quiet=True)
+        target = self.path.split("/")[4]
+        update = packages.viewer_update(target)
+        if not update:
+            return self.reply(404, {"error": tx("Not found")}, quiet=True)
+        if not self.path.endswith("/package"):
+            return self.reply(200, {"manifest": update["manifest"], "signature": update["signature"]})
+        if not STAFF_APP_LIMIT.allow("viewer " + ip, y.now):
+            return self.reply(429, {"error": tx("Too many tries. Wait a few minutes, then try again.")})
+        with open(update["path"], "rb") as f:
+            body = f.read()
+        AUDIT_LOG.write(action="viewer-update-download", address=ip, system=target, clientIp=ip)
+        self.reply_page(200, body, content_type="application/octet-stream")
+
+    def post_staff_viewer_state(self, y: "RequestCtx") -> None:
+        """What a staff computer's Tunnel says after a Viewer update round: the version, the update's serial and how it went, nothing else
+        (board/tunnel.py viewer_report). Only through Tunnel, for the place that address holds.
+        Những gì Tunnel của máy nhân viên báo sau một vòng cập nhật Viewer: số bản, số thứ tự bản cập nhật và kết quả, không gì khác
+        (board/tunnel.py viewer_report). Chỉ qua Tunnel, cho chỗ mà địa chỉ đó giữ."""
+        ip = self.client_ip()
+        if self.headers.get("Origin"):
+            return self.reply(403, {"error": tx("Wrong origin")})
+        if not tunnel.staff_place(ip):
+            return self.reply(403, {"error": tx("Only a staff computer in Tunnel can fetch this.")}, quiet=True)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if not 0 < n <= 1024:
+            return self.reply(413 if n else 400, {"error": tx("Invalid request")})
+        try:
+            body = json.loads(self.rfile.read(n), parse_constant=refuse_constant)
+        except ValueError:
+            return self.reply(400, {"error": tx("Invalid request")})
+        if not tunnel.viewer_report(ip, body, y.now):
+            return self.reply(400, {"error": tx("Invalid request")})
+        if body.get("result") in ("installed", "failed"):
+            AUDIT_LOG.write(action="viewer-update-" + body["result"], address=ip, version=str(body.get("version") or "")[:20], clientIp=ip)
+        self.reply(200, {"ok": True})
+
     def post_app_ticket(self, y: "RequestCtx") -> None:
         if not self.is_paired_computer(y):
             return self.reply(403, {"error": tx("Only a paired computer can do this")})
@@ -2609,6 +2662,8 @@ GET_ROUTES = {
     "/mini/app/linux/package": Route(Handler.get_app_update, PERM_LOGIN),
     **{"/app/staff/" + system + end: Route(Handler.get_staff_app_update, PERM_PUBLIC)
        for system in ("mac", "windows", "linux") for end in ("", "/package")},
+    **{"/app/staff/viewer/" + target + end: Route(Handler.get_staff_viewer_update, PERM_PUBLIC)
+       for target in packages.VIEWER_TARGETS for end in ("", "/package")},
     "/ext/state": Route(Handler.get_ext_state, PERM_DEVICE_KEY),
     "/ext/data": Route(Handler.get_ext_data, PERM_DEVICE_KEY),
     "/ext/mini": Route(Handler.get_ext_mini, PERM_DEVICE_KEY, allow_query=True),
@@ -2691,6 +2746,7 @@ POST_ROUTES = {
     "/tv/request-code": Route(Handler.tv_pair, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     "/tunnel/enroll": Route(Handler.post_tunnel_enroll, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     "/ingest/leave": Route(Handler.post_ingest_leave, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
+    "/app/staff/viewer/state": Route(Handler.post_staff_viewer_state, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     "/tv/poll": Route(Handler.tv_pair, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     # "Let IT see my screen": the plugin asks for a ticket with this computer's own key (no Origin: never from a web page); the person's
     # page then holds its session in a cookie, and only from the board's own page

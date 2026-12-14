@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.77.0 - 2026-12-14
+
+### Added
+
+- AI Worker Viewer updates itself on staff computers. The Tunnel service there asks the board every few hours and installs a newer Viewer, only one signed with a separate Viewer update key compiled into Tunnel, never an older one, and never while someone is controlling the computer. The Admin page shows each staff computer's Viewer version in a new **Viewer** column. Sign updates with `packaging/sign-viewer-updates.sh`; computers installed before this take updates once installed again.
+
 ## 0.76.0 - 2026-12-13
 
 ### Added

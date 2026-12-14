@@ -46,7 +46,8 @@ try {
     # (lúc đó install-viewer.ps1 xoá nó), vì setup.cmd xoá Company sau lần chạy đầu và lần đầu người dùng có thể chọn No ở hộp hỏi của Windows
     if ($payload.tunnel -and [string]$payload.tunnel.privateKey -match '^[A-Za-z0-9+/]{43}=$') {
       $tunnelText = [ordered]@{ privateKey = [string]$payload.tunnel.privateKey; address = [string]$payload.tunnel.address; serverKey = [string]$payload.tunnel.serverKey
-        endpoint = [string]$payload.tunnel.endpoint; allowedIPs = [string]$payload.tunnel.allowedIPs; keepalive = [int]$payload.tunnel.keepalive } | ConvertTo-Json -Compress
+        endpoint = [string]$payload.tunnel.endpoint; allowedIPs = [string]$payload.tunnel.allowedIPs; keepalive = [int]$payload.tunnel.keepalive
+        board = [string]$payload.company.sharing.webhook } | ConvertTo-Json -Compress
       Set-ItemProperty -Path 'HKCU:\Software\AI Worker Plugin' -Name Tunnel -Value $tunnelText
     }
   }

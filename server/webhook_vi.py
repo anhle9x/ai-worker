@@ -450,6 +450,7 @@ VI = {
     "{by} revoked {name} from Tunnel.": "{by} đã thu hồi {name} khỏi Tunnel.",
     "{name} left Tunnel: AI Worker was removed from that computer.": "{name} đã rời Tunnel: AI Worker đã được gỡ khỏi máy đó.",
     "Only a staff computer in Tunnel can leave it.": "Chỉ máy nhân viên trong Tunnel mới rời Tunnel được.",
+    "Only a staff computer in Tunnel can fetch this.": "Chỉ máy nhân viên trong Tunnel mới lấy được mục này.",
     "This computer is not in Tunnel.": "Máy này không có trong Tunnel.",
     "Not you? Check Paired devices and keys on the Admin page.": "Không phải bạn? Xem mục Thiết bị và khoá đã ghép trên trang Quản trị.",
     "Choose what to show in the box your browser opened.": "Chọn thứ muốn cho xem trong hộp trình duyệt vừa mở.",

@@ -106,6 +106,10 @@ func serveUntil(confPath string, stop <-chan struct{}) error {
 		}
 	}()
 
+	// on a staff computer, AI Worker Viewer updates (viewerupdate.go); nothing in a build without their key
+	// trên máy nhân viên, cập nhật AI Worker Viewer (viewerupdate.go); không có gì ở bản dựng không mang khoá của chúng
+	go runViewerUpdates(confPath, stop)
+
 	go func() {
 		<-stop
 		l.Close()
