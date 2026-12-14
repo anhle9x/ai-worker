@@ -2079,6 +2079,19 @@ class RemoteAccess(unittest.TestCase):
         self.assertIn("revoke", [e["what"] for e in self.tunnel.take_told()])
         self.assertTrue(self.tunnel.is_staff_ip("10.99.0.254") and not self.tunnel.is_staff_ip("10.99.0.191") and not self.tunnel.is_staff_ip("x"))
 
+    def test_a_computer_installed_again_keeps_only_its_new_place(self):
+        # installed again from a new package: its first send through the new place takes its old place out, so the Admin page shows one
+        # cài lại bằng gói mới: lần gửi đầu qua chỗ mới gỡ chỗ cũ của nó, nên trang Quản trị chỉ hiện một chỗ
+        self.staff_setup()
+        self.assertEqual(self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "KC"})[0], 200)
+        self.tunnel.link_device("10.99.0.192", "device-tunnelkc")
+        self.assertEqual(self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "KC"})[0], 200)
+        self.assertEqual(sorted(line.split()[0] for line in self.peers().splitlines()), ["10.99.0.192", "10.99.0.193"])
+        self.tunnel.link_device("10.99.0.193", "device-tunnelkc")
+        places = views.admin_data(time.time(), "", "")["tunnel"]["devices"]
+        self.assertEqual([(d["address"], d["device"]) for d in places if d.get("staff")], [("10.99.0.193", "device-tunnelkc")])
+        self.assertEqual([line.split()[0] for line in self.peers().splitlines()], ["10.99.0.193"])
+
     def test_a_staff_computer_in_tunnel_is_not_away_even_when_caddy_marks_it(self):
         # Caddy keeps the whole tunnel in @away (admins' phones still count as outside); a staff place is never away, so the shared send
         # key it carries is looked at (a wrong one gets 401, not the "outside the office" 403), while an admin place stays away

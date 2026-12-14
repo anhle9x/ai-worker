@@ -312,18 +312,26 @@ def make_staff(name: str, by: str, board_ip: str, now: float) -> tuple:
 
 def link_device(ip: str, device: str) -> None:
     """Note which computer (its device id on the board) sends through a staff place in Tunnel, so revoking that computer's own key
-    turns its Tunnel off too. Written only when it changes.
+    turns its Tunnel off too, and its older places from an earlier install go. Written only when it changes.
     Ghi máy nào (mã thiết bị trên bảng) đang gửi qua một chỗ nhân viên trong Tunnel, để thu hồi khoá riêng của máy đó cũng tắt luôn
-    Tunnel của nó. Chỉ ghi khi có thay đổi."""
+    Tunnel của nó, và các chỗ cũ từ lần cài trước bị gỡ. Chỉ ghi khi có thay đổi."""
     if not device or not is_staff_ip(ip):
         return
     if not any(v.get("staff") and v["address"] == ip and v.get("device") != device for v in (STORE.d.get("devices") or {}).values()):
         return
 
     def edit(d):
-        for v in (d.get("devices") or {}).values():
+        devices = d.get("devices") or {}
+        for v in devices.values():
             if v.get("staff") and v["address"] == ip:
                 v["device"] = device
+        # the computer was installed again from a newer package: its older places go, so it keeps one row and one way in
+        # máy được cài lại bằng gói mới hơn: các chỗ cũ của nó bị gỡ, để nó còn một dòng và một đường vào
+        old = [k for k, v in devices.items() if v.get("staff") and v.get("device") == device and v["address"] != ip]
+        for k in old:
+            del devices[k]
+        if old:
+            write_peers(devices)
     STORE.mutate(edit)
 
 

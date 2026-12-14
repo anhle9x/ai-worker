@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.77.1 - 2026-12-14
+
+### Fixed
+
+- **Installing a staff computer again no longer leaves its old place in Tunnel.** A computer installed again from a newer package kept both places, so the Admin page could turn off the wrong one. Its first send through the new place now takes its older places out; installing again is just download and install.
+
 ## 0.77.0 - 2026-12-14
 
 ### Added
