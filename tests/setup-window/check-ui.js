@@ -159,4 +159,12 @@ check('the location app answers ok, denied or none', () => {
   assert.strictEqual(L.locateAnswer(''), 'none');
 });
 
+check('Close opens the office page after a good install on every system (Linux through open-page and serve.py)', () => {
+  const s = probe([]);
+  s.run = { outcome: 'ok', page: '/home/a/.local/share/ai-worker/index.html' };
+  for (const os of ['mac', 'windows', 'linux']) { s.os = os; assert.strictEqual(L.opensPage(s), true, os); }
+  s.run.outcome = 'failed';
+  assert.strictEqual(L.opensPage(s), false);
+});
+
 console.log((process.exitCode ? 'FAIL' : 'ok  ') + '  setup-ui/logic.js: ' + passed + ' checks passed');

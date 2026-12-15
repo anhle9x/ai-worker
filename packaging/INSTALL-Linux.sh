@@ -13,6 +13,24 @@ WINDOW=""
 # File phụ và plugin nằm trong setup/, để ngoài cùng của zip chỉ còn các file cài
 [ -d setup ] && cd setup
 [ -f ./lang.sh ] && [ -f ./ask-install.sh ] || { echo "Files are missing in the setup folder: unzip the whole zip file and run again. / Thiếu file trong thư mục setup: giải nén cả file zip rồi chạy lại."; exit 1; } # i18n-allow
+# The new setup window (setup/ai-worker-setup-linux-<chip> with the pages of setup/ui, docs/SETUP-WINDOW.md), in the .deb only. It needs
+# WebKitGTK 4.1 (Ubuntu 24.04 has it; the .deb recommends it). It asks the questions and runs install-steps.sh itself. The GTK window
+# below takes over when it is missing, when it cannot start (code 9: no screen), or with AI_WORKER_SETUP_WINDOW=classic.
+# Cửa sổ cài mới (setup/ai-worker-setup-linux-<chip> với các trang trong setup/ui, docs/SETUP-WINDOW.vi.md), chỉ có trong gói .deb. Nó cần
+# WebKitGTK 4.1 (Ubuntu 24.04 có sẵn; gói .deb đề nghị cài). Nó tự hỏi các câu hỏi và tự chạy install-steps.sh. Cửa sổ GTK bên dưới
+# thay vào khi thiếu nó, khi nó không mở được (mã 9: không có màn hình), hoặc khi đặt AI_WORKER_SETUP_WINDOW=classic.
+case "$(uname -m)" in x86_64 | amd64) CHIP=amd64 ;; aarch64 | arm64) CHIP=arm64 ;; *) CHIP="" ;; esac
+if [ -n "$CHIP" ] && [ -x "./ai-worker-setup-linux-$CHIP" ] && [ -f ./ui/index.html ] && [ "${AI_WORKER_SETUP_WINDOW:-}" != classic ] &&
+  [ "${AI_WORKER_NO_WINDOW:-}" != 1 ] && { [ -n "$WINDOW" ] || [ -t 0 ]; } && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; } &&
+  { /sbin/ldconfig -p 2>/dev/null || ldconfig -p 2>/dev/null; } | grep -q 'libwebkit2gtk-4\.1\.so\.0'; then
+  # WebKitGTK draws a blank page on some virtual machines unless DMA-BUF drawing is off
+  # WebKitGTK vẽ trang trắng trên một số máy ảo nếu không tắt cách vẽ DMA-BUF
+  WEBKIT_DISABLE_DMABUF_RENDERER="${WEBKIT_DISABLE_DMABUF_RENDERER:-1}" "./ai-worker-setup-linux-$CHIP"
+  rc=$?
+  # 9: it could not start; 127 or more: a library is missing or it was killed. Then the GTK window below.
+  # 9: không mở được; từ 127 trở lên: thiếu thư viện hoặc bị dừng. Khi đó dùng cửa sổ GTK bên dưới.
+  [ "$rc" != 9 ] && [ "$rc" -lt 127 ] && exit "$rc"
+fi
 # The window: not with AI_WORKER_NO_WINDOW=1, not without a screen, and not when answers come through a pipe (tests), as on Windows
 # Cửa sổ: không khi có AI_WORKER_NO_WINDOW=1, không khi không có màn hình, và không khi câu trả lời đi qua ống (bài kiểm), như trên Windows
 if [ "${AI_WORKER_NO_WINDOW:-}" != 1 ] && { [ -n "$WINDOW" ] || [ -t 0 ]; } && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; } &&

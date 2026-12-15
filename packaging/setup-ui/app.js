@@ -14,6 +14,7 @@
   let showLog = false;
   let probeLines = [];
   let sideJob = '';
+  let pageOpened = null;
 
   const t = (text, params) => L.tx(words, s.lang, text, params);
   const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -136,8 +137,12 @@
       if (h === 'gemma' && s.gemmaWeak) {
         // a computer that cannot run Gemma: not ticked and not tickable, with what it would need
         // máy không chạy nổi Gemma: không tích và không tích được, kèm máy cần gì
-        out += choice('', false, false, t(name), [tag(t('not for this computer'))],
-          t('Needs at least 32 GB RAM, an Apple chip and 25 GB free disk space; this computer falls short.'), true);
+        // Ubuntu needs an NVIDIA card where the Mac needs an Apple chip (helpers.sh, gemma_check)
+        // Ubuntu cần card NVIDIA, còn Mac cần chip Apple (helpers.sh, gemma_check)
+        const needs = s.os === 'linux'
+          ? 'Needs at least 32 GB RAM, an NVIDIA graphics card and 25 GB free disk space; this computer falls short.'
+          : 'Needs at least 32 GB RAM, an Apple chip and 25 GB free disk space; this computer falls short.';
+        out += choice('', false, false, t(name), [tag(t('not for this computer'))], t(needs), true);
       } else {
         const tags = h === 'claude' ? [L.claudeSignedIn(s) ? tag(t('ready'), 'green') : tag(t('needs sign-in'), 'orange')] : [];
         out += choice('help:' + h, !!s.help[h], false, t(name), tags, t(detail));
@@ -259,8 +264,7 @@
     const go = L.mainButton(s);
     const ok = L.canContinue(s);
     if (s.page === 'done') {
-      const r = s.run || {};
-      if (r.outcome === 'ok' && r.page) {
+      if (L.opensPage(s)) {
         bar += `<label class="check"><input type="checkbox" id="open-page"${s.openPage ? ' checked' : ''}> ${esc(t('Open My sessions when closing'))}</label>`;
       }
     } else if (s.page !== 'welcome' && s.page !== 'install' && s.page !== 'locate') {
@@ -342,7 +346,17 @@
 
   async function finish() {
     const r = s.run || {};
-    if (s.page === 'done' && r.outcome === 'ok' && s.openPage && r.page) await call('open', { target: r.page });
+    if (s.page === 'done' && s.openPage && L.opensPage(s)) {
+      // Linux goes through install-steps.sh open-page (serve.py, for the snap Firefox); wait for it, at most 20 s, before quitting
+      // Linux đi qua install-steps.sh open-page (serve.py, cho Firefox bản snap); chờ nó, tối đa 20 giây, rồi mới thoát
+      if (s.os === 'linux') {
+        await new Promise((done) => {
+          pageOpened = done;
+          setTimeout(done, 20000);
+          call('steps', { job: 'open-page', command: 'open-page', env: { AI_WORKER_PAGE: r.page } });
+        });
+      } else await call('open', { target: r.page });
+    }
     await call('quit');
   }
 
@@ -438,6 +452,8 @@
         L.takeProbe(s, probeLines);
         if (job === 'probe') s.busy = false;
         render();
+      } else if (job === 'open-page') {
+        if (pageOpened) pageOpened();
       } else if (job === 'tool') {
         s.busy = false;
         if (status !== 0) s.sideFailed = sideJob;

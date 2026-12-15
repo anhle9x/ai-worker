@@ -203,9 +203,22 @@ case "${1:-}" in
     curl -fsSL https://claude.ai/install.sh | bash
     exit $?
     ;;
+  open-page)
+    # Linux: My sessions over http://127.0.0.1 from serve.py next to the page, since Ubuntu's snap Firefox cannot read the hidden
+    # folder it is in (the same as /me and the old window); the page path comes in AI_WORKER_PAGE
+    # Linux: trang Phiên của tôi qua http://127.0.0.1 do serve.py cạnh trang trả, vì Firefox bản snap của Ubuntu không đọc được
+    # thư mục ẩn chứa nó (giống /me và cửa sổ cũ); đường dẫn trang đến qua AI_WORKER_PAGE
+    page="${AI_WORKER_PAGE:-}"
+    case "$page" in /*/index.html) ;; *) exit 2 ;; esac
+    url=""
+    if [ -f "${page%/*}/serve.py" ] && command -v python3 >/dev/null 2>&1; then url=$(python3 "${page%/*}/serve.py" 2>/dev/null) || url=""; fi
+    case "$url" in http://127.0.0.1:*/index.html) ;; *) url="$page" ;; esac
+    setsid xdg-open "$url" </dev/null >/dev/null 2>&1 &
+    exit 0
+    ;;
   install) ;;
   *)
-    echo "Usage: install-steps.sh probe | desktop | cursor | codex | claude-code | install" >&2
+    echo "Usage: install-steps.sh probe | desktop | cursor | codex | claude-code | open-page | install" >&2
     exit 2
     ;;
 esac

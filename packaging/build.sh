@@ -91,7 +91,26 @@ if [ -z "$WIN_SHELL" ]; then
 elif [ "$WIN_SHELL" != none ]; then
   cp "$WIN_SHELL" "$SETUP/ai-worker-setup.exe"
 fi
-if [ "$WIN_SHELL" != none ]; then
+# The same window for Ubuntu, both chips, for the .deb only (kept out of the zip, like the Ubuntu Viewer): the shells the lock file pins,
+# or none with AIW_SETUP_SHELL_LINUX=none. Without them the .deb opens the older GTK window.
+# Cùng cửa sổ đó cho Ubuntu, cả hai loại chip, chỉ cho gói .deb (để ngoài zip, như Viewer Ubuntu): các vỏ mà file khoá ghim, hoặc không
+# có khi đặt AIW_SETUP_SHELL_LINUX=none. Thiếu chúng thì gói .deb mở cửa sổ GTK cũ.
+SHELL_LINUX=""
+if [ "${AIW_SETUP_SHELL_LINUX:-}" != none ]; then
+  SHELL_LINUX="$TMP/shell-linux"
+  mkdir -p "$SHELL_LINUX"
+  for chip in amd64 arm64; do
+    rc=0
+    bash "$ROOT/packaging/fetch-setup-shell.sh" "linux-$chip" "$SHELL_LINUX/ai-worker-setup-linux-$chip" >&2 || rc=$?
+    if [ "$rc" = 3 ]; then
+      echo "Note: setup-shell-lock.json pins no shell for linux-$chip: the Ubuntu package keeps the GTK window there." >&2
+    elif [ "$rc" != 0 ]; then
+      echo "The Ubuntu setup window ($chip) could not be fetched (code $rc)." >&2; exit 1
+    fi
+  done
+  [ -n "$(ls -A "$SHELL_LINUX")" ] || { rm -rf "$SHELL_LINUX"; SHELL_LINUX=""; }
+fi
+if [ "$WIN_SHELL" != none ] || [ -n "$SHELL_LINUX" ]; then
   mkdir -p "$SETUP/ui"
   cp "$ROOT/packaging/setup-ui/index.html" "$ROOT/packaging/setup-ui/style.css" "$ROOT/packaging/setup-ui/logic.js" \
     "$ROOT/packaging/setup-ui/app.js" "$ROOT/packaging/setup-strings.vi.json" "$SETUP/ui/"
@@ -271,7 +290,7 @@ fi
 
 # The Ubuntu installer as one .deb in dist/: the same setup/ folder in /opt/ai-worker, with the menu entry "Finish AI Worker setup"
 # Bộ cài Ubuntu dạng một file .deb trong dist/: cùng thư mục setup/ đặt trong /opt/ai-worker, kèm mục menu "Finish AI Worker setup"
-python3 "$ROOT/packaging/build-plugin-deb.py" "$SETUP" "$PKG/INSTALL-Linux.sh" "$OUT_DIR/$NAME-$VERSION${SUFFIX:-}-Ubuntu.deb" ${VIEWER_LINUX:+"$VIEWER_LINUX"} >&2 || exit 1
+python3 "$ROOT/packaging/build-plugin-deb.py" "$SETUP" "$PKG/INSTALL-Linux.sh" "$OUT_DIR/$NAME-$VERSION${SUFFIX:-}-Ubuntu.deb" ${VIEWER_LINUX:+"$VIEWER_LINUX"} ${SHELL_LINUX:+--shell "$SHELL_LINUX"} >&2 || exit 1
 
 ZIP="$OUT_DIR/$NAME-$VERSION${SUFFIX:-}.zip"
 rm -f "$ZIP"

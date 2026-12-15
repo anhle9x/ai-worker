@@ -199,6 +199,12 @@
     };
   }
 
+  // Whether Close may open the office page: after a good install that named it
+  // Bấm Đóng có được mở trang văn phòng không: sau khi cài xong tốt và có báo trang
+  function opensPage(s) {
+    return !!(s.run && s.run.outcome === 'ok' && s.run.page);
+  }
+
   // The answer of the location app: ok, denied or none
   // Câu trả lời của app định vị: ok, denied hoặc none
   function locateAnswer(text) {
@@ -206,7 +212,7 @@
   }
 
   const api = { tx, LEADS, HELPERS, initial, takeProbe, claudeHere, claudeSignedIn, pages, leadHere, leadAccount, helpers,
-    chosenHelpers, others, nameNeedsLook, stepLabel, canContinue, mainButton, installEnv, locateAnswer };
+    chosenHelpers, others, nameNeedsLook, stepLabel, canContinue, mainButton, installEnv, opensPage, locateAnswer };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.SetupLogic = api;
 })(this);

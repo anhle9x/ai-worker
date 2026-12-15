@@ -2,6 +2,16 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.81.0 - 2026-12-15
+
+### Changed
+
+- **The Ubuntu setup window is now the same program as on a Mac and Windows.** The `.deb` carries the small window program for amd64 and arm64, pinned by checksum in `packaging/setup-shell-lock.json`, and opens the same shared screens (`setup/ui`) as the other two. It needs `libwebkit2gtk-4.1-0`, which the package recommends and Ubuntu 22.04 and 24.04 desktops have. Without it, with no screen, or with `AI_WORKER_SETUP_WINDOW=classic`, the GTK window of 0.79.0 opens instead. **Close** with "Open My sessions when closing" opens the page over `http://127.0.0.1` with `serve.py`, so the snap Firefox can read it. The `.zip` for Terminal installs does not carry the window program. See [docs/SETUP-WINDOW.md](docs/SETUP-WINDOW.md).
+
+### Fixed
+
+- **On Ubuntu, a computer that cannot run Gemma is told it needs an NVIDIA graphics card, not an Apple chip.** The new window showed the Mac's line on every system.
+
 ## 0.80.2 - 2026-12-15
 
 ### Fixed

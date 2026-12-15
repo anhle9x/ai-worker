@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # Builds the Ubuntu installer of the AI Worker plugin, one .deb, from the setup/ folder packaging/build.sh makes, with the standard library
-# only. Usage: python3 build-plugin-deb.py <setup folder> <INSTALL-Linux.sh> <out.deb> [<Ubuntu Viewer folder>]
+# only. Usage: python3 build-plugin-deb.py <setup folder> <INSTALL-Linux.sh> <out.deb> [<Ubuntu Viewer folder>] [--shell <folder>]
 # The package puts the installer in /opt/ai-worker (apt installs it for the whole computer, with the computer's password) and adds the
 # menu entry "Finish AI Worker setup". That entry opens the setup window (INSTALL-Linux.sh --window, setup/setup-window.py, GTK 3) as the
 # person signed in, because the plugin goes into their own home folder, like "Finish AI Worker setup" of the Windows .msi. apt remove takes
 # the installer away; the plugin in the home folder stays, as it does on Windows.
 # Dựng bộ cài Ubuntu của plugin AI Worker, một file .deb, từ thư mục setup/ mà packaging/build.sh tạo, chỉ bằng thư viện chuẩn.
-# Cách dùng: python3 build-plugin-deb.py <thư mục setup> <INSTALL-Linux.sh> <file.deb> [<thư mục Viewer Ubuntu>]
+# Cách dùng: python3 build-plugin-deb.py <thư mục setup> <INSTALL-Linux.sh> <file.deb> [<thư mục Viewer Ubuntu>] [--shell <thư mục>]
 # Gói đặt bộ cài vào /opt/ai-worker (apt cài cho cả máy, bằng mật khẩu máy) và thêm mục menu "Finish AI Worker setup". Mục đó mở cửa sổ
 # cài (INSTALL-Linux.sh --window, setup/setup-window.py, GTK 3) bằng tài khoản đang đăng nhập, vì plugin nằm trong thư mục nhà của người
 # đó, giống "Finish AI Worker setup" của gói .msi trên Windows. apt remove gỡ bộ cài; plugin trong thư mục nhà vẫn ở lại, như trên Windows.
@@ -20,9 +20,10 @@ import tarfile
 NAME = "ai-worker"
 OPT = "opt/" + NAME
 MTIME = 1767225600
-# The Windows installer files next to the plugin stay out: the .deb is for Ubuntu only. The plugin itself goes in whole.
-# Các file cài Windows cạnh plugin để ngoài: gói .deb chỉ cho Ubuntu. Bản thân plugin vào nguyên vẹn.
-SKIP_SUFFIXES = (".ps1", ".cmd", ".bat")
+# The Windows installer files next to the plugin stay out (the Windows setup window too): the .deb is for Ubuntu only. The plugin
+# itself goes in whole.
+# Các file cài Windows cạnh plugin để ngoài (cả cửa sổ cài của Windows): gói .deb chỉ cho Ubuntu. Bản thân plugin vào nguyên vẹn.
+SKIP_SUFFIXES = (".ps1", ".cmd", ".bat", ".exe")
 
 # The Vietnamese name of the menu entry, as escapes: only dictionaries and comments hold Vietnamese text in code (tests/check-i18n.py)
 # Tên tiếng Việt của mục menu, viết bằng mã thoát: trong mã chỉ từ điển và chú thích mới chứa chữ tiếng Việt (tests/check-i18n.py)
@@ -103,12 +104,13 @@ def tar_gz(entries: list) -> bytes:
     return out.getvalue()
 
 
-def files_of(setup: str, installer: str, icon: str, viewer: str = "") -> list:
+def files_of(setup: str, installer: str, icon: str, viewer: str = "", shell: str = "") -> list:
     """Every file of the installer as (path in the package, bytes, mode): setup/ under /opt/ai-worker/setup, the menu entry, the icon, and
     the files of the folder 'viewer' (the Ubuntu AI Worker Viewer part, kept out of setup/ so the Mac and zip packages stay small) in
-    setup/viewer/.
+    setup/viewer/, and the files of the folder 'shell' (the setup window for each chip, ai-worker-setup-linux-<chip>) in setup/.
     Mọi file của bộ cài dạng (đường dẫn trong gói, nội dung, quyền): setup/ vào /opt/ai-worker/setup, mục menu, biểu tượng, và các file
-    của thư mục 'viewer' (phần AI Worker Viewer cho Ubuntu, để ngoài setup/ cho gói Mac và gói zip khỏi nặng) vào setup/viewer/."""
+    của thư mục 'viewer' (phần AI Worker Viewer cho Ubuntu, để ngoài setup/ cho gói Mac và gói zip khỏi nặng) vào setup/viewer/, và các file
+    của thư mục 'shell' (cửa sổ cài cho từng loại chip, ai-worker-setup-linux-<chip>) vào setup/."""
     out = []
     with open(installer, "rb") as f:
         out.append((OPT + "/INSTALL-Linux.sh", f.read(), 0o755))
@@ -139,6 +141,11 @@ def files_of(setup: str, installer: str, icon: str, viewer: str = "") -> list:
         for n in sorted(os.listdir(viewer)):
             with open(os.path.join(viewer, n), "rb") as f:
                 out.append((OPT + "/setup/viewer/" + n, f.read(), 0o755 if n.endswith(".sh") else 0o644))
+    if shell:
+        for n in sorted(os.listdir(shell)):
+            if n.startswith("ai-worker-setup-linux-"):
+                with open(os.path.join(shell, n), "rb") as f:
+                    out.append((OPT + "/setup/" + n, f.read(), 0o755))
     out.append(("usr/share/applications/ai-worker-setup.desktop", DESKTOP.encode(), 0o644))
     if icon and os.path.isfile(icon):
         with open(icon, "rb") as f:
@@ -146,15 +153,19 @@ def files_of(setup: str, installer: str, icon: str, viewer: str = "") -> list:
     return out
 
 
-def build(setup: str, installer: str, out_path: str, icon: str = "", viewer: str = "") -> str:
+def build(setup: str, installer: str, out_path: str, icon: str = "", viewer: str = "", shell: str = "") -> str:
     with open(os.path.join(setup, "ai-worker", ".claude-plugin", "plugin.json")) as f:
         version = json.load(f)["version"]
-    files = files_of(setup, installer, icon, viewer)
+    files = files_of(setup, installer, icon, viewer, shell)
     # With the menu bar app (a team package with "menuBar": true, setup/menubar-linux/), apt also brings the system libraries it needs:
     # the app itself goes into each person's own folder, where it cannot install them. Recommends, so a missing one never stops the install.
     # Có app thanh menu (gói nhóm có "menuBar": true, setup/menubar-linux/) thì apt mang luôn các thư viện hệ thống nó cần: bản thân app
     # vào thư mục riêng của từng người, nơi nó không cài được chúng. Recommends, để thiếu một gói không bao giờ chặn việc cài.
     recommends = "zenity"
+    # The setup window needs WebKitGTK 4.1: Ubuntu 24.04 has it, 22.04 gets it from apt (about 27 MB); without it the GTK window opens
+    # Cửa sổ cài cần WebKitGTK 4.1: Ubuntu 24.04 có sẵn, 22.04 lấy từ apt (khoảng 27 MB); thiếu nó thì cửa sổ GTK mở thay
+    if any(p.startswith(OPT + "/setup/ai-worker-setup-linux-") for p, _, _ in files):
+        recommends += ", libwebkit2gtk-4.1-0"
     if os.path.isfile(os.path.join(setup, "menubar-linux", "ai-worker-indicator.py")):
         recommends += (", python3-gi, gir1.2-gtk-3.0, gir1.2-ayatanaappindicator3-0.1 | gir1.2-appindicator3-0.1, openssh-client,"
                        " libnotify-bin, wl-clipboard | xclip")
@@ -177,8 +188,16 @@ def build(setup: str, installer: str, out_path: str, icon: str = "", viewer: str
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (4, 5):
-        sys.exit("usage: build-plugin-deb.py <setup folder> <INSTALL-Linux.sh> <out.deb> [<Ubuntu Viewer folder>]")
+    args = sys.argv[1:]
+    shell_dir = ""
+    # --shell <folder>: the setup window for each chip, packaging/build.sh fetches it
+    # --shell <thư mục>: cửa sổ cài cho từng loại chip, packaging/build.sh tải về
+    if "--shell" in args:
+        i = args.index("--shell")
+        shell_dir = args[i + 1] if i + 1 < len(args) else ""
+        del args[i:i + 2]
+    if len(args) not in (3, 4) or ("--shell" in sys.argv and not shell_dir):
+        sys.exit("usage: build-plugin-deb.py <setup folder> <INSTALL-Linux.sh> <out.deb> [<Ubuntu Viewer folder>] [--shell <folder>]")
     here = os.path.dirname(os.path.abspath(__file__))
-    print(build(sys.argv[1], sys.argv[2], sys.argv[3], os.path.join(here, "..", "server", "menubar", "icons", "app-icon.png"),
-                sys.argv[4] if len(sys.argv) == 5 else ""))
+    print(build(args[0], args[1], args[2], os.path.join(here, "..", "server", "menubar", "icons", "app-icon.png"),
+                args[3] if len(args) == 4 else "", shell_dir))

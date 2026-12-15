@@ -148,6 +148,14 @@ jobs:
         run: bash tests/macos-installer/test-install-steps.sh
       - name: Test the Ubuntu setup window
         run: python3 tests/linux-installer/test_setup_window.py
+      # the new window (the shell packaging/setup-shell-lock.json pins) on a screen nobody sits at, clicking through by itself
+      # cửa sổ mới (vỏ mà packaging/setup-shell-lock.json ghim) trên màn hình không ai ngồi, tự bấm qua
+      - name: Test the new Ubuntu setup window
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libwebkit2gtk-4.1-0 >/dev/null
+          bash packaging/fetch-setup-shell.sh linux-amd64 "$RUNNER_TEMP/ai-worker-setup-linux-amd64"
+          bash tests/linux-installer/test-setup-shell.sh "$RUNNER_TEMP/package/AI-Worker" "$RUNNER_TEMP/ai-worker-setup-linux-amd64"
+        timeout-minutes: 10
       # the shared @@ cases through the line reader of all three setup windows: Python, Swift and pwsh are on this runner
       # các ca @@ dùng chung qua bộ đọc dòng của cả ba cửa sổ cài: máy chạy thử này có Python, Swift và pwsh
       - name: Test the @@ lines of the three setup windows

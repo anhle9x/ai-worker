@@ -61,6 +61,24 @@ L="$T/deb/d/opt/ai-worker/setup"
 grep -q 'switching"] and not on)' "$L/menubar-linux/ai-worker-indicator.py" 2>/dev/null && ok "Ubuntu: indicator with the staff menu" || bad "Ubuntu: indicator with the staff menu"
 [ -s "$L/ai-worker/web/company.json" ] && ok "Ubuntu: company settings" || bad "Ubuntu: company settings"
 [ -s "$L/setup-window.py" ] && cmp -s "$L/setup-strings.vi.json" "$HERE/setup-strings.vi.json" && ok "Ubuntu: setup window and its words" || bad "Ubuntu: setup window and its words (setup-window.py, setup-strings.vi.json)"
+# the new window: the shells packaging/setup-shell-lock.json pins, both chips, byte for byte, with the pages of packaging/setup-ui
+# cửa sổ mới: các vỏ mà packaging/setup-shell-lock.json ghim, cả hai loại chip, đúng từng byte, cùng các trang của packaging/setup-ui
+for chip in amd64 arm64; do
+  PIN=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["files"]["linux-" + sys.argv[2]]["sha256"])' "$HERE/setup-shell-lock.json" "$chip")
+  [ -n "$PIN" ] || continue
+  if command -v sha256sum >/dev/null 2>&1; then GOT=$(sha256sum "$L/ai-worker-setup-linux-$chip" 2>/dev/null | cut -d' ' -f1)
+  else GOT=$(shasum -a 256 "$L/ai-worker-setup-linux-$chip" 2>/dev/null | cut -d' ' -f1); fi
+  [ "$GOT" = "$PIN" ] && [ -x "$L/ai-worker-setup-linux-$chip" ] && ok "Ubuntu: setup window shell for $chip as pinned" ||
+    bad "Ubuntu: setup window shell for $chip as pinned (linux-$chip in packaging/setup-shell-lock.json)"
+  SHELL_SEEN=1
+done
+if [ -n "${SHELL_SEEN:-}" ]; then
+  for f in index.html style.css logic.js app.js setup-strings.vi.json; do
+    src="$HERE/setup-ui/$f"; [ "$f" = setup-strings.vi.json ] && src="$HERE/setup-strings.vi.json"
+    cmp -s "$L/ui/$f" "$src" && ok "Ubuntu: setup page $f" || bad "Ubuntu: setup page $f"
+  done
+  [ ! -e "$L/ai-worker-setup.exe" ] && ok "Ubuntu: no Windows setup window" || bad "Ubuntu: the Windows setup window came along"
+fi
 # the Viewer: the package packaging/viewer-lock.json pins (linux-deb), whole, with only AI Worker names; the staff role file with the ID
 # server and key; install-linux.sh; and the plugin's postinst that writes the role file
 # Viewer: đúng gói packaging/viewer-lock.json ghim (linux-deb), nguyên vẹn, chỉ mang tên AI Worker; file vai trò staff có máy chủ ID và
