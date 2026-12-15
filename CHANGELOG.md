@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.80.2 - 2026-12-15
+
+### Fixed
+
+- **Right after `sudo apt install`, links on Ubuntu open in the browser, not the text editor.** The `.deb` opened the setup window without the desktop session's `XDG_DATA_DIRS`, so `xdg-open` in the window and in the tray icon it started could not find the snap Firefox until the next login: **Close** with "Open My sessions when closing" and **Open board** showed the page in the text editor. The package now passes the session's desktop variables from `systemctl --user show-environment`, and the window and tray icon add `/var/lib/snapd/desktop` when it is missing. **Close** also opens My sessions over `http://127.0.0.1` with `serve.py`, like `/me` and the tray icon. The Ubuntu tray icon is now version 2.18.
+
 ## 0.80.1 - 2026-12-15
 
 ### Fixed

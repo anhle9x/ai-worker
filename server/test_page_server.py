@@ -130,6 +130,16 @@ class PageServerTest(unittest.TestCase):
         self.assertEqual(tray.served_page(os.path.join(self.dir, "index.html")), "")
         self.assertEqual(tray.served_page(""), "")
 
+    def test_the_tray_icon_finds_snap_firefox(self):
+        # started by the setup window right after apt, the icon may lack the snap folder in XDG_DATA_DIRS
+        # khi cửa sổ cài khởi động ngay sau apt, biểu tượng có thể thiếu thư mục snap trong XDG_DATA_DIRS
+        tray = indicator()
+        tray.SNAP_APPS = self.dir
+        self.assertEqual(tray.browser_env({})["XDG_DATA_DIRS"], "/usr/local/share:/usr/share:" + self.dir)
+        self.assertEqual(tray.browser_env({"XDG_DATA_DIRS": self.dir})["XDG_DATA_DIRS"], self.dir)
+        tray.SNAP_APPS = os.path.join(self.dir, "none")
+        self.assertEqual(tray.browser_env({"XDG_DATA_DIRS": "/a"})["XDG_DATA_DIRS"], "/a")
+
 
 if __name__ == "__main__":
     unittest.main()

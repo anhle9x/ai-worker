@@ -70,7 +70,7 @@ The plugin adds its own tools (the helper assistants, and the board once paired)
 
 It shows only the sessions on **your** computer:
 
-On Linux the page (from `/me` or **Open board** in the tray icon) opens at an address like `http://127.0.0.1:43123/…/index.html` rather than as a file: Ubuntu's own Firefox cannot open files in hidden folders. A small program of the plugin hands the page to your browser on this computer only, and stops by itself 30 minutes after you close the page; `/me` starts it again.
+On Linux the page (from `/me`, **Open board** in the tray icon, or **Close** in the setup window) opens at an address like `http://127.0.0.1:43123/…/index.html` rather than as a file: Ubuntu's own Firefox cannot open files in hidden folders. A small program of the plugin hands the page to your browser on this computer only, and stops by itself 30 minutes after you close the page; `/me` starts it again.
 
 - **Diagram:** each open session, linked to Claude and the helper assistants. A green session is working, a yellow one is waiting for you.
 - **Click a session** to see its plan, how full its context is, and its cost.

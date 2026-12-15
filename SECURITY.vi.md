@@ -74,7 +74,7 @@ Chỉ dành cho tổ chức lớn, và tắt cho tới khi `server/install-recei
 
 ### Trang Phiên của tôi trên Linux
 
-Firefox mặc định của Ubuntu là bản snap, không được đọc thư mục ẩn, nên trên Linux `/me` và mục **Mở bảng** của biểu tượng khay không mở `~/.local/share/ai-worker/index.html` như một file. Cả hai chạy `serve.py` trong thư mục đó, một máy chủ nhỏ chỉ dùng thư viện chuẩn của Python: chỉ nghe ở `127.0.0.1`, chỉ trả lời dưới một phần đường dẫn bí mật (24 byte ngẫu nhiên, lưu trong `page-server.json` mà chỉ tài khoản đó đọc được), từ chối mọi `Host` khác (chống DNS rebinding), chỉ phục vụ các loại file của trang (HTML, script, kiểu trình bày, ảnh: không bao giờ file bí mật hay `serve.py`), không ra khỏi thư mục, và tự tắt sau 30 phút không có yêu cầu nào. Tài khoản khác trên cùng máy tới được cổng nhưng không có mã bí mật thì không xem được trang. macOS và Windows vẫn mở file như cũ.
+Firefox mặc định của Ubuntu là bản snap, không được đọc thư mục ẩn, nên trên Linux `/me`, mục **Mở bảng** của biểu tượng khay và nút **Đóng** của cửa sổ cài không mở `~/.local/share/ai-worker/index.html` như một file. Cả ba chạy `serve.py` trong thư mục đó, một máy chủ nhỏ chỉ dùng thư viện chuẩn của Python: chỉ nghe ở `127.0.0.1`, chỉ trả lời dưới một phần đường dẫn bí mật (24 byte ngẫu nhiên, lưu trong `page-server.json` mà chỉ tài khoản đó đọc được), từ chối mọi `Host` khác (chống DNS rebinding), chỉ phục vụ các loại file của trang (HTML, script, kiểu trình bày, ảnh: không bao giờ file bí mật hay `serve.py`), không ra khỏi thư mục, và tự tắt sau 30 phút không có yêu cầu nào. Tài khoản khác trên cùng máy tới được cổng nhưng không có mã bí mật thì không xem được trang. macOS và Windows vẫn mở file như cũ.
 
 ### Bộ nối cho Codex, Cursor và Gemini CLI
 

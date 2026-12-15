@@ -70,7 +70,7 @@ Plugin tự thêm các công cụ của nó (các trợ lý phụ, và bảng nh
 
 Trang chỉ hiện các phiên trên **máy của bạn**:
 
-Trên Linux trang (mở bằng `/me` hay mục **Mở bảng** của biểu tượng khay) mở ở một địa chỉ dạng `http://127.0.0.1:43123/…/index.html` chứ không mở thẳng file: Firefox có sẵn của Ubuntu không mở được file trong thư mục ẩn. Một chương trình nhỏ của plugin đưa trang cho trình duyệt, chỉ trong máy này, và tự tắt 30 phút sau khi bạn đóng trang; gõ `/me` là nó chạy lại.
+Trên Linux trang (mở bằng `/me`, mục **Mở bảng** của biểu tượng khay, hay nút **Đóng** của cửa sổ cài) mở ở một địa chỉ dạng `http://127.0.0.1:43123/…/index.html` chứ không mở thẳng file: Firefox có sẵn của Ubuntu không mở được file trong thư mục ẩn. Một chương trình nhỏ của plugin đưa trang cho trình duyệt, chỉ trong máy này, và tự tắt 30 phút sau khi bạn đóng trang; gõ `/me` là nó chạy lại.
 
 - **Sơ đồ:** mỗi phiên đang mở, nối với Claude và các trợ lý phụ. Phiên màu xanh lá là đang làm, màu vàng là đang chờ bạn trả lời.
 - **Bấm vào một phiên** để xem kế hoạch, mức đầy của ngữ cảnh và chi phí.

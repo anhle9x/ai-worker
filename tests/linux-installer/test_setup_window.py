@@ -211,6 +211,47 @@ class Package(unittest.TestCase):
         self.assertRegex(control, r"Depends: .*python3-gi, gir1\.2-gtk-3\.0")
         self.assertIn("WAYLAND_DISPLAY", postinst)
         self.assertIn("setsid -f runuser", postinst)
+        # the window gets the session's XDG_DATA_DIRS, or xdg-open shows links in the text editor
+        # cửa sổ nhận XDG_DATA_DIRS của phiên, không thì xdg-open mở đường dẫn bằng trình soạn văn bản
+        self.assertIn("systemctl --user show-environment", postinst)
+        self.assertIn("$desk gio launch", postinst)
+        pattern = re.search(r"grep -E '([^']+)'", postinst).group(1)
+        lines = ["XDG_DATA_DIRS=/usr/share/ubuntu:/usr/share/:/var/lib/snapd/desktop", "XDG_CURRENT_DESKTOP=ubuntu:GNOME",
+                 "XDG_DATA_DIRS=$(touch x)", "XDG_DATA_DIRS=a b", "PATH=/usr/bin", "DISPLAY=:0"]
+        self.assertEqual([x for x in lines if re.match(pattern, x)], lines[:2])
+        # XDG_SESSION_TYPE=wayland makes the tray's launcher pick X11, which crashes without XAUTHORITY
+        # XDG_SESSION_TYPE=wayland khiến file chạy khay chọn X11, và thiếu XAUTHORITY thì khay sập
+        self.assertNotIn("XDG_SESSION_TYPE", postinst)
+
+    def test_browser_env(self):
+        """xdg-open from the window finds snap apps such as Ubuntu's Firefox, whatever environment the window was started with.
+        xdg-open từ cửa sổ tìm ra app snap như Firefox của Ubuntu, dù cửa sổ được mở với môi trường nào."""
+        with tempfile.TemporaryDirectory() as d:
+            old = W.SNAP_APPS
+            W.SNAP_APPS = d
+            try:
+                self.assertEqual(W.browser_env({})["XDG_DATA_DIRS"], "/usr/local/share:/usr/share:" + d)
+                self.assertEqual(W.browser_env({"XDG_DATA_DIRS": "/a:" + d})["XDG_DATA_DIRS"], "/a:" + d)
+                self.assertEqual(W.browser_env({"XDG_DATA_DIRS": "/a", "HOME": "/h"}), {"XDG_DATA_DIRS": "/a:" + d, "HOME": "/h"})
+                W.SNAP_APPS = os.path.join(d, "none")
+                self.assertEqual(W.browser_env({"XDG_DATA_DIRS": "/a"})["XDG_DATA_DIRS"], "/a")
+            finally:
+                W.SNAP_APPS = old
+
+    def test_close_opens_the_served_page(self):
+        """Close opens My sessions at the http://127.0.0.1 address serve.py gives, and the file when there is no serve.py.
+        Nút Đóng mở Phiên của tôi ở địa chỉ http://127.0.0.1 do serve.py trả, và mở file khi không có serve.py."""
+        with tempfile.TemporaryDirectory() as d:
+            page = os.path.join(d, "index.html")
+            self.assertEqual(W.served_page(page), "")
+            self.assertEqual(W.served_page(""), "")
+            serve = os.path.join(d, "serve.py")
+            with open(serve, "w") as f:
+                f.write("print('http://127.0.0.1:4321/abcdefghijklmnop/index.html')\n")
+            self.assertEqual(W.served_page(page), "http://127.0.0.1:4321/abcdefghijklmnop/index.html")
+            with open(serve, "w") as f:
+                f.write("print('http://evil.example.com/abcdefghijklmnop/index.html')\n")
+            self.assertEqual(W.served_page(page), "")
 
     def test_build_copies_the_window(self):
         with open(os.path.join(ROOT, "packaging", "build.sh"), encoding="utf-8") as f:

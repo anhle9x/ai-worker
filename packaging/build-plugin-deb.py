@@ -46,11 +46,17 @@ Categories=Development;Utility;
 # found again from the person's own runtime folder, so the GTK window opens on Wayland, where X11 would also need the Xwayland key.
 # The window stays in the person's login session (runuser opens no new one), so pkexec finds the session's password agent.
 # setsid -f takes it out of apt's process group: when apt finishes it ends that group, and a window started with a plain & closed with it.
+# The session's desktop variables (XDG_DATA_DIRS, XDG_CURRENT_DESKTOP...) come from the person's own systemd manager: without
+# XDG_DATA_DIRS, xdg-open in the window and in the tray icon it starts found no snap Firefox and showed links in the text editor.
+# Never XDG_SESSION_TYPE: with it the tray's launcher picks X11, and without XAUTHORITY GTK aborts (Trace/breakpoint trap).
 # apt chạy file này bằng root. Cài từ Terminal bằng sudo thì nó mở cửa sổ hoàn tất cho đúng người đã gõ lệnh, bằng tài khoản của họ;
 # cài từ App Center thì không tìm ra người đó, và mục menu nằm sẵn ở đó. sudo bỏ WAYLAND_DISPLAY: biến này được tìm lại từ thư mục chạy
 # của chính người đó, để cửa sổ GTK mở được trên Wayland, nơi X11 còn cần thêm khoá của Xwayland.
 # Cửa sổ vẫn ở trong phiên đăng nhập của người đó (runuser không mở phiên mới), nên pkexec tìm được trình hỏi mật khẩu của phiên.
 # setsid -f tách nó khỏi nhóm tiến trình của apt: apt xong thì kết thúc nhóm đó, và cửa sổ mở bằng & thường đã bị đóng theo.
+# Các biến màn hình của phiên (XDG_DATA_DIRS, XDG_CURRENT_DESKTOP...) lấy từ trình quản lý systemd của chính người đó: thiếu
+# XDG_DATA_DIRS thì xdg-open trong cửa sổ và trong biểu tượng khay nó mở không thấy Firefox bản snap và mở đường dẫn bằng trình soạn văn bản.
+# Không bao giờ chuyển XDG_SESSION_TYPE: có nó thì file chạy khay chọn X11, và thiếu XAUTHORITY thì GTK dừng hẳn (Trace/breakpoint trap).
 POSTINST = """#!/bin/sh
 set -e
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q /usr/share/applications || true
@@ -61,8 +67,11 @@ if [ "$1" = configure ] && [ -n "${SUDO_UID:-}" ] && [ "$SUDO_UID" != 0 ] && [ -
   user=$(getent passwd "$SUDO_UID" | cut -d: -f1)
   wl=""
   for s in /run/user/$SUDO_UID/wayland-*; do if [ -S "$s" ]; then wl=$(basename "$s"); break; fi; done
+  desk=""
+  [ -n "$user" ] && desk=$(runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$SUDO_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$SUDO_UID/bus" \\
+    systemctl --user show-environment 2>/dev/null | grep -E '^(XDG_DATA_DIRS|XDG_CURRENT_DESKTOP|XDG_SESSION_DESKTOP|DESKTOP_SESSION)=[A-Za-z0-9_:./+-]*$' | tr '\\n' ' ') || desk=""
   [ -n "$user" ] && setsid -f runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$SUDO_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$SUDO_UID/bus" \\
-    DISPLAY="${DISPLAY:-:0}" ${wl:+WAYLAND_DISPLAY="$wl"} gio launch /usr/share/applications/ai-worker-setup.desktop </dev/null >/dev/null 2>&1 || true
+    DISPLAY="${DISPLAY:-:0}" ${wl:+WAYLAND_DISPLAY="$wl"} $desk gio launch /usr/share/applications/ai-worker-setup.desktop </dev/null >/dev/null 2>&1 || true
 fi
 exit 0
 """ % (OPT, OPT)

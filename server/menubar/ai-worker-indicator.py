@@ -477,6 +477,24 @@ def served_page(page):
     return out if re.match(r"^http://127\.0\.0\.1:\d{1,5}/[A-Za-z0-9_-]{16,64}/index\.html$", out) else ""
 
 
+# where snapd puts the menu entries of snap apps, such as Ubuntu's own Firefox
+# nơi snapd đặt mục menu của các app snap, như Firefox có sẵn của Ubuntu
+SNAP_APPS = "/var/lib/snapd/desktop"
+
+
+def browser_env(env=None):
+    """The environment with snap apps' menu entries in XDG_DATA_DIRS. Started by the setup window right after `sudo apt install`,
+    the icon lacks that variable until the next login, and xdg-open then finds no browser and shows a link in the text editor.
+    Môi trường có mục menu của app snap trong XDG_DATA_DIRS. Khi cửa sổ cài khởi động biểu tượng ngay sau `sudo apt install`,
+    biểu tượng thiếu biến đó tới lần đăng nhập sau, và xdg-open khi ấy không tìm ra trình duyệt nên mở đường dẫn bằng trình soạn văn bản."""
+    env = dict(os.environ if env is None else env)
+    dirs = env.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    if os.path.isdir(SNAP_APPS) and SNAP_APPS not in dirs.split(":"):
+        dirs += ":" + SNAP_APPS
+    env["XDG_DATA_DIRS"] = dirs
+    return env
+
+
 def open_link(url):
     """Open a link in the person's browser; False when there is no way to.
     Mở đường dẫn bằng trình duyệt của người dùng; False khi không có cách nào."""
@@ -485,7 +503,7 @@ def open_link(url):
     if not opener:
         return False
     try:
-        subprocess.Popen([opener, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        subprocess.Popen([opener, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, env=browser_env())
         return True
     except OSError:
         return False

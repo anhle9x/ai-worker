@@ -416,11 +416,47 @@ def run_steps(command, env, on_line, on_done, later, folder=HERE):
     return p
 
 
+# where snapd puts the menu entries of snap apps, such as Ubuntu's own Firefox
+# nơi snapd đặt mục menu của các app snap, như Firefox có sẵn của Ubuntu
+SNAP_APPS = "/var/lib/snapd/desktop"
+
+
+def browser_env(env=None):
+    """The environment with snap apps' menu entries in XDG_DATA_DIRS. Opened by the .deb right after `sudo apt install`, the window
+    lacks that variable, and xdg-open then finds no browser and shows a link in the text editor.
+    Môi trường có mục menu của app snap trong XDG_DATA_DIRS. Khi gói .deb mở cửa sổ ngay sau `sudo apt install`, cửa sổ thiếu biến
+    đó, và xdg-open khi ấy không tìm ra trình duyệt nên mở đường dẫn bằng trình soạn văn bản."""
+    env = dict(os.environ if env is None else env)
+    dirs = env.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    if os.path.isdir(SNAP_APPS) and SNAP_APPS not in dirs.split(":"):
+        dirs += ":" + SNAP_APPS
+    env["XDG_DATA_DIRS"] = dirs
+    return env
+
+
+def served_page(page):
+    """The page's http://127.0.0.1 address from serve.py next to it, or "" when there is none: Ubuntu's snap Firefox may not read
+    the hidden folder the page is in (the same as /me, hooks/register.tsx, and the tray icon).
+    Địa chỉ http://127.0.0.1 của trang do serve.py nằm cạnh nó trả, hoặc "" khi không có: Firefox bản snap của Ubuntu không được
+    đọc thư mục ẩn chứa trang (giống /me, hooks/register.tsx, và biểu tượng khay)."""
+    if not page:
+        return ""
+    serve = os.path.join(os.path.dirname(page), "serve.py")
+    if not os.path.isfile(serve):
+        return ""
+    try:
+        out = subprocess.run([sys.executable, serve], capture_output=True, text=True, timeout=15).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return out if re.match(r"^http://127\.0\.0\.1:\d{1,5}/[A-Za-z0-9_-]{16,64}/index\.html$", out) else ""
+
+
 def run_quiet(args):
     """Starts a program on its own (a sign-in, a browser), with no input and no output.
     Chạy riêng một chương trình (đăng nhập, trình duyệt), không đầu vào, không đầu ra."""
     try:
-        return subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                                env=browser_env())
     except OSError:
         return None
 
@@ -712,7 +748,7 @@ def main():
         """Closing from the last screen: the My sessions page opens now, when its box is ticked.
         Đóng từ màn hình cuối: trang Phiên của tôi mở lúc này, khi ô của nó được tích."""
         if m.page == "done" and m.outcome == "ok" and m.open_page and m.office_page:
-            run_quiet(["xdg-open", m.office_page])
+            run_quiet(["xdg-open", served_page(m.office_page) or m.office_page])
 
     def quit_now():
         p = state.get("proc")
