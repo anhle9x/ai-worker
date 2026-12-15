@@ -624,13 +624,70 @@
     if (k.total > k.computers.length) p.append(o('small', '', tx('Showing {shown} of {total}.', { shown: k.computers.length, total: k.total })))
     // installers with Tunnel no computer has sent through yet: not a computer, so a line under the table, with only a way to cancel it
     // bộ cài kèm Tunnel chưa máy nào gửi qua: chưa phải máy, nên chỉ là một dòng dưới bảng, với đường huỷ nó
+    // with two or more, a box on each line and one button cancel the ticked ones together
+    // từ hai bộ cài trở lên, mỗi dòng có ô tích và một nút huỷ các bộ cài đã tích cùng lúc
+    const ticks = []
+    const many = waiting.length > 1
+    const cancelTicked = button('', async () => {
+      const chosen = ticks.filter(t => t.box.checked).map(t => t.place)
+      if (!chosen.length || !confirm(tx('Cancel {n} installers? They can no longer join Tunnel.', { n: chosen.length }))) return
+      cancelTicked.disabled = true
+      let done = 0
+      try {
+        for (const d of chosen) {
+          await submit('/admin/tunnel-revoke', { id: d.id })
+          done++
+        }
+      } catch (e) {
+        if (e.message !== CANCELLED) toast(e.message, true)
+      }
+      if (done) toast(tx('{n} installers cancelled', { n: done }))
+      await load()
+    })
+    const refresh = () => {
+      const n = ticks.filter(t => t.box.checked).length
+      cancelTicked.textContent = tx('Cancel ticked installers ({n})', { n })
+      cancelTicked.disabled = n === 0
+      if (all) {
+        all.checked = n === ticks.length
+        all.indeterminate = n > 0 && n < ticks.length
+      }
+    }
+    let all = null
+    if (many) {
+      const head = o('div', 'qt-row')
+      const pickAll = o('label', 'qt-check')
+      all = o('input')
+      all.type = 'checkbox'
+      all.addEventListener('change', () => {
+        for (const t of ticks) t.box.checked = all.checked
+        refresh()
+      })
+      pickAll.append(all, o('span', '', tx('Tick all unused installers')))
+      head.append(pickAll, cancelTicked)
+      p.append(head)
+    }
     for (const d of waiting) {
       const line = o('div', 'qt-row')
-      line.append(o('span', 'qt-muted', tx('Installer for {name} ({address}, made by {by}) not used yet.', { name: d.name, address: d.address, by: d.by || '—' })), button(tx('Cancel installer'), () => {
+      const text = o('span', 'qt-muted', tx('Installer for {name} ({address}, made by {by}) not used yet.', { name: d.name, address: d.address, by: d.by || '—' }))
+      if (many) {
+        const box = o('input')
+        box.type = 'checkbox'
+        box.setAttribute('aria-label', tx('Tick the installer for {name}', { name: d.name }))
+        box.addEventListener('change', refresh)
+        ticks.push({ box, place: d })
+        const pick = o('label', 'qt-check')
+        pick.append(box, text)
+        line.append(pick)
+      } else {
+        line.append(text)
+      }
+      line.append(button(tx('Cancel installer'), () => {
         if (confirm(tx('Cancel the installer for {name}? It can no longer join Tunnel.', { name: d.name }))) post('/admin/tunnel-revoke', { id: d.id }, () => toast(tx('Installer for {name} cancelled', { name: d.name })))
       }))
       p.append(line)
     }
+    if (many) refresh()
     return p
   }
 

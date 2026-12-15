@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.81.1 - 2026-12-15
+
+### Changed
+
+- **Unused Tunnel installers can be cancelled together on the Admin page.** With two or more under **Computers and their keys**, each line has a tick box, with **Tick all unused installers** and **Cancel ticked installers** above them; the OTP is asked once. The drop-down lists on the Admin page keep their arrow off the right edge and a gap above the line below.
+
 ## 0.81.0 - 2026-12-15
 
 ### Changed
