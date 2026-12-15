@@ -71,7 +71,11 @@ try {
     exit 0
   }
   New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
-  if ((Test-Path $staffMark) -and (Test-Path $appExe)) {
+  # an app installed without the release key (an early staff installer) can never update itself: it is installed again
+  # app cài thiếu khoá phát hành (bộ cài nhân viên đời đầu) không bao giờ tự cập nhật được: cài lại nó
+  $signers = Join-Path (Split-Path $appExe) 'update-signers'
+  $hasKey = (Test-Path $signers) -and (Get-Item $signers).Length -gt 20
+  if ((Test-Path $staffMark) -and (Test-Path $appExe) -and $hasKey) {
     # already in staff mode: only the address, in case the team server moved; the app updates itself
     # đã ở chế độ nhân viên: chỉ ghi lại địa chỉ, phòng khi máy chủ nhóm đổi chỗ; app tự cập nhật
     New-Item -Force -Path 'HKCU:\Software\AI Worker' | Out-Null

@@ -289,3 +289,58 @@ func TestStaffMayOpen(t *testing.T) {
 		t.Fatal("staffMay")
 	}
 }
+
+// A limit question that found no board is asked again a minute later, not ten minutes later
+// Câu hỏi mức không tới được bảng được hỏi lại sau một phút, không phải mười phút
+func TestLimitAskedAgainSoonAfterTheBoardWasUnreached(t *testing.T) {
+	now, session := time.Unix(1_800_000_000, 0), false
+	b := &openBoard{max: 3600, down: true}
+	o := newTestOpen(t, b, &now, &session)
+	o.lastAsk = now.Add(-openLimitEvery)
+	o.tick()
+	if got := o.State().Max; got != -1 {
+		t.Fatalf("max = %d with the board down, want -1", got)
+	}
+	b.down = false
+	now = now.Add(openLimitRetry)
+	o.tick()
+	if got := o.State().Max; got != 3600 {
+		t.Fatalf("max = %d a minute after the board came back, want 3600", got)
+	}
+}
+
+// The tray reading the status asks the board again for a limit older than a minute, so a change on the Admin page shows soon
+// Khay đọc status thì bảng được hỏi lại khi mức cũ hơn một phút, để thay đổi trên trang Quản trị sớm hiện ra
+func TestStatusAsksForAStaleLimit(t *testing.T) {
+	now, session := time.Unix(1_800_000_000, 0), false
+	b := &openBoard{max: 0}
+	o := newTestOpen(t, b, &now, &session)
+	o.lastAsk = now.Add(-openLimitEvery)
+	o.tick()
+	if got := o.State().Max; got != 0 {
+		t.Fatalf("max = %d, want 0", got)
+	}
+	b.max = 3600
+	// within a minute of the last answer the tray gets what is known, and nothing is asked
+	// trong vòng một phút từ lần trả lời trước khay nhận mức đã biết, và không hỏi gì
+	now = now.Add(30 * time.Second)
+	o.State()
+	o.tick()
+	if got := o.State().Max; got != 0 {
+		t.Fatalf("max = %d half a minute later, want 0 still", got)
+	}
+	now = now.Add(openLimitFresh)
+	o.State()
+	o.tick()
+	if got := o.State().Max; got != 3600 {
+		t.Fatalf("max = %d after the tray read a stale status, want 3600", got)
+	}
+	// without the tray reading, the next question waits for openLimitEvery as before
+	// khay không đọc thì câu hỏi tới vẫn chờ openLimitEvery như trước
+	b.max = 0
+	now = now.Add(5 * time.Minute)
+	o.tick()
+	if got := o.State().Max; got != 3600 {
+		t.Fatalf("max = %d five minutes later without the tray, want 3600", got)
+	}
+}

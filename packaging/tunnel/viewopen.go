@@ -44,6 +44,12 @@ const (
 	// while no window is open, the board's limit is asked this often, for the tray menu
 	// khi không có cửa nào mở, mức của bảng được hỏi theo nhịp này, cho menu khay
 	openLimitEvery = 10 * time.Minute
+	// a limit older than this is asked again when the tray reads the status, so a change on the Admin page shows within a minute
+	// mức cũ hơn khoảng này được hỏi lại khi khay đọc status, để thay đổi trên trang Quản trị hiện ra trong vòng một phút
+	openLimitFresh = time.Minute
+	// a limit question that found no board (no network yet, Tunnel still connecting) is asked again after this, not after openLimitEvery
+	// câu hỏi mức không tới được bảng (chưa có mạng, Tunnel còn đang nối) được hỏi lại sau khoảng này, không phải sau openLimitEvery
+	openLimitRetry = time.Minute
 )
 
 const passwordAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
@@ -275,6 +281,10 @@ func (o *viewerOpen) State() *openState {
 	st := &openState{Max: o.max, Session: o.session, Closed: o.closed, ClosedAt: o.closedAt}
 	if o.password != "" {
 		st.Until = o.until.Unix()
+	} else if now := o.now(); now.Sub(o.lastAsk) >= openLimitFresh {
+		// the next round (within 10 seconds) asks the board; the menu open now shows the limit known so far
+		// vòng tới (trong 10 giây) hỏi bảng; menu đang mở hiện mức đã biết tới giờ
+		o.lastAsk = now.Add(-openLimitEvery)
 	}
 	return st
 }
@@ -318,11 +328,14 @@ func (o *viewerOpen) tick() {
 			o.mu.Lock()
 			o.lastAsk = now
 			o.mu.Unlock()
-			if a, err := o.board("GET", nil); err == nil {
-				o.mu.Lock()
+			a, err := o.board("GET", nil)
+			o.mu.Lock()
+			if err == nil {
 				o.max = a.Max
-				o.mu.Unlock()
+			} else {
+				o.lastAsk = now.Add(-openLimitEvery + openLimitRetry)
 			}
+			o.mu.Unlock()
 		}
 		return
 	}

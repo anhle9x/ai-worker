@@ -34,6 +34,10 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
+// The file version Windows Installer compares when it upgrades (AIWorker.csproj): the app's own version, so a newer app replaces the old file
+// Số bản file mà Windows Installer so khi nâng cấp (AIWorker.csproj): chính số bản app, để app mới hơn thay được file cũ
+[assembly: System.Reflection.AssemblyFileVersion(AIWorker.Core.AppVersion)]
+
 namespace AIWorker
 {
     // The result of one round with the server
@@ -67,7 +71,7 @@ namespace AIWorker
     {
         // this app's own version: kept equal to "windows" in ../app-versions.json (a test checks it), raised when the app changes
         // số bản của app này: giữ bằng "windows" trong ../app-versions.json (có bài kiểm), nâng khi app đổi
-        public const string AppVersion = "2.8";
+        public const string AppVersion = "2.9";
         public static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
         public readonly string ConfigDir;
         public readonly string Server;

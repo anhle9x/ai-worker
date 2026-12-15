@@ -15,6 +15,11 @@
     <Product>AI Worker</Product>
     <AssemblyTitle>AI Worker</AssemblyTitle>
     <Version>1.0.0</Version>
+    <!-- the file version comes from Core.AppVersion in Program.cs: Windows Installer replaces AI Worker.exe on an upgrade only when -->
+    <!-- the new file's version is higher, so a fixed one left the old app in place after every update -->
+    <!-- số bản của file lấy từ Core.AppVersion trong Program.cs: Windows Installer chỉ thay AI Worker.exe khi nâng cấp nếu file mới -->
+    <!-- có số bản cao hơn, nên số cố định làm app cũ nằm nguyên sau mỗi lần cập nhật -->
+    <GenerateAssemblyFileVersionAttribute>false</GenerateAssemblyFileVersionAttribute>
     <!-- AnyCPU without 32-bit preference: 64-bit on x64, native ARM64 on Windows 11 ARM (.NET Framework 4.8.1) -->
     <!-- AnyCPU không ưu tiên 32-bit: 64-bit trên máy x64, ARM64 gốc trên Windows 11 ARM (.NET Framework 4.8.1) -->
     <PlatformTarget>AnyCPU</PlatformTarget>

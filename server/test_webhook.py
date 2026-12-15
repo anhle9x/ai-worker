@@ -1452,7 +1452,13 @@ class RoutePermissions(unittest.TestCase):
         # app Windows có số bản biên dịch sẵn và bản dựng Mac đọc file: cả hai phải theo app-versions.json
         here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "menubar")
         with open(os.path.join(here, "windows-app", "Program.cs"), encoding="utf-8-sig") as f:
-            self.assertIn('public const string AppVersion = "%s";' % packages.APP_VERSIONS["windows"], f.read())
+            program = f.read()
+        self.assertIn('public const string AppVersion = "%s";' % packages.APP_VERSIONS["windows"], program)
+        # the .exe's file version is that same number: Windows Installer replaces the file on an upgrade only when it is higher
+        # số bản file của .exe cũng là số đó: Windows Installer chỉ thay file khi nâng cấp nếu số này cao hơn
+        self.assertIn("[assembly: System.Reflection.AssemblyFileVersion(AIWorker.Core.AppVersion)]", program)
+        with open(os.path.join(here, "windows-app", "AIWorker.csproj"), encoding="utf-8") as f:
+            self.assertIn("<GenerateAssemblyFileVersionAttribute>false</GenerateAssemblyFileVersionAttribute>", f.read())
         with open(os.path.join(here, "macos-app", "build.sh"), encoding="utf-8") as f:
             self.assertIn('app-versions.json', f.read())
 

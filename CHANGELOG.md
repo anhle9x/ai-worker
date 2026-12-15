@@ -2,6 +2,13 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.81.2 - 2026-12-15
+
+### Fixed
+
+- **The AI Worker icon on Windows really changes to the new version when it updates.** `AI Worker.exe` always carried file version 1.0.0, so Windows Installer kept the old file on every update while the new key and settings files went in; the icon stayed old, and a staff computer had no **Let admins in without asking** item even with Tunnel 0.6.0. The file version is now the app's own (2.9). The staff installer for Windows also installs the icon again when it was put in without the update key by an early staff installer, which could never update itself.
+- **"Let admins in without asking" shows a new limit from the Admin page within about a minute (Tunnel 0.6.1).** While no window was open, Tunnel asked the board for the limit every 10 minutes, and a question that failed while the network was still connecting waited the full 10 minutes again. Now, when the tray reads the status and the limit is more than a minute old, Tunnel asks the board within 10 seconds, and a failed question is asked again after a minute. Tunnel on Windows staff computers does not update itself: it comes with the staff installer with Tunnel.
+
 ## 0.81.1 - 2026-12-15
 
 ### Changed
