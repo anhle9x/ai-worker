@@ -148,6 +148,10 @@ jobs:
         run: bash tests/macos-installer/test-install-steps.sh
       - name: Test the Ubuntu setup window
         run: python3 tests/linux-installer/test_setup_window.py
+      # the shared @@ cases through the line reader of all three setup windows: Python, Swift and pwsh are on this runner
+      # các ca @@ dùng chung qua bộ đọc dòng của cả ba cửa sổ cài: máy chạy thử này có Python, Swift và pwsh
+      - name: Test the @@ lines of the three setup windows
+        run: python3 tests/setup-window/run_cases.py --strict
       - name: Test the Ubuntu menu bar package
         run: BADGE_OUT="$RUNNER_TEMP/badge.png" bash tests/menubar/test-deb.sh
         timeout-minutes: 15
@@ -202,6 +206,10 @@ jobs:
       # cùng file test đó ở đây chạy hook và bộ cài bản PowerShell
       - name: Test the connector for Codex, Cursor and Gemini CLI
         run: python tests/connectors/test_connectors.py
+      # the Windows window's @@ reader in Windows PowerShell 5, where the installer window really runs, and in pwsh
+      # bộ đọc @@ của cửa sổ Windows trong Windows PowerShell 5, nơi cửa sổ cài thật sự chạy, và trong pwsh
+      - name: Test the @@ lines of the Windows setup window
+        run: python tests/setup-window/run_cases.py --only windows --strict
       - name: Test the icon next to the clock
         shell: pwsh
         run: pwsh -NoProfile -File tests/menubar/test-menubar.ps1

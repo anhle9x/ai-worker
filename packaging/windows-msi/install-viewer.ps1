@@ -131,7 +131,13 @@ try {
       if ($have.server -eq $settings.server -and $have.key -eq $settings.key -and $have.role -eq 'staff') { $needViewer = $false }
     }
   }
-  if (-not $needViewer -and -not $withTunnel) { exit 0 }
+  if (-not $needViewer -and -not $withTunnel) {
+    # say so in the details, so a skipped step is not mistaken for one that did nothing
+    # ghi vào phần chi tiết, để bước bỏ qua không bị hiểu là bước không làm gì
+    Say '' ''
+    Say 'Remote support: already set up on this computer, nothing to ask.' 'Hỗ trợ từ xa: đã cài sẵn trên máy này, không cần hỏi gì.' # i18n-allow
+    exit 0
+  }
   Say '' ''
   if ($withTunnel) {
     Say 'Remote support and Tunnel: this computer sends to the team board from any network, and your admin can help on it when you accept. Windows now asks for the computer''s admin rights once.' 'Hỗ trợ từ xa và Tunnel: máy này gửi số liệu lên bảng nhóm từ mọi mạng, và quản trị hỗ trợ được trên máy khi bạn chấp nhận. Windows sẽ hỏi quyền quản trị máy một lần.' # i18n-allow

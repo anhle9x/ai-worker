@@ -35,6 +35,11 @@ CapabilityBoundingSet=CAP_NET_ADMIN CAP_CHOWN CAP_FOWNER
 DeviceAllow=/dev/net/tun rw
 NoNewPrivileges=true
 ProtectSystem=full
+# /etc is read-only, except the Viewer's folder, where the door that lets admins in without asking is written (viewopen_linux.go);
+# the dash: a computer without the Viewer still starts
+# /etc chỉ đọc, trừ thư mục của Viewer, nơi ghi cửa cho quản trị vào không cần hỏi (viewopen_linux.go); dấu gạch: máy
+# không có Viewer vẫn chạy
+ReadWritePaths=-/etc/ai-worker-viewer
 ProtectHome=true
 PrivateTmp=true
 RestrictSUIDSGID=true
@@ -60,6 +65,9 @@ systemctl disable --now %s.service >/dev/null 2>&1 || true
 POSTRM = """#!/bin/sh
 set -e
 systemctl daemon-reload >/dev/null 2>&1 || true
+# the door that lets admins in without asking closes with the Tunnel that opened it
+# cửa cho quản trị vào không cần hỏi đóng cùng Tunnel đã mở nó
+rm -f /etc/ai-worker-viewer/viewer-open.json
 # purge: the private key goes too / purge: khoá riêng cũng bị huỷ
 if [ "$1" = purge ]; then
   [ -f %s/tunnel.conf ] && shred -u %s/tunnel.conf || true

@@ -32,6 +32,27 @@ MB=$(find "$S/menubar" -maxdepth 1 -name '*.app' 2>/dev/null | head -1)
 if [ -n "$MB" ] && [ "$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$MB/Contents/Resources/config.json")" = "$MAC_APP_VERSION" ] &&
    strings "$MB/Contents/MacOS/"* | grep -q turnTunnelOn; then ok "Mac: menu bar app $MAC_APP_VERSION with the staff menu"; else bad "Mac: menu bar app $MAC_APP_VERSION with the staff menu"; fi
 [ -s "$S/ai-worker/web/company.json" ] && ok "Mac: company settings" || bad "Mac: company settings"
+# the Vietnamese words of the setup window: the same file as packaging/setup-strings.vi.json (docs/SETUP-WINDOW.md)
+# chữ tiếng Việt của cửa sổ cài: đúng file packaging/setup-strings.vi.json (docs/SETUP-WINDOW.vi.md)
+cmp -s "$APP/Contents/Resources/setup-strings.vi.json" "$HERE/setup-strings.vi.json" && ok "Mac: setup window words" || bad "Mac: setup window words (setup-strings.vi.json)"
+# the window: once packaging/setup-shell-lock.json pins a shell, the app runs it (both chips) with the pages of packaging/setup-ui, and
+# keeps the Swift window as Installer-classic
+# cửa sổ: khi packaging/setup-shell-lock.json đã ghim vỏ, app chạy vỏ đó (cả hai loại chip) với các trang của packaging/setup-ui, và
+# giữ cửa sổ Swift dưới tên Installer-classic
+# (signing changes the shell's bytes: the app says which pinned file it took, in Resources/setup-shell.lock)
+# (ký app làm đổi byte của vỏ: app ghi nó đã lấy file ghim nào, trong Resources/setup-shell.lock)
+SHELL_PIN=$(python3 -c 'import json, sys; l = json.load(open(sys.argv[1])); f = l["files"]["macos-universal"]; print((l["tag"] + " " + f["sha256"]) if f["sha256"] else "")' "$HERE/setup-shell-lock.json")
+if [ -n "$SHELL_PIN" ]; then
+  [ "$(cat "$APP/Contents/Resources/setup-shell.lock" 2>/dev/null)" = "$SHELL_PIN" ] && strings "$APP/Contents/MacOS/Installer" | grep -q 'the setup window could not start' &&
+    ok "Mac: setup window shell as pinned" || bad "Mac: setup window shell as pinned (macos-universal in packaging/setup-shell-lock.json)"
+  for f in Installer Installer-classic; do
+    case "$(lipo -archs "$APP/Contents/MacOS/$f" 2>/dev/null)" in *arm64*x86_64*|*x86_64*arm64*) ok "Mac: $f for both chips" ;; *) bad "Mac: $f for both chips" ;; esac
+  done
+  for f in index.html style.css logic.js app.js setup-strings.vi.json; do
+    src="$HERE/setup-ui/$f"; [ "$f" = setup-strings.vi.json ] && src="$HERE/setup-strings.vi.json"
+    cmp -s "$APP/Contents/Resources/ui/$f" "$src" && ok "Mac: setup page $f" || bad "Mac: setup page $f"
+  done
+fi
 
 # Ubuntu: the plugin package the board puts Tunnel into (board/packages.py plugin_deb_tunnel)
 # Ubuntu: gói plugin mà bảng ghép Tunnel vào (board/packages.py plugin_deb_tunnel)
@@ -39,6 +60,7 @@ mkdir -p "$T/deb/d" && (cd "$T/deb" && ar x "$DEB" && tar -xf data.tar.* -C d) |
 L="$T/deb/d/opt/ai-worker/setup"
 grep -q 'switching"] and not on)' "$L/menubar-linux/ai-worker-indicator.py" 2>/dev/null && ok "Ubuntu: indicator with the staff menu" || bad "Ubuntu: indicator with the staff menu"
 [ -s "$L/ai-worker/web/company.json" ] && ok "Ubuntu: company settings" || bad "Ubuntu: company settings"
+[ -s "$L/setup-window.py" ] && cmp -s "$L/setup-strings.vi.json" "$HERE/setup-strings.vi.json" && ok "Ubuntu: setup window and its words" || bad "Ubuntu: setup window and its words (setup-window.py, setup-strings.vi.json)"
 # the Viewer: the package packaging/viewer-lock.json pins (linux-deb), whole, with only AI Worker names; the staff role file with the ID
 # server and key; install-linux.sh; and the plugin's postinst that writes the role file
 # Viewer: đúng gói packaging/viewer-lock.json ghim (linux-deb), nguyên vẹn, chỉ mang tên AI Worker; file vai trò staff có máy chủ ID và

@@ -25,6 +25,25 @@ func controlGID() int { return adminGID }
 
 // allowed answers whether the caller is root or in the admin group.
 // allowed trả lời người gọi có phải root hay thuộc nhóm admin không.
+// peerUID is the user id of the process at the other end of the socket, -1 when it cannot be read
+// peerUID là mã người dùng của tiến trình ở đầu kia socket, -1 khi không đọc được
+func peerUID(conn net.Conn) int {
+	c, ok := conn.(*net.UnixConn)
+	if !ok {
+		return -1
+	}
+	raw, err := c.SyscallConn()
+	if err != nil {
+		return -1
+	}
+	var cred *unix.Xucred
+	var cerr error
+	if err := raw.Control(func(fd uintptr) { cred, cerr = unix.GetsockoptXucred(int(fd), unix.SOL_LOCAL, unix.LOCAL_PEERCRED) }); err != nil || cerr != nil {
+		return -1
+	}
+	return int(cred.Uid)
+}
+
 func allowed(conn net.Conn) bool {
 	c, ok := conn.(*net.UnixConn)
 	if !ok {

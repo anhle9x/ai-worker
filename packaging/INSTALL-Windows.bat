@@ -45,6 +45,30 @@ set "USER_FILE=%USERPROFILE%\.local\share\ai-worker\user.json"
 :: Cửa sổ cài chạy cho phần cài thật: những gì cửa sổ đã chọn đến qua biến môi trường
 if "%AI_WORKER_STEPS%"=="1" goto :steps
 
+:: The setup window (setup\ai-worker-setup.exe with the pages of setup\ui, docs/SETUP-WINDOW.md): it asks the questions and runs
+:: install-steps.ps1, which runs this file again with AI_WORKER_STEPS=1. The older window (install-window.ps1) instead when the
+:: shell is missing, WebView2 is missing, the shell cannot open (code 9), AI_WORKER_SETUP_WINDOW=classic, or a test drives it.
+:: Cửa sổ cài (setup\ai-worker-setup.exe với các trang trong setup\ui, docs/SETUP-WINDOW.vi.md): nó hỏi các câu hỏi rồi chạy
+:: install-steps.ps1, file đó chạy lại file này với AI_WORKER_STEPS=1. Dùng cửa sổ cũ (install-window.ps1) khi thiếu vỏ, thiếu
+:: WebView2, vỏ không mở được (mã 9), AI_WORKER_SETUP_WINDOW=classic, hoặc bài thử điều khiển cửa sổ cũ.
+if defined AI_WORKER_ANSWERS_FILE goto :classic_window
+if defined AI_WORKER_WINDOW_AUTO goto :classic_window
+if defined AI_WORKER_NO_WINDOW goto :classic_window
+if /i "%AI_WORKER_SETUP_WINDOW%"=="classic" goto :classic_window
+if not exist "%CD%\ai-worker-setup.exe" goto :classic_window
+if not exist "%CD%\ui\index.html" goto :classic_window
+call :webview2 || goto :classic_window
+:: Double-clicked: the console window is not needed, so it closes at once. Hidden (setup.cmd of the .msi): wait, setup.cmd cleans up after.
+:: Bấm đúp: không cần cửa sổ dòng lệnh nên đóng ngay. Chạy ẩn (setup.cmd của gói .msi): chờ, vì setup.cmd dọn dẹp sau đó.
+if not defined AI_WORKER_HIDDEN (
+  start "" "%CD%\ai-worker-setup.exe"
+  exit /b 0
+)
+start "" /wait "%CD%\ai-worker-setup.exe"
+set "SHELL_RC=%ERRORLEVEL%"
+if not "%SHELL_RC%"=="9" exit /b %SHELL_RC%
+:classic_window
+
 call :say "== Installing AI Worker ==" "== Cài AI Worker =="
 :: The claude command: installed on its own, or maybe bundled with the Claude Desktop app; if missing, install with commands typed in the app
 :: Lệnh claude: cài riêng, hoặc bản app Claude Desktop có thể kèm sẵn; không có thì cài bằng lệnh gõ trong app
@@ -277,6 +301,15 @@ if not defined AI_WORKER_VIEWER_CONFIG if defined AI_WORKER_TUNNEL_CONFIG set "S
 if defined AI_WORKER_TUNNEL_CONFIG if exist "%CD%\ASK-NAME" if exist "%CD%\check-network.ps1" set "STEPS=%STEPS% network"
 echo @@steps %STEPS%
 exit /b 0
+
+:webview2
+:: WebView2, which the setup window draws with: on every Windows 11, and on Windows 10 with Edge; per machine or per user
+:: WebView2, thứ cửa sổ cài dùng để vẽ: có trên mọi Windows 11, và Windows 10 có Edge; cài cho cả máy hoặc cho riêng người dùng
+set "WV2={F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+reg query "HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\%WV2%" /v pv >nul 2>nul && exit /b 0
+reg query "HKLM\SOFTWARE\Microsoft\EdgeUpdate\Clients\%WV2%" /v pv >nul 2>nul && exit /b 0
+reg query "HKCU\SOFTWARE\Microsoft\EdgeUpdate\Clients\%WV2%" /v pv >nul 2>nul && exit /b 0
+exit /b 1
 
 :step
 :: Tell the installer window which step starts now (only when the window runs this file)

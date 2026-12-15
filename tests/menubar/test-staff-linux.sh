@@ -106,6 +106,14 @@ check "the Tunnel line: connected" '[[ "$(app "m.tunnel_line({\"on\": True, \"ha
 check "the Tunnel line: waiting for the server" '[ "$(app "m.tunnel_line({\"on\": True, \"handshake\": 0}, now=1060)")" = "\"Connecting\u2026\"" ]'
 check "the Tunnel line: off by itself" '[[ "$(app "m.tunnel_line({\"on\": False, \"stopped\": \"no-handshake\", \"stoppedAt\": 1000})")" == "\"Turned off by itself at "* ]]'
 check "the Tunnel line: off by hand says nothing" '[ "$(app "m.tunnel_line({\"on\": False})")" = "\"\"" ]'
+# letting admins in without asking: lengths past the board's limit are greyed out, 0 turns the item off, no door no item
+# cho quản trị vào không cần hỏi: thời lượng quá mức bảng cho phép thì mờ, 0 thì tắt mục, không có cửa thì không có mục
+check "the door: lengths past the limit are greyed out" '[ "$(app "[a for _, a, ok in m.door_choices({\"until\": 0, \"max\": 14400}) if ok]")" = "[\"3600\", \"14400\", \"today\"]" ]'
+check "the door: turned off by the admins" '[ "$(app "m.door_choices({\"until\": 0, \"max\": 0})")" = "[]" ]'
+check "the door: none without the Tunnel's door" '[ "$(app "m.door_choices(None)")" = "null" ]'
+check "the door: 10 minutes before the end" '[ "$(app "[t for t, _ in m.door_notes({\"until\": 5000}, {\"until\": 5000}, now=4500)]")" = "[\"Admins can come in without asking\"]" ]'
+check "the door: told once at the end" '[ "$(app "len(m.door_notes({\"until\": 5000, \"warned\": True}, {\"until\": 0}, now=5001))")" = 1 ]'
+check "the door: a session while it is open" '[ "$(app "[t for t, _ in m.door_notes({\"until\": 9000, \"warned\": True}, {\"until\": 9000, \"session\": True}, now=10)]")" = "[\"An admin is controlling this computer\"]" ]'
 check "a newer signed app is seen with the computer's key" 'echo "$ONCE" | grep -q "\"update\": \"2.1\""'
 check "no request carried an Origin header" '! grep -v "origin=-" "$TMP/requests.log"'
 check "another day shows the date" '[[ "$(app "m.last_sent_line(now=$NOW_MS / 1000 + 2 * 86400)")" =~ ^\"Usage\ sent\ at\ [0-9]{2}/[0-9]{2}\ [0-9]{2}:[0-9]{2}\"$ ]]'

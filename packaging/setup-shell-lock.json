@@ -1,0 +1,10 @@
+{
+  "repo": "anhle9x/ai-worker-setup-shell",
+  "tag": "v0.2.1",
+  "files": {
+    "macos-universal": {"name": "ai-worker-setup-macos-universal", "sha256": "d92697962a48235ca77b717c9b2edc047e45d08585c4e7410ca06c895570e072"},
+    "windows-x64": {"name": "ai-worker-setup-windows-x64.exe", "sha256": "eef1ac6173db1e3101d095322ee9b70305cb6b6af15eb1abed8366db565ba34a"},
+    "linux-amd64": {"name": "ai-worker-setup-linux-amd64", "sha256": "71653d4f069be1484e2dff7e50bc4ddf8969dacf38254cfbc0907092e1d7ff35"},
+    "linux-arm64": {"name": "ai-worker-setup-linux-arm64", "sha256": "618ca4a6d8126994d90384c590cc877bebd763faf6e6ebdd334882cbfcba7d4d"}
+  }
+}

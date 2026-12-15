@@ -112,5 +112,22 @@
  "Language": "Ngôn ngữ",
  "Open Claude once, then try again.": "Mở Claude một lần rồi thử lại.",
  "Tunnel is not responding": "Tunnel không phản hồi",
- "Restart the computer, then try again. If it keeps happening, ask IT.": "Khởi động lại máy rồi thử lại. Nếu vẫn bị, hãy báo IT."
+ "Restart the computer, then try again. If it keeps happening, ask IT.": "Khởi động lại máy rồi thử lại. Nếu vẫn bị, hãy báo IT.",
+ "Let admins in without asking": "Cho quản trị vào không cần hỏi",
+ "1 hour": "1 giờ",
+ "4 hours": "4 giờ",
+ "8 hours": "8 giờ",
+ "Until the end of today": "Tới hết hôm nay",
+ "Off": "Tắt",
+ "Turned off by the admins": "Quản trị đã tắt",
+ "Admins can come in without asking until {t}": "Quản trị vào được không cần hỏi tới {t}",
+ "Admins can come in without asking": "Quản trị vào được không cần hỏi",
+ "Admins can no longer come in without asking": "Quản trị không còn vào được mà không hỏi",
+ "A session already in goes on until it ends.": "Phiên đang có vẫn chạy tới khi kết thúc.",
+ "In 10 minutes admins can no longer come in without asking. A session already in goes on.": "10 phút nữa quản trị không còn vào được mà không hỏi. Phiên đang có vẫn chạy tiếp.",
+ "An admin is controlling this computer": "Quản trị đang điều khiển máy này",
+ "Let in without asking. To end it, turn this off in the AI Worker menu.": "Vào không cần hỏi. Muốn ngắt thì tắt mục này trong menu AI Worker.",
+ "Someone is connected to this computer now. Try again when the session has ended.": "Đang có người kết nối vào máy này. Thử lại khi phiên đó kết thúc.",
+ "The admins have turned this off.": "Quản trị đã tắt tính năng này.",
+ "Not available on this computer.": "Máy này không có tính năng này."
 }

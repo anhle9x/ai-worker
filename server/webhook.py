@@ -93,7 +93,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, NamedTuple, Optional
 from urllib.parse import parse_qs, quote, urlparse
 
-from board import approvals, assets, chat, db, gemma, mcp, packages, phone, pluginpolicy, projects, receiver, settings, share, tgapp, tunnel
+from board import approvals, assets, chat, db, gemma, mcp, packages, phone, pluginpolicy, projects, receiver, settings, share, tgapp, tunnel, viewopen
 from board.assets import RELEASE_NAME_RE, STATIC_DIR, STATIC_FILES, has_3d_page
 from board.devicekeys import DEVICE_KEYS, PREFIX
 from board.devices import BOOT_ID, DEVICES, NEED_FULL, SAVED, SEND_PACE, clean_delegations, clean_payload, key_matches, person_key, refuse_constant, save_ingest, send_kind, state_loop
@@ -889,6 +889,37 @@ class Handler(BaseHTTPRequestHandler):
         if body.get("result") in ("installed", "failed"):
             AUDIT_LOG.write(action="viewer-update-" + body["result"], address=ip, version=str(body.get("version") or "")[:20], clientIp=ip)
         self.reply(200, {"ok": True})
+
+    def staff_viewer_open(self, y: "RequestCtx") -> None:
+        """The open window of a staff computer's AI Worker Viewer (board/viewopen.py), for that computer's Tunnel service
+        (packaging/tunnel/viewopen.go): GET reads its state and the limit, never the password; POST opens it, closes it or reports a
+        session. Only through Tunnel, for the place that address holds, never from a web page, a few times a minute at most.
+        Cửa mở của AI Worker Viewer trên máy nhân viên (board/viewopen.py), cho dịch vụ Tunnel của máy đó (packaging/tunnel/viewopen.go):
+        GET đọc trạng thái và mức đặt, không bao giờ có mật khẩu; POST mở, đóng hay báo một phiên. Chỉ qua Tunnel, cho chỗ mà địa chỉ đó
+        giữ, không bao giờ từ trang web, nhiều nhất vài lần một phút."""
+        ip = self.client_ip()
+        if self.headers.get("Origin"):
+            return self.reply(403, {"error": tx("Wrong origin")})
+        if not tunnel.staff_place(ip):
+            return self.reply(403, {"error": tx("Only a staff computer in Tunnel can fetch this.")}, quiet=True)
+        if not VIEWER_OPEN_LIMIT.allow(ip, y.now):
+            return self.reply(429, {"error": tx("Too many tries. Wait a few minutes, then try again.")})
+        if self.command == "GET":
+            return self.reply(200, viewopen.staff_state(ip, y.now))
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if not 0 < n <= 1024:
+            return self.reply(413 if n else 400, {"error": tx("Invalid request")})
+        try:
+            body = json.loads(self.rfile.read(n), parse_constant=refuse_constant)
+            answer = viewopen.staff_post(ip, body, y.now)
+        except ValueError:
+            return self.reply(400, {"error": tx("Invalid request")})
+        if "seconds" in body and not answer["open"]:
+            return self.reply(403, dict(answer, error=tx("The admins have turned this off.")))
+        self.reply(200, answer)
 
     def post_app_ticket(self, y: "RequestCtx") -> None:
         if not self.is_paired_computer(y):
@@ -2163,6 +2194,23 @@ class Handler(BaseHTTPRequestHandler):
                 # the admin's lock on approving from a phone; never gated by it, or it could not be turned back on
                 # khoá của quản trị cho việc duyệt từ điện thoại; tự nó không bị khoá đó chặn, nếu không sẽ không bật lại được
                 details = approvals.set_switch(body, user, time.time())
+            elif self.path == "/admin/viewer-open-limit":
+                # the longest time a staff computer may let admins in without asking (board/viewopen.py); 0 turns it off for everyone
+                # thời gian dài nhất máy nhân viên được cho quản trị vào không cần hỏi (board/viewopen.py); 0 tắt cho mọi người
+                details = viewopen.set_limit(body, user, time.time())
+            elif self.path == "/admin/viewer-open-control":
+                # the password of a staff computer's open window, for this admin's Viewer; logged with who and from where, told on Telegram
+                # mật khẩu cửa mở của một máy nhân viên, cho Viewer của quản trị này; ghi ai và từ đâu, báo qua Telegram
+                address = str(body.get("address") or "")
+                if not tunnel.staff_place(address):
+                    raise ValueError(tx("Unknown computer"))
+                extra = {"password": viewopen.control(address, user, time.time())}
+                details = {"action": "viewer-open-control", "address": address, "tv": viewopen.place_name(address)}
+            elif self.path == "/admin/viewer-open-close":
+                address = str(body.get("address") or "")
+                if not tunnel.staff_place(address):
+                    raise ValueError(tx("Unknown computer"))
+                details = viewopen.admin_close(address, user, time.time())
             elif self.path == "/admin/share-screen":
                 # the switch for "Let IT see my screen"; never a share route itself, or it could not be turned back on
                 # công tắc của "Cho IT xem màn hình"; tự nó không phải đường share, nếu không sẽ không bật lại được
@@ -2545,6 +2593,9 @@ TUNNEL_LIMIT = CallLimit(tunnel.MAX_DEVICES + 4, 600)
 # downloads of the menu bar app by one staff computer (/app/staff/mac/package): an update and a few retries an hour
 # số lần một máy nhân viên tải app thanh menu (/app/staff/mac/package): một lần cập nhật và vài lần thử lại mỗi giờ
 STAFF_APP_LIMIT = CallLimit(6, 3600)
+# a staff computer's Tunnel asks about its Viewer window once a minute, and once every 10 seconds when sessions start and end
+# Tunnel của máy nhân viên hỏi về cửa Viewer của nó mỗi phút một lần, và mỗi 10 giây khi phiên bắt đầu và kết thúc
+VIEWER_OPEN_LIMIT = CallLimit(60, 600)
 # the key of the Telegram bot process, from this machine only: see Handler.from_this_machine
 # khoá của tiến trình bot Telegram, chỉ từ chính máy này: xem Handler.from_this_machine
 PERM_BOT_KEY = "bot-key"
@@ -2664,6 +2715,7 @@ GET_ROUTES = {
        for system in ("mac", "windows", "linux") for end in ("", "/package")},
     **{"/app/staff/viewer/" + target + end: Route(Handler.get_staff_viewer_update, PERM_PUBLIC)
        for target in packages.VIEWER_TARGETS for end in ("", "/package")},
+    "/app/staff/viewer/open": Route(Handler.staff_viewer_open, PERM_PUBLIC),
     "/ext/state": Route(Handler.get_ext_state, PERM_DEVICE_KEY),
     "/ext/data": Route(Handler.get_ext_data, PERM_DEVICE_KEY),
     "/ext/mini": Route(Handler.get_ext_mini, PERM_DEVICE_KEY, allow_query=True),
@@ -2747,6 +2799,7 @@ POST_ROUTES = {
     "/tunnel/enroll": Route(Handler.post_tunnel_enroll, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     "/ingest/leave": Route(Handler.post_ingest_leave, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     "/app/staff/viewer/state": Route(Handler.post_staff_viewer_state, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
+    "/app/staff/viewer/open": Route(Handler.staff_viewer_open, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     "/tv/poll": Route(Handler.tv_pair, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     # "Let IT see my screen": the plugin asks for a ticket with this computer's own key (no Origin: never from a web page); the person's
     # page then holds its session in a cookie, and only from the board's own page
@@ -2785,6 +2838,13 @@ POST_ROUTES = {
     "/admin/telegram-protect": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     "/admin/share-screen": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     "/admin/phone-approve": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
+    # AI Worker Viewer's open window on staff computers (board/viewopen.py): the limit asks the OTP again; taking a password or closing
+    # a window does not, but each is logged and told on Telegram
+    # cửa mở của AI Worker Viewer trên máy nhân viên (board/viewopen.py): đổi mức hỏi lại OTP; lấy mật khẩu hay đóng cửa thì không,
+    # nhưng lần nào cũng ghi lại và báo qua Telegram
+    "/admin/viewer-open-limit": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
+    "/admin/viewer-open-control": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED),
+    "/admin/viewer-open-close": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED),
     # let one computer send numbers and fetch updates from any network, or take that back (OFFICE_NETS)
     # cho một máy gửi số liệu và tải bản cập nhật từ mọi mạng, hoặc thôi cho (OFFICE_NETS)
     "/admin/device-roam": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),

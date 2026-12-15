@@ -23,6 +23,9 @@ fi
 launchctl bootout system/com.ai-worker.tunnel 2>/dev/null || true   # the service removes its route and card as it stops
 rm -f /Library/LaunchDaemons/com.ai-worker.tunnel.plist /var/run/ai-worker-tunnel.sock "$DIR/aiw-tunnel" "$DIR/state" "$DIR/uninstall.sh" "$DIR/com.ai-worker.tunnel.plist" \
   "$DIR/users-may-switch" "$DIR/board"
+# The door that lets admins in without asking closes with the Tunnel that opened it.
+# Cửa cho quản trị vào không cần hỏi đóng cùng Tunnel đã mở nó.
+rm -f "/Library/Application Support/AIWorkerViewer/viewer-open.json"
 pkgutil --forget com.ai-worker.tunnel >/dev/null 2>&1 || true
 if [ "${1:-}" = --purge ]; then
   [ -f "$DIR/tunnel.conf" ] && rm -P "$DIR/tunnel.conf"

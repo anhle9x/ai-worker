@@ -25,6 +25,14 @@
     'share-ticket': tx('Made a link to share a screen'), 'share-request': tx('A screen waits for IT'), 'share-claim': tx('Took a code to view a screen'), 'share-claim-failed': tx('Wrong code to view a screen'),
     'share-allow': tx('A person let IT see their screen'), 'share-refuse': tx('A person refused to share their screen'), 'share-end': tx('Screen viewing ended'), 'telegram-share': tx('Told admins of a screen being viewed'),
     'telegram-app-on': tx('Allowed a chat the window'), 'telegram-app-off': tx('Stopped a chat\'s window'), 'telegram-app-open': tx('Chat opened the window'), 'telegram-app-refused': tx('Window refused'), 'telegram-app-away-on': tx('Let a chat open the window from any network'), 'telegram-app-away-off': tx('Kept a chat\'s window to the office network'),
+    'viewer-open-limit': tx('Set how long staff may let admins in without asking'), 'viewer-open-control': tx('Took the password to control a computer without asking'),
+    'viewer-open-close': tx('Closed a computer\'s door for admins'), 'viewer-open-on': tx('A computer let admins in without asking'),
+    'viewer-open-changed': tx('A computer opened again with a new password'), 'viewer-open-again': tx('A computer gave its open door again'),
+    'viewer-open-off': tx('A computer stopped letting admins in without asking'), 'viewer-open-expired': tx('Time to let admins in without asking ran out'),
+    'viewer-open-gone': tx('A computer\'s open door was removed'), 'viewer-open-board': tx('A computer closed its door: board out of reach'),
+    'viewer-open-restart': tx('A computer closed its door when it restarted'), 'viewer-open-refused': tx('A computer asked to let admins in: refused'),
+    'viewer-open-session-start': tx('A remote session started'), 'viewer-open-session-end': tx('A remote session ended'),
+    'telegram-viewer-open': tx('Told admins about letting admins in without asking'),
   }
   // Error text that means "the admin cancelled", so no error toast is shown.
   // Chữ lỗi nghĩa là "quản trị viên đã huỷ", nên không hiện thông báo lỗi.
@@ -512,6 +520,27 @@
     const known = new Set(k.computers.map(x => x.device))
     const waiting = places.filter(d => !d.device || !known.has(d.device))
     const linked = places.some(d => d.device && known.has(d.device))
+    // AI Worker Viewer's open door (board/viewopen.py): the longest time a staff member may let admins in without a click, from the
+    // tray; off by default. Only with staff places in Tunnel, since only their Tunnel can open one.
+    // cửa mở của AI Worker Viewer (board/viewopen.py): thời gian dài nhất nhân viên được cho quản trị vào không cần bấm, từ khay; mặc
+    // định tắt. Chỉ khi có chỗ nhân viên trong Tunnel, vì chỉ Tunnel của họ mở được cửa.
+    const doors = snapshot.viewerOpen || { hours: 0, windows: {} }
+    if (places.length) {
+      const row = o('label', 'qt-row')
+      const pick = o('select')
+      for (const n of [0, 1, 4, 8, 12]) {
+        const choice = o('option', '', n === 0 ? tx('Off') : n === 1 ? tx('up to 1 hour') : tx('up to {n} hours', { n }))
+        choice.value = String(n)
+        choice.selected = n === doors.hours
+        pick.append(choice)
+      }
+      pick.setAttribute('aria-label', tx('Staff may let admins in without asking'))
+      pick.addEventListener('change', () => post('/admin/viewer-open-limit', { hours: Number(pick.value) }).then(r => {
+        if (!r) pick.value = String(doors.hours)
+      }))
+      row.append(o('span', '', tx('Staff may let admins in without asking') + ':'), pick)
+      p.append(row, o('small', 'qt-muted', tx('The person turns it on from the tray, for 1, 4 or 8 hours or until the end of the day, never longer than this. Control then needs no click on their side. A session already in goes on when the time is up. Every admin gets a Telegram message each time.')))
+    }
     if (!k.computers.length && !waiting.length) return p
     const board = o('table', 'qt-table small')
     const head = o('tr')
@@ -531,17 +560,31 @@
       const h = o('tr', x.state === 'revoked' ? 'qt-bad-row' : '')
       const who = x.name || x.account || '—'
       const act = o('td', 'qt-action')
-      // the computer sent the ID of its AI Worker Viewer: a plain link that opens the Viewer on this computer at it
-      // máy đã gửi mã AI Worker Viewer của nó: một đường link thường mở Viewer trên máy này tới máy đó
+      const own = placeOf(x.device)
+      const openUntil = own && doors.windows[own.address]
+      // the computer sent the ID of its AI Worker Viewer: a plain link that opens the Viewer on this computer at it. While the person
+      // lets admins in without asking, the password is asked from the board at the click (logged, told on Telegram) and put in the link
+      // máy đã gửi mã AI Worker Viewer của nó: một đường link thường mở Viewer trên máy này tới máy đó. Khi người đó cho quản trị vào
+      // không cần hỏi, mật khẩu được xin từ bảng lúc bấm (có ghi lại, báo Telegram) rồi đưa vào link
       if (x.remoteId) {
-        const control = o('a', 'qt-button', tx('Control'))
+        const control = o('a', 'qt-button', openUntil ? tx('Control without asking') : tx('Control'))
         control.href = 'aiworkerviewer://connection/new/' + encodeURIComponent(x.remoteId)
         control.title = tx('Open AI Worker Viewer to this computer')
+        if (openUntil) {
+          control.addEventListener('click', e => {
+            e.preventDefault()
+            post('/admin/viewer-open-control', { address: own.address }, d => { location.href = control.href + '?password=' + encodeURIComponent(d.password) })
+          })
+        }
         act.append(control)
+      }
+      if (openUntil) {
+        act.append(button(tx('Close door'), () => {
+          if (confirm(tx('Stop letting admins in without asking on {name}? A session let in that way ends within a minute.', { name: who }))) post('/admin/viewer-open-close', { address: own.address }, () => toast(tx('Closed for {name}', { name: who })))
+        }))
       }
       // its place in Tunnel can be turned off alone: the computer keeps sending from the office
       // chỗ Tunnel của máy tắt riêng được: máy vẫn gửi được từ văn phòng
-      const own = placeOf(x.device)
       if (own) {
         act.append(button(tx('Turn Tunnel off'), () => {
           if (confirm(tx('Turn Tunnel off for {name}? Within a minute it can no longer reach the board from outside the office; in the office it works as before.', { name: who }))) post('/admin/tunnel-revoke', { id: own.id }, () => toast(tx('Tunnel turned off for {name}', { name: who })))
@@ -573,7 +616,8 @@
       h.append(o('td', '', who), o('td', '', x.device), o('td', '', x.issuedAt ? dateTime(x.issuedAt) : '—'), o('td', '', x.state === 'revoked' && x.revokedAt ? states.revoked + ' · ' + dateTime(x.revokedAt) : states[x.state] || x.state),
         ...(linked ? [o('td', 'qt-keep', place ? place.address : '—'), o('td', '', place ? place.by || '—' : '—'),
           o('td', '', !place ? '—' : place.lastHandshake ? dateTime(place.lastHandshake) : tx('Not yet')),
-          o('td', place && place.viewer && ['failed', 'refused'].includes(place.viewer.result) ? 'qt-bad' : '', place ? viewerText(place.viewer) : '—')] : []), ...(tunnelOnly ? [] : [o('td', '', from)]), act)
+          o('td', place && place.viewer && ['failed', 'refused'].includes(place.viewer.result) ? 'qt-bad' : '', place ? viewerText(place.viewer) +
+            (doors.windows[place.address] ? ' · ' + tx('lets admins in until {time}', { time: dateTime(doors.windows[place.address]) }) : '') : '—')] : []), ...(tunnelOnly ? [] : [o('td', '', from)]), act)
       board.append(h)
     }
     if (k.computers.length) p.append(addLabel(board))

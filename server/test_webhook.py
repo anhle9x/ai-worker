@@ -47,7 +47,7 @@ import test_mcp  # noqa: E402
 import test_telegram_bot  # noqa: E402
 import webhook as w  # noqa: E402
 import webhook_vi  # noqa: E402
-from board import approvals, ask, assets, chat, daily, db, devicekeys, devices, lang, login, mcp, packages, pages, pluginpolicy, provinces, security, settings, share, stores, views  # noqa: E402
+from board import approvals, ask, assets, chat, daily, db, devicekeys, devices, lang, login, mcp, packages, pages, pluginpolicy, provinces, security, settings, share, stores, viewopen, views  # noqa: E402
 
 NOW = time.time()
 EMAIL = "an@example.com"
@@ -805,6 +805,9 @@ class RoutePermissions(unittest.TestCase):
         "/app/staff/viewer/mac-x64/package": (403, 403, 403, 403, 403),
         "/app/staff/viewer/linux-amd64": (403, 403, 403, 403, 403),
         "/app/staff/viewer/linux-amd64/package": (403, 403, 403, 403, 403),
+        # a staff computer's Viewer window (board/viewopen.py): only its Tunnel, from the address its place holds
+        # cửa Viewer của máy nhân viên (board/viewopen.py): chỉ Tunnel của nó, từ địa chỉ chỗ của nó giữ
+        "/app/staff/viewer/open": (403, 403, 403, 403, 403),
         # the extension's key goes only in the Authorization header: no cookie, not even a TV's, opens it
         # khoá của tiện ích chỉ đi trong header Authorization: không cookie nào, kể cả của TV, mở được
         "/ext/state": (401, 401, 401, 401, 401),
@@ -895,11 +898,13 @@ class RoutePermissions(unittest.TestCase):
                      "/admin/tv-view", "/admin/tv-approve", "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-reload", "/admin/tv-app",
                      "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam", "/admin/gemma-server", "/admin/gemma-check",
                      "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke", "/admin/phone-approve",
+                     "/admin/viewer-open-limit", "/admin/viewer-open-control", "/admin/viewer-open-close",
                      "/admin/plugin-tunnel.msi",
                      "/admin/plugin-tunnel.zip", "/admin/plugin-tunnel.deb")
     NEEDS_OTP_CONFIRM = ("/admin/accounts", "/admin/sessions", "/admin/tv-view", "/admin/tv-approve",
                         "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-app", "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam",
                         "/admin/gemma-server", "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke", "/admin/phone-approve",
+                        "/admin/viewer-open-limit",
                         "/admin/plugin-tunnel.msi", "/admin/plugin-tunnel.zip", "/admin/plugin-tunnel.deb")
 
     @classmethod
@@ -1669,7 +1674,7 @@ class RoutePermissions(unittest.TestCase):
                                                                        "/mcp", "/mcp/request-code", "/mcp/poll", "/bot/telegram", "/tg/session", "/tg/unpair", "/tg/settings",
                                                                        "/tg/phone-pair", "/tg/phone-unpair", "/phone/code", "/approve/away", "/approve/open", "/approve/poll", "/tg/approve",
                                                                        "/projects/ingest", "/admin/project-key", "/admin/project-prices", "/admin/project-delete",
-                                                                       "/internal/rows", "/internal/ingest", "/sse/ticket", "/tunnel/enroll", "/ingest/leave", "/app/staff/viewer/state",
+                                                                       "/internal/rows", "/internal/ingest", "/sse/ticket", "/tunnel/enroll", "/ingest/leave", "/app/staff/viewer/state", "/app/staff/viewer/open",
                                                                        "/share/ticket", "/share/open", "/share/poll", "/share/allow", "/share/refuse", "/share/end",
                                                                        "/admin/share-ticket", "/admin/share-claim", "/admin/share-poll", "/admin/share-answer", "/admin/share-end"})
 
@@ -2291,6 +2296,92 @@ class RemoteAccess(unittest.TestCase):
         self.assertEqual([(e["what"], e["name"]) for e in self.tunnel.take_told()], [("leave", "KC")])
         self.assertIn("tunnel-leave", [r.get("action") for r in all_audit_rows()])
         self.assertEqual(self.raw("POST", "/ingest/leave", None, "{}", ip="10.99.0.192")[0], 404)
+
+    def test_a_staff_computer_lets_admins_in_without_asking_only_as_long_as_the_admins_allow(self):
+        self.staff_setup()
+        self.assertEqual(self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": "KC"})[0], 200)
+        viewopen.LIMIT.mutate(lambda d: d.clear())
+        self.addCleanup(viewopen.WINDOWS.__init__)
+        viewopen.take_told(time.time())
+        ip, pw = "10.99.0.192", "Abcdefgh23456789Wxyz"
+        staff = lambda method, body=None, origin=False, at=ip: self.raw(method, "/app/staff/viewer/open", None, body, ip=at, origin=origin)
+        # off until an admin sets a limit: refused, and nothing kept
+        # tắt cho tới khi quản trị đặt mức: bị từ chối, không giữ gì
+        status, body = staff("POST", {"seconds": 3600, "password": pw})
+        self.assertEqual(status, 403, body)
+        self.assertEqual(json.loads(staff("GET")[1]), {"open": False, "seconds": 0, "max": 0, "known": False})
+        # only the Tunnel of a staff place, never a web page, an admin's place or another network
+        # chỉ Tunnel của chỗ nhân viên, không bao giờ trang web, chỗ của quản trị hay mạng khác
+        self.assertEqual(staff("GET", origin=True)[0], 403)
+        for other in ("10.99.0.130", "198.51.100.9", "10.99.0.250"):
+            self.assertEqual(staff("POST", {"seconds": 3600, "password": pw}, at=other)[0], 403)
+        # the limit asks the OTP like every switch here, and takes only the listed hours
+        # mức đặt hỏi OTP như mọi công tắc ở đây, và chỉ nhận các số giờ có trong danh sách
+        self.assertEqual(self.raw("POST", "/admin/viewer-open-limit", "tok-adm", {"hours": 3})[0], 400)
+        self.assertIn(self.raw("POST", "/admin/viewer-open-limit", "tok-viewer", {"hours": 4})[0], (401, 403))
+        self.assertEqual(self.raw("POST", "/admin/viewer-open-limit", "tok-adm", {"hours": 4})[0], 200)
+        # the board only shortens: 8 hours asked, 4 given
+        # bảng chỉ rút ngắn: xin 8 giờ, được 4
+        status, body = staff("POST", {"seconds": 8 * 3600, "password": pw})
+        self.assertEqual(status, 200, body)
+        self.assertEqual((json.loads(body)["seconds"], json.loads(body)["max"]), (4 * 3600, 4 * 3600))
+        # bad passwords and lengths are refused
+        # mật khẩu và thời gian sai bị từ chối
+        for bad in ({"seconds": 3600, "password": "short"}, {"seconds": 0, "password": pw}, {"seconds": True, "password": pw},
+                    {"seconds": 90000, "password": pw}, {"what": 1}, [1]):
+            self.assertEqual(staff("POST", bad)[0], 400, bad)
+        # the state never carries the password; the Admin page sees the end, never the password either
+        # trạng thái không bao giờ mang mật khẩu; trang Quản trị thấy giờ đóng, cũng không bao giờ thấy mật khẩu
+        status, body = staff("GET")
+        self.assertNotIn(pw.encode(), body)
+        self.assertTrue(json.loads(body)["open"])
+        admin_view = views.admin_data(time.time(), "", "")["viewerOpen"]
+        self.assertEqual((admin_view["hours"], list(admin_view["windows"])), (4, [ip]))
+        self.assertNotIn(pw, json.dumps(views.admin_data(time.time(), "", "")))
+        # an admin takes the password: a viewer cannot, and it is logged with who
+        # quản trị lấy mật khẩu: người xem thì không, và có ghi ai lấy
+        self.assertIn(self.raw("POST", "/admin/viewer-open-control", "tok-viewer", {"address": ip})[0], (401, 403))
+        self.assertEqual(self.raw("POST", "/admin/viewer-open-control", "tok-adm", {"address": "10.99.0.130"})[0], 400)
+        status, body = self.raw("POST", "/admin/viewer-open-control", "tok-adm", {"address": ip})
+        self.assertEqual((status, json.loads(body)["password"]), (200, pw))
+        row = next(r for r in reversed(all_audit_rows()) if r.get("action") == "viewer-open-control")
+        self.assertEqual((row["actor"], row["address"]), ("adm", ip))
+        self.assertNotIn(pw, json.dumps(all_audit_rows()))
+        # a session just after it is that admin's; Telegram is told, never the password
+        # phiên ngay sau đó là của quản trị đó; Telegram được báo, không bao giờ có mật khẩu
+        self.assertEqual(staff("POST", {"session": "start"})[0], 200)
+        told = viewopen.take_told(time.time())
+        self.assertEqual([e["what"] for e in told], ["limit", "on", "control", "session"])
+        self.assertEqual(told[-1]["by"], "adm")
+        with lang.speaking("en"):
+            words = [chat.viewer_open_words(e) for e in told]
+        self.assertTrue(all(pw not in x and ip not in x for x in words), words)
+        # lowering the limit shortens it; 0 closes it, and the computer reads that it is closed
+        # hạ mức thì rút ngắn; 0 thì đóng, và máy đọc được là đã đóng
+        self.assertEqual(self.raw("POST", "/admin/viewer-open-limit", "tok-adm", {"hours": 1})[0], 200)
+        self.assertLessEqual(json.loads(staff("GET")[1])["seconds"], 3600)
+        self.assertEqual(self.raw("POST", "/admin/viewer-open-limit", "tok-adm", {"hours": 0})[0], 200)
+        self.assertFalse(json.loads(staff("GET")[1])["open"])
+        self.assertEqual(self.raw("POST", "/admin/viewer-open-control", "tok-adm", {"address": ip})[0], 400)
+        # an admin closes a window; a session nobody took the password for is told as such
+        # quản trị đóng cửa; phiên không ai lấy mật khẩu được báo đúng như vậy
+        self.assertEqual(self.raw("POST", "/admin/viewer-open-limit", "tok-adm", {"hours": 8})[0], 200)
+        viewopen.WINDOWS.controls.clear()
+        self.assertEqual(staff("POST", {"seconds": 3600, "password": pw})[0], 200)
+        viewopen.take_told(time.time())
+        staff("POST", {"session": "start"})
+        self.assertEqual([e["what"] for e in viewopen.take_told(time.time())], ["session-unknown"])
+        self.assertEqual(self.raw("POST", "/admin/viewer-open-close", "tok-adm", {"address": ip})[0], 200)
+        self.assertFalse(json.loads(staff("GET")[1])["open"])
+        # after the board restarts the computer gives the password again: kept, not told
+        # sau khi bảng khởi động lại máy đưa lại mật khẩu: giữ lại, không báo
+        viewopen.take_told(time.time())
+        self.assertEqual(staff("POST", {"seconds": 1800, "password": pw, "again": True})[0], 200)
+        self.assertEqual(viewopen.take_told(time.time()), [])
+        # its time runs out on the board's own clock too
+        # cửa cũng hết giờ theo đồng hồ của chính bảng
+        self.assertEqual(viewopen.staff_state(ip, time.time() + 1801)["open"], False)
+        self.assertEqual([e["what"] for e in viewopen.take_told(time.time())], ["expired"])
 
     def test_a_staff_computers_tunnel_fetches_the_viewer_update_and_says_how_it_went(self):
         self.staff_setup()
@@ -5357,6 +5448,9 @@ class PageMatchesServer(unittest.TestCase):
             "/admin/telegram-protect": body_reads(inspect.getsource(chat.set_protected)),
             "/admin/share-screen": body_reads(inspect.getsource(share.set_switch)),
             "/admin/phone-approve": body_reads(inspect.getsource(approvals.set_switch)),
+            "/admin/viewer-open-limit": body_reads(inspect.getsource(viewopen.set_limit)),
+            "/admin/viewer-open-control": body_reads(branch("/admin/viewer-open-control")),
+            "/admin/viewer-open-close": body_reads(branch("/admin/viewer-open-close")),
             **{path: body_reads(inspect.getsource(w.Handler.share_admin)) for path in
                ("/admin/share-ticket", "/admin/share-claim", "/admin/share-poll", "/admin/share-answer", "/admin/share-end")},
         }

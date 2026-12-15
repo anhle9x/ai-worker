@@ -17,7 +17,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WINDOW = os.path.join(ROOT, "packaging", "linux-installer", "setup-window.py")
-VI = os.path.join(ROOT, "packaging", "macos-installer", "vi.json")
+VI = os.path.join(ROOT, "packaging", "setup-strings.vi.json")
 
 
 def load(path, name):
@@ -38,14 +38,13 @@ def probed(**found):
 
 class Words(unittest.TestCase):
     def test_every_text_has_vietnamese(self):
-        """Every English text of the window is in the Mac app's vi.json, so the two windows say the same words in both languages.
-        Mọi chữ tiếng Anh của cửa sổ đều có trong vi.json của app Mac, để hai cửa sổ nói cùng một lời ở cả hai ngôn ngữ."""
+        """Every English text of the window is in setup-strings.vi.json, so the three windows say the same words in both languages.
+        Mọi chữ tiếng Anh của cửa sổ đều có trong setup-strings.vi.json, để ba cửa sổ nói cùng một lời ở cả hai ngôn ngữ."""
         with open(WINDOW, encoding="utf-8") as f:
             src = f.read()
         with open(VI, encoding="utf-8") as f:
             vi = json.load(f)
         texts = {a or b for a, b in re.findall(r'''tx\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')''', src)}
-        texts |= set(re.findall(r'"(Skills installed, [^"]+)"', src))
         texts = {t.replace("\\'", "'") for t in texts}
         self.assertGreater(len(texts), 60)
         self.assertEqual(sorted(t for t in texts if t not in vi), [])
@@ -192,7 +191,7 @@ class Package(unittest.TestCase):
             os.makedirs(os.path.join(setup, "ai-worker", ".claude-plugin"))
             with open(os.path.join(setup, "ai-worker", ".claude-plugin", "plugin.json"), "w") as f:
                 json.dump({"version": "9.9.9"}, f)
-            for name, src in (("setup-window.py", WINDOW), ("setup-window.vi.json", VI)):
+            for name, src in (("setup-window.py", WINDOW), ("setup-strings.vi.json", VI)):
                 with open(src, "rb") as a, open(os.path.join(setup, name), "wb") as b:
                     b.write(a.read())
             out = os.path.join(d, "x.deb")
@@ -201,7 +200,7 @@ class Package(unittest.TestCase):
         with tarfile.open(fileobj=io.BytesIO(members["data.tar.gz"])) as t:
             names = t.getnames()
             desktop = t.extractfile("./usr/share/applications/ai-worker-setup.desktop").read().decode()
-        self.assertIn("./opt/ai-worker/setup/setup-window.vi.json", names)
+        self.assertIn("./opt/ai-worker/setup/setup-strings.vi.json", names)
         self.assertIn("./opt/ai-worker/setup/setup-window.py", names)
         self.assertIn("Terminal=false", desktop)
         self.assertIn("Exec=bash /opt/ai-worker/INSTALL-Linux.sh --window", desktop)
@@ -217,7 +216,7 @@ class Package(unittest.TestCase):
         with open(os.path.join(ROOT, "packaging", "build.sh"), encoding="utf-8") as f:
             build = f.read()
         self.assertIn('linux-installer/setup-window.py" "$SETUP/"', build)
-        self.assertIn('macos-installer/vi.json" "$SETUP/setup-window.vi.json"', build)
+        self.assertIn('packaging/setup-strings.vi.json" "$SETUP/"', build)
 
 
 def read_ar(path):

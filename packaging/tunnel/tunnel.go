@@ -52,6 +52,9 @@ type status struct {
 	Configured bool   `json:"configured"`
 	PublicKey  string `json:"publicKey,omitempty"`
 	Version    string `json:"version,omitempty"`
+	// on a staff computer: the Viewer's open window (viewopen.go)
+	// trên máy nhân viên: cửa mở của Viewer (viewopen.go)
+	ViewerOpen *openState `json:"viewerOpen,omitempty"`
 }
 
 func startTunnel(c *config, log func(string)) (*tunnel, error) {

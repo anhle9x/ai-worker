@@ -79,14 +79,27 @@ ip addr add "$IP/32" dev lo
 echo "$IP $NAME" >> /etc/hosts
 
 echo '== R2b another program holds port 443 of every address, as Caddy does without default_bind'
-python3 -m http.server 443 --bind 0.0.0.0 > /tmp/holder.log 2>&1 &
-HOLDER=$!
-sleep 1
-# the holder must still be up, or the check below says nothing useful: show why it stopped
-# chương trình giữ cổng phải còn chạy, nếu không thì kiểm ở dưới không nói được gì: in ra vì sao nó dừng
-if ! kill -0 "$HOLDER" 2>/dev/null; then echo "---- the program holding port 443 stopped:"; cat /tmp/holder.log; ss -ltnp | grep ':443 ' || true; fi
+# hold port 443 of every address; where the machine already has a listener on 443 of one address (GitHub's runners have
+# outbound-proxy on 127.0.0.2:443), every address cannot be taken, so hold the receiver's own address: the installer must stop either way
+# giữ cổng 443 của mọi địa chỉ; khi máy đã có một chương trình nghe 443 của một địa chỉ (máy chạy của GitHub có outbound-proxy ở
+# 127.0.0.2:443) thì không chiếm được mọi địa chỉ, nên giữ đúng địa chỉ của bộ nhận: cách nào bộ cài cũng phải dừng
+HOLDER=
+for HOLD in 0.0.0.0 "$IP"; do
+  python3 -m http.server 443 --bind "$HOLD" > /tmp/holder.log 2>&1 &
+  HOLDER=$!
+  sleep 1
+  kill -0 "$HOLDER" 2>/dev/null && break
+  # show why it stopped, then try the next address
+  # in ra vì sao nó dừng, rồi thử địa chỉ sau
+  echo "---- the program holding port 443 of $HOLD stopped:"; tail -n 1 /tmp/holder.log; ss -ltnp | grep ':443 ' || true
+  HOLDER=
+done
+[ -n "$HOLDER" ] && echo "   the holder listens on $HOLD:443"
+# without a holder the install below would succeed and every check after it would say the wrong thing
+# không có chương trình giữ cổng thì lần cài dưới đây thành công và mọi phép kiểm sau đó nói sai
+check 'a program holds port 443 of every address or of the receiver address' '[ -n "$HOLDER" ]'
 run
-kill "$HOLDER" 2>/dev/null; wait "$HOLDER" 2>/dev/null
+[ -n "$HOLDER" ] && { kill "$HOLDER" 2>/dev/null; wait "$HOLDER" 2>/dev/null; }
 check 'exit 1, starts nothing' '[ "$RESULT" = 1 ] && [ ! -f "$UNIT" ]'
 check 'says who holds the port' 'grep -q "2. Another program listens on port 443" "$OUT" && grep -q python3 "$OUT"'
 

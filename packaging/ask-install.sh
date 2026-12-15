@@ -59,6 +59,15 @@ lead_name() { case "$1" in codex) echo Codex ;; cursor) echo Cursor ;; *) echo "
 service_of() { case "$1" in codex) echo ChatGPT ;; cursor) echo Cursor ;; *) echo Claude ;; esac; }
 lead_account() { case "$1" in codex) [ -n "$P_codexin" ] && echo "$P_codexaccount" ;; cursor) echo "$P_cursoraccount" ;; *) echo "$P_account" ;; esac; }
 open_url() { if [ "$OS" = mac ]; then open "$1" 2>/dev/null; else xdg-open "$1" >/dev/null 2>&1; fi; }
+# On Linux the My sessions page goes over http://127.0.0.1 (serve.py next to it): Ubuntu's snap Firefox may not read the hidden folder
+# Trên Linux trang Phiên của tôi đi qua http://127.0.0.1 (serve.py nằm cạnh nó): Firefox bản snap của Ubuntu không được đọc thư mục ẩn
+open_page() {
+  if [ "$OS" = linux ] && [ -f "${1%/*}/serve.py" ] && command -v python3 >/dev/null 2>&1; then
+    u=$(python3 "${1%/*}/serve.py" 2>/dev/null) || u=""
+    case "$u" in http://127.0.0.1:*/index.html) open_url "$u" && return 0 ;; esac
+  fi
+  open_url "$1"
+}
 
 say "== Installing AI Worker ==" "== Cài AI Worker =="
 probe
@@ -369,7 +378,7 @@ else
   say "Open $LEAD_NAME as usual." "Mở $LEAD_NAME như bình thường."
 fi
 if [ -n "$PAGE" ] && yes_to "$(say "Open My sessions in the browser?" "Mở trang Phiên của tôi trong trình duyệt?")"; then # i18n-allow
-  open_url "$PAGE" || true
+  open_page "$PAGE" || true
 fi
 if [ "$OS" = linux ] && ! command -v xdg-open >/dev/null 2>&1; then
   say "Note: xdg-open is missing, so /me cannot open the browser by itself. Install it with: sudo apt install xdg-utils" "Lưu ý: chưa có xdg-open nên /me không tự mở trình duyệt được. Cài bằng: sudo apt install xdg-utils"

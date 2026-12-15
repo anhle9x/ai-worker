@@ -32,8 +32,10 @@ bash packaging/macos-installer/build.sh <thư-mục-setup> <thư-mục-ra> [file
 | File | Làm gì |
 |---|---|
 | `main.swift` | cửa sổ (SwiftUI), cho macOS 13 trở lên, chip Apple và Intel |
+| `StepLines.swift` | đọc các dòng `@@` của `install-steps.sh` thành trạng thái của màn Cài đặt và Xong; chỉ dùng Foundation, nên `tests/setup-window` chạy được nó khi không có cửa sổ ([../../docs/SETUP-WINDOW.vi.md](../../docs/SETUP-WINDOW.vi.md)) |
 | `../install-steps.sh` (trong `packaging/`) | các bước, không hỏi gì: `probe`, `desktop`, `cursor`, `codex`, `claude-code`, `install`; báo cho cửa sổ bằng các dòng `@@`; các bộ cài Terminal dùng chung |
-| `vi.json` | chữ tiếng Việt của cửa sổ, khoá là chữ tiếng Anh; cửa sổ Ubuntu dùng chung file này ([../linux-installer/README.vi.md](../linux-installer/README.vi.md)) |
+| `../setup-strings.vi.json` (trong `packaging/`) | chữ tiếng Việt của cửa sổ, khoá là chữ tiếng Anh; cửa sổ Windows và Ubuntu dùng chung file này ([../../docs/SETUP-WINDOW.vi.md](../../docs/SETUP-WINDOW.vi.md)) |
+| `../setup-ui/`, `../setup-shell-lock.json` | các trang của cửa sổ mới và vỏ đã ghim để hiện chúng: khi đã ghim vỏ, vỏ thành `Installer` còn cửa sổ Swift này thành `Installer-classic` (`AIW_SETUP_WINDOW=classic`) ([../../docs/SETUP-WINDOW.vi.md](../../docs/SETUP-WINDOW.vi.md)) |
 | `build.sh` | biên dịch, đưa plugin vào trong app, ký, tạo file `.dmg` |
 
 Plugin, `company.json` và `ASK-NAME` nằm **trong** app (`Contents/Resources/setup/`) và được đưa vào trước khi ký. App tải về mà không ký bằng Apple Developer ID sẽ bị macOS chạy từ một thư mục ngẫu nhiên chỉ đọc (App Translocation), nên app không dùng được thư mục `setup/` nằm cạnh nó.

@@ -1223,6 +1223,9 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     // app mới từ máy chủ nhóm: một phút sau khi mở, rồi sáu giờ một lần
     DispatchQueue.main.asyncAfter(deadline: .now() + 60) { Task { await self.checkStaffUpdate() } }
     timer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in Task { await self?.checkStaffUpdate() } }
+    if FileManager.default.fileExists(atPath: tunnelSocket) {
+      doorTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.watchDoor() }
+    }
   }
 
   /// Asks the team server with this computer's own key which app it hands out; a newer one installs by itself (the signature is
@@ -1285,6 +1288,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
       toggle.state = on ? .on : .off
       let line = tunnelLine(st)
       if !line.isEmpty { menu.addItem(withTitle: line, action: nil, keyEquivalent: "").isEnabled = false }
+      addDoorMenu(menu, st)
     }
     let sent = lastSentLine()
     if !sent.isEmpty { menu.addItem(withTitle: sent, action: nil, keyEquivalent: "").isEnabled = false }
@@ -1307,6 +1311,103 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
     item.menu = menu
     item.button?.performClick(nil)
     item.menu = nil
+  }
+
+  // ---- letting admins in without asking (packaging/tunnel/viewopen.go): the Tunnel service holds the door, this app only asks it ----
+  // ---- cho quản trị vào không cần hỏi (packaging/tunnel/viewopen.go): dịch vụ Tunnel giữ cửa, app này chỉ hỏi nó ----
+  // the door's last known end (Unix seconds, 0 closed), whether a session was on, whether the 10-minute notice was given
+  // giờ đóng cửa biết gần nhất (giây Unix, 0 là đóng), có phiên không, đã báo trước 10 phút chưa
+  var doorUntil = 0.0
+  var doorSession = false
+  var doorWarned = false
+  var doorBusy = false
+  var doorTimer: Timer?
+
+  func clockText(_ unix: Double) -> String {
+    DateFormatter.localizedString(from: Date(timeIntervalSince1970: unix), dateStyle: .none, timeStyle: .short)
+  }
+
+  /// "Let admins in without asking", with its lengths: a length longer than the board allows is greyed out; 0 from the board turns the
+  /// whole item off. Only when this Mac's Tunnel holds a door.
+  /// "Cho quản trị vào không cần hỏi", với các thời lượng: thời lượng dài hơn mức bảng cho phép thì mờ đi; bảng trả 0 thì cả mục tắt.
+  /// Chỉ khi Tunnel của máy Mac này có giữ cửa.
+  func addDoorMenu(_ menu: NSMenu, _ st: [String: Any]) {
+    guard let door = st["viewerOpen"] as? [String: Any] else { return }
+    let until = door["until"] as? Double ?? 0, max = door["max"] as? Double ?? -1
+    let item = menu.addItem(withTitle: tx("Let admins in without asking"), action: nil, keyEquivalent: "")
+    item.state = until > 0 ? .on : .off
+    item.isEnabled = !doorBusy
+    let sub = NSMenu()
+    sub.autoenablesItems = false
+    if max == 0 && until == 0 {
+      sub.addItem(withTitle: tx("Turned off by the admins"), action: nil, keyEquivalent: "").isEnabled = false
+    } else {
+      let midnight = Calendar.current.startOfDay(for: Date().addingTimeInterval(86400)).timeIntervalSince1970 - Date().timeIntervalSince1970
+      for (label, arg, seconds) in [(tx("1 hour"), "3600", 3600.0), (tx("4 hours"), "14400", 14400.0), (tx("8 hours"), "28800", 28800.0),
+                                    (tx("Until the end of today"), "today", midnight)] {
+        let choice = sub.addItem(withTitle: label, action: #selector(pickDoor(_:)), keyEquivalent: "")
+        choice.target = self
+        choice.representedObject = arg
+        choice.isEnabled = max < 0 || seconds <= max || arg == "today"
+      }
+      let off = sub.addItem(withTitle: tx("Off"), action: #selector(pickDoor(_:)), keyEquivalent: "")
+      off.target = self
+      off.representedObject = "off"
+      off.state = until == 0 ? .on : .off
+      off.isEnabled = until > 0
+    }
+    item.submenu = sub
+    if until > 0 {
+      menu.addItem(withTitle: tx("Admins can come in without asking until {t}", ["t": clockText(until)]), action: nil, keyEquivalent: "").isEnabled = false
+    }
+  }
+
+  /// Asks the service in the background: it asks the board, which may take a few seconds.
+  /// Hỏi dịch vụ ở nền: dịch vụ hỏi bảng, có thể mất vài giây.
+  @objc func pickDoor(_ sender: NSMenuItem) {
+    guard let arg = sender.representedObject as? String, !doorBusy else { return }
+    doorBusy = true
+    DispatchQueue.global().async {
+      let st = tunnelAsk("viewer-open " + arg)
+      DispatchQueue.main.async {
+        self.doorBusy = false
+        guard let st else {
+          return self.staffAlert(tx("Tunnel is not responding"), tx("Restart the computer, then try again. If it keeps happening, ask IT."))
+        }
+        if let err = st["error"] as? String, !err.isEmpty { return self.staffAlert(tx("Let admins in without asking"), tx(err)) }
+        let until = (st["viewerOpen"] as? [String: Any])?["until"] as? Double ?? 0
+        self.doorUntil = until
+        self.doorWarned = false
+        if until > 0 {
+          self.notify(tx("Admins can come in without asking"), tx("Admins can come in without asking until {t}", ["t": self.clockText(until)]), id: "door")
+        }
+      }
+    }
+  }
+
+  /// Every 30 seconds: a notice 10 minutes before the end, at the end, and when a session starts while the door is open.
+  /// Mỗi 30 giây: báo trước 10 phút, báo lúc hết, và báo khi một phiên bắt đầu trong lúc cửa đang mở.
+  func watchDoor() {
+    guard !doorBusy else { return }
+    DispatchQueue.global().async {
+      guard let door = tunnelAsk("status")?["viewerOpen"] as? [String: Any] else { return }
+      DispatchQueue.main.async {
+        let until = door["until"] as? Double ?? 0, now = Date().timeIntervalSince1970
+        let session = door["session"] as? Bool ?? false
+        if self.doorUntil > 0 && until == 0 {
+          self.notify(tx("Admins can no longer come in without asking"), session ? tx("A session already in goes on until it ends.") : "", id: "door")
+        } else if until > 0 && !self.doorWarned && until - now <= 600 {
+          self.doorWarned = true
+          self.notify(tx("Admins can come in without asking"), tx("In 10 minutes admins can no longer come in without asking. A session already in goes on."), id: "door")
+        }
+        if until > 0 && session && !self.doorSession {
+          self.notify(tx("An admin is controlling this computer"), tx("Let in without asking. To end it, turn this off in the AI Worker menu."), id: "door-session")
+        }
+        if until != self.doorUntil { self.doorWarned = until > 0 && until - now <= 600 }
+        self.doorUntil = until
+        self.doorSession = session
+      }
+    }
   }
 
   @objc func pickLanguage(_ sender: NSMenuItem) {

@@ -56,7 +56,7 @@ cp "$ROOT/packaging/windows-msi/uninstall.cmd" "$SETUP/"
 # Codex, Cursor và Gemini CLI đi qua bộ nối (connectors/ trong thư mục plugin): các bộ cài chạy nó cho AI Lead và cho các công cụ
 # tìm thấy trên máy, nên gói không có bộ cài riêng cho chúng
 chmod +x "$SETUP/ai-worker/connectors/install.sh" "$SETUP/ai-worker/connectors/ai-worker-hook.sh"
-cp "$ROOT/packaging/ask-name.ps1" "$ROOT/packaging/install-window.ps1" \
+cp "$ROOT/packaging/ask-name.ps1" "$ROOT/packaging/find-tools.ps1" "$ROOT/packaging/install-steps.ps1" "$ROOT/packaging/install-window.ps1" \
   "$ROOT/packaging/ask-install.sh" "$ROOT/packaging/install-steps.sh" "$ROOT/packaging/install-cursor.sh" "$ROOT/packaging/merge-mcp.js" \
   "$ROOT/packaging/lang.sh" "$ROOT/packaging/lang.ps1" \
   "$ROOT/packaging/install-desktop.sh" "$ROOT/packaging/install-desktop.ps1" \
@@ -65,13 +65,38 @@ cp "$ROOT/packaging/ask-name.ps1" "$ROOT/packaging/install-window.ps1" \
 # The coding tools (Node.js and two MCP servers for the AI Lead): the last step of every install, unless company.json says "devTools": false
 # Công cụ lập trình (Node.js và hai máy chủ MCP cho AI Lead): bước cuối của mọi lần cài, trừ khi company.json ghi "devTools": false
 cp "$ROOT/packaging/install-deps.sh" "$ROOT/packaging/install-deps.ps1" "$SETUP/"
-# The setup window on Ubuntu (Python 3 + GTK 3), with the Mac app's Vietnamese text, so both windows say the same words
-# Cửa sổ cài trên Ubuntu (Python 3 + GTK 3), kèm chữ tiếng Việt của app Mac, để hai cửa sổ nói cùng một lời
+# The setup window on Ubuntu (Python 3 + GTK 3), and the Vietnamese words of all three setup windows (Mac, Windows, Ubuntu), so they
+# say the same words; the Mac app takes its own copy (macos-installer/build.sh)
+# Cửa sổ cài trên Ubuntu (Python 3 + GTK 3), và chữ tiếng Việt của cả ba cửa sổ cài (Mac, Windows, Ubuntu), để chúng nói cùng một lời;
+# app Mac lấy bản của riêng nó (macos-installer/build.sh)
 cp "$ROOT/packaging/linux-installer/setup-window.py" "$SETUP/"
-cp "$ROOT/packaging/macos-installer/vi.json" "$SETUP/setup-window.vi.json"
+cp "$ROOT/packaging/setup-strings.vi.json" "$SETUP/"
 # The installer window's own icon on Windows
 # Biểu tượng của cửa sổ cài trên Windows
 cp "$ROOT/server/menubar/windows-app/app.ico" "$SETUP/ai-worker.ico"
+# The setup window on Windows: the shell pinned in setup-shell-lock.json (AIW_SETUP_SHELL_WINDOWS names one built here; "none" leaves it
+# out), its pages and the version it shows. Without it INSTALL-Windows.bat opens the older window, install-window.ps1.
+# Cửa sổ cài trên Windows: vỏ ghim trong setup-shell-lock.json (AIW_SETUP_SHELL_WINDOWS chỉ một bản dựng tại máy; "none" thì bỏ ra),
+# các trang của nó và phiên bản nó hiện. Không có nó thì INSTALL-Windows.bat mở cửa sổ cũ, install-window.ps1.
+WIN_SHELL="${AIW_SETUP_SHELL_WINDOWS:-}"
+if [ -z "$WIN_SHELL" ]; then
+  if bash "$ROOT/packaging/fetch-setup-shell.sh" windows-x64 "$SETUP/ai-worker-setup.exe"; then
+    WIN_SHELL="$SETUP/ai-worker-setup.exe"
+  else
+    rc=$?
+    if [ "$rc" != 3 ]; then echo "The Windows setup window could not be fetched (code $rc)." >&2; exit 1; fi
+    echo "Note: setup-shell-lock.json pins no shell: the Windows package keeps only its older setup window." >&2
+    WIN_SHELL=none
+  fi
+elif [ "$WIN_SHELL" != none ]; then
+  cp "$WIN_SHELL" "$SETUP/ai-worker-setup.exe"
+fi
+if [ "$WIN_SHELL" != none ]; then
+  mkdir -p "$SETUP/ui"
+  cp "$ROOT/packaging/setup-ui/index.html" "$ROOT/packaging/setup-ui/style.css" "$ROOT/packaging/setup-ui/logic.js" \
+    "$ROOT/packaging/setup-ui/app.js" "$ROOT/packaging/setup-strings.vi.json" "$SETUP/ui/"
+  printf '%s\n' "$VERSION" > "$SETUP/version"
+fi
 chmod +x "$PKG/INSTALL-Mac.command" "$PKG/INSTALL-Linux.sh" "$SETUP/ask-install.sh" "$SETUP/install-steps.sh"
 
 if [ -n "$1" ]; then
@@ -227,10 +252,10 @@ if re.fullmatch(r"[A-Za-z0-9.\-]{1,253}(:[0-9]{1,5})?", s) and re.fullmatch(r"[A
 fi
 # Windows needs CRLF for .bat files
 # Windows cần CRLF cho file .bat
-perl -pi -e 's/\r?\n/\r\n/' "$PKG/INSTALL-Windows.bat" "$PKG/UNINSTALL-Windows.bat" "$SETUP/uninstall.cmd" "$SETUP/install-deps.ps1" "$SETUP/ask-name.ps1" "$SETUP/install-window.ps1" "$SETUP/install-desktop.ps1" "$SETUP/helpers.ps1" "$SETUP/after-install.ps1" "$SETUP/lang.ps1" "$SETUP/check-network.ps1"
+perl -pi -e 's/\r?\n/\r\n/' "$PKG/INSTALL-Windows.bat" "$PKG/UNINSTALL-Windows.bat" "$SETUP/uninstall.cmd" "$SETUP/install-deps.ps1" "$SETUP/ask-name.ps1" "$SETUP/find-tools.ps1" "$SETUP/install-steps.ps1" "$SETUP/install-window.ps1" "$SETUP/install-desktop.ps1" "$SETUP/helpers.ps1" "$SETUP/after-install.ps1" "$SETUP/lang.ps1" "$SETUP/check-network.ps1"
 # PowerShell 5 (built into Windows) reads Vietnamese in a .ps1 correctly only when the file has a UTF-8 BOM
 # PowerShell 5 (có sẵn trên Windows) chỉ đọc đúng tiếng Việt trong .ps1 khi file có BOM UTF-8
-for f in ask-name install-window install-desktop helpers after-install lang check-network install-deps; do
+for f in ask-name find-tools install-steps install-window install-desktop helpers after-install lang check-network install-deps; do
   printf '\357\273\277' | cat - "$SETUP/$f.ps1" > "$SETUP/$f.tmp" && mv "$SETUP/$f.tmp" "$SETUP/$f.ps1"
 done
 

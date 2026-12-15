@@ -81,14 +81,16 @@ say "Python 3 (for ui-ux-pro-max): on a Mac run  xcode-select --install, on Ubun
 )"
 fi
 # Google Chrome is only checked, never installed (it needs an admin password and, on Ubuntu, Google's own package source);
-# @@chrome lets the installer window show it on the Done screen with a download button
+# @@chrome lets the installer window show it on the Done screen with a download button, in place of an @@note line
+# that would say it twice; the list at the end still names it for the Terminal installer
 # Google Chrome chỉ được kiểm, không cài (cần mật khẩu quản trị và, trên Ubuntu, kho gói riêng của Google);
-# @@chrome để cửa sổ cài hiện nó ở màn Hoàn tất kèm nút tải
+# @@chrome để cửa sổ cài hiện nó ở màn Hoàn tất kèm nút tải, thay cho một dòng @@note
+# sẽ báo nó hai lần; danh sách cuối bài vẫn ghi nó cho bộ cài Terminal
 if ! { [ -d /Applications/"Google Chrome.app" ] || [ -d "$HOME/Applications/Google Chrome.app" ] || command -v google-chrome >/dev/null 2>&1; }; then
   echo "@@chrome"
-  miss "$(
+  MISSING+=("$(
 say "Google Chrome (for the web testing skill): download it from https://www.google.com/chrome" "Google Chrome (cho skill kiểm thử web): tải tại https://www.google.com/chrome"
-)"
+)")
 fi
 
 # One MCP server added to the AI Lead. $1 name, $2 the npm package with its version, the rest its own arguments.

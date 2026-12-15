@@ -12,7 +12,7 @@ GitHub Actions runs `.github/workflows/test-install.yml` on every push to a publ
 |---|---|---|---|
 | `code-check` | Ubuntu | Python lint (ruff); hook tests through the Claude Code CLI; every test module of the server (`python3 -m unittest`, with Node 22 for the one that sends as the plugin does); the Go receiver (`go vet`, `go test`, with the Python server as the judge); the connector for Codex, Cursor and Gemini CLI; the meter for AI projects and applications; the Chrome extension logic against a real local server; where the maps put the office labels | `ruff.toml`, `tests/*.test.ts(x)`, `server/test_webhook.py` and every other `server/test_*.py`, `receiver/`, `tests/connectors/test_connectors.py`, `tests/appmeter/test_appmeter.py`, `tests/extension/check-extension.js`, `tests/check-map-layout.js` |
 | `build` | Ubuntu | Package build; the private-data check; skill front matter; the two-language rules; the map shader and flight names | `packaging/build.sh`, `tests/test-check-clean.sh`, `tests/check-frontmatter.py`, `tests/check-i18n.py`, `tests/check-maps.py` |
-| `ubuntu` | Ubuntu | Installer on a clean machine, case by case; server install with systemd; the Go receiver built for the server, then its installer; the Tunnel server and the move from the older setup; menu bar script; the `.deb` installed and removed by apt; the steps behind the Mac installer app; notification badge picture | `tests/linux/test-install.sh`, `tests/linux/test-server.sh`, `packaging/build-receiver.sh`, `tests/linux/test-receiver.sh`, `packaging/build-tunnel-server.sh`, `tests/linux/test-tunnel-server.sh`, `tests/linux/test-tunnel-migrate.sh`, `tests/menubar/test-menubar.sh`, `tests/menubar/test-deb.sh`, `tests/macos-installer/test-install-steps.sh` |
+| `ubuntu` | Ubuntu | Installer on a clean machine, case by case; server install with systemd; the Go receiver built for the server, then its installer; the Tunnel server and the move from the older setup; menu bar script; the `.deb` installed and removed by apt; the steps behind the Mac installer app; the `@@` lines read the same by the three setup windows (Python, Swift, pwsh); notification badge picture | `tests/linux/test-install.sh`, `tests/linux/test-server.sh`, `packaging/build-receiver.sh`, `tests/linux/test-receiver.sh`, `packaging/build-tunnel-server.sh`, `tests/linux/test-tunnel-server.sh`, `tests/linux/test-tunnel-migrate.sh`, `tests/menubar/test-menubar.sh`, `tests/menubar/test-deb.sh`, `tests/macos-installer/test-install-steps.sh`, `tests/setup-window/run_cases.py` |
 | `windows` | Windows | Installer on a clean machine, case by case; the scripts that close and reopen the Claude app after `/update`, in Windows PowerShell 5; the connector's PowerShell hook and installer; icon next to the clock; notification badge picture | `tests/windows/test-install.ps1`, `tests/windows/dump-restart-scripts.mjs`, `tests/windows/test-restart.ps1`, `tests/connectors/test_connectors.py`, `tests/menubar/test-menubar.ps1` |
 | `windows-app` | Windows | Build `AI Worker.exe` and `.msi`; install for one user without admin rights; pair; count waiting people; remove | `tests/menubar/test-windows-app.ps1` |
 | `plugin-msi` | Windows | Build `AI Worker plugin.msi`; the server fills a team copy; install, the setup window, a plugin updated by `/update`, an upgrade, a refused downgrade, removal, and a personal copy left unfilled | `packaging/windows-msi/`, `tests/windows/test-msi.ps1` |
@@ -80,7 +80,7 @@ GitHub Actions runs `.github/workflows/test-install.yml` on every push to a publ
 
 ## 2. Run locally
 
-Run all twelve before calling a change done. Run each at the repository root. GitHub Actions runs the same checks, every test module of the server included (`python3 -m unittest` finds them by name, so a new one needs no list).
+Run all thirteen before calling a change done. Run each at the repository root. GitHub Actions runs the same checks, every test module of the server included (`python3 -m unittest` finds them by name, so a new one needs no list).
 
 ```bash
 claude plugin test .
@@ -115,6 +115,10 @@ python3 tests/check-i18n.py
 ```
 
 ```bash
+python3 tests/setup-window/run_cases.py
+```
+
+```bash
 python3 tests/check-maps.py
 ```
 
@@ -140,7 +144,7 @@ Correct result: `ok` for every package. It needs Go 1.22 or later and `python3`:
 
 ### Load test
 
-Not one of the twelve: it takes about 20 minutes and its numbers depend on the computer. Run it before a release that changes how the server takes a send or builds the board, and compare with [BENCHMARK.md](BENCHMARK.md).
+Not one of the thirteen: it takes about 20 minutes and its numbers depend on the computer. Run it before a release that changes how the server takes a send or builds the board, and compare with [BENCHMARK.md](BENCHMARK.md).
 
 ```bash
 python3 tests/load/load_test.py --json load.json

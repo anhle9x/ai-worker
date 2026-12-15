@@ -11,7 +11,7 @@ import re
 import threading
 from datetime import datetime
 
-from board import approvals, ask, lang, phone, settings, share, tgapp, tunnel
+from board import approvals, ask, lang, phone, settings, share, tgapp, tunnel, viewopen
 from board.alerts import ALERTS, quiet
 from webhook_vi import ALERT_WORDS
 from board.lang import speaking, tx
@@ -143,6 +143,60 @@ def share_due(now: float) -> list:
     return out
 
 
+def viewer_open_words(e: dict) -> str:
+    """One event of AI Worker Viewer's open window (board/viewopen.py), in the language being spoken: the computer's name, who, until
+    when. Never a password, an address or a Viewer ID.
+    Một sự kiện của cửa mở AI Worker Viewer (board/viewopen.py), theo ngôn ngữ đang nói: tên máy, ai, tới lúc nào. Không bao giờ có mật
+    khẩu, địa chỉ hay mã Viewer."""
+    what, name, by = e["what"], e["name"], e.get("by", "")
+    until = datetime.fromtimestamp(e["until"], settings.LOCAL_TZ).strftime("%H:%M") if e.get("until") else ""
+    if what == "on":
+        return "🔓 " + tx("{name} lets admins in without asking until {until}.", name=name, until=until)
+    if what == "changed":
+        return "🔓 " + tx("{name} opened again with a new password, until {until}.", name=name, until=until)
+    if what == "off":
+        return "🔒 " + tx("{name} turned off letting admins in without asking.", name=name)
+    if what == "expired":
+        return "🔒 " + tx("{name}: the time to let admins in without asking is over. A session already in goes on.", name=name)
+    if what == "closed":
+        return "🔒 " + tx("{by} closed letting admins in without asking on {name}.", name=name, by=by)
+    if what == "limit":
+        if not e.get("hours"):
+            return "⚙️ " + tx("{by} turned letting admins in without asking off for every computer.", by=by)
+        return "⚙️ " + tx("{by} set the longest time staff may let admins in without asking: {n} hours.", by=by, n=e["hours"])
+    if what == "control":
+        return "🖥 " + tx("{by} took the password to control {name} without asking.", name=name, by=by)
+    if what == "session":
+        return "🖥 " + tx("{by} is controlling {name} without asking.", name=name, by=by)
+    if what == "session-unknown":
+        return "⚠️ " + tx("Someone came into {name} without asking, but no admin took its password on the board in the last 2 minutes.", name=name)
+    # the window ended for another reason: its file went, the board was out of reach, the computer restarted
+    # cửa đóng vì lý do khác: file mất, không tới được bảng, máy khởi động lại
+    return "🔒 " + tx("{name} no longer lets admins in without asking.", name=name)
+
+
+def viewer_open_due(now: float) -> list:
+    """AI Worker Viewer's open window on staff computers (board/viewopen.py), told to every Telegram chat linked to an admin account at
+    once, at any hour: a window opened or closed, a password handed to an admin, a session, the limit changed. An admin account taken
+    over that comes into a computer is then seen by the other admins. One row in the log for each chat.
+    Cửa mở của AI Worker Viewer trên máy nhân viên (board/viewopen.py), báo ngay tới mọi chat Telegram liên kết với tài khoản quản trị,
+    bất kể giờ nào: cửa mở hay đóng, mật khẩu đưa cho quản trị, một phiên, mức đặt bị đổi. Tài khoản quản trị bị chiếm mà vào một máy thì
+    các quản trị khác thấy ngay. Mỗi chat một dòng nhật ký."""
+    events = viewopen.take_told(now)
+    if not events:
+        return []
+    chats = [dict(v, id=k) for k, v in TV.d.items() if v.get("kind") == KIND_TELEGRAM and v["expiresAt"] > now]
+    admins = [c for c in chats if re.fullmatch(r"[0-9]{1,20}", str(c.get("telegramId", ""))) and ACCOUNTS.role_of(ACCOUNTS.find_by_telegram(c["telegramId"]) or "") == ADMIN]
+    out = []
+    for c in admins:
+        language = c.get("notifyLang") if c.get("notifyLang") in ("en", "vi") else (lang.DEFAULT_LANG or "en")
+        with speaking(language):
+            for e in events:
+                out.append({"to": int(c["telegramId"]), "text": "AI Worker · " + viewer_open_words(e) + " " + tx("Not you? Check the audit log on the Admin page."), "app": None})
+        AUDIT_LOG.write(action="telegram-viewer-open", tv=c["name"], id=c["id"], kind=KIND_TELEGRAM, events=len(events))
+    return out
+
+
 def _say(text: str, keyboard=None, remove_keyboard: bool = False) -> dict:
     """What the bot process should send. An empty text means: send nothing.
     Thứ tiến trình bot cần gửi. Chữ rỗng nghĩa là: không gửi gì."""
@@ -162,7 +216,7 @@ def on_call(msg, now: float) -> dict:
     # mỗi vòng tiến trình bot hỏi cần đổi nút menu của chat nào: khung của bảng cho chat được quản trị cho phép, menu thường cho chat
     # bị bỏ quyền đó (board/tgapp.py)
     if isinstance(msg, dict) and msg.get("tick") is True:
-        return {"ok": True, "menus": tgapp.MENUS.changes(now), "menuText": tgapp.MENU_TEXT, "send": alerts_due(now) + approvals_due(now) + phone_due(now) + seals_due(now) + places_due(now) + tunnel_due(now) + share_due(now)}
+        return {"ok": True, "menus": tgapp.MENUS.changes(now), "menuText": tgapp.MENU_TEXT, "send": alerts_due(now) + approvals_due(now) + phone_due(now) + seals_due(now) + places_due(now) + tunnel_due(now) + share_due(now) + viewer_open_due(now)}
     TELEGRAM_BOT.seen(now)
     return on_message(msg, now)
 

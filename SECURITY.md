@@ -72,6 +72,10 @@ Only for a large organisation, and off until `server/install-receiver.sh` sets i
 - **It bounds what one flood can take:** connections, the memory of bodies being read and of rows waiting, and the pace it asks of the computers. Past a bound a computer is told to come back, and nothing it sent before is lost.
 - **What remains:** it does not check the list of office networks itself. Where that list is set, a computer kept **Office only** is never told the receiver's address; only a computer set to **Any network** goes there, and then from anywhere. Its certificate is yours to renew. It has been measured with fake computers up to about 40,000 to 50,000, and used for real by one organisation with a few computers; no outside firm has reviewed it.
 
+### The My sessions page on Linux
+
+Ubuntu's default Firefox, a snap, may not read hidden folders, so on Linux `/me` and **Open board** in the tray icon do not open `~/.local/share/ai-worker/index.html` as a file. They run `serve.py` from that folder, a small server of the Python standard library that listens on `127.0.0.1` only, answers only under a secret first part of the path (24 random bytes, kept in `page-server.json` that only the account can read), refuses any other `Host` (against DNS rebinding), serves only the page's own kinds of file (HTML, scripts, styles, images: never the secret file or `serve.py`), never leaves the folder, and stops after 30 minutes with no request. Another account on the same computer can reach the port but not the page without the secret. macOS and Windows still open the file.
+
 ### The connector for Codex, Cursor and Gemini CLI
 
 The connector (`connectors/`) is optional and separate from the plugin. What to know before allowing it:

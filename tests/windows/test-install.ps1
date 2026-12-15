@@ -34,6 +34,8 @@ function Run([string]$name, [hashtable]$opts) {
   #       HasUser (user.json có trước), Helpers (bool), Lang (en hoặc vi, mặc định en). Các lần 'nhấn phím' của cmd lấy Enter từ stdin.
   #       NoLang (no AI_WORKER_LANG: the installer asks it), Window (JSON for AI_WORKER_WINDOW_AUTO: the window opens and clicks through by itself).
   #       NoLang (không có AI_WORKER_LANG: bộ cài tự hỏi), Window (JSON cho AI_WORKER_WINDOW_AUTO: cửa sổ mở ra và tự bấm qua các trang).
+  #       Shell (the new setup window, setup\ai-worker-setup.exe, clicks through by itself: AIW_SETUP_AUTO=1, its log in Out).
+  #       Shell (cửa sổ cài mới, setup\ai-worker-setup.exe, tự bấm qua: AIW_SETUP_AUTO=1, nhật ký của nó nằm trong Out).
   #       FailInstall (the fake claude fails "plugin install"). With Window, the window keeps a picture of its last page in
   #       $env:RUNNER_TEMP\window-<case>.png (kept by the workflow).
   #       FailInstall (lệnh claude giả báo lỗi ở "plugin install"). Có Window thì cửa sổ giữ ảnh trang cuối ở
@@ -136,7 +138,8 @@ function Run([string]$name, [hashtable]$opts) {
     $path = "$wingetDir;$path"
   }
   $envMap = @{
-    AI_WORKER_LANG = $(if ($opts.NoLang) { $null } elseif ($opts.Lang) { $opts.Lang } else { 'en' }); AI_WORKER_WINDOW_AUTO = $opts.Window; AI_WORKER_ANSWERS_FILE = $answersFile
+    AI_WORKER_LANG = $(if ($opts.NoLang) { $null } elseif ($opts.Lang) { $opts.Lang } else { 'en' }); AI_WORKER_WINDOW_AUTO = $opts.Window; AI_WORKER_ANSWERS_FILE = $(if ($opts.Shell) { $null } else { $answersFile })
+    AIW_SETUP_AUTO = $(if ($opts.Shell) { '1' } else { $null }); AI_WORKER_HIDDEN = $(if ($opts.Shell) { '1' } else { $null }); AIW_SETUP_LOG = $(if ($opts.Shell) { Join-Path $root "shell-$name.txt" } else { $null })
     AI_WORKER_WINDOW_SHOT = $(if ($opts.Window) { Join-Path $env:RUNNER_TEMP "window-$name.png" } else { $null }); AI_WORKER_WINDOW_SCALE = $opts.Scale; USERPROFILE = $userHome; APPDATA = "$userHome\AppData\Roaming"; LOCALAPPDATA = "$userHome\AppData\Local"; TEMP = "$userHome\Temp"; TMP = "$userHome\Temp"; Path = $path
   }
   $saved = @{}
@@ -159,6 +162,9 @@ function Run([string]$name, [hashtable]$opts) {
       $exitCode = 'HUNG'
     } else { $exitCode = $p.ExitCode }
     $out = (Get-Content -Raw -ErrorAction SilentlyContinue $outFile) + (Get-Content -Raw -ErrorAction SilentlyContinue $errFile)
+    # what the new setup window saw, page by page (Shell)
+    # những gì cửa sổ cài mới thấy, từng trang (Shell)
+    if ($opts.Shell) { $out += [string](Get-Content -Raw -Encoding utf8 -ErrorAction SilentlyContinue (Join-Path $root "shell-$name.txt")) }
   } finally {
     foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
   }
@@ -365,6 +371,7 @@ if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
   Check $k 'asks nothing in text' { param($k) $k.Out -notmatch 'Language / |out of answers|Display name|Tên hiển thị \[' } # i18n-allow
   Check $k 'saves the name typed, the detected email, vi and the Lead' { param($k) $u = $k.User | ConvertFrom-Json; $u.name -eq 'Nguyễn Văn An' -and $u.account -eq 'lan@example.com' -and $u.language -eq 'vi' -and $u.lead -eq 'claude' } # i18n-allow
   Check $k 'the rest of the install speaks Vietnamese' { param($k) $k.Out -match 'Claude đã đăng nhập: lan@example.com' } # i18n-allow
+  Check $k 'the window takes its Vietnamese words from setup-strings.vi.json' { param($k) $k.Out -match '\[window\] next button: Tiếp tục' } # i18n-allow
   Check $k 'calls plugin install' { param($k) $k.Cmds -match 'plugin install ai-worker@ai-worker' }
   Check $k 'installs inside the window: steps, done, and the Close page' { param($k) $k.Out -match '@@steps copy plugin' -and $k.Out -match '@@done ok' -and $k.Out -match '\[window\] done ok' -and $k.Out -match '\[window\] install' }
   Check $k 'nothing waits in a console' { param($k) $k.Out -notmatch 'Press any key|Nhấn phím bất kỳ|Command copied' } # i18n-allow
@@ -466,6 +473,19 @@ if ($k.Out -match '\[window\] .*(UserInteractive|modal dialog|desktop)') {
   Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
   Check $k 'the AI Lead page finds Gemini' { param($k) $k.Out -match '\[window\] lead \(codex found: \w+\) \(gemini found: True\)' }
   Check $k 'the helpers step finds it and offers the sign-in' { param($k) $k.Out -match 'Gemini: installed \(Antigravity CLI\)' -and $k.Out -match '@@gemini-login .*\\agy\\bin\\agy\.cmd' -and $k.Out -match '\[window\] done ok' }
+}
+
+Write-Host '== W19 the new setup window (setup\ai-worker-setup.exe, Tauri): company package, signed in, Vietnamese; it clicks through and installs'
+if (-not (Test-Path (Join-Path $Package 'setup\ai-worker-setup.exe'))) {
+  Write-Host '  SKIP  the package carries no setup window shell (packaging/setup-shell-lock.json pins none)'
+} else {
+  $k = Run 'w19' @{ HasCmd = $true; LoggedIn = 'lan@example.com'; Company = $true; Lang = 'vi'; Shell = $true }
+  Check $k 'exit 0' { param($k) $k.ExitCode -eq 0 }
+  Check $k 'goes through its pages, in Vietnamese' { param($k) $k.Out -match 'page=welcome button=Bắt đầu' -and $k.Out -match 'page=lead ' -and $k.Out -match 'page=account ' -and $k.Out -match 'page=install ' -and $k.Out -match 'page=done ' } # i18n-allow
+  Check $k 'the install ends well, the plugin step done' { param($k) $k.Out -match 'outcome=ok' -and $k.Out -match 'plugin:done' }
+  Check $k 'saves the name, the detected email, vi and the Lead' { param($k) $u = $k.User | ConvertFrom-Json; $u.name -and $u.account -eq 'lan@example.com' -and $u.language -eq 'vi' -and $u.lead -eq 'claude' }
+  Check $k 'calls plugin install' { param($k) $k.Cmds -match 'plugin install ai-worker@ai-worker' }
+  Check $k 'the older window did not open' { param($k) $k.Out -notmatch '\[window\]' }
 }
 
 Write-Host '== W13 no language given and no window (answers from a file): the language is asked in text first'

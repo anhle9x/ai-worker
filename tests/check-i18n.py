@@ -6,10 +6,15 @@ Kiểm các quy tắc hai ngôn ngữ. Cách dùng: python3 tests/check-i18n.py 
    Tiếng Việt chỉ nằm trong từ điển, chú thích, tài liệu *.vi.*, dòng say "en" "vi", hoặc dòng có dấu i18n-allow.
 2. Every tx("...") text has a Vietnamese entry, and every entry is used.
    Mọi chữ trong tx("...") đều có bản tiếng Việt, và mọi mục trong từ điển đều được dùng.
+   The three setup windows (Mac, Windows, Ubuntu) share packaging/setup-strings.vi.json: every text they show is in it, every entry is
+   shown by one of them, and an entry keeps the {names} of its English text.
+   Ba cửa sổ cài (Mac, Windows, Ubuntu) dùng chung packaging/setup-strings.vi.json: mọi chữ chúng hiện đều có trong đó, mục nào cũng
+   được một cửa sổ hiện, và mỗi mục giữ đúng các {tên} của chữ tiếng Anh.
 3. With --comments: every comment has an English line followed by a Vietnamese line.
    Khi có --comments: mọi chú thích đều có dòng tiếng Anh rồi đến dòng tiếng Việt.
 """
 import ast
+import json
 import os
 import re
 import subprocess
@@ -30,6 +35,78 @@ GROUPS = {
     "web/index.vi.js": ["web/index.html"],
     "hooks/lang.vi.ts": ["hooks/activity.ts", "hooks/board.ts", "hooks/boardtool.ts", "hooks/edits.ts", "hooks/guard.ts", "hooks/handoff.ts", "hooks/help.ts", "hooks/office.ts", "hooks/register.tsx", "hooks/team.ts", "hooks/secrets.ts", "hooks/commitscan.ts", "hooks/committrail.ts", "hooks/injection.ts", "hooks/repoconfig.ts", "hooks/answers.ts", "hooks/delegations.ts", "hooks/update.ts", "hooks/voice.ts", "hooks/workers.ts"],
 }
+
+
+SETUP_STRINGS = "packaging/setup-strings.vi.json"
+SETUP_SWIFT = ["packaging/macos-installer/main.swift", "packaging/macos-installer/StepLines.swift"]
+SETUP_PY = "packaging/linux-installer/setup-window.py"
+SETUP_PS = "packaging/install-window.ps1"
+# The Windows window: T 'text', New-Label / New-Button <parent> 'text', $W.texts.Add(@(<control>, 'text', ...)), the rows of its choice
+# lists @('<id>', 'text', 'text'), and the steps of its left column (welcome = 'text')
+# Cửa sổ Windows: T 'chữ', New-Label / New-Button <cha> 'chữ', $W.texts.Add(@(<nút>, 'chữ', ...)), các dòng của danh sách lựa chọn
+# @('<mã>', 'chữ', 'chữ'), và các bước ở cột trái (welcome = 'chữ')
+PS_STR = r"'((?:[^']|'')*)'"
+PS_TEXTS = [re.compile(r"(?:\bT|New-Label\s+\$\w+|New-Button\s+\$\w+)\s+" + PS_STR),
+            re.compile(r"texts\.Add\(@\(\$\w+,\s*" + PS_STR),
+            re.compile(r"^\s*@\('\w+',\s*" + PS_STR + r",\s*" + PS_STR + r"\)", re.M),
+            re.compile(r"\$steps = \[ordered\]@\{ welcome = " + PS_STR)]
+# The pages of the Tauri window: t('text'), the left column (TITLES), the helpers (HELPERS) and the main button (text = 'text')
+# Các trang của cửa sổ Tauri: t('chữ'), cột trái (TITLES), các trợ lý (HELPERS) và nút chính (text = 'chữ')
+SETUP_UI = ["packaging/setup-ui/app.js", "packaging/setup-ui/logic.js"]
+JS_STR = r"'((?:[^'\\]|\\.)*)'"
+JS_TEXTS = [re.compile(r"\bt\(" + JS_STR), re.compile(r"\btext(?::| =) " + JS_STR),
+            re.compile(r"^\s*\w+: \[" + JS_STR + r", " + JS_STR + r"\],?$", re.M)]
+# names the windows show as they are, in both languages
+# tên các cửa sổ hiện nguyên như vậy, ở cả hai ngôn ngữ
+SETUP_NAMES = {"", "Claude Code", "Codex", "Cursor"}
+
+
+def setup_texts():
+    """Every text the three setup windows show, by file.
+    Mọi chữ ba cửa sổ cài hiện, theo từng file."""
+    out = {}
+    for path in SETUP_SWIFT + [SETUP_PY]:
+        out[path] = texts_in(path)
+    with open(os.path.join(ROOT, SETUP_PS), encoding="utf-8") as f:
+        src = f.read()
+    steps = re.search(r"\$steps = \[ordered\]@\{([^}]*)\}", src)
+    found = set(re.findall(r"= " + PS_STR, steps.group(1))) if steps else set()
+    for pattern in PS_TEXTS:
+        for m in pattern.findall(src):
+            for t in (m if isinstance(m, tuple) else (m,)):
+                found.add(t.replace("''", "'"))
+    out[SETUP_PS] = found
+    for path in SETUP_UI:
+        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+            src = f.read()
+        found = set()
+        titles = re.search(r"const TITLES = \{([^}]*)\}", src)
+        if titles:
+            found |= set(re.findall(r": " + JS_STR, titles.group(1)))
+        for pattern in JS_TEXTS:
+            for m in pattern.findall(src):
+                found |= set(m if isinstance(m, tuple) else (m,))
+        out[path] = {re.sub(r"\\(.)", r"\1", t) for t in found}
+    return {path: texts - SETUP_NAMES for path, texts in out.items()}
+
+
+def check_setup_strings(problems):
+    with open(os.path.join(ROOT, SETUP_STRINGS), encoding="utf-8") as f:
+        vi = json.load(f)
+    used = set()
+    for path, texts in sorted(setup_texts().items()):
+        used |= texts
+        for missing in sorted(texts - set(vi)):
+            problems.append("%s: missing Vietnamese for: %s (%s)" % (SETUP_STRINGS, missing[:90], path))
+    for extra in sorted(set(vi) - used):
+        problems.append("%s: entry no setup window shows: %s" % (SETUP_STRINGS, extra[:90]))
+    for key, value in vi.items():
+        if VI_RE.search(key):
+            problems.append("%s: key is not English: %s" % (SETUP_STRINGS, key[:90]))
+        if not value.strip():
+            problems.append("%s: empty Vietnamese for: %s" % (SETUP_STRINGS, key[:90]))
+        if sorted(re.findall(r"\{\w+\}", key)) != sorted(re.findall(r"\{\w+\}", value)):
+            problems.append("%s: the {names} differ in: %s" % (SETUP_STRINGS, key[:90]))
 
 
 def unescape(s):
@@ -115,6 +192,8 @@ def main():
                     problems.append("%s:%d Vietnamese in code: %s" % (path, n, line.strip()[:80]))
         if want_comments and marker and not DICT.search(path):
             check_comments(path, lines, marker, problems)
+    if not args or any(p.startswith(a) for a in args for p in [SETUP_STRINGS, SETUP_PY, SETUP_PS] + SETUP_SWIFT + SETUP_UI):
+        check_setup_strings(problems)
     for dict_path, sources in GROUPS.items():
         if args and not any(p.startswith(a) for a in args for p in [dict_path] + sources):
             continue

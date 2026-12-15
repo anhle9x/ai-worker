@@ -32,8 +32,10 @@ bash packaging/macos-installer/build.sh <setup-folder> <out-folder> [file.dmg]
 | File | What it does |
 |---|---|
 | `main.swift` | the window (SwiftUI), for macOS 13 or newer, Apple chip and Intel |
+| `StepLines.swift` | reads the `@@` lines of `install-steps.sh` into the state of the Installation and Done screens; Foundation only, so `tests/setup-window` runs it with no window ([../../docs/SETUP-WINDOW.md](../../docs/SETUP-WINDOW.md)) |
 | `../install-steps.sh` (in `packaging/`) | the steps, without questions: `probe`, `desktop`, `cursor`, `codex`, `claude-code`, `install`; talks to the window through `@@` lines; the Terminal installers share it |
-| `vi.json` | the Vietnamese text of the window, keyed by the English text; the Ubuntu window uses the same file ([../linux-installer/README.md](../linux-installer/README.md)) |
+| `../setup-strings.vi.json` (in `packaging/`) | the Vietnamese text of the window, keyed by the English text; the Windows and Ubuntu windows use the same file ([../../docs/SETUP-WINDOW.md](../../docs/SETUP-WINDOW.md)) |
+| `../setup-ui/`, `../setup-shell-lock.json` | the pages of the new window and the pinned shell that shows them: when a shell is pinned it becomes `Installer` and this Swift window `Installer-classic` (`AIW_SETUP_WINDOW=classic`) ([../../docs/SETUP-WINDOW.md](../../docs/SETUP-WINDOW.md)) |
 | `build.sh` | compiles, puts the plugin inside the app, signs, makes the `.dmg` |
 
 The plugin, `company.json` and `ASK-NAME` go **inside** the app (`Contents/Resources/setup/`) before it is signed. A downloaded app that is not signed with an Apple Developer ID runs from a random read-only folder (App Translocation), so it cannot use a `setup/` folder next to it.

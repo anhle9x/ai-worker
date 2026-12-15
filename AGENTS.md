@@ -24,7 +24,7 @@ A Claude Code plugin (`.claude-plugin/`, `hooks/`, `skills/`, `web/`) on each em
 
 ## Checks
 
-Run all twelve before calling a change done. CI runs the same ones.
+Run all thirteen before calling a change done. CI runs the same ones.
 
 ```bash
 claude plugin test .
@@ -52,6 +52,10 @@ node tests/check-map-layout.js
 
 ```bash
 python3 tests/check-i18n.py
+```
+
+```bash
+python3 tests/setup-window/run_cases.py
 ```
 
 ```bash

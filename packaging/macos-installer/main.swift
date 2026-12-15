@@ -4,8 +4,10 @@
 // inside the app, the same steps INSTALL-Mac.command runs. The plugin sits in the app, because macOS runs a downloaded app from a random folder.
 // App hỏi ở đây (AI Lead, tài khoản và tên hiển thị, trợ lý AI phụ), rồi chạy setup/install-steps.sh trong app,
 // đúng các bước INSTALL-Mac.command chạy. Plugin nằm trong app, vì macOS chạy app tải về từ một thư mục ngẫu nhiên.
-// Build: build.sh next to this file (swiftc from Apple's Command Line Tools, no Xcode needed).
-// Đóng gói: build.sh cạnh file này (swiftc trong Command Line Tools của Apple, không cần Xcode).
+// Build: build.sh next to this file (swiftc from Apple's Command Line Tools, no Xcode needed), with StepLines.swift, which reads the
+// @@ lines. Its words: packaging/setup-strings.vi.json, shared with the Windows and Ubuntu windows (docs/SETUP-WINDOW.md).
+// Đóng gói: build.sh cạnh file này (swiftc trong Command Line Tools của Apple, không cần Xcode), cùng StepLines.swift, phần đọc các
+// dòng @@. Chữ của nó: packaging/setup-strings.vi.json, dùng chung với cửa sổ Windows và Ubuntu (docs/SETUP-WINDOW.vi.md).
 import AppKit
 import Combine
 import SwiftUI
@@ -25,7 +27,7 @@ var language: String = {
   return pick.hasPrefix("vi") ? "vi" : "en"
 }()
 let vietnamese: [String: String] = {
-  guard let url = bundle.url(forResource: "vi", withExtension: "json"), let data = try? Data(contentsOf: url) else { return [:] }
+  guard let url = bundle.url(forResource: "setup-strings.vi", withExtension: "json"), let data = try? Data(contentsOf: url) else { return [:] }
   return (try? JSONSerialization.jsonObject(with: data)) as? [String: String] ?? [:]
 }()
 func tx(_ text: String, _ params: [String: String] = [:]) -> String {
@@ -107,14 +109,7 @@ enum Lead: String { case claude, codex, cursor
   }
 }
 enum Page: Hashable { case welcome, lead, account, helpers, install, locate, done }
-enum StepState { case waiting, running, done }
-enum Outcome { case ok, manual, failed }
 enum SignIn { case idle, waiting, ok, failed }
-
-struct Step: Identifiable {
-  let id: String
-  var state: StepState
-}
 
 /// A helper assistant: its key for install-steps.sh, its name and what it does
 /// Một trợ lý: khoá của nó cho install-steps.sh, tên và việc nó làm
@@ -163,9 +158,6 @@ final class Installer: ObservableObject {
   /// The computer cannot run Gemma (probe line gemma=weak: RAM, graphics or free disk, as helpers.sh decides)
   /// Máy không chạy nổi Gemma (dòng gemma=weak của bước dò: RAM, card đồ hoạ hay ổ trống, như helpers.sh quyết định)
   @Published var gemmaWeak = false
-  /// Google Chrome is not on the computer (the @@chrome line of install-deps.sh)
-  /// Máy chưa có Google Chrome (dòng @@chrome của install-deps.sh)
-  @Published var chromeMissing = false
   // the answers
   // các câu trả lời
   @Published var lead: Lead = .claude
@@ -180,18 +172,22 @@ final class Installer: ObservableObject {
   // the install
   // việc cài
   @Published var installing = false
-  @Published var steps: [Step] = []
-  @Published var log = ""
-  @Published var notes: [String] = []
-  @Published var manual: [String] = []
-  @Published var outcome: Outcome?
-  @Published var codexCommand = ""
+  /// What install-steps.sh has said (StepLines.swift); the names below read it
+  /// Những gì install-steps.sh đã báo (StepLines.swift); các tên bên dưới đọc từ nó
+  @Published var run = StepRun()
+  var steps: [Step] { run.steps }
+  var log: String { run.log }
+  var notes: [String] { run.notes }
+  var manual: [String] { run.manual }
+  var outcome: Outcome? { run.outcome }
+  var codexCommand: String { run.codexCommand }
+  var officePage: String { run.officePage }
+  var skills: Int { run.skills }
+  var boardNames: String { run.boardNames }
+  var locatePath: String { run.locatePath }
+  var chromeMissing: Bool { run.chromeMissing }
   @Published var codexSignIn: SignIn = .idle
-  @Published var officePage = ""
   @Published var openPage = true
-  @Published var skills = 0
-  @Published var boardNames = ""
-  @Published var locatePath = ""
   /// "ok", "denied" or "none" once the location app has answered, empty before
   /// "ok", "denied" hoặc "none" khi app định vị đã trả lời, để trống trước đó
   @Published var locateResult = ""
@@ -342,46 +338,15 @@ final class Installer: ObservableObject {
 
   func install() {
     installing = true
-    log = ""
-    steps = []
-    notes = []
-    chromeMissing = false
-    manual = []
-    outcome = nil
+    run = StepRun()
     let yn = { (b: Bool?) in b == true ? "y" : "n" }
     let env = ["AI_WORKER_LEAD": lead.rawValue, "AI_WORKER_NAME": name.trimmingCharacters(in: .whitespacesAndNewlines),
                "AI_WORKER_CODEX": lead == .codex ? "n" : yn(help["codex"]), "AI_WORKER_GEMMA": yn(help["gemma"]),
                "AI_WORKER_GEMINI": yn(help["gemini"]), "AI_WORKER_DEVTOOLS": devTools ? "y" : "n"]
-    runSteps("install", env: env, line: { self.take($0) }, done: { status in
-      for i in self.steps.indices where self.steps[i].state == .running { self.steps[i].state = status == 0 ? .done : .waiting }
-      if self.outcome == nil { self.outcome = .failed }
+    runSteps("install", env: env, line: { self.run.take($0) }, done: { status in
+      self.run.end(status: status)
       self.installing = false
     })
-  }
-
-  /// One line from install-steps.sh: an @@ line changes the screen, anything else goes to the log.
-  /// Một dòng từ install-steps.sh: dòng @@ đổi màn hình, các dòng khác vào nhật ký.
-  func take(_ line: String) {
-    guard line.hasPrefix("@@") else { log += line + "\n"; return }
-    let parts = line.dropFirst(2).split(separator: " ", maxSplits: 1).map(String.init)
-    let key = parts.first ?? ""
-    let value = parts.count > 1 ? parts[1] : ""
-    switch key {
-    case "steps": steps = value.split(separator: " ").map { Step(id: String($0), state: .waiting) }
-    case "step":
-      for i in steps.indices where steps[i].state == .running { steps[i].state = .done }
-      if let i = steps.firstIndex(where: { $0.id == value }) { steps[i].state = .running }
-    case "manual": manual.append(value)
-    case "note": notes.append(value)
-    case "codex-login": codexCommand = value
-    case "page": officePage = value
-    case "locate": locatePath = value
-    case "skills": skills = Int(value) ?? 0
-    case "board": boardNames = value
-    case "chrome": chromeMissing = true
-    case "done": outcome = value == "ok" ? .ok : value == "manual" ? .manual : .failed
-    default: log += line + "\n"
-    }
   }
 
   /// What a step is called on the Installing screen; nil for the quick ones that are not shown (name, copy, network).
@@ -528,7 +493,7 @@ struct Note<Buttons: View>: View {
 /// One line of the Installing and Done screens: a tick, a spinner, an empty circle or a warning, then the text.
 /// Một dòng của màn Đang cài và Hoàn tất: dấu tích, vòng quay, vòng trống hoặc dấu cảnh báo, rồi tới chữ.
 struct Row: View {
-  enum Mark { case done, running, waiting, warn }
+  enum Mark { case done, running, waiting, warn, failed }
   let mark: Mark
   let text: String
   var body: some View {
@@ -539,6 +504,7 @@ struct Row: View {
         case .running: ProgressView().controlSize(.small)
         case .waiting: Image(systemName: "circle").foregroundColor(.secondary)
         case .warn: Image(systemName: "exclamationmark.circle.fill").foregroundColor(.orange)
+        case .failed: Image(systemName: "xmark.circle.fill").foregroundColor(.red)
         }
       }
       .frame(width: 18)
@@ -778,7 +744,7 @@ struct InstallProgress: View {
       let shown = m.steps.filter { m.label($0) != nil }
       ProgressView(value: Double(shown.filter { $0.state == .done }.count), total: Double(max(shown.count, 1)))
       ForEach(shown) { s in
-        Row(mark: s.state == .done ? .done : s.state == .running ? .running : .waiting, text: m.label(s) ?? "")
+        Row(mark: s.state == .done ? .done : s.state == .running ? .running : s.state == .failed ? .failed : .waiting, text: m.label(s) ?? "")
       }
       if m.steps.contains(where: { $0.id == "node" }) {
         Text(tx("The coding tools run last: on a slow network everything above is done first.")).font(.footnote).foregroundColor(.secondary)
@@ -1068,9 +1034,9 @@ appItem.submenu!.addItem(withTitle: tx("Quit"), action: #selector(NSApplication.
 mainMenu.addItem(appItem)
 let editItem = NSMenuItem()
 editItem.submenu = NSMenu(title: "Edit")
-for (title, sel, key) in [("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"),
-                          ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")] {
-  editItem.submenu!.addItem(withTitle: tx(title), action: sel, keyEquivalent: key)
+for (title, sel, key) in [(tx("Cut"), #selector(NSText.cut(_:)), "x"), (tx("Copy"), #selector(NSText.copy(_:)), "c"),
+                          (tx("Paste"), #selector(NSText.paste(_:)), "v"), (tx("Select All"), #selector(NSText.selectAll(_:)), "a")] {
+  editItem.submenu!.addItem(withTitle: title, action: sel, keyEquivalent: key)
 }
 mainMenu.addItem(editItem)
 app.mainMenu = mainMenu

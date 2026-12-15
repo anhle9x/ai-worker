@@ -15,6 +15,7 @@
 //	aiw-tunnel pubkey               the service makes its key the first time and prints the public half
 //	aiw-tunnel setup < lines        give the service the Address and [Peer] lines tunnel-server.sh printed
 //	aiw-tunnel enroll <board> < invite   join with a one-time invite from /admin, then switch on
+//	aiw-tunnel viewer-open <seconds>|today|off   a staff computer: let admins in without a click for a while (viewopen.go)
 //
 // On the board server (Linux), run by tunnel-server.sh and the ai-worker-tunnel-server service:
 // Trên máy chủ bảng (Linux), do tunnel-server.sh và dịch vụ ai-worker-tunnel-server chạy:
@@ -123,8 +124,16 @@ func main() {
 		if err == nil {
 			fmt.Println(reply)
 		}
+	case len(os.Args) == 3 && os.Args[1] == "viewer-open":
+		// let admins in without a click: 3600, 14400, 28800 seconds, today or off (viewopen.go)
+		// cho quản trị vào không cần bấm: 3600, 14400, 28800 giây, today hay off (viewopen.go)
+		var reply string
+		reply, err = ask("viewer-open "+os.Args[2], nil)
+		if err == nil {
+			fmt.Println(reply)
+		}
 	default:
-		fmt.Fprintln(os.Stderr, "Usage: aiw-tunnel init <config> | sudo aiw-tunnel up <config> | aiw-tunnel serve <config> | aiw-tunnel on|off|status|pubkey|version | aiw-tunnel setup < lines from the server | aiw-tunnel enroll <board address> < invite | aiw-tunnel server <folder> | aiw-tunnel server-check <folder> [devices file] | aiw-tunnel server-show <folder> | aiw-tunnel genkey | aiw-tunnel pubkey - < private key")
+		fmt.Fprintln(os.Stderr, "Usage: aiw-tunnel init <config> | sudo aiw-tunnel up <config> | aiw-tunnel serve <config> | aiw-tunnel on|off|status|pubkey|version | aiw-tunnel viewer-open <seconds>|today|off | aiw-tunnel setup < lines from the server | aiw-tunnel enroll <board address> < invite | aiw-tunnel server <folder> | aiw-tunnel server-check <folder> [devices file] | aiw-tunnel server-show <folder> | aiw-tunnel genkey | aiw-tunnel pubkey - < private key")
 		os.Exit(2)
 	}
 	if err != nil {

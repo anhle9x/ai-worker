@@ -24,10 +24,12 @@
 #                AI_WORKER_CODEX, AI_WORKER_GEMMA, AI_WORKER_GEMINI (y or n), AI_WORKER_DEVTOOLS (n to leave the coding tools out)
 #   install      cài. Nhận AI_WORKER_LEAD (claude, codex hoặc cursor), AI_WORKER_NAME, AI_WORKER_ACCOUNT,
 #                AI_WORKER_CODEX, AI_WORKER_GEMMA, AI_WORKER_GEMINI (y hoặc n), AI_WORKER_DEVTOOLS (n để bỏ công cụ lập trình)
-# Lines starting with @@ are for the asking part: @@steps, @@step, @@manual, @@note, @@codex-login, @@page, @@locate, @@skills,
-# @@board, @@chrome (Google Chrome is missing), @@done ok|manual|fail. The other lines go to its log.
-# Dòng bắt đầu bằng @@ là cho phần hỏi: @@steps, @@step, @@manual, @@note, @@codex-login, @@page, @@locate, @@skills,
-# @@board, @@chrome (máy thiếu Google Chrome), @@done ok|manual|fail. Các dòng khác vào nhật ký của nó.
+# Lines starting with @@ are for the asking part: @@steps, @@step, @@manual, @@note, @@codex-login, @@gemini-login, @@page, @@locate,
+# @@skills, @@board, @@chrome (Google Chrome is missing), @@done ok|manual|fail. The other lines go to its log. The three setup windows
+# read them by the same rules (docs/SETUP-WINDOW.md, tests/setup-window); @@gemini-login comes only from helpers.ps1 on Windows for now.
+# Dòng bắt đầu bằng @@ là cho phần hỏi: @@steps, @@step, @@manual, @@note, @@codex-login, @@gemini-login, @@page, @@locate,
+# @@skills, @@board, @@chrome (máy thiếu Google Chrome), @@done ok|manual|fail. Các dòng khác vào nhật ký của nó. Ba cửa sổ cài đọc
+# chúng theo cùng quy tắc (docs/SETUP-WINDOW.vi.md, tests/setup-window); @@gemini-login hiện chỉ do helpers.ps1 trên Windows gửi.
 set -u
 cd "$(dirname "$0")" || exit 1
 [ -f ./lang.sh ] || { echo "lang.sh is missing next to install-steps.sh"; echo "@@done fail"; exit 1; }
@@ -453,7 +455,7 @@ if [ "$LEAD" != claude ] && [ -n "$CLAUDE" ] && [ -z "$PLUGIN_IN" ]; then regist
 # The plugin copies the My sessions page only at its first session, so put the same files there now; the page opens when the installer closes
 # Plugin chỉ chép trang Phiên của tôi ở phiên đầu tiên, nên chép sẵn đúng các file đó ngay; trang mở khi đóng bộ cài
 if [ -n "$PLUGIN_IN" ] && [ -z "${AI_WORKER_SKIP_HELPERS:-}" ] && mkdir -p "$WEB_DIR" 2>/dev/null; then
-  for f in index.html i18n.js index.vi.js ops.vi.js ops.js ops.css ops3d.js three.js three.LICENSE; do
+  for f in index.html i18n.js index.vi.js ops.vi.js ops.js ops.css ops3d.js three.js three.LICENSE serve.py; do
     cp "$INSTALL_DIR/ai-worker/web/$f" "$WEB_DIR/" 2>/dev/null || true
   done
   [ -f "$WEB_DIR/config.js" ] || cp "$INSTALL_DIR/ai-worker/web/config.js" "$WEB_DIR/" 2>/dev/null || true

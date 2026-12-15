@@ -67,7 +67,7 @@ namespace AIWorker
     {
         // this app's own version: kept equal to "windows" in ../app-versions.json (a test checks it), raised when the app changes
         // số bản của app này: giữ bằng "windows" trong ../app-versions.json (có bài kiểm), nâng khi app đổi
-        public const string AppVersion = "2.7";
+        public const string AppVersion = "2.8";
         public static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
         public readonly string ConfigDir;
         public readonly string Server;
@@ -537,7 +537,7 @@ namespace AIWorker
             return T("Connected at {t}").Replace("{t}", Clock(handshake));
         }
 
-        static string Clock(double unixSeconds)
+        public static string Clock(double unixSeconds)
         {
             var when = DateTimeOffset.FromUnixTimeSeconds((long)Math.Min(unixSeconds, 253402300799)).LocalDateTime;
             return when.ToString(when.Date == DateTime.Now.Date ? "HH:mm" : "dd/MM HH:mm", CultureInfo.InvariantCulture);
@@ -1314,6 +1314,11 @@ namespace AIWorker
             // mở app lần nữa (hay bấm thông báo) thì bản đang chạy hiện menu
             openTimer.Tick += (a, b) => { if (openSignal.WaitOne(0)) ShowStaffMenu(); };
             openTimer.Start();
+            if (Core.HasTunnel)
+            {
+                doorTimer.Tick += (a, b) => WatchDoor();
+                doorTimer.Start();
+            }
         }
 
         // The menu at the icon on a left click too: NotifyIcon shows it only on a right click by itself
@@ -1352,6 +1357,7 @@ namespace AIWorker
                 menu.Items.Add(tunnel);
                 var line = switchingTunnel ? core.T("Connecting…") : core.TunnelLine(st);
                 if (line.Length > 0) menu.Items.Add(line).Enabled = false;
+                AddDoorMenu(menu, st);
             }
             var sent = core.LastSentLine();
             if (sent.Length > 0) menu.Items.Add(sent).Enabled = false;
@@ -1370,6 +1376,110 @@ namespace AIWorker
             menu.Items.Add(language);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(core.T("Quit"), null, (a, b) => Quit());
+        }
+
+        // ---- letting admins in without asking (packaging/tunnel/viewopen.go): the Tunnel service holds the door, this app only asks it ----
+        // ---- cho quản trị vào không cần hỏi (packaging/tunnel/viewopen.go): dịch vụ Tunnel giữ cửa, app này chỉ hỏi nó ----
+
+        // the door's last known end (Unix seconds, 0 closed), whether a session was on, whether the 10-minute notice was given
+        // giờ đóng cửa biết gần nhất (giây Unix, 0 là đóng), có phiên không, đã báo trước 10 phút chưa
+        long doorUntil;
+        bool doorSession, doorWarned, doorBusy;
+        readonly System.Windows.Forms.Timer doorTimer = new System.Windows.Forms.Timer { Interval = 30000 };
+
+        static Dictionary<string, object> Door(Dictionary<string, object> st) =>
+            st != null && st.TryGetValue("viewerOpen", out var v) ? v as Dictionary<string, object> : null;
+
+        static long Num(Dictionary<string, object> d, string key)
+        {
+            try { return d != null && d.TryGetValue(key, out var v) ? Convert.ToInt64(v, CultureInfo.InvariantCulture) : 0; }
+            catch { return 0; }
+        }
+
+        // "Let admins in without asking", with its lengths: a length longer than the board allows is greyed out; 0 from the board turns
+        // the whole item off. Only on a computer whose Tunnel holds a door.
+        // "Cho quản trị vào không cần hỏi", với các thời lượng: thời lượng dài hơn mức bảng cho phép thì mờ đi; bảng trả 0 thì cả mục tắt.
+        // Chỉ trên máy mà Tunnel có giữ cửa.
+        void AddDoorMenu(ContextMenuStrip menu, Dictionary<string, object> st)
+        {
+            var door = Door(st);
+            if (door == null) return;
+            long until = Num(door, "until"), max = door.ContainsKey("max") ? Num(door, "max") : -1;
+            var item = new ToolStripMenuItem(core.T("Let admins in without asking")) { Checked = until > 0, Enabled = !doorBusy };
+            if (max == 0 && until == 0)
+            {
+                item.DropDownItems.Add(core.T("Turned off by the admins")).Enabled = false;
+            }
+            else
+            {
+                var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                var midnight = new DateTimeOffset(DateTime.Today.AddDays(1)).ToUnixTimeSeconds() - now;
+                foreach (var (label, arg, seconds) in new[] { (core.T("1 hour"), "3600", 3600L), (core.T("4 hours"), "14400", 14400L), (core.T("8 hours"), "28800", 28800L), (core.T("Until the end of today"), "today", midnight) })
+                {
+                    var choice = new ToolStripMenuItem(label) { Enabled = max < 0 || seconds <= max || arg == "today" };
+                    choice.Click += (a, b) => AskDoor(arg);
+                    item.DropDownItems.Add(choice);
+                }
+                var off = new ToolStripMenuItem(core.T("Off")) { Checked = until == 0, Enabled = until > 0 };
+                off.Click += (a, b) => AskDoor("off");
+                item.DropDownItems.Add(off);
+            }
+            MenuLook.Apply((ToolStripDropDownMenu)item.DropDown);
+            menu.Items.Add(item);
+            if (until > 0) menu.Items.Add(core.T("Admins can come in without asking until {t}").Replace("{t}", Core.Clock(until))).Enabled = false;
+        }
+
+        // Asks the service on a background thread: it asks the board, which may take a few seconds
+        // Hỏi dịch vụ ở luồng nền: dịch vụ hỏi bảng, có thể mất vài giây
+        void AskDoor(string arg)
+        {
+            if (doorBusy) return;
+            doorBusy = true;
+            var ui = SynchronizationContext.Current;
+            new Thread(() =>
+            {
+                var st = Core.TunnelAsk("viewer-open " + arg, 25000);
+                ui.Post(_ =>
+                {
+                    doorBusy = false;
+                    if (st == null) { StaffAlert(core.T("Tunnel is not responding"), core.T("Restart the computer, then try again. If it keeps happening, ask IT.")); return; }
+                    if (Core.Str(st, "error").Length > 0) { StaffAlert(core.T("Let admins in without asking"), core.T(Core.Str(st, "error"))); return; }
+                    var until = Num(Door(st), "until");
+                    doorUntil = until;
+                    doorWarned = false;
+                    if (until > 0) Notify(core.T("Admins can come in without asking"), core.T("Admins can come in without asking until {t}").Replace("{t}", Core.Clock(until)), "");
+                }, null);
+            }) { IsBackground = true }.Start();
+        }
+
+        // Every 30 seconds: a notice 10 minutes before the end, at the end, and when a session starts while the door is open
+        // Mỗi 30 giây: báo trước 10 phút, báo lúc hết, và báo khi một phiên bắt đầu trong lúc cửa đang mở
+        void WatchDoor()
+        {
+            if (doorBusy) return;
+            var ui = SynchronizationContext.Current;
+            new Thread(() =>
+            {
+                var door = Door(Core.TunnelAsk("status", 3000));
+                ui.Post(_ =>
+                {
+                    if (door == null) return;
+                    long until = Num(door, "until"), now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                    var session = door.TryGetValue("session", out var v) && v is bool b && b;
+                    if (doorUntil > 0 && until == 0)
+                        Notify(core.T("Admins can no longer come in without asking"), session ? core.T("A session already in goes on until it ends.") : "", "");
+                    else if (until > 0 && !doorWarned && until - now <= 600)
+                    {
+                        doorWarned = true;
+                        Notify(core.T("Admins can come in without asking"), core.T("In 10 minutes admins can no longer come in without asking. A session already in goes on."), "");
+                    }
+                    if (until > 0 && session && !doorSession)
+                        Notify(core.T("An admin is controlling this computer"), core.T("Let in without asking. To end it, turn this off in the AI Worker menu."), "");
+                    if (until != doorUntil) doorWarned = until > 0 && until - now <= 600;
+                    doorUntil = until;
+                    doorSession = session;
+                }, null);
+            }) { IsBackground = true }.Start();
         }
 
         // The page of this computer's sessions, the one /me opens in Claude

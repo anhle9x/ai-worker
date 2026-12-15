@@ -39,6 +39,10 @@ func listenControl(_ bool) (net.Listener, error) {
 
 func cleanupControl() {}
 
+// peerUID: the Viewer reads the open window as SYSTEM on Windows, so who asked does not matter for the file
+// peerUID: trên Windows Viewer đọc cửa mở bằng SYSTEM, nên ai xin không ảnh hưởng tới file
+func peerUID(net.Conn) int { return -1 }
+
 func dialControl() (net.Conn, error) { return namedpipe.DialTimeout(sockPath, 3*time.Second) }
 
 // allowed: the caller's process token, or the full token behind it when UAC gave the person a filtered one, holds Administrators.

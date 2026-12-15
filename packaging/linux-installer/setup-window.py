@@ -2,15 +2,17 @@
 # "Install AI Worker" on Ubuntu: the same window as the Mac app (packaging/macos-installer/main.swift), in place of a Terminal.
 # "Install AI Worker" trên Ubuntu: cùng cửa sổ với app Mac (packaging/macos-installer/main.swift), thay cho Terminal.
 # It asks the questions here (language, AI Lead, account and display name, helpers), then runs install-steps.sh next to it and turns its
-# @@ lines into the Installation and Done screens, exactly as the Mac app does. Text: the Mac app's vi.json (setup-window.vi.json here).
+# @@ lines into the Installation and Done screens, exactly as the Mac app does (docs/SETUP-WINDOW.md). Text: setup-strings.vi.json,
+# shared with the Mac and Windows windows.
 # Cửa sổ hỏi ở đây (ngôn ngữ, AI Lead, tài khoản và tên hiển thị, trợ lý), rồi chạy install-steps.sh cạnh nó và biến các dòng @@ thành
-# màn Cài đặt và Xong, đúng như app Mac. Chữ: vi.json của app Mac (ở đây tên là setup-window.vi.json).
+# màn Cài đặt và Xong, đúng như app Mac (docs/SETUP-WINDOW.vi.md). Chữ: setup-strings.vi.json, dùng chung với cửa sổ Mac và Windows.
 # It needs only what Ubuntu 22.04 and 24.04 desktops have: Python 3 and GTK 3 (python3-gi, gir1.2-gtk-3.0); the .deb depends on them.
 # Chỉ cần những gì Ubuntu 22.04 và 24.04 bản desktop có sẵn: Python 3 và GTK 3 (python3-gi, gir1.2-gtk-3.0); gói .deb ghi cần chúng.
 # The logic (pages, @@ lines, labels, the answers given to install-steps.sh) needs no GTK, so the tests run it without a screen.
 # Phần logic (trang, dòng @@, nhãn, câu trả lời đưa cho install-steps.sh) không cần GTK, nên bài kiểm chạy được khi không có màn hình.
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -31,9 +33,9 @@ def first_language(env=None):
 
 
 def load_vietnamese(folder=HERE):
-    """The Vietnamese text keyed by the English text: setup-window.vi.json in the setup folder, else the Mac app's vi.json in the repo.
-    Chữ tiếng Việt theo khoá là chữ tiếng Anh: setup-window.vi.json trong thư mục setup, không có thì vi.json của app Mac trong repo."""
-    for path in (os.path.join(folder, "setup-window.vi.json"), os.path.join(folder, "..", "macos-installer", "vi.json")):
+    """The Vietnamese text keyed by the English text: setup-strings.vi.json in the setup folder, else the one in packaging/ of the repo.
+    Chữ tiếng Việt theo khoá là chữ tiếng Anh: setup-strings.vi.json trong thư mục setup, không có thì file trong packaging/ của repo."""
+    for path in (os.path.join(folder, "setup-strings.vi.json"), os.path.join(folder, "..", "setup-strings.vi.json")):
         try:
             with open(path, encoding="utf-8") as f:
                 return json.load(f)
@@ -112,6 +114,10 @@ class Model:
         # install-deps.sh không thấy Google Chrome (@@chrome): màn Xong đưa trang tải
         self.chrome_missing = False
         self.codex_command = ""
+        # Gemini to sign in to, and the location app: read like the Mac and Windows windows, though no step on Ubuntu sends them yet
+        # Gemini cần đăng nhập, và app định vị: đọc như cửa sổ Mac và Windows, dù chưa bước nào trên Ubuntu gửi chúng
+        self.gemini_command = ""
+        self.locate_path = ""
         self.codex_sign_in = "idle"
         self.office_page = ""
         self.open_page = True
@@ -281,45 +287,82 @@ class Model:
         self.manual = []
         self.outcome = None
         self.chrome_missing = False
+        self.codex_command = ""
+        self.gemini_command = ""
+        self.office_page = ""
+        self.locate_path = ""
+        self.skills = 0
+        self.board_names = ""
 
     def take(self, line):
         """One line from install-steps.sh: an @@ line changes the screen (returns True), anything else goes to the log (False).
-        Một dòng từ install-steps.sh: dòng @@ đổi màn hình (trả về True), dòng khác vào nhật ký (False)."""
+        The rules are in docs/SETUP-WINDOW.md, the same as StepLines.swift on the Mac and Read-StepLine on Windows.
+        Một dòng từ install-steps.sh: dòng @@ đổi màn hình (trả về True), dòng khác vào nhật ký (False).
+        Quy tắc ghi trong docs/SETUP-WINDOW.vi.md, giống StepLines.swift trên Mac và Read-StepLine trên Windows."""
+        line = line.replace("\0", "").replace("\ufeff", "").rstrip("\r")
         if not line.startswith("@@"):
             self.log += line + "\n"
             return False
         key, _, value = line[2:].partition(" ")
+        value = value.strip()
         if key == "steps":
             self.steps = [[s, "waiting"] for s in value.split()]
         elif key == "step":
             for s in self.steps:
                 if s[1] == "running":
                     s[1] = "done"
-            for s in self.steps:
-                if s[0] == value:
-                    s[1] = "running"
+            found = [s for s in self.steps if s[0] == value]
+            if found:
+                found[0][1] = "running"
+            else:
+                # a step the list did not announce: it goes before the steps still waiting, so the order stays the real one
+                # bước danh sách chưa báo trước: đặt trước các bước còn chờ, để thứ tự đúng như khi chạy
+                at = next((i for i, s in enumerate(self.steps) if s[1] == "waiting"), len(self.steps))
+                self.steps.insert(at, [value, "running"])
         elif key == "manual":
-            self.manual.append(value)
+            if value:
+                self.manual.append(value)
         elif key == "note":
-            self.notes.append(value)
+            if value:
+                self.notes.append(value)
         elif key == "codex-login":
             self.codex_command = value
+        elif key == "gemini-login":
+            self.gemini_command = value
         elif key == "page":
             self.office_page = value
+        elif key == "locate":
+            self.locate_path = value
         elif key == "skills":
-            self.skills = int(value) if value.isdigit() else 0
+            self.skills = int(value) if re.fullmatch(r"[0-9]+", value) else 0
         elif key == "board":
             self.board_names = value
         elif key == "chrome":
             self.chrome_missing = True
         elif key == "done":
-            self.outcome = value if value in ("ok", "manual") else "failed"
+            self.close(value)
         else:
             self.log += line + "\n"
             return False
         return True
 
+    def close(self, how):
+        """The install has ended: the first ending counts. The step running is done (failed when it failed); the steps that never ran
+        leave the list, unless it failed.
+        Phần cài đã xong: lần kết thúc đầu tiên mới tính. Bước đang chạy là xong (lỗi nếu cài lỗi); các bước không chạy tới bị bỏ khỏi
+        danh sách, trừ khi cài lỗi."""
+        if self.outcome is not None:
+            return
+        self.outcome = how if how in ("ok", "manual") else "failed"
+        for s in self.steps:
+            if s[1] == "running":
+                s[1] = "failed" if self.outcome == "failed" else "done"
+        if self.outcome != "failed":
+            self.steps = [s for s in self.steps if s[1] != "waiting"]
+
     def end_install(self, status):
+        """install-steps.sh has stopped. Without an @@done line the install did not succeed, whatever its exit code.
+        install-steps.sh đã dừng. Không có dòng @@done thì việc cài chưa thành, dù mã thoát là gì."""
         for s in self.steps:
             if s[1] == "running":
                 s[1] = "done" if status == 0 else "waiting"
@@ -531,7 +574,8 @@ def main():
         """One line of the Installation and Done screens: a tick, a spinner, an empty circle or a warning, then the text.
         Một dòng của màn Cài đặt và Xong: dấu tích, vòng quay, vòng trống hoặc dấu cảnh báo, rồi tới chữ."""
         first = {"done": lambda: icon("emblem-ok-symbolic", "aiw-ok"), "running": spinner,
-                 "waiting": lambda: icon("radio-symbolic", "aiw-muted"), "warn": lambda: icon("dialog-warning-symbolic", "aiw-warn")}[mark]()
+                 "waiting": lambda: icon("radio-symbolic", "aiw-muted"), "warn": lambda: icon("dialog-warning-symbolic", "aiw-warn"),
+                 "failed": lambda: icon("dialog-error-symbolic", "aiw-bad")}[mark]()
         first.set_size_request(18, -1)
         return hbox(first, label(text, "aiw-muted" if mark == "waiting" else "aiw-plain"))
 
@@ -890,9 +934,9 @@ def main():
                     stop.set_margin_start(26)
                     box.pack_start(stop, False, False, 0)
             if m.skills > 0:
-                skill = "Skills installed, such as /make-skill (make a skill from your SOP), /qa-test (web testing), /draw-flow (diagrams). Type / in {lead} to see them all." \
-                    if m.lead == "claude" else "Skills installed, such as /qa-test (web testing), /draw-flow (diagrams). Type / in {lead} to see them all."
-                box.pack_start(row("done", tx(skill, lead=lead)), False, False, 0)
+                skill = tx("Skills installed, such as /make-skill (make a skill from your SOP), /qa-test (web testing), /draw-flow (diagrams). Type / in {lead} to see them all.", lead=lead) \
+                    if m.lead == "claude" else tx("Skills installed, such as /qa-test (web testing), /draw-flow (diagrams). Type / in {lead} to see them all.", lead=lead)
+                box.pack_start(row("done", skill), False, False, 0)
             if m.lead == "cursor" and not m.found.get("cursoraccount"):
                 box.pack_start(row("warn", tx("Sign in to Cursor when you open it the first time")), False, False, 0)
             if not m.claude_signed_in and (m.lead == "claude" or m.help.get("claude")):

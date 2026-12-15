@@ -128,6 +128,55 @@ def join_tunnel(server, code):
     else:
         core.notify(tx("Tunnel"), tx((r or {}).get("error") or "The tunnel service on this computer is not responding. Install the ai-worker-tunnel package again if it keeps happening."))
 
+# Letting admins in without asking (packaging/tunnel/viewopen.go): the Tunnel service holds the door and asks the board; this icon only
+# asks the service, through aiw-tunnel viewer-open. The lengths, in seconds; "today" ends at midnight.
+# Cho quản trị vào không cần hỏi (packaging/tunnel/viewopen.go): dịch vụ Tunnel giữ cửa và hỏi bảng; biểu tượng này chỉ hỏi dịch vụ,
+# qua aiw-tunnel viewer-open. Các thời lượng tính bằng giây; "today" kết thúc lúc nửa đêm.
+DOOR_LENGTHS = (("1 hour", "3600", 3600), ("4 hours", "14400", 14400), ("8 hours", "28800", 28800))
+
+
+def door_choices(door, now=None):
+    """The lengths the menu offers, each with whether it may be picked: longer than the board allows is greyed out; an empty list when
+    the admins turned it off. None when this computer's Tunnel holds no door.
+    Các thời lượng menu đưa ra, kèm có chọn được không: dài hơn mức bảng cho phép thì mờ; danh sách rỗng khi quản trị đã tắt.
+    None khi Tunnel của máy này không giữ cửa."""
+    if not isinstance(door, dict):
+        return None
+    until, most = door.get("until") or 0, door.get("max", -1)
+    if most == 0 and not until:
+        return []
+    out = [(tx(label), arg, most < 0 or seconds <= most) for label, arg, seconds in DOOR_LENGTHS]
+    return out + [(tx("Until the end of today"), "today", True)]
+
+
+def door_line(door):
+    """The line under the item while the door is open.
+    Dòng dưới mục khi cửa đang mở."""
+    until = (door or {}).get("until") or 0
+    return tx("Admins can come in without asking until {t}", t=time.strftime("%H:%M", time.localtime(until))) if until else ""
+
+
+def door_notes(seen, door, now=None):
+    """What to tell the person since the last look: 10 minutes before the end, at the end, a session starting while it is open.
+    seen holds what was known (until, session, warned) and is updated.
+    Điều cần báo người dùng kể từ lần xem trước: trước 10 phút, lúc hết, một phiên bắt đầu khi cửa đang mở.
+    seen giữ những gì đã biết (until, session, warned) và được cập nhật."""
+    now = time.time() if now is None else now
+    until, session = (door or {}).get("until") or 0, bool((door or {}).get("session"))
+    notes = []
+    if seen.get("until") and not until:
+        notes.append((tx("Admins can no longer come in without asking"), tx("A session already in goes on until it ends.") if session else ""))
+    elif until and not seen.get("warned") and until - now <= 600:
+        seen["warned"] = True
+        notes.append((tx("Admins can come in without asking"), tx("In 10 minutes admins can no longer come in without asking. A session already in goes on.")))
+    if until and session and not seen.get("session"):
+        notes.append((tx("An admin is controlling this computer"), tx("Let in without asking. To end it, turn this off in the AI Worker menu.")))
+    if until != seen.get("until"):
+        seen["warned"] = bool(until) and until - now <= 600
+    seen["until"], seen["session"] = until, session
+    return notes
+
+
 POLL_SECONDS = 60
 PAIR_POLL_SECONDS = 5
 NAME = core.CFG.get("name") or "AI Worker"
@@ -411,6 +460,21 @@ def staff_update_version(server):
         return ""
     version = next((line[8:] for line in manifest.splitlines() if line.startswith("version=")), "")
     return version if is_newer(version, VERSION) else ""
+
+
+def served_page(page):
+    """The page's http://127.0.0.1 address from serve.py next to it (the plugin copies it there), or "" when there is no
+    serve.py or it gave no such address. Ubuntu's snap Firefox may not read the hidden folder the page is in.
+    Địa chỉ http://127.0.0.1 của trang do serve.py nằm cạnh nó trả (plugin chép nó vào đó), hoặc "" khi không có serve.py
+    hay nó không trả địa chỉ như vậy. Firefox bản snap của Ubuntu không được đọc thư mục ẩn chứa trang."""
+    serve = os.path.join(os.path.dirname(page), "serve.py")
+    if not page or not os.path.isfile(serve):
+        return ""
+    try:
+        out = subprocess.run([sys.executable, serve], capture_output=True, text=True, timeout=15).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return out if re.match(r"^http://127\.0\.0\.1:\d{1,5}/[A-Za-z0-9_-]{16,64}/index\.html$", out) else ""
 
 
 def open_link(url):
@@ -1052,7 +1116,7 @@ def run_gui():
 
     # ---- staff mode: the short menu ----
     # ---- chế độ nhân viên: menu ngắn ----
-    staff = {"update": "", "sent": None, "tunnel": None, "switching": False}
+    staff = {"update": "", "sent": None, "tunnel": None, "switching": False, "door_busy": False, "door": {}}
 
     def show_staff():
         menu = Gtk.Menu()
@@ -1079,6 +1143,30 @@ def run_gui():
             line = tx("Connecting…") if staff["switching"] else tunnel_line(st)
             if line:
                 menu.append(item(line))
+            # letting admins in without asking, when this computer's Tunnel holds a door
+            # cho quản trị vào không cần hỏi, khi Tunnel của máy này có giữ cửa
+            door = st.get("viewerOpen")
+            choices = door_choices(door)
+            if choices is not None:
+                until = door.get("until") or 0
+                doors = Gtk.CheckMenuItem(label=tx("Let admins in without asking"))
+                doors.set_active(bool(until))
+                doors.set_sensitive(not staff["door_busy"])
+                lengths = Gtk.Menu()
+                if not choices:
+                    lengths.append(item(tx("Turned off by the admins")))
+                for label, arg, allowed in choices:
+                    choice = item(label, lambda a=arg: ask_door(a))
+                    choice.set_sensitive(allowed)
+                    lengths.append(choice)
+                if choices:
+                    off = item(tx("Off"), lambda: ask_door("off"))
+                    off.set_sensitive(bool(until))
+                    lengths.append(off)
+                doors.set_submenu(lengths)
+                menu.append(doors)
+                if door_line(door):
+                    menu.append(item(door_line(door)))
         staff["sent"] = item(last_sent_line())
         menu.append(staff["sent"])
         menu.append(Gtk.SeparatorMenuItem())
@@ -1110,8 +1198,14 @@ def run_gui():
         page = board_page()
         if not page:
             staff_alert(tx("Open Claude once, then try again."), "")
-        elif not open_link(page):
-            staff_alert(tx("Could not open the browser."), "")
+            return
+
+        # over http://127.0.0.1 when serve.py is there, else the file as before; starting the server stays off the screen's thread
+        # qua http://127.0.0.1 khi có serve.py, không thì mở file như cũ; việc khởi động máy chủ nằm ngoài luồng của màn hình
+        def work():
+            if not open_link(served_page(page) or page):
+                GLib.idle_add(staff_alert, tx("Could not open the browser."), "")
+        in_background(work)
 
     def tunnel_poll():
         """Asks the tunnel service off the screen's thread; the menu is drawn again only when what it shows changed.
@@ -1126,8 +1220,40 @@ def run_gui():
     def tunnel_seen(st):
         before = staff["tunnel"]
         staff["tunnel"] = st
-        if (before or {}).get("on") != (st or {}).get("on") or (before is None) != (st is None) or tunnel_line(before or {}) != tunnel_line(st or {}):
+        door, old_door = (st or {}).get("viewerOpen"), (before or {}).get("viewerOpen")
+        if door is not None and not staff["door_busy"]:
+            for title, text in door_notes(staff["door"], door):
+                core.notify(title, text)
+        if (before or {}).get("on") != (st or {}).get("on") or (before is None) != (st is None) or tunnel_line(before or {}) != tunnel_line(st or {}) \
+                or door_choices(door) != door_choices(old_door) or door_line(door) != door_line(old_door):
             show_staff()
+        return False
+
+    def ask_door(arg):
+        """Asks the service off the screen's thread: it asks the board, which may take a few seconds.
+        Hỏi dịch vụ ngoài luồng của màn hình: dịch vụ hỏi bảng, có thể mất vài giây."""
+        if staff["door_busy"]:
+            return
+        staff["door_busy"] = True
+        GLib.idle_add(show_staff)
+
+        def work():
+            r = tunnel_ask("viewer-open", arg)
+            GLib.idle_add(door_asked, r)
+        in_background(work)
+
+    def door_asked(r):
+        staff["door_busy"] = False
+        if r is None:
+            staff_alert(tx("Tunnel is not responding"), tx("Restart the computer, then try again. If it keeps happening, ask IT."))
+        elif r.get("error"):
+            staff_alert(tx("Let admins in without asking"), tx(r["error"]))
+        else:
+            door = r.get("viewerOpen") or {}
+            staff["door"] = {"until": door.get("until") or 0, "session": bool(door.get("session")), "warned": False}
+            if door.get("until"):
+                core.notify(tx("Admins can come in without asking"), door_line(door))
+        tunnel_poll()
         return False
 
     def switch_tunnel(want):

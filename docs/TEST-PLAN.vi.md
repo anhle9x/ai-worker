@@ -12,7 +12,7 @@ GitHub Actions chạy `.github/workflows/test-install.yml` ở mỗi lần đẩ
 |---|---|---|---|
 | `code-check` | Ubuntu | Soát lỗi code Python (ruff); test các hook qua Claude Code CLI; mọi module test của máy chủ (`python3 -m unittest`, có Node 22 cho bài gửi như plugin gửi); bộ nhận Go (`go vet`, `go test`, có máy chủ Python làm trọng tài); bộ nối cho Codex, Cursor và Gemini CLI; bộ đo cho dự án hay ứng dụng AI; logic tiện ích Chrome với máy chủ thật chạy trong máy; chỗ các bản đồ đặt nhãn văn phòng | `ruff.toml`, `tests/*.test.ts(x)`, `server/test_webhook.py` và mọi `server/test_*.py` khác của `server/`, `receiver/`, `tests/connectors/test_connectors.py`, `tests/appmeter/test_appmeter.py`, `tests/extension/check-extension.js`, `tests/check-map-layout.js` |
 | `build` | Ubuntu | Đóng gói; kiểm dữ liệu riêng; phần đầu YAML của skill; quy tắc hai ngôn ngữ; shader bản đồ và tên chuyến bay | `packaging/build.sh`, `tests/test-check-clean.sh`, `tests/check-frontmatter.py`, `tests/check-i18n.py`, `tests/check-maps.py` |
-| `ubuntu` | Ubuntu | File cài trên máy sạch, từng tình huống; cài máy chủ với systemd; dựng bộ nhận Go cho máy chủ, rồi bộ cài của nó; máy chủ Tunnel và việc chuyển từ cách dựng cũ; script thanh menu; gói `.deb` được apt cài và gỡ; các bước sau bộ cài có cửa sổ cho Mac; ảnh huy hiệu thông báo | `tests/linux/test-install.sh`, `tests/linux/test-server.sh`, `packaging/build-receiver.sh`, `tests/linux/test-receiver.sh`, `packaging/build-tunnel-server.sh`, `tests/linux/test-tunnel-server.sh`, `tests/linux/test-tunnel-migrate.sh`, `tests/menubar/test-menubar.sh`, `tests/menubar/test-deb.sh`, `tests/macos-installer/test-install-steps.sh` |
+| `ubuntu` | Ubuntu | File cài trên máy sạch, từng tình huống; cài máy chủ với systemd; dựng bộ nhận Go cho máy chủ, rồi bộ cài của nó; máy chủ Tunnel và việc chuyển từ cách dựng cũ; script thanh menu; gói `.deb` được apt cài và gỡ; các bước sau bộ cài có cửa sổ cho Mac; ba cửa sổ cài đọc các dòng `@@` như nhau (Python, Swift, pwsh); ảnh huy hiệu thông báo | `tests/linux/test-install.sh`, `tests/linux/test-server.sh`, `packaging/build-receiver.sh`, `tests/linux/test-receiver.sh`, `packaging/build-tunnel-server.sh`, `tests/linux/test-tunnel-server.sh`, `tests/linux/test-tunnel-migrate.sh`, `tests/menubar/test-menubar.sh`, `tests/menubar/test-deb.sh`, `tests/macos-installer/test-install-steps.sh`, `tests/setup-window/run_cases.py` |
 | `windows` | Windows | File cài trên máy sạch, từng tình huống; các script đóng rồi mở lại app Claude sau `/update`, trong Windows PowerShell 5; hook và bộ cài PowerShell của bộ nối; biểu tượng cạnh đồng hồ; ảnh huy hiệu thông báo | `tests/windows/test-install.ps1`, `tests/windows/dump-restart-scripts.mjs`, `tests/windows/test-restart.ps1`, `tests/connectors/test_connectors.py`, `tests/menubar/test-menubar.ps1` |
 | `windows-app` | Windows | Dựng `AI Worker.exe` và `.msi`; cài cho một người dùng, không cần quyền quản trị máy; ghép; đếm người đang chờ; gỡ | `tests/menubar/test-windows-app.ps1` |
 | `plugin-msi` | Windows | Dựng `AI Worker plugin.msi`; máy chủ điền một bản cho nhóm; cài, cửa sổ cài, plugin đã cập nhật bằng `/update`, nâng cấp, hạ cấp bị từ chối, gỡ, và một bản cá nhân để nguyên không điền | `packaging/windows-msi/`, `tests/windows/test-msi.ps1` |
@@ -80,7 +80,7 @@ GitHub Actions chạy `.github/workflows/test-install.yml` ở mỗi lần đẩ
 
 ## 2. Chạy trên máy mình
 
-Chạy đủ mười hai bước trước khi coi một thay đổi là xong. Mỗi lệnh chạy ở thư mục gốc repo. GitHub Actions chạy cùng các bước này, gồm mọi module test của máy chủ (`python3 -m unittest` tìm chúng theo tên, nên module mới không cần thêm vào danh sách nào).
+Chạy đủ mười ba bước trước khi coi một thay đổi là xong. Mỗi lệnh chạy ở thư mục gốc repo. GitHub Actions chạy cùng các bước này, gồm mọi module test của máy chủ (`python3 -m unittest` tìm chúng theo tên, nên module mới không cần thêm vào danh sách nào).
 
 ```bash
 claude plugin test .
@@ -115,6 +115,10 @@ python3 tests/check-i18n.py
 ```
 
 ```bash
+python3 tests/setup-window/run_cases.py
+```
+
+```bash
 python3 tests/check-maps.py
 ```
 
@@ -140,7 +144,7 @@ Kết quả đúng: `ok` ở mọi gói. Cần Go 1.22 trở lên và `python3`:
 
 ### Đo chịu tải
 
-Không nằm trong mười hai bước: chạy mất khoảng 20 phút và số đo tuỳ máy. Chạy trước khi phát hành bản có đổi cách máy chủ nhận số hay dựng bảng, rồi so với [BENCHMARK.vi.md](BENCHMARK.vi.md).
+Không nằm trong mười ba bước: chạy mất khoảng 20 phút và số đo tuỳ máy. Chạy trước khi phát hành bản có đổi cách máy chủ nhận số hay dựng bảng, rồi so với [BENCHMARK.vi.md](BENCHMARK.vi.md).
 
 ```bash
 python3 tests/load/load_test.py --json load.json

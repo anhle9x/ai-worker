@@ -2,6 +2,26 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.80.1 - 2026-12-15
+
+### Fixed
+
+- **`/me` opens My sessions on Ubuntu 24.04 again.** Ubuntu's default Firefox is a snap and may not read hidden folders, so the page in `~/.local/share/ai-worker` showed "Access to the file was denied". On Linux the plugin now hands the browser `http://127.0.0.1:<port>/<secret>/index.html` from a small server, `serve.py`, that it copies next to the page: it listens on this computer only, answers only the page's own files under a secret path, and stops after 30 minutes with no request. The Terminal installer and **Open board** in the Ubuntu tray icon open the page the same way. Without `python3` the file opens as before. macOS and Windows are unchanged. The Ubuntu tray icon is now version 2.17.
+
+## 0.80.0 - 2026-12-14
+
+### Added
+
+- **Staff can let admins in without asking, for a while.** In the AI Worker icon on Windows, a Mac or Ubuntu, a person picks 1, 4 or 8 hours or until the end of the day, never longer than the limit an admin sets on the Admin page (**Computers and their keys**, off until set, OTP asked again). The Tunnel writes a password made for that time alone, which only the board and the admin who clicks **Control without asking** see; the Viewer takes only that password on a staff computer. When the time is up no new session starts and one already open goes on; turning it off, or **Close door**, cuts it at once. Every step is in the audit log and told to every admin chat on Telegram. It comes with Tunnel 0.6.0 and AI Worker Viewer `aw-1.5.5-2`; staff computers install that Viewer by themselves. Intel Macs keep Viewer 1.5.3, which still asks for a click. See [docs/INSTALL.md](docs/INSTALL.md) and the paragraph for staff in [docs/employee-notice.md](docs/employee-notice.md).
+
+### Changed
+
+- **The Mac and Windows setup windows are now one program with shared screens.** Both open the same pages (HTML, in `setup/ui`) inside a small window program pinned by checksum in `packaging/setup-shell-lock.json`, so the words, order and checks are the same on both, and a change to a screen no longer needs a rebuild. Windows shows the AI Worker logo and no black console behind the window; the remote support step says so in Details when it is already set up instead of asking again. If the new window cannot start (no WebView2 on Windows, no screen), the older window opens instead; `AIW_SETUP_WINDOW=classic` on a Mac and `AI_WORKER_SETUP_WINDOW=classic` on Windows choose the older one. See [docs/SETUP-WINDOW.md](docs/SETUP-WINDOW.md).
+
+### Fixed
+
+- **A computer without Google Chrome is told so once on the Done screen of the Mac and Ubuntu windows.** 0.79.0 showed both the old warning line and the new orange box with **Download Chrome**. The warning line is gone from the window; the Terminal installer still lists Chrome in its summary at the end. Windows was not affected.
+
 ## 0.79.0 - 2026-12-14
 
 ### Changed

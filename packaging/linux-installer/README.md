@@ -19,7 +19,7 @@ Only what Ubuntu 22.04 and 24.04 desktops have: Python 3 and GTK 3 for Python (`
 
 ## How it runs
 
-- The `.deb` (built by `packaging/build-plugin-deb.py`) puts it in `/opt/ai-worker/setup/` with `setup-window.vi.json`, a copy of the Mac app's `vi.json`, so the two windows share one dictionary. Text the Mac never shows (Claude Code installed from the command line, Cursor downloaded by hand) is in that same file.
+- The `.deb` (built by `packaging/build-plugin-deb.py`) puts it in `/opt/ai-worker/setup/` with `setup-strings.vi.json`, the dictionary of all three setup windows (Mac, Windows, Ubuntu; [../../docs/SETUP-WINDOW.md](../../docs/SETUP-WINDOW.md)). Text the Mac never shows (Claude Code installed from the command line, Cursor downloaded by hand) is in that same file.
 - The menu entry **Finish AI Worker setup** runs `INSTALL-Linux.sh --window` with no Terminal. `INSTALL-Linux.sh` opens the window when there is a screen and GTK 3 works; with `--window` and no GTK it opens a Terminal with the old questions. Run by hand in a Terminal on a desktop, it opens the window too. `AI_WORKER_NO_WINDOW=1`, no screen, or answers piped in (the tests): the text questions, as before (`ask-install.sh`).
 - After `sudo apt install ./file.deb` the postinst opens the window for the person who typed it. sudo drops `WAYLAND_DISPLAY`, so the postinst finds it again in `/run/user/<uid>/`.
 - The window runs `install-steps.sh` next to it, exactly as the Mac app: `probe` for what is on the computer, `claude-code` or `codex` to install a missing Lead, then `install` with the answers as `AI_WORKER_*` variables. Lines starting with `@@` change the screen; the others go to **Details**.
@@ -31,7 +31,7 @@ Only what Ubuntu 22.04 and 24.04 desktops have: Python 3 and GTK 3 for Python (`
 python3 tests/linux-installer/test_setup_window.py
 ```
 
-They check the logic without a screen: the pages, the `@@` lines, the answers given to `install-steps.sh`, that every English text has its Vietnamese in `vi.json`, and that the `.deb` carries the window and opens it with no Terminal.
+They check the logic without a screen: the pages, the `@@` lines, the answers given to `install-steps.sh`, that every English text has its Vietnamese in `setup-strings.vi.json`, and that the `.deb` carries the window and opens it with no Terminal.
 
 The window itself is checked by hand on an Ubuntu desktop: open **Finish AI Worker setup**, go through every screen, in English and Vietnamese, light and dark. Without touching the desktop, GTK's Broadway backend shows the window in a browser:
 

@@ -26,6 +26,7 @@ import { BOARD_SCHEMA, BOARD_TOOL, boardToolDescription, boardUserAgent } from '
 import { readBoard, readPairing, runBoard as runBoardOn, type BoardIo } from './boardtool'
 import { buildHelp, skillLine } from './help'
 import { voiceSettingsCommand, voiceSteps } from './voice'
+import { WEB_FILES, servedUrl } from './page'
 import { dangerNote, dangerQuestion, destructiveCommand } from './guard'
 import { approveKind, askKey, askPhone, type ApproveKind } from './approve'
 import { findSecrets, secretRefusal } from './secrets'
@@ -1870,7 +1871,7 @@ async function installUpdate($: EngineInterface): Promise<{ text: string; versio
 async function installWeb($: EngineInterface) {
   try {
     const dir = await webFolder($)
-    for (const name of ['index.html', 'i18n.js', 'index.vi.js', 'ops.vi.js', 'ops.js', 'ops.css', 'ops3d.js', 'three.js', 'three.LICENSE']) {
+    for (const name of WEB_FILES) {
       await $.fs.write(`${dir}/${name}`, await $.fs.read(`${$.plugin.root}/web/${name}`))
     }
     // the team's own words: written once, never over their edits
@@ -1885,6 +1886,23 @@ async function installWeb($: EngineInterface) {
   }
 }
 
+/**
+ * On Linux, the page's http://127.0.0.1 address from web/serve.py, which starts its small server when none runs;
+ * undefined on macOS and Windows, or when python3 or the server is missing.
+ */
+/** Trên Linux, địa chỉ http://127.0.0.1 của trang do web/serve.py trả, nó khởi động máy chủ nhỏ khi chưa có; undefined trên macOS và Windows, hoặc khi thiếu python3 hay máy chủ. */
+async function servedPage($: EngineInterface, dir: string): Promise<string | undefined> {
+  try {
+    if ((await $.process.run(['uname', '-s'])).stdout.trim() !== 'Linux') return undefined
+    const r = await $.process.run(['python3', `${dir}/serve.py`], { timeoutMs: 15000 })
+    return servedUrl(r.exitCode === 0 ? r.stdout : '')
+  } catch {
+    // not a system with uname or python3
+    // hệ thống không có uname hay python3
+    return undefined
+  }
+}
+
 /** Opens the browser view in the default browser; false where that cannot run. */
 /** Mở trang trình duyệt bằng trình duyệt mặc định; false khi không chạy được. */
 /** Opens the page in the default browser: macOS `open`, then Linux `xdg-open`, then Windows `start`. */
@@ -1893,7 +1911,19 @@ async function openWeb($: EngineInterface): Promise<boolean> {
   // the copy is otherwise refreshed only when a session starts, so /reload-plugins alone left an old page
   // bản sao nếu không thì chỉ được làm mới khi một phiên bắt đầu, nên chỉ /reload-plugins sẽ để lại trang cũ
   await installWeb($)
-  const page = `${await webFolder($)}/index.html`
+  const dir = await webFolder($)
+  const page = `${dir}/index.html`
+  // on Linux the page goes over http://127.0.0.1 (web/serve.py): Ubuntu's snap Firefox may not read the hidden folder
+  // trên Linux trang đi qua http://127.0.0.1 (web/serve.py): Firefox bản snap của Ubuntu không được đọc thư mục ẩn
+  const served = await servedPage($, dir)
+  if (served) {
+    try {
+      if ((await $.process.run(['xdg-open', served])).exitCode === 0) return true
+    } catch {
+      // no xdg-open: the file itself is tried below
+      // không có xdg-open: bên dưới thử chính file
+    }
+  }
   for (const argv of [['open', page], ['xdg-open', page], ['cmd', '/c', 'start', '', page]]) {
     try {
       const r = await $.process.run(argv)

@@ -6,10 +6,12 @@
 # Nó gọi các hàm của ask-name.ps1: Find-Claude, Signed-In-Email, Find-Codex, Codex-Email, Has-Cursor, Full-Name, và đọc $Claude, $HasApp.
 # After Install the window stays: it runs INSTALL-Windows.bat again, hidden (AI_WORKER_STEPS=1), reads what it prints, and turns
 # the @@ lines into its progress page, like the Mac installer app with install-steps.sh: @@steps, @@step, @@manual, @@note,
-# @@codex-login, @@gemini-login, @@page, @@chrome, @@done ok|manual|fail; every other line goes to the log. Nothing waits in a console.
+# @@codex-login, @@gemini-login, @@page, @@locate, @@skills, @@board, @@chrome, @@done ok|manual|fail (docs/SETUP-WINDOW.md);
+# every other line goes to the log. Nothing waits in a console. Its words: setup-strings.vi.json, shared with the Mac and Ubuntu windows.
 # Sau khi bấm Cài đặt, cửa sổ vẫn ở lại: nó chạy lại INSTALL-Windows.bat, ẩn (AI_WORKER_STEPS=1), đọc những gì file đó in ra, và biến
 # các dòng @@ thành trang tiến trình, như app cài trên Mac với install-steps.sh: @@steps, @@step, @@manual, @@note, @@codex-login,
-# @@gemini-login, @@page, @@chrome, @@done ok|manual|fail; các dòng khác vào nhật ký. Không có gì chờ trong cửa sổ dòng lệnh.
+# @@gemini-login, @@page, @@locate, @@skills, @@board, @@chrome, @@done ok|manual|fail (docs/SETUP-WINDOW.vi.md); các dòng khác vào
+# nhật ký. Không có gì chờ trong cửa sổ dòng lệnh. Chữ của nó: setup-strings.vi.json, dùng chung với cửa sổ Mac và Ubuntu.
 
 # Whether to open the window. AI_WORKER_WINDOW_AUTO (tests) always opens it and clicks through it by itself.
 # Có mở cửa sổ không. AI_WORKER_WINDOW_AUTO (bài kiểm) luôn mở và tự bấm qua các trang.
@@ -25,7 +27,100 @@ function Window-Wanted {
 
 # English or Vietnamese, by the language chosen now (the switch on the first page changes it)
 # Tiếng Anh hoặc tiếng Việt, theo ngôn ngữ đang chọn (công tắc ở trang đầu đổi được)
-function T([string]$en, [string]$vi) { if ($env:AI_WORKER_LANG -eq 'vi') { return $vi } return $en }
+# The Vietnamese text is setup-strings.vi.json next to this file, keyed by the English text: the Mac and Ubuntu windows read the same
+# file. A key keeps its case (a plain @{} would not). $P fills in {name}: T 'AI Worker for {lead}' @{ lead = 'Codex' }
+# Chữ tiếng Việt là setup-strings.vi.json cạnh file này, khoá là chữ tiếng Anh: cửa sổ Mac và Ubuntu đọc cùng file đó. Khoá giữ
+# đúng hoa thường (@{} thường thì không). $P điền các chỗ {tên}: T 'AI Worker for {lead}' @{ lead = 'Codex' }
+# The file is read pair by pair, not with ConvertFrom-Json: Windows PowerShell 5.1 refuses keys that differ only in case
+# ("Installed" and "installed"), and the window would then speak English. Each pair is one line: "key": "value".
+# File được đọc từng cặp, không dùng ConvertFrom-Json: Windows PowerShell 5.1 từ chối các khoá chỉ khác hoa thường
+# ("Installed" và "installed"), khi đó cửa sổ sẽ nói tiếng Anh. Mỗi cặp một dòng: "khoá": "giá trị".
+$script:SetupVi = New-Object 'Collections.Generic.Dictionary[string,string]'
+try {
+  $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'setup-strings.vi.json'), [Text.Encoding]::UTF8)
+  foreach ($m in [regex]::Matches($text, '"((?:[^"\\]|\\.)*)"\s*:\s*"((?:[^"\\]|\\.)*)"')) {
+    $script:SetupVi[[regex]::Unescape($m.Groups[1].Value)] = [regex]::Unescape($m.Groups[2].Value)
+  }
+} catch { }
+function T([string]$en, [hashtable]$P) {
+  $out = $en
+  if ($env:AI_WORKER_LANG -eq 'vi' -and $script:SetupVi.ContainsKey($en)) { $out = $script:SetupVi[$en] }
+  if ($P) { foreach ($k in $P.Keys) { $out = $out.Replace('{' + $k + '}', [string]$P[$k]) } }
+  return $out
+}
+
+# One line the install printed, read into $S, the state of the install page; no window is needed, so tests run it with no screen
+# (tests/setup-window). The same rules as take() in macos-installer/StepLines.swift and in linux-installer/setup-window.py, written
+# down in docs/SETUP-WINDOW.md. Returns what the window must do: 'log' (a plain line), 'steps' (the list of steps changed shape),
+# 'manual' (a command to paste), 'codex-login', 'done', or 'state'.
+# Một dòng phần cài in ra, đọc vào $S, trạng thái của trang cài; không cần cửa sổ, nên bài kiểm chạy được khi không có màn hình
+# (tests/setup-window). Cùng quy tắc với take() trong macos-installer/StepLines.swift và trong linux-installer/setup-window.py, ghi
+# trong docs/SETUP-WINDOW.vi.md. Trả về việc cửa sổ phải làm: 'log' (dòng thường), 'steps' (danh sách bước đổi hình), 'manual'
+# (một lệnh để dán), 'codex-login', 'done', hoặc 'state'.
+function New-StepState {
+  return @{
+    stepList = New-Object Collections.ArrayList; log = New-Object Text.StringBuilder
+    manual = New-Object Collections.ArrayList; notes = New-Object Collections.ArrayList
+    codexCmd = ''; geminiCmd = ''; officePage = ''; locatePath = ''; skills = 0; boardNames = ''; chrome = $false; outcome = ''
+  }
+}
+function Read-StepLine($S, [string]$line) {
+  $line = ($line -replace "[`0\uFEFF]", '').TrimEnd("`r")
+  if (-not $line.StartsWith('@@')) { [void]$S.log.AppendLine($line); return 'log' }
+  $parts = @($line.Substring(2) -split ' ', 2)
+  $key = $parts[0]
+  $value = if ($parts.Count -gt 1) { $parts[1].Trim() } else { '' }
+  switch -CaseSensitive ($key) {
+    'steps' {
+      $S.stepList.Clear()
+      foreach ($id in ($value -split '\s+' | Where-Object { $_ })) { [void]$S.stepList.Add(@{ id = $id; state = 'waiting'; mark = $null; text = $null }) }
+      return 'steps'
+    }
+    'step' {
+      foreach ($st in $S.stepList) { if ($st.state -eq 'running') { $st.state = 'done' } }
+      $st = $S.stepList | Where-Object { $_.id -eq $value } | Select-Object -First 1
+      $shape = 'state'
+      if (-not $st) {
+        # a step the list did not announce (board): it goes before the steps still waiting, so the order stays the real one
+        # bước danh sách chưa báo trước (board): đặt trước các bước còn chờ, để thứ tự đúng như khi chạy
+        $st = @{ id = $value; state = 'waiting'; mark = $null; text = $null }
+        $at = $S.stepList.Count
+        for ($j = 0; $j -lt $S.stepList.Count; $j++) { if ($S.stepList[$j].state -eq 'waiting') { $at = $j; break } }
+        $S.stepList.Insert($at, $st)
+        $shape = 'steps'
+      }
+      $st.state = 'running'
+      return $shape
+    }
+    'manual' { if ($value) { [void]$S.manual.Add($value); return 'manual' }; return 'state' }
+    'note' { if ($value) { [void]$S.notes.Add($value) }; return 'state' }
+    'codex-login' { $S.codexCmd = $value; return 'codex-login' }
+    'gemini-login' { $S.geminiCmd = $value; return 'state' }
+    'page' { $S.officePage = $value; return 'state' }
+    'locate' { $S.locatePath = $value; return 'state' }
+    'skills' { $n = 0; if ($value -match '^[0-9]+$') { [void][int]::TryParse($value, [ref]$n) }; $S.skills = $n; return 'state' }
+    'board' { $S.boardNames = $value; return 'state' }
+    'chrome' { $S.chrome = $true; return 'state' }
+    'done' { Close-Steps $S $value; return 'done' }
+  }
+  # an @@ line this window does not know: kept in the log, not shown as the line being done
+  # dòng @@ cửa sổ không biết: giữ trong nhật ký, không hiện thành dòng đang làm
+  [void]$S.log.AppendLine($line)
+  return 'state'
+}
+# The install has ended (@@done, or the run stopped): the first ending counts. The step running is done (failed when it failed);
+# the steps that never ran leave the list, unless it failed
+# Phần cài đã xong (@@done, hoặc tiến trình dừng): lần kết thúc đầu tiên mới tính. Bước đang chạy là xong (lỗi nếu cài lỗi);
+# các bước không chạy tới bị bỏ khỏi danh sách, trừ khi cài lỗi
+function Close-Steps($S, [string]$how) {
+  if ($how -ne 'ok' -and $how -ne 'manual') { $how = 'fail' }
+  if ($S.outcome) { return }
+  $S.outcome = $how
+  foreach ($st in @($S.stepList)) {
+    if ($st.state -eq 'running') { $st.state = if ($how -eq 'fail') { 'failed' } else { 'done' } }
+    elseif ($st.state -eq 'waiting' -and $how -ne 'fail') { $S.stepList.Remove($st) }
+  }
+}
 
 # Show the window and wait. Returns @{ quit; lang; lead; name; claude; email; help; outcome; code }: quit is true when the window was closed
 # Mở cửa sổ và chờ. Trả về @{ quit; lang; lead; name; claude; email; help; outcome; code }: quit là true khi người dùng đóng cửa sổ
@@ -87,6 +182,9 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     # các khung của trang cài đã hiện ở lần vẽ trước, để cuộn tới khung nào vừa hiện ra
     shown = @{}
     geminiCmd = ''; officePage = ''
+    # what the steps reported for the Done page: the location app, the number of skills, the tools now on the board
+    # những gì các bước báo cho trang Hoàn tất: app định vị, số skill, các công cụ vừa lên bảng
+    locatePath = ''; skills = 0; boardNames = ''
   }
   if ($env:AI_WORKER_WINDOW_AUTO) { $W.auto = $env:AI_WORKER_WINDOW_AUTO | ConvertFrom-Json }
   function Claude-Here { return [bool]($script:Claude -or $script:HasApp -eq '1') }
@@ -115,26 +213,26 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     $style = if ($Bold) { [Drawing.FontStyle]::Bold } else { [Drawing.FontStyle]::Regular }
     return New-Object Drawing.Font('Segoe UI', ($size * $testScale), $style)
   }
-  # A label that wraps at $width; $en / $vi set its text now and again when the language changes
-  # Nhãn tự xuống dòng ở $width; $en / $vi là chữ của nó, đổi lại khi đổi ngôn ngữ
-  function New-Label($parent, [string]$en, [string]$vi, [float]$size = 9.75, [switch]$Bold, [switch]$Muted, [int]$width = 510) {
+  # A label that wraps at $width; $en (with $P filled in, as T does) is its text now and again when the language changes
+  # Nhãn tự xuống dòng ở $width; $en (điền $P như T làm) là chữ của nó, đổi lại khi đổi ngôn ngữ
+  function New-Label($parent, [string]$en, [float]$size = 9.75, [switch]$Bold, [switch]$Muted, [int]$width = 510, [hashtable]$P) {
     $l = New-Object Windows.Forms.Label
     $l.AutoSize = $true
     $l.MaximumSize = New-Object Drawing.Size($width, 0)
     $l.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 10)
     $l.Font = Font $size -Bold:$Bold
     if ($Muted) { $l.ForeColor = $grey }
-    if ($en) { [void]$W.texts.Add(@($l, $en, $vi)); $l.Text = T $en $vi }
+    if ($en) { [void]$W.texts.Add(@($l, $en, $P)); $l.Text = T $en $P }
     $parent.Controls.Add($l)
     return $l
   }
-  function New-Button($parent, [string]$en, [string]$vi) {
+  function New-Button($parent, [string]$en) {
     $b = New-Object Windows.Forms.Button
     $b.AutoSize = $true
     $b.AutoSizeMode = 'GrowAndShrink'
     $b.Padding = New-Object Windows.Forms.Padding(8, 2, 8, 2)
     $b.Margin = New-Object Windows.Forms.Padding(0, 0, 8, 0)
-    [void]$W.texts.Add(@($b, $en, $vi)); $b.Text = T $en $vi
+    [void]$W.texts.Add(@($b, $en, $null)); $b.Text = T $en
     $parent.Controls.Add($b)
     return $b
   }
@@ -171,7 +269,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   $form.StartPosition = 'CenterScreen'
   $form.BackColor = $white
   $form.Font = Font 9.75
-  [void]$W.texts.Add(@($form, 'Install AI Worker', 'Cài AI Worker')) # i18n-allow
+  [void]$W.texts.Add(@($form, 'Install AI Worker', $null))
   # the AI Worker icon shipped next to this script; the icon of PowerShell would say nothing
   # biểu tượng AI Worker đi kèm cạnh script này; biểu tượng PowerShell không nói lên gì
   $ico = Join-Path $PSScriptRoot 'ai-worker.ico'
@@ -215,7 +313,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   $brand.AutoSize = $true
   $brand.Location = New-Object Drawing.Point(20, 26)
   $side.Controls.Add($brand)
-  $steps = [ordered]@{ welcome = @('Introduction', 'Giới thiệu'); lead = @('AI Lead', 'AI Lead'); account = @('Account', 'Tài khoản'); helpers = @('Helpers', 'Trợ lý'); install = @('Installation', 'Cài đặt') } # i18n-allow
+  $steps = [ordered]@{ welcome = 'Introduction'; lead = 'AI Lead'; account = 'Account'; helpers = 'Helpers'; install = 'Installation' }
   if (-not $NeedName) { $steps.Remove('account') }
   if ($env:AI_WORKER_SKIP_HELPERS) { $steps.Remove('helpers') }
   $stepLabels = @{}
@@ -227,7 +325,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     # transparent, so the G shows behind the steps
     # trong suốt, để chữ G hiện sau các bước
     $l.BackColor = [Drawing.Color]::Transparent
-    [void]$W.texts.Add(@($l, $steps[$k][0], $steps[$k][1]))
+    [void]$W.texts.Add(@($l, $steps[$k], $null))
     $side.Controls.Add($l)
     $stepLabels[$k] = $l
     $y += 32
@@ -240,7 +338,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   $top.Size = New-Object Drawing.Size(510, 40)
   $top.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 8)
   $pWelcome.Controls.Add($top)
-  $title = New-Label $top 'Install AI Worker' 'Cài AI Worker' 15 -Bold -width 250 # i18n-allow
+  $title = New-Label $top 'Install AI Worker' 15 -Bold -width 250
   $title.Location = New-Object Drawing.Point(0, 0)
   # English / Vietnamese as two buttons side by side, like the switch on the Mac
   # English / Tiếng Việt là hai nút cạnh nhau, giống công tắc trên Mac
@@ -268,23 +366,23 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   $rbEn.Text = 'English'
   $rbVi.Text = 'Tiếng Việt' # i18n-allow
   if ($env:AI_WORKER_LANG -eq 'vi') { $rbVi.Checked = $true } else { $rbEn.Checked = $true }
-  [void](New-Label $pWelcome 'AI Worker helps the whole team use AI with less mess: see who is doing what and what it costs, hand side jobs to other AI assistants, and keep AI from leaking passwords or secret keys.' 'AI Worker giúp cả nhóm dùng AI gọn gàng hơn: biết ai đang làm gì và tốn bao nhiêu, giao bớt việc phụ cho các trợ lý AI khác, và chặn AI làm lộ mật khẩu hay khoá bí mật.') # i18n-allow
-  [void](New-Label $pWelcome 'It takes about 5 minutes. You only confirm a few things; the installer does the rest.' 'Mất khoảng 5 phút. Bạn chỉ cần xác nhận vài thứ, phần còn lại bộ cài tự làm.') # i18n-allow
+  [void](New-Label $pWelcome 'AI Worker helps the whole team use AI with less mess: see who is doing what and what it costs, hand side jobs to other AI assistants, and keep AI from leaking passwords or secret keys.')
+  [void](New-Label $pWelcome 'It takes about 5 minutes. You only confirm a few things; the installer does the rest.')
   if ($Board) {
-    [void](New-Label $pWelcome 'Only numbers (sessions, tokens, cost) go to the team board. No chat content, no file names.' 'Chỉ gửi số liệu (số phiên, token, chi phí) lên bảng nhóm. Không gửi nội dung trò chuyện, không gửi tên file.' -Muted) # i18n-allow
+    [void](New-Label $pWelcome 'Only numbers (sessions, tokens, cost) go to the team board. No chat content, no file names.' -Muted)
   }
-  if ($version) { [void](New-Label $pWelcome "Version $version" "Phiên bản $version" 8.25 -Muted) } # i18n-allow
+  if ($version) { [void](New-Label $pWelcome 'Version {v}' 8.25 -Muted -P @{ v = $version }) }
 
   # ---- page 2: choosing the AI Lead ----
   # ---- trang 2: chọn AI Lead ----
   $pLead = New-Page
-  [void](New-Label $pLead 'Choose the AI Lead' 'Chọn AI Lead' 15 -Bold) # i18n-allow
-  [void](New-Label $pLead 'The AI Lead is where you chat and give work. It hands side jobs to the helper assistants. The installer has already looked for these tools on this computer.' 'AI Lead là nơi bạn trò chuyện và giao việc. Gặp việc phụ, nó tự chia cho các AI trợ lý. Bộ cài đã dò sẵn các công cụ trên máy.' -Muted) # i18n-allow
+  [void](New-Label $pLead 'Choose the AI Lead' 15 -Bold)
+  [void](New-Label $pLead 'The AI Lead is where you chat and give work. It hands side jobs to the helper assistants. The installer has already looked for these tools on this computer.' -Muted)
   $choices = [ordered]@{}
   $leadRows = @(
-    @('claude', 'Claude Code', 'An AI coding assistant, uses your Claude account.', 'Trợ lý lập trình AI, dùng tài khoản Claude.'), # i18n-allow
-    @('codex', 'Codex', 'Uses your ChatGPT account.', 'Dùng tài khoản ChatGPT.'), # i18n-allow
-    @('cursor', 'Cursor', 'A code editor with AI, uses your Cursor account.', 'Trình soạn code có AI, dùng tài khoản Cursor.') # i18n-allow
+    @('claude', 'Claude Code', 'An AI coding assistant, uses your Claude account.'),
+    @('codex', 'Codex', 'Uses your ChatGPT account.'),
+    @('cursor', 'Cursor', 'A code editor with AI, uses your Cursor account.')
   )
   foreach ($row in $leadRows) {
     $box = New-Object Windows.Forms.Panel
@@ -326,7 +424,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     $detail.MaximumSize = New-Object Drawing.Size(470, 0)
     $detail.ForeColor = $grey
     $detail.Location = New-Object Drawing.Point(28, 33)
-    [void]$W.texts.Add(@($detail, $row[2], $row[3]))
+    [void]$W.texts.Add(@($detail, $row[2], $null))
     $box.Controls.Add($detail)
     $pick = { $this.Parent.Controls[0].Checked = $true }
     $box.add_Click({ $this.Controls[0].Checked = $true })
@@ -345,20 +443,20 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   $note.Padding = New-Object Windows.Forms.Padding(10, 8, 10, 8)
   $note.Margin = New-Object Windows.Forms.Padding(0, 4, 0, 0)
   $pLead.Controls.Add($note)
-  $noteText = New-Label $note '' '' -width 480
+  $noteText = New-Label $note '' -width 480
   $noteText.BackColor = $note.BackColor
   $noteRow = New-Object Windows.Forms.FlowLayoutPanel
   $noteRow.AutoSize = $true
   $noteRow.WrapContents = $false
   $noteRow.Margin = New-Object Windows.Forms.Padding(0)
   $note.Controls.Add($noteRow)
-  $bSignIn = New-Button $noteRow '' ''
+  $bSignIn = New-Button $noteRow ''
   $W.texts.RemoveAt($W.texts.Count - 1)
   # Claude missing: install it with winget from here, or open the download page when winget cannot
   # Máy chưa có Claude: cài bằng winget ngay đây, hoặc mở trang tải khi winget không cài được
-  $bInstallClaude = New-Button $noteRow 'Install Claude' 'Cài Claude' # i18n-allow
-  $bClaudePage = New-Button $noteRow 'Claude download page' 'Trang tải Claude' # i18n-allow
-  $busyLabel = New-Label $noteRow 'Downloading and installing Claude…' 'Đang tải và cài Claude…' -Muted # i18n-allow
+  $bInstallClaude = New-Button $noteRow 'Install Claude'
+  $bClaudePage = New-Button $noteRow 'Claude download page'
+  $busyLabel = New-Label $noteRow 'Downloading and installing Claude…' -Muted
   $busyLabel.Margin = New-Object Windows.Forms.Padding(4, 6, 0, 0)
   # progress while winget runs: a real percent while it downloads, a moving bar while it installs
   # tiến trình khi winget chạy: % thật lúc tải, thanh chạy qua lại lúc cài
@@ -369,10 +467,10 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   $busyBar.MarqueeAnimationSpeed = 30
   $noteRow.Controls.Add($busyBar)
   $noteRow.Controls.SetChildIndex($busyBar, $noteRow.Controls.GetChildIndex($busyLabel))
-  $bLater = New-Button $noteRow 'Later' 'Để sau' # i18n-allow
-  $bCursorPage = New-Button $noteRow 'Cursor download page' 'Trang tải Cursor' # i18n-allow
-  $bLook = New-Button $noteRow 'Look again' 'Xem lại' # i18n-allow
-  $waitLabel = New-Label $noteRow 'Waiting for you to sign in…' 'Đang chờ bạn đăng nhập…' -Muted # i18n-allow
+  $bLater = New-Button $noteRow 'Later'
+  $bCursorPage = New-Button $noteRow 'Cursor download page'
+  $bLook = New-Button $noteRow 'Look again'
+  $waitLabel = New-Label $noteRow 'Waiting for you to sign in…' -Muted
   $waitLabel.Margin = New-Object Windows.Forms.Padding(4, 6, 0, 0)
   $waitLabel.BackColor = $note.BackColor
   $busyLabel.BackColor = $note.BackColor
@@ -381,8 +479,8 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   # ---- page 3: the account and the display name (company package, no name saved yet) ----
   # ---- trang 3: tài khoản và tên hiển thị (gói công ty, chưa lưu tên) ----
   $pAccount = New-Page
-  [void](New-Label $pAccount 'Account' 'Tài khoản' 15 -Bold) # i18n-allow
-  $accIntro = New-Label $pAccount '' '' -Muted
+  [void](New-Label $pAccount 'Account' 15 -Bold)
+  $accIntro = New-Label $pAccount '' -Muted
   $accBox = New-Object Windows.Forms.Panel
   $accBox.Size = New-Object Drawing.Size(400, 58)
   # taller when a long account wraps to a second line or the text is drawn larger, never shorter
@@ -410,7 +508,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   $accValue.MaximumSize = New-Object Drawing.Size(350, 0)
   $accValue.Location = New-Object Drawing.Point(40, 28)
   $accBox.Controls.Add($accValue)
-  $nameCaption = New-Label $pAccount 'Display name' 'Tên hiển thị' -Muted # i18n-allow
+  $nameCaption = New-Label $pAccount 'Display name' -Muted
   $nameCaption.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 4)
   $nameBox = New-Object Windows.Forms.TextBox
   $nameBox.Width = 400
@@ -418,15 +516,15 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   $nameBox.Text = Full-Name
   if (-not $nameBox.Text) { $nameBox.Text = [string]$env:USERNAME }
   $pAccount.Controls.Add($nameBox)
-  $nameWarn = New-Label $pAccount 'Check this name: write your full name, as your team knows you.' 'Xem lại tên này: ghi họ tên đầy đủ, như cả nhóm vẫn gọi bạn.' 8.25 # i18n-allow
+  $nameWarn = New-Label $pAccount 'Check this name: write your full name, as your team knows you.' 8.25
   $nameWarn.ForeColor = [Drawing.Color]::FromArgb(194, 65, 12)
   $nameBox.add_TextChanged({ Update-View })
 
   # ---- page 4: the helper assistants, ticked here so nothing is asked in the console later ----
   # ---- trang 4: các trợ lý, tích ở đây để sau đó không phải hỏi gì trong cửa sổ dòng lệnh ----
   $pHelpers = New-Page
-  $helpTitle = New-Label $pHelpers '' '' 15 -Bold
-  $helpIntro = New-Label $pHelpers '' '' -Muted
+  $helpTitle = New-Label $pHelpers '' 15 -Bold
+  $helpIntro = New-Label $pHelpers '' -Muted
   $helpRows = [ordered]@{}
   # Whether this computer can run Gemma, by the same rule as helpers.ps1: 32 GB RAM, a dedicated NVIDIA / AMD Radeon card,
   # 25 GB free on the user's drive. A computer that cannot gets Gemma unticked and greyed out, as on a Mac and Ubuntu.
@@ -440,14 +538,14 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     $gemmaWeak = ($ram -lt 32) -or ($card -notmatch 'NVIDIA|Radeon RX|Radeon Pro') -or ($free -lt 25)
   } catch { }
   $gemmaRow = if ($gemmaWeak) {
-    @('gemma', 'Gemma (runs on this computer) - not for this computer', 'Gemma (chạy ngay trên máy) - máy không đủ mạnh', 'Needs at least 32 GB RAM, a dedicated NVIDIA or AMD Radeon graphics card and 25 GB free disk space; this computer falls short.', 'Cần ít nhất 32 GB RAM, card đồ hoạ rời NVIDIA hoặc AMD Radeon và 25 GB ổ trống; máy này chưa đủ.') # i18n-allow
+    @('gemma', 'Gemma (runs on this computer) - not for this computer', 'Needs at least 32 GB RAM, a dedicated NVIDIA or AMD Radeon graphics card and 25 GB free disk space; this computer falls short.')
   } else {
-    @('gemma', 'Gemma (runs on this computer)', 'Gemma (chạy ngay trên máy)', 'Handles sensitive data, which never leaves this computer. About 17 GB, downloaded in the background; installed only on a computer with at least 32 GB RAM and a graphics card.', 'Lo dữ liệu nhạy cảm, không ra khỏi máy. Khoảng 17 GB, tải ngầm; chỉ cài trên máy có từ 32 GB RAM và card đồ hoạ rời.') # i18n-allow
+    @('gemma', 'Gemma (runs on this computer)', 'Handles sensitive data, which never leaves this computer. About 17 GB, downloaded in the background; installed only on a computer with at least 32 GB RAM and a graphics card.')
   }
   $helpList = @(
-    @('codex', 'ChatGPT (Codex)', 'ChatGPT (Codex)', 'Reviews code and finds bugs. The browser opens to sign in to ChatGPT during the install.', 'Review code, tìm lỗi. Trình duyệt mở trang đăng nhập ChatGPT trong lúc cài.'), # i18n-allow
+    @('codex', 'ChatGPT (Codex)', 'Reviews code and finds bugs. The browser opens to sign in to ChatGPT during the install.'),
     $gemmaRow,
-    @('gemini', 'Gemini (Antigravity)', 'Gemini (Antigravity)', 'Web research, with your own Google account.', 'Tra cứu web, dùng tài khoản Google cá nhân.') # i18n-allow
+    @('gemini', 'Gemini (Antigravity)', 'Web research, with your own Google account.')
   )
   foreach ($row in $helpList) {
     $cb = New-Object Windows.Forms.CheckBox
@@ -456,28 +554,28 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     $cb.Margin = New-Object Windows.Forms.Padding(0, 6, 0, 0)
     $cb.Tag = $row[0]
     $cb.Checked = $W.help[$row[0]]
-    [void]$W.texts.Add(@($cb, $row[1], $row[2]))
+    [void]$W.texts.Add(@($cb, $row[1], $null))
     $pHelpers.Controls.Add($cb)
-    $d = New-Label $pHelpers $row[3] $row[4] -Muted -width 480
+    $d = New-Label $pHelpers $row[2] -Muted -width 480
     $d.Margin = New-Object Windows.Forms.Padding(20, 0, 0, 6)
     $cb.add_CheckedChanged({ $W.help[[string]$this.Tag] = $this.Checked })
     $helpRows[$row[0]] = @{ cb = $cb; detail = $d }
   }
   if ($gemmaWeak) { $W.help.gemma = $false; $helpRows.gemma.cb.Checked = $false; $helpRows.gemma.cb.Enabled = $false }
-  $helpLater = New-Label $pHelpers '' '' 8.25 -Muted
+  $helpLater = New-Label $pHelpers '' 8.25 -Muted
   $openBox = New-Object Windows.Forms.CheckBox
   $openBox.AutoSize = $true
   $openBox.Margin = New-Object Windows.Forms.Padding(0, 12, 0, 0)
   $openBox.Checked = $W.help.open
-  [void]$W.texts.Add(@($openBox, 'Open My sessions when the install is done', 'Mở trang Phiên của tôi khi cài xong')) # i18n-allow
+  [void]$W.texts.Add(@($openBox, 'Open My sessions when the install is done', $null))
   $openBox.add_CheckedChanged({ $W.help.open = $this.Checked })
   $pHelpers.Controls.Add($openBox)
 
   # ---- page 5: the install itself: the steps, the line being done, the log, and what the person still has to do ----
   # ---- trang 5: chính phần cài: các bước, dòng đang làm, nhật ký, và những gì người dùng còn phải làm ----
   $pInstall = New-Page
-  $instTitle = New-Label $pInstall '' '' 15 -Bold
-  $instIntro = New-Label $pInstall '' '' -Muted
+  $instTitle = New-Label $pInstall '' 15 -Bold
+  $instIntro = New-Label $pInstall '' -Muted
   $stepsBox = New-Object Windows.Forms.FlowLayoutPanel
   $stepsBox.FlowDirection = 'TopDown'
   $stepsBox.WrapContents = $false
@@ -526,17 +624,17 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   }
   $orange = [Drawing.Color]::FromArgb(255, 247, 237)
   $codexBox = New-Box $orange
-  $codexText = New-Label $codexBox '' '' -width 480
+  $codexText = New-Label $codexBox '' -width 480
   $codexRow = New-Row $codexBox
-  $bCodexOpen = New-Button $codexRow '' ''
+  $bCodexOpen = New-Button $codexRow ''
   $W.texts.RemoveAt($W.texts.Count - 1)
-  $bCodexLater = New-Button $codexRow 'Later' 'Để sau' # i18n-allow
+  $bCodexLater = New-Button $codexRow 'Later'
   $geminiBox = New-Box $orange
-  $geminiText = New-Label $geminiBox 'Gemini is installed. If you have not signed in yet, sign in with your Google account: click the button, sign in in the window that opens, then close that window. To do it later, just click Close.' 'Gemini đã cài. Nếu chưa đăng nhập tài khoản Google: bấm nút, đăng nhập trong cửa sổ mở ra, xong thì đóng cửa sổ đó. Để sau thì cứ bấm Đóng.' -width 480 # i18n-allow
+  $geminiText = New-Label $geminiBox 'Gemini is installed. If you have not signed in yet, sign in with your Google account: click the button, sign in in the window that opens, then close that window. To do it later, just click Close.' -width 480
   $geminiRow = New-Row $geminiBox
-  $bGemini = New-Button $geminiRow 'Sign in to Gemini' 'Đăng nhập Gemini' # i18n-allow
+  $bGemini = New-Button $geminiRow 'Sign in to Gemini'
   $manualBox = New-Box ([Drawing.Color]::FromArgb(232, 240, 254))
-  $manualText = New-Label $manualBox 'The Claude app is on this computer but not the claude command, so AI Worker goes in from the app. Open the Claude app > Code tab, paste each command below into the chat box (Ctrl+V), press Enter and wait until it says it is done. Then type /reload-plugins, then /me.' 'Máy có app Claude nhưng chưa có lệnh claude, nên cài AI Worker từ trong app. Mở app Claude > tab Code, dán lần lượt từng lệnh dưới đây vào khung chat (Ctrl+V), Enter, chờ báo xong. Sau đó gõ /reload-plugins, rồi /me.' -width 480 # i18n-allow
+  $manualText = New-Label $manualBox 'The Claude app is on this computer but not the claude command, so AI Worker goes in from the app. Open the Claude app > Code tab, paste each command below into the chat box (Ctrl+V), press Enter and wait until it says it is done. Then type /reload-plugins, then /me.' -width 480
   $manualRows = New-Object Windows.Forms.FlowLayoutPanel
   $manualRows.FlowDirection = 'TopDown'
   $manualRows.WrapContents = $false
@@ -545,20 +643,20 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   $manualRows.Margin = New-Object Windows.Forms.Padding(0)
   $manualBox.Controls.Add($manualRows)
   $notesBox = New-Box ([Drawing.Color]::FromArgb(243, 244, 246))
-  $notesText = New-Label $notesBox '' '' -width 480
+  $notesText = New-Label $notesBox '' -width 480
   $chromeBox = New-Box $orange
-  $chromeText = New-Label $chromeBox 'Google Chrome is not on this computer: the web testing skill needs it.' 'Máy chưa có Google Chrome: skill kiểm thử web cần nó.' -width 480 # i18n-allow
+  $chromeText = New-Label $chromeBox 'Google Chrome is not on this computer: the web testing skill needs it.' -width 480
   $chromeRow = New-Row $chromeBox
-  $bChrome = New-Button $chromeRow 'Download Chrome' 'Tải Chrome' # i18n-allow
+  $bChrome = New-Button $chromeRow 'Download Chrome'
   $failBox = New-Box ([Drawing.Color]::FromArgb(254, 226, 226))
-  $failText = New-Label $failBox 'A step went wrong (marked with a cross). Click Copy the log and send it to your admin; the log is below.' 'Một bước bị lỗi (đánh dấu chữ X). Bấm Chép nhật ký rồi gửi cho người quản trị; nhật ký ở bên dưới.' -width 480 # i18n-allow
+  $failText = New-Label $failBox 'A step went wrong (marked with a cross). Click Copy the log and send it to your admin; the log is below.' -width 480
   $failRow = New-Row $failBox
-  $bCopyLog = New-Button $failRow '' ''
+  $bCopyLog = New-Button $failRow ''
   $W.texts.RemoveAt($W.texts.Count - 1)
   foreach ($b in @($bCodexOpen, $bCodexLater, $bGemini, $bChrome, $bCopyLog)) { $b.BackColor = [Drawing.SystemColors]::Control }
   foreach ($l in @($codexText, $geminiText, $manualText, $notesText, $chromeText, $failText)) { $l.BackColor = $l.Parent.BackColor }
   $logRow = New-Row $pInstall
-  $bLog = New-Button $logRow '' ''
+  $bLog = New-Button $logRow ''
   $W.texts.RemoveAt($W.texts.Count - 1)
   $logBox = New-Object Windows.Forms.TextBox
   $logBox.Multiline = $true
@@ -597,7 +695,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     $b.Margin = New-Object Windows.Forms.Padding(8, 4, 0, 0)
     $bottomRow.Controls.Add($b)
   }
-  [void]$W.texts.Add(@($btnBack, 'Go Back', 'Quay lại')) # i18n-allow
+  [void]$W.texts.Add(@($btnBack, 'Go Back', $null))
   $form.AcceptButton = $btnNext
   $pages = @{ welcome = $pWelcome; lead = $pLead; account = $pAccount; helpers = $pHelpers; install = $pInstall }
 
@@ -621,40 +719,40 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
       if ($c.rb.Checked -ne ($k -eq $W.lead)) { $c.rb.Checked = ($k -eq $W.lead) }
       $c.box.BackColor = if ($k -eq $W.lead) { [Drawing.Color]::FromArgb(232, 240, 254) } else { [Drawing.Color]::FromArgb(247, 247, 247) }
     }
-    Set-Tag $choices.claude.tags[0] (T 'Recommended' 'Khuyến nghị') 'green' # i18n-allow
-    if ($W.email) { Set-Tag $choices.claude.tags[1] (T 'signed in' 'đã đăng nhập') 'green' } # i18n-allow
-    elseif (Claude-Here) { Set-Tag $choices.claude.tags[1] (T 'not signed in' 'chưa đăng nhập') 'orange' } # i18n-allow
-    else { Set-Tag $choices.claude.tags[1] (T 'not installed' 'chưa cài') 'grey' } # i18n-allow
+    Set-Tag $choices.claude.tags[0] (T 'Recommended') 'green'
+    if ($W.email) { Set-Tag $choices.claude.tags[1] (T 'signed in') 'green' }
+    elseif (Claude-Here) { Set-Tag $choices.claude.tags[1] (T 'not signed in') 'orange' }
+    else { Set-Tag $choices.claude.tags[1] (T 'not installed') 'grey' }
     foreach ($k in @('codex', 'cursor')) {
       $here = $W[$k]
-      if ($here) { Set-Tag $choices[$k].tags[0] (T 'installed' 'đã cài') 'green' } else { Set-Tag $choices[$k].tags[0] (T 'not installed' 'chưa cài') 'grey' } # i18n-allow
+      if ($here) { Set-Tag $choices[$k].tags[0] (T 'installed') 'green' } else { Set-Tag $choices[$k].tags[0] (T 'not installed') 'grey' }
       $choices[$k].tags[1].Visible = $false
     }
     $show = @{ note = $true; signIn = $false; later = $false; cursorPage = $false; look = $false; wait = $false; install = $false; claudePage = $false; busy = $false }
     if ($W.lead -eq 'claude' -and -not (Claude-Here)) {
       if ($W.winget) {
-        $noteText.Text = T 'Claude is not on this computer. The installer is installing Anthropic''s official app with winget; this can take a few minutes.' 'Máy chưa có Claude. Bộ cài đang cài app chính thức của Anthropic bằng winget, có thể mất vài phút.' # i18n-allow
+        $noteText.Text = T 'Claude is not on this computer. The installer is installing Anthropic''s official app with winget; this can take a few minutes.'
         $show.busy = $true
       } elseif ($W.wingetFail) {
-        $noteText.Text = T "Claude could not be installed from here ($($W.wingetFail)). Download it from claude.com/download and install it, then come back: the installer notices it." "Không cài được Claude từ đây ($($W.wingetFail)). Tải tại claude.com/download, cài xong quay lại đây: bộ cài tự nhận." # i18n-allow
+        $noteText.Text = T 'Claude could not be installed from here ({why}). Download it from claude.com/download and install it, then come back: the installer notices it.' @{ why = $W.wingetFail }
         $show.claudePage = $true
       } else {
-        $noteText.Text = T 'Claude is not on this computer.' 'Máy chưa có Claude.' # i18n-allow
+        $noteText.Text = T 'Claude is not on this computer.'
         $show.install = $true; $show.claudePage = $true
       }
     } elseif ($W.lead -eq 'claude' -and -not $W.email) {
       if ($HasApp -eq '1') {
-        $noteText.Text = T 'Claude is on this computer but not signed in. Open the Claude app and sign in, then click the Code tab once (so the app downloads Claude Code). The installer notices by itself.' 'Claude đã có trên máy nhưng chưa đăng nhập. Mở app Claude để đăng nhập, rồi bấm sang tab Code một lần (để app tải phần Claude Code về máy). Bộ cài tự nhận khi xong.' # i18n-allow
-        $bSignIn.Text = T 'Open the Claude app' 'Mở app Claude' # i18n-allow
+        $noteText.Text = T 'Claude is on this computer but not signed in. Open the Claude app and sign in, then click the Code tab once (so the app downloads Claude Code). The installer notices by itself.'
+        $bSignIn.Text = T 'Open the Claude app'
       } else {
-        $noteText.Text = T 'Claude Code is on this computer but not signed in. Sign in in the browser; the installer notices by itself.' 'Claude Code đã có trên máy nhưng chưa đăng nhập. Đăng nhập trong trình duyệt, bộ cài tự nhận khi xong.' # i18n-allow
-        $bSignIn.Text = T 'Sign in to Claude' 'Đăng nhập Claude' # i18n-allow
+        $noteText.Text = T 'Claude Code is on this computer but not signed in. Sign in in the browser; the installer notices by itself.'
+        $bSignIn.Text = T 'Sign in to Claude'
       }
       $show.signIn = $true; $show.later = $true; $show.wait = $W.opened
     } elseif ($W.lead -eq 'codex' -and -not $W.codex) {
-      $noteText.Text = T 'Codex is not on this computer. The installer uses OpenAI''s official installer.' 'Máy chưa có Codex. Bộ cài dùng bộ cài chính thức của OpenAI.' # i18n-allow
+      $noteText.Text = T 'Codex is not on this computer. The installer uses OpenAI''s official installer.'
     } elseif ($W.lead -eq 'cursor' -and -not $W.cursor) {
-      $noteText.Text = T 'Cursor is not on this computer. Download it from cursor.com and install it, then come back: the installer notices it.' 'Máy chưa có Cursor. Tải từ cursor.com, cài xong quay lại đây: bộ cài sẽ tự nhận.' # i18n-allow
+      $noteText.Text = T 'Cursor is not on this computer. Download it from cursor.com and install it, then come back: the installer notices it.'
       $show.cursorPage = $true; $show.look = $true
     } else { $show.note = $false }
     $note.Visible = $show.note
@@ -666,25 +764,25 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     # the helpers page: never the Lead itself; a Gemini already installed stays ticked
     # trang trợ lý: không bao giờ có chính Lead; Gemini đã cài thì luôn được tích
     $leadName = @{ claude = 'Claude Code'; codex = 'Codex'; cursor = 'Cursor' }[$W.lead]
-    $helpTitle.Text = T "Helpers for Lead $leadName" "Trợ lý cho Lead $leadName" # i18n-allow
-    $helpIntro.Text = T "$leadName is the Lead: it keeps the main work and hands side jobs to the helpers you tick." "$leadName là Lead: nó giữ phần việc chính và giao việc phụ cho các trợ lý bạn tích." # i18n-allow
+    $helpTitle.Text = T 'Helpers for Lead {lead}' @{ lead = $leadName }
+    $helpIntro.Text = T '{lead} is the Lead: it keeps the main work and hands side jobs to the helpers you tick.' @{ lead = $leadName }
     $helpRows.codex.cb.Visible = $W.lead -ne 'codex'; $helpRows.codex.detail.Visible = $W.lead -ne 'codex'
     if ($W.agy) { $helpRows.gemini.cb.Checked = $true; $helpRows.gemini.cb.Enabled = $false }
-    $helpLater.Text = T "Handing jobs from $leadName to these helpers comes in a later version; the installer sets them up now." "Việc $leadName giao cho các trợ lý này sẽ có ở bản sau; bộ cài cài sẵn chúng ngay bây giờ." # i18n-allow
+    $helpLater.Text = T 'Handing jobs from {lead} to these helpers comes in a later version; the installer sets them up now.' @{ lead = $leadName }
     $helpLater.Visible = $W.lead -ne 'claude'
 
     # the account page
     # trang tài khoản
     $service = Service
-    $accIntro.Text = T "Your $service account on this computer, and the name shown on the team board." "Tài khoản $service trên máy này, và tên hiện trên bảng nhóm." # i18n-allow
-    $accCaption.Text = T "$service account" "Tài khoản $service" # i18n-allow
+    $accIntro.Text = T 'Your {service} account on this computer, and the name shown on the team board.' @{ service = $service }
+    $accCaption.Text = T '{service} account' @{ service = $service }
     $email = Lead-Email
     if ($email) {
       $accMark.Text = [string][char]0x2714; $accMark.ForeColor = [Drawing.Color]::FromArgb(22, 163, 74)
       $accValue.Text = $email; $accValue.Font = Font 9.75 -Bold
     } else {
       $accMark.Text = '!'; $accMark.ForeColor = [Drawing.Color]::FromArgb(234, 88, 12)
-      $accValue.Text = T "Picked up by itself when you sign in to $service; nothing to type." "Tự lấy khi bạn đăng nhập $service, không cần gõ." # i18n-allow
+      $accValue.Text = T 'Picked up by itself when you sign in to {service}; nothing to type.' @{ service = $service }
       $accValue.Font = Font 9.75
     }
     # needs a second look: empty, only the Windows login name, or one word
@@ -697,9 +795,9 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     $list = @(Pages)
     $i = [array]::IndexOf($list, $W.page)
     $btnBack.Visible = $i -gt 0
-    if ($W.page -eq 'welcome') { $btnNext.Text = T 'Start' 'Bắt đầu' } # i18n-allow
-    elseif ($i -eq $list.Count - 1) { $btnNext.Text = T 'Install' 'Cài đặt' } # i18n-allow
-    else { $btnNext.Text = T 'Continue' 'Tiếp tục' } # i18n-allow
+    if ($W.page -eq 'welcome') { $btnNext.Text = T 'Start' }
+    elseif ($i -eq $list.Count - 1) { $btnNext.Text = T 'Install' }
+    else { $btnNext.Text = T 'Continue' }
     $ok = $true
     if ($W.page -eq 'lead' -and $W.lead -eq 'cursor') { $ok = $W.cursor }
     # Claude chosen: Continue waits until Claude is on this computer (installed above, or by hand from the download page)
@@ -717,14 +815,14 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   function Step-Label([string]$id) {
     $leadName = @{ claude = 'Claude Code'; codex = 'Codex'; cursor = 'Cursor' }[$W.lead]
     switch ($id) {
-      'copy' { return (T 'Copy AI Worker to this computer' 'Chép AI Worker vào máy') } # i18n-allow
-      'plugin' { return (T 'Add AI Worker to Claude Code' 'Cài AI Worker vào Claude Code') } # i18n-allow
-      'network' { return (T 'Check the connection to the server' 'Kiểm tra kết nối tới máy chủ') } # i18n-allow
-      'helpers' { return (T 'Helper assistants' 'Các trợ lý') } # i18n-allow
-      'lead' { return (T "AI Worker for $leadName" "AI Worker cho $leadName") } # i18n-allow
-      'board' { return (T 'Show the other AI tools on the team board' 'Đưa các công cụ AI khác lên bảng nhóm') } # i18n-allow
-      'devtools' { return (T 'Coding tools: Node.js, MCP Playwright, MCP Chrome DevTools' 'Công cụ lập trình: Node.js, MCP Playwright, MCP Chrome DevTools') } # i18n-allow
-      'viewer' { return (T 'Remote support (Windows asks for admin rights)' 'Hỗ trợ từ xa (Windows sẽ hỏi quyền quản trị)') } # i18n-allow
+      'copy' { return (T 'Copy AI Worker to this computer') }
+      'plugin' { return (T 'Add AI Worker to Claude Code') }
+      'network' { return (T 'Check the connection to the server') }
+      'helpers' { return (T 'Helper assistants') }
+      'lead' { return (T 'AI Worker for {lead}' @{ lead = $leadName }) }
+      'board' { return (T 'Show the other AI tools on the team board') }
+      'devtools' { return (T 'Coding tools: Node.js, MCP Playwright, MCP Chrome DevTools') }
+      'viewer' { return (T 'Remote support (Windows asks for admin rights)') }
     }
     return $id
   }
@@ -757,21 +855,21 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     $leadName = @{ claude = 'Claude Code'; codex = 'Codex'; cursor = 'Cursor' }[$W.lead]
     switch ($W.outcome) {
       'ok' {
-        $instTitle.Text = T 'AI Worker is installed' 'Đã cài xong AI Worker' # i18n-allow
-        if ($W.lead -eq 'claude') { $instIntro.Text = T 'Open Claude Code and type /me to see your sessions. If it is already open, type /reload-plugins first.' 'Mở Claude Code, gõ /me để xem các phiên của bạn. Nếu đang mở sẵn thì gõ /reload-plugins trước.' } # i18n-allow
-        else { $instIntro.Text = T "Open $leadName as usual." "Mở $leadName như bình thường." } # i18n-allow
+        $instTitle.Text = T 'AI Worker is installed'
+        if ($W.lead -eq 'claude') { $instIntro.Text = T 'Open Claude Code and type /me to see your sessions. If it is already open, type /reload-plugins first.' }
+        else { $instIntro.Text = T 'Open {lead} as usual.' @{ lead = $leadName } }
       }
       'manual' {
-        $instTitle.Text = T 'One more step in the Claude app' 'Còn một bước trong app Claude' # i18n-allow
-        $instIntro.Text = T 'Everything else is installed.' 'Mọi phần khác đã cài xong.' # i18n-allow
+        $instTitle.Text = T 'One more step in the Claude app'
+        $instIntro.Text = T 'Everything else is installed.'
       }
       'fail' {
-        $instTitle.Text = T 'The install did not finish' 'Cài chưa xong' # i18n-allow
+        $instTitle.Text = T 'The install did not finish'
         $instIntro.Text = ''
       }
       default {
-        $instTitle.Text = T 'Installing AI Worker' 'Đang cài AI Worker' # i18n-allow
-        $instIntro.Text = T 'This takes a few minutes. The window tells you here when something needs you.' 'Mất vài phút. Khi cần bạn làm gì, cửa sổ sẽ báo ngay ở đây.' # i18n-allow
+        $instTitle.Text = T 'Installing AI Worker'
+        $instIntro.Text = T 'This takes a few minutes. The window tells you here when something needs you.'
       }
     }
     $instIntro.Visible = [bool]$instIntro.Text
@@ -795,15 +893,15 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     $bCodexLater.Visible = $bCodexOpen.Visible
     switch ($W.codexState) {
       'waiting' {
-        $codexText.Text = T 'ChatGPT: sign in in the browser that just opened, with your team''s ChatGPT account. The installer waits for you; there is nothing to type here.' 'ChatGPT: đăng nhập trong trình duyệt vừa mở, bằng tài khoản ChatGPT của nhóm. Bộ cài đang chờ bạn, không cần gõ gì ở đây.' # i18n-allow
-        $bCodexOpen.Text = T 'Open the sign-in page again' 'Mở lại trang đăng nhập' # i18n-allow
+        $codexText.Text = T 'ChatGPT: sign in in the browser that just opened, with your team''s ChatGPT account. The installer waits for you; there is nothing to type here.'
+        $bCodexOpen.Text = T 'Open the sign-in page again'
       }
       'failed' {
-        $codexText.Text = T 'ChatGPT: the sign-in did not finish.' 'ChatGPT: đăng nhập chưa xong.' # i18n-allow
-        $bCodexOpen.Text = T 'Try again' 'Thử lại' # i18n-allow
+        $codexText.Text = T 'ChatGPT: the sign-in did not finish.'
+        $bCodexOpen.Text = T 'Try again'
       }
-      'ok' { $codexText.Text = T 'ChatGPT is signed in.' 'ChatGPT đã đăng nhập.' } # i18n-allow
-      'later' { $codexText.Text = T 'ChatGPT: to sign in later, open PowerShell and type  codex login' 'ChatGPT: muốn đăng nhập sau, mở PowerShell gõ  codex login' } # i18n-allow
+      'ok' { $codexText.Text = T 'ChatGPT is signed in.' }
+      'later' { $codexText.Text = T 'ChatGPT: to sign in later, open PowerShell and type  codex login' }
     }
     $codexBox.BackColor = if ($W.codexState -eq 'ok') { [Drawing.Color]::FromArgb(220, 252, 231) } else { $orange }
     $codexText.BackColor = $codexBox.BackColor
@@ -811,17 +909,17 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     $manualBox.Visible = $W.manual.Count -gt 0
     foreach ($b in $manualRows.Controls) {
       $btn = $b.Controls[1]
-      $btn.Text = if ($W.copied[[string]$btn.Tag]) { T 'Copied' 'Đã chép' } else { T 'Copy' 'Chép' } # i18n-allow
+      $btn.Text = if ($W.copied[[string]$btn.Tag]) { T 'Copied' } else { T 'Copy' }
     }
     $notesBox.Visible = $W.notes.Count -gt 0
     $chromeBox.Visible = $W.chrome -and $W.outcome -and $W.outcome -ne 'fail'
     $notesText.Text = (@($W.notes) | ForEach-Object { [string][char]0x2022 + ' ' + $_ }) -join "`r`n"
     $failBox.Visible = $W.outcome -eq 'fail'
-    $bCopyLog.Text = if ($W.logCopied) { T 'Log copied' 'Đã chép nhật ký' } else { T 'Copy the log' 'Chép nhật ký' } # i18n-allow
-    $bLog.Text = if ($logBox.Visible) { T 'Hide the log' 'Ẩn nhật ký' } else { T 'Show the log' 'Xem nhật ký' } # i18n-allow
+    $bCopyLog.Text = if ($W.logCopied) { T 'Log copied' } else { T 'Copy the log' }
+    $bLog.Text = if ($logBox.Visible) { T 'Hide the log' } else { T 'Show the log' }
     $btnBack.Visible = $false
-    if ($W.outcome) { $btnNext.Text = T 'Close' 'Đóng'; $btnNext.Enabled = $true } # i18n-allow
-    else { $btnNext.Text = T 'Installing…' 'Đang cài…'; $btnNext.Enabled = $false } # i18n-allow
+    if ($W.outcome) { $btnNext.Text = T 'Close'; $btnNext.Enabled = $true }
+    else { $btnNext.Text = T 'Installing…'; $btnNext.Enabled = $false }
     Fit-Scroll $pInstall
     # a box that asks something of the person scrolls into view when it appears, so it is never below the fold
     # khung cần người dùng làm gì thì tự cuộn tới khi nó hiện ra, để không bao giờ nằm khuất dưới đáy
@@ -956,65 +1054,40 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
       Finish-Run $(if ($code -eq 0) { 'ok' } else { 'fail' })
     }
   }
-  # One line of the install: an @@ line changes the page, any other goes to the log
-  # Một dòng của phần cài: dòng @@ đổi trang, các dòng khác vào nhật ký
+  # One line of the install: Read-StepLine keeps it (an @@ line changes the page, any other goes to the log); here the page follows
+  # Một dòng của phần cài: Read-StepLine giữ nó (dòng @@ đổi trang, các dòng khác vào nhật ký); ở đây trang vẽ theo
   function Take-Line([string]$line) {
     $line = ($line -replace "[`0\uFEFF]", '').TrimEnd("`r")
     if ($W.auto) { Write-Host $line }
-    if (-not $line.StartsWith('@@')) {
-      [void]$W.log.AppendLine($line)
-      if ($logBox.Visible) { $logBox.AppendText($line + "`r`n") }
-      if ($line.Trim()) { $W.status = $line.Trim(); $statusLine.Text = $W.status }
-      return
-    }
-    $parts = @($line.Substring(2) -split ' ', 2)
-    $key = $parts[0]
-    $value = if ($parts.Count -gt 1) { $parts[1].Trim() } else { '' }
-    switch ($key) {
-      'steps' {
-        $W.stepList.Clear()
-        foreach ($id in ($value -split '\s+' | Where-Object { $_ })) { [void]$W.stepList.Add(@{ id = $id; state = 'waiting'; mark = $null; text = $null }) }
-        Draw-Steps
+    $had = [bool]$W.outcome
+    switch (Read-StepLine $W $line) {
+      'log' {
+        if ($logBox.Visible) { $logBox.AppendText($line + "`r`n") }
+        if ($line.Trim()) { $W.status = $line.Trim(); $statusLine.Text = $W.status }
+        return
       }
-      'step' {
-        foreach ($st in $W.stepList) { if ($st.state -eq 'running') { $st.state = 'done' } }
-        $st = $W.stepList | Where-Object { $_.id -eq $value } | Select-Object -First 1
-        if (-not $st) {
-          # a step the list did not announce (board): it goes before the steps still waiting, so the order stays the real one
-          # bước danh sách chưa báo trước (board): đặt trước các bước còn chờ, để thứ tự đúng như khi chạy
-          $st = @{ id = $value; state = 'waiting'; mark = $null; text = $null }
-          $at = $W.stepList.Count
-          for ($j = 0; $j -lt $W.stepList.Count; $j++) { if ($W.stepList[$j].state -eq 'waiting') { $at = $j; break } }
-          $W.stepList.Insert($at, $st)
-          Draw-Steps
-        }
-        $st.state = 'running'
-      }
-      'manual' { if ($value) { [void]$W.manual.Add($value); Add-ManualRow $value } }
-      'note' { if ($value) { [void]$W.notes.Add($value) } }
-      'codex-login' { $W.codexCmd = $value; Start-CodexLogin }
-      'gemini-login' { $W.geminiCmd = $value; if ($W.auto) { Write-Host '[window] gemini sign-in offered' } }
-      'page' { $W.officePage = $value }
-      'chrome' { $W.chrome = $true }
-      'done' { Finish-Run $value }
-      default { [void]$W.log.AppendLine($line) }
+      'steps' { Draw-Steps }
+      'manual' { Add-ManualRow $W.manual[$W.manual.Count - 1] }
+      'codex-login' { Start-CodexLogin }
+      'done' { if (-not $had) { Show-Finished } }
     }
+    if ($W.auto -and $line.StartsWith('@@gemini-login ')) { Write-Host '[window] gemini sign-in offered' }
     Update-View
   }
-  # The install has ended: the step running is done (or failed), the steps that never ran leave the list
-  # Phần cài đã xong: bước đang chạy là xong (hoặc lỗi), các bước không chạy tới bị bỏ khỏi danh sách
+  # The install has ended, with no @@done line (the run stopped, or could not start)
+  # Phần cài đã xong mà không có dòng @@done (tiến trình dừng, hoặc không chạy được)
   function Finish-Run([string]$how) {
-    if ($how -ne 'ok' -and $how -ne 'manual') { $how = 'fail' }
     if ($W.outcome) { return }
-    $W.outcome = $how
-    foreach ($st in @($W.stepList)) {
-      if ($st.state -eq 'running') { $st.state = if ($how -eq 'fail') { 'failed' } else { 'done' } }
-      elseif ($st.state -eq 'waiting' -and $how -ne 'fail') { $W.stepList.Remove($st) }
-    }
-    Draw-Steps
-    if ($how -eq 'fail') { Show-Log $true }
-    if ($W.auto) { Write-Host "[window] done $how" }
+    Close-Steps $W $how
+    Show-Finished
     Update-View
+  }
+  # The steps as Close-Steps left them, the log open when it failed
+  # Các bước như Close-Steps để lại, nhật ký mở sẵn khi cài lỗi
+  function Show-Finished {
+    Draw-Steps
+    if ($W.outcome -eq 'fail') { Show-Log $true }
+    if ($W.auto) { Write-Host "[window] done $($W.outcome)" }
   }
   function Show-Log([bool]$on) {
     if ($on -and -not $logBox.Visible) { $logBox.Text = $W.log.ToString(); $logBox.SelectionStart = $logBox.TextLength; $logBox.ScrollToCaret() }
@@ -1209,7 +1282,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   # winget chạy nền, ẩn: cửa sổ không bị đơ, bộ đếm giờ đọc kết quả
   $bInstallClaude.add_Click({
     $wg = Find-Winget
-    if (-not $wg) { $W.wingetFail = T 'this computer has no winget' 'máy này không có winget'; Update-View; return } # i18n-allow
+    if (-not $wg) { $W.wingetFail = T 'this computer has no winget'; Update-View; return }
     $psi = New-Object Diagnostics.ProcessStartInfo
     $psi.FileName = $env:ComSpec
     # winget's output goes to a file: its "45 MB / 130 MB" lines give the download percent
@@ -1220,7 +1293,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
     $busyBar.Style = 'Marquee'
-    $busyLabel.Text = T 'Downloading and installing Claude…' 'Đang tải và cài Claude…' # i18n-allow
+    $busyLabel.Text = T 'Downloading and installing Claude…'
     try { $W.winget = [Diagnostics.Process]::Start($psi) } catch { $W.wingetFail = [string]$_.Exception.Message }
     Update-View
   })
@@ -1272,16 +1345,16 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     $p = Read-WingetPercent
     if ($p -lt 0) {
       $mb = [Math]::Floor((Read-WingetDownloaded) / 1MB)
-      if ($mb -gt 0) { $busyLabel.Text = (T 'Downloading Claude…' 'Đang tải Claude…') + " $mb MB" } # i18n-allow
+      if ($mb -gt 0) { $busyLabel.Text = (T 'Downloading Claude…') + " $mb MB" }
       return
     }
     if ($p -ge 0 -and $p -lt 100) {
       if ($busyBar.Style -ne 'Continuous') { $busyBar.Style = 'Continuous' }
       $busyBar.Value = $p
-      $busyLabel.Text = (T 'Downloading Claude…' 'Đang tải Claude…') + " $p%" # i18n-allow
+      $busyLabel.Text = (T 'Downloading Claude…') + " $p%"
     } elseif ($p -ge 100) {
       if ($busyBar.Style -ne 'Marquee') { $busyBar.Style = 'Marquee' }
-      $busyLabel.Text = T 'Installing Claude…' 'Đang cài Claude…' # i18n-allow
+      $busyLabel.Text = T 'Installing Claude…'
     }
   }
   # the bar moves every half second, apart from the 3-second check below
@@ -1305,7 +1378,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
         # bài kiểm đọc % cuối cùng cửa sổ hiểu được từ đầu ra winget
         if ($env:AI_WORKER_WINDOW_AUTO) { Write-Host "[window] winget exit $code, progress $(Read-WingetPercent)" }
         if ($W.wingetLog) { Remove-Item -LiteralPath $W.wingetLog -Force -ErrorAction SilentlyContinue; $W.wingetLog = '' }
-        if ($code -eq 0) { $script:HasApp = '1' } else { $W.wingetFail = T "winget stopped with code $code" "winget dừng với mã $code" } # i18n-allow
+        if ($code -eq 0) { $script:HasApp = '1' } else { $W.wingetFail = T 'winget stopped with code {code}' @{ code = $code } }
         Update-View
       }
       return
@@ -1332,7 +1405,13 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
     $auto.Interval = 400
     $auto.add_Tick({
       $a = $W.auto
-      if ($W.page -ne $W.lastPage) { Write-Host "[window] $($W.page)$(if ($W.page -eq 'lead') { " (codex found: $($W.codex)) (gemini found: $($W.agy))" })"; $W.lastPage = $W.page }
+      if ($W.page -ne $W.lastPage) {
+        Write-Host "[window] $($W.page)$(if ($W.page -eq 'lead') { " (codex found: $($W.codex)) (gemini found: $($W.agy))" })"
+        # the words on the main button, so a test sees which language the window speaks (setup-strings.vi.json)
+        # chữ trên nút chính, để bài kiểm thấy cửa sổ đang nói ngôn ngữ nào (setup-strings.vi.json)
+        Write-Host "[window] next button: $($btnNext.Text)"
+        $W.lastPage = $W.page
+      }
       # the install page: wait until the install and the ChatGPT sign-in are over, keep a picture of the page, then Close
       # trang cài: chờ phần cài và việc đăng nhập ChatGPT xong, giữ một ảnh của trang, rồi bấm Đóng
       if ($W.page -eq 'install') {
@@ -1378,7 +1457,7 @@ function Show-InstallWindow([bool]$NeedName, [bool]$Board, [scriptblock]$OnInsta
   # đóng khi đang cài: hỏi trước, rồi dừng nó cùng mọi thứ nó đã mở
   $form.add_FormClosing({
     if (-not $W.run -or $W.run.HasExited -or $W.auto) { return }
-    $answer = [Windows.Forms.MessageBox]::Show((T 'AI Worker is still installing. Stop the install and close?' 'AI Worker đang cài. Dừng việc cài và đóng?'), 'AI Worker', 'YesNo', 'Warning') # i18n-allow
+    $answer = [Windows.Forms.MessageBox]::Show((T 'AI Worker is still installing. Stop the install and close?'), 'AI Worker', 'YesNo', 'Warning')
     if ($answer -ne 'Yes') { $_.Cancel = $true; return }
     Stop-Tree $W.run
     Finish-Run 'fail'

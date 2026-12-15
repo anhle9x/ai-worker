@@ -31,6 +31,9 @@ type service struct {
 	// lý do và lúc dịch vụ tự tắt đường hầm; bị xoá ở lần bật hay tắt kế tiếp
 	stopped   string
 	stoppedAt int64
+	// the open window of AI Worker Viewer on a staff computer (viewopen.go), nil elsewhere
+	// cửa mở của AI Worker Viewer trên máy nhân viên (viewopen.go), nil ở nơi khác
+	open *viewerOpen
 }
 
 // A tunnel that has had no handshake with the server for this long is turned off by the service: all traffic to the server's address
@@ -109,6 +112,10 @@ func serveUntil(confPath string, stop <-chan struct{}) error {
 	// on a staff computer, AI Worker Viewer updates (viewerupdate.go); nothing in a build without their key
 	// trên máy nhân viên, cập nhật AI Worker Viewer (viewerupdate.go); không có gì ở bản dựng không mang khoá của chúng
 	go runViewerUpdates(confPath, stop)
+	// and its open window: admins in without a click for a while (viewopen.go)
+	// và cửa mở của nó: quản trị vào không cần bấm trong một thời gian (viewopen.go)
+	s.open = newViewerOpen(confPath)
+	go runViewerOpen(s.open, stop)
 
 	go func() {
 		<-stop
@@ -154,6 +161,16 @@ func (s *service) handle(c net.Conn) {
 		return
 	}
 	var st status
+	if arg, ok := strings.CutPrefix(cmd, "viewer-open "); ok {
+		if s.open == nil {
+			st.Error = "Not available on this computer."
+		} else if n, err := parseOpenArg(arg, time.Now()); err != nil {
+			st.Error = err.Error()
+		} else if err := s.open.Open(n, peerUID(c)); err != nil {
+			st.Error = err.Error()
+		}
+		cmd = "status"
+	}
 	switch cmd {
 	case "on":
 		s.setState("on")
@@ -216,12 +233,14 @@ func (s *service) handle(c net.Conn) {
 // cài nhân viên cũng ghi nó, và khi đó socket mở cho mọi người (os_unix.go).
 const usersMayFile = "users-may-switch"
 
-// staffMay is what a person signed in to a staff computer may ask: turn Tunnel on and read its state, never turn it off. Tunnel is how
+// staffMay is what a person signed in to a staff computer may ask: turn Tunnel on and read its state, never turn it off, and open or
+// close the Viewer's open window (viewopen.go). Tunnel is how
 // an admin reaches a staff computer away from the office (the board, the Viewer); an admin takes one out on the Admin page.
-// staffMay là những gì người đăng nhập máy nhân viên được hỏi: bật Tunnel và xem trạng thái, không bao giờ tắt. Tunnel là đường quản trị
+// staffMay là những gì người đăng nhập máy nhân viên được hỏi: bật Tunnel và xem trạng thái, không bao giờ tắt, và mở hay đóng cửa mở
+// của Viewer (viewopen.go). Tunnel là đường quản trị
 // tới máy nhân viên ở ngoài văn phòng (bảng, Viewer); quản trị gỡ một máy ở trang Quản trị.
 func staffMay(cmd string) bool {
-	return cmd == "on" || cmd == "status"
+	return cmd == "on" || cmd == "status" || strings.HasPrefix(cmd, "viewer-open ")
 }
 
 func usersMaySwitch(confPath string) bool {
@@ -325,6 +344,9 @@ func (s *service) status() status {
 	}
 	st.Configured = configured(s.confPath)
 	st.Version = version
+	if s.open != nil {
+		st.ViewerOpen = s.open.State()
+	}
 	return st
 }
 

@@ -70,6 +70,8 @@ Plugin tự thêm các công cụ của nó (các trợ lý phụ, và bảng nh
 
 Trang chỉ hiện các phiên trên **máy của bạn**:
 
+Trên Linux trang (mở bằng `/me` hay mục **Mở bảng** của biểu tượng khay) mở ở một địa chỉ dạng `http://127.0.0.1:43123/…/index.html` chứ không mở thẳng file: Firefox có sẵn của Ubuntu không mở được file trong thư mục ẩn. Một chương trình nhỏ của plugin đưa trang cho trình duyệt, chỉ trong máy này, và tự tắt 30 phút sau khi bạn đóng trang; gõ `/me` là nó chạy lại.
+
 - **Sơ đồ:** mỗi phiên đang mở, nối với Claude và các trợ lý phụ. Phiên màu xanh lá là đang làm, màu vàng là đang chờ bạn trả lời.
 - **Bấm vào một phiên** để xem kế hoạch, mức đầy của ngữ cảnh và chi phí.
 - **Khi cuộc trò chuyện dài,** có dòng nhắc ở mức 60% và 80% ngữ cảnh. Quá 80% thì Claude cũng được báo: nó làm xong việc bạn nhờ, rồi ghi bàn giao và đề nghị một dòng mở phiên mới. Nếu sau đó Claude tự tóm tắt phần cũ để lấy chỗ, plugin dặn bản tóm tắt giữ lại lời dặn của bạn, các quyết định, việc đã hỏng và việc còn bỏ ngỏ, rồi có dòng báo cho bạn biết: cứ làm tiếp trong cùng cuộc trò chuyện, không cần mở phiên mới.

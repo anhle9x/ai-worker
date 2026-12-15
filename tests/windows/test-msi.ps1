@@ -98,6 +98,31 @@ Check 'msiexec exits 0' { (Install $company) -eq 0 }
 Check 'the package and its scripts are in LocalAppData\Programs' { (Test-Path "$programDir\AI-Worker.zip") -and (Test-Path "$programDir\setup.cmd") -and (Test-Path "$programDir\uninstall.cmd") }
 Check 'the company settings wait in the registry, filled' { $v = (Get-ItemProperty $regKey).Company.Trim(); $v -and -not $v.StartsWith('AIWORKER-COMPANY-') }
 Check 'the Start menu entry is there' { Test-Path $shortcut }
+Check 'the package carries the words of the setup window' {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $z = [IO.Compression.ZipFile]::OpenRead("$programDir\AI-Worker.zip")
+  try { [bool]($z.Entries | Where-Object { $_.FullName -eq 'AI-Worker/setup/setup-strings.vi.json' -and $_.Length -gt 1000 }) } finally { $z.Dispose() }
+}
+# the setup window shell pinned in packaging/setup-shell-lock.json, byte for byte (it is not signed here), with its pages
+# vỏ cửa sổ cài ghim trong packaging/setup-shell-lock.json, đúng từng byte (ở đây không ký lại), cùng các trang của nó
+$shellPin = (Get-Content -Raw (Join-Path $repo 'packaging\setup-shell-lock.json') | ConvertFrom-Json).files.'windows-x64'.sha256
+if ($shellPin) {
+  Check 'the package carries the pinned setup window and its pages' {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $z = [IO.Compression.ZipFile]::OpenRead("$programDir\AI-Worker.zip")
+    try {
+      $names = @($z.Entries | ForEach-Object { $_.FullName })
+      $pages = @('index.html', 'style.css', 'logic.js', 'app.js', 'setup-strings.vi.json') | Where-Object { $names -notcontains "AI-Worker/setup/ui/$_" }
+      $exe = $z.Entries | Where-Object { $_.FullName -eq 'AI-Worker/setup/ai-worker-setup.exe' }
+      $sha = ''
+      if ($exe) {
+        $st = $exe.Open()
+        try { $sha = -join ([Security.Cryptography.SHA256]::Create().ComputeHash($st) | ForEach-Object { $_.ToString('x2') }) } finally { $st.Dispose() }
+      }
+      (-not $pages) -and $sha -eq $shellPin -and ($names -contains 'AI-Worker/setup/install-steps.ps1') -and ($names -contains 'AI-Worker/setup/find-tools.ps1')
+    } finally { $z.Dispose() }
+  }
+}
 # the finish screen and the Start menu open AIWorkerSetup.exe, a window program (PE subsystem 2): no console window of its own
 # màn hình cuối và menu Start mở AIWorkerSetup.exe, một chương trình cửa sổ (subsystem PE là 2): không có cửa sổ dòng lệnh riêng
 $launcher = Join-Path $programDir 'AIWorkerSetup.exe'
