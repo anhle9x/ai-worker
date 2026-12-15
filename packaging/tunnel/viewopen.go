@@ -70,6 +70,9 @@ type openState struct {
 	// lý do cửa gần nhất tự đóng: expired, admin, board, gone
 	Closed   string `json:"closed,omitempty"`
 	ClosedAt int64  `json:"closedAt,omitempty"`
+	// the length the person picked for the open window ("3600", "today"...), so the tray ticks it
+	// thời lượng người dùng đã chọn cho cửa đang mở ("3600", "today"...), để khay tích vào đó
+	Choice string `json:"choice,omitempty"`
 }
 
 // boardAnswer is the board's side of /app/staff/viewer/open (server/board/viewopen.py)
@@ -108,6 +111,12 @@ type viewerOpen struct {
 	// the window's time is up but its file stays, with the same password, for the session already in: removed when that session ends
 	// cửa đã hết giờ nhưng file vẫn còn, cùng mật khẩu, cho phiên đã vào: xoá khi phiên đó kết thúc
 	lingering bool
+	// the length picked for the open window, as the tray sent it
+	// thời lượng đã chọn cho cửa đang mở, như khay gửi
+	choice string
+	// a Viewer update is being installed: its installer may take the window's file away, which then is put back (Hold, Restore)
+	// đang cài bản cập nhật Viewer: bộ cài có thể xoá file cửa, file được đặt lại sau đó (Hold, Restore)
+	holding bool
 }
 
 func newViewerOpen(confPath string) *viewerOpen {
@@ -196,6 +205,58 @@ func parseOpenArg(arg string, now time.Time) (int64, error) {
 	return n, nil
 }
 
+// OpenAs is Open for a length the tray picked: the same length picked again while the window is open changes nothing, so a second
+// click gives no new password and no new message to the admins.
+// OpenAs là Open cho một thời lượng khay chọn: chọn lại đúng thời lượng đó khi cửa đang mở thì không đổi gì, nên bấm lần hai không sinh
+// mật khẩu mới và không báo thêm cho quản trị.
+func (o *viewerOpen) OpenAs(choice string, seconds int64, reader int) error {
+	o.mu.Lock()
+	same := seconds > 0 && o.password != "" && o.choice == choice
+	o.mu.Unlock()
+	if same {
+		return nil
+	}
+	if err := o.Open(seconds, reader); err != nil {
+		return err
+	}
+	if seconds > 0 {
+		o.mu.Lock()
+		o.choice = choice
+		o.mu.Unlock()
+	}
+	return nil
+}
+
+// Hold keeps the window open while a Viewer update is installed, whose installer may remove the window's file; Restore writes the
+// file again and lets tick check it as before. Both do nothing on a computer without a window.
+// Hold giữ cửa mở trong lúc cài bản cập nhật Viewer, mà bộ cài có thể xoá file cửa; Restore ghi lại file và để tick kiểm như trước. Cả
+// hai không làm gì trên máy không có cửa.
+func (o *viewerOpen) Hold() {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	o.holding = true
+	o.mu.Unlock()
+}
+
+func (o *viewerOpen) Restore() {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	o.holding = false
+	var err error
+	if o.password != "" {
+		err = o.write(o.path, openFileText(o.until, o.password), o.reader)
+	}
+	o.mu.Unlock()
+	if err != nil {
+		log.Println("Viewer: writing the window again after the update:", err)
+		o.Close("gone", true)
+	}
+}
+
 // Open lets admins in without a click for up to seconds, as long as the board allows; reader is the user id of the person asking
 // (macOS and Linux), whose Viewer reads the file.
 // Open cho quản trị vào không cần bấm tối đa seconds, trong mức bảng cho phép; reader là mã người dùng của người xin (macOS và Linux),
@@ -260,7 +321,7 @@ func (o *viewerOpen) Close(why string, tell bool) {
 		}
 		o.lingering = false
 	}
-	o.until, o.password = time.Time{}, ""
+	o.until, o.password, o.choice = time.Time{}, "", ""
 	if wasOpen && why != "off" {
 		o.closed, o.closedAt = why, o.now().Unix()
 	}
@@ -280,7 +341,7 @@ func (o *viewerOpen) State() *openState {
 	defer o.mu.Unlock()
 	st := &openState{Max: o.max, Session: o.session, Closed: o.closed, ClosedAt: o.closedAt}
 	if o.password != "" {
-		st.Until = o.until.Unix()
+		st.Until, st.Choice = o.until.Unix(), o.choice
 	} else if now := o.now(); now.Sub(o.lastAsk) >= openLimitFresh {
 		// the next round (within 10 seconds) asks the board; the menu open now shows the limit known so far
 		// vòng tới (trong 10 giây) hỏi bảng; menu đang mở hiện mức đã biết tới giờ
@@ -296,7 +357,7 @@ func (o *viewerOpen) State() *openState {
 func (o *viewerOpen) tick() {
 	now := o.now()
 	o.mu.Lock()
-	open, until, password, reader := o.password != "", o.until, o.password, o.reader
+	open, until, password, reader, holding := o.password != "", o.until, o.password, o.reader, o.holding
 	due := now.Sub(o.lastAsk) >= openLimitEvery
 	if open {
 		due = now.Sub(o.lastAsk) >= openBoardEvery
@@ -343,7 +404,7 @@ func (o *viewerOpen) tick() {
 		o.Close("expired", true)
 		return
 	}
-	if b, err := os.ReadFile(o.path); err != nil || string(b) != openFileText(until, password) {
+	if b, err := os.ReadFile(o.path); !holding && (err != nil || string(b) != openFileText(until, password)) {
 		o.Close("gone", true)
 		return
 	}

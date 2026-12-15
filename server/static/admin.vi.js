@@ -369,6 +369,8 @@ window.I18n.add({
   'Tick all unused installers': 'Tích tất cả bộ cài chưa dùng',
   'Tick the installer for {name}': 'Tích bộ cài cho {name}',
   'Cancel the installer for {name}? It can no longer join Tunnel.': 'Huỷ bộ cài cho {name}? Bộ cài đó không vào được Tunnel nữa.',
+  'Installer for {name} ({address}, made by {by}): connected at {time}, no usage sent yet.': 'Bộ cài cho {name} ({address}, {by} tạo): đã nối lúc {time}, chưa gửi số liệu.',
+  'A computer is connected through the installer for {name}. Cancel it? That computer is cut off from Tunnel at once.': 'Có máy đang nối qua bộ cài cho {name}. Huỷ bộ cài này? Máy đó bị cắt khỏi Tunnel ngay.',
   'Installer for {name} cancelled': 'Đã huỷ bộ cài cho {name}',
   'Downloaded the Mac installer with Tunnel': 'Đã tải bộ cài Mac kèm Tunnel',
   'Downloaded the Ubuntu installer with Tunnel': 'Đã tải bộ cài Ubuntu kèm Tunnel',

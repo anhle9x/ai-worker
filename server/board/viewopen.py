@@ -74,8 +74,33 @@ def _sweep(now: float) -> None:
     Cửa hết giờ bị quên, kèm một dòng nhật ký; máy cũng báo, nhưng có thể đang tắt. Đang giữ WINDOWS.lock."""
     for ip in [ip for ip, w in WINDOWS.open.items() if w["until"] <= now]:
         WINDOWS.open.pop(ip)
+        _mark_closed(ip, now)
         AUDIT_LOG.write(action="viewer-open-expired", address=ip, tv=place_name(ip))
         WINDOWS.tell("expired", place_name(ip))
+
+
+def _closed_by_admin(ip: str, now: float) -> bool:
+    """An admin closed this address's window, or its time ran out by the board's clock, within the longest window; kept on disk so a
+    restart of the board does not undo it.
+    Một quản trị đã đóng cửa của địa chỉ này, hay cửa hết giờ theo đồng hồ của bảng, trong khoảng cửa dài nhất; lưu trên đĩa để bảng
+    khởi động lại không xoá được."""
+    at = (LIMIT.read().get("closed") or {}).get(ip)
+    return isinstance(at, (int, float)) and now * 1000 - at < MAX_SECONDS * 1000
+
+
+def _mark_closed(ip: str, now: float) -> None:
+    def edit(d):
+        closed = {k: v for k, v in (d.get("closed") or {}).items() if isinstance(v, (int, float)) and now * 1000 - v < MAX_SECONDS * 1000}
+        closed[ip] = int(now * 1000)
+        d["closed"] = closed
+    LIMIT.mutate(edit)
+
+
+def _forget_closed(ip: str) -> None:
+    """The person opened a new window: an admin's earlier close no longer holds.
+    Người đó mở cửa mới: lần quản trị đóng trước đó không còn giá trị."""
+    if ip in (LIMIT.read().get("closed") or {}):
+        LIMIT.mutate(lambda d: (d.get("closed") or {}).pop(ip, None))
 
 
 def set_limit(body: dict, user: str, now: float) -> dict:
@@ -108,8 +133,13 @@ def staff_state(ip: str, now: float) -> dict:
     with WINDOWS.lock:
         _sweep(now)
         w = WINDOWS.open.get(ip)
+        limit = limit_seconds()
+        if not w and limit > 0 and not _closed_by_admin(ip, now):
+            # the board may have restarted and forgotten the window: the computer, if its window is open, gives it again (known false)
+            # bảng có thể vừa khởi động lại và quên cửa: máy, nếu cửa của nó đang mở, đưa lại (known false)
+            return {"open": True, "seconds": limit, "max": limit, "known": False}
         left = int(w["until"] - now) if w else 0
-        return {"open": bool(w), "seconds": left, "max": limit_seconds(), "known": bool(w)}
+        return {"open": bool(w), "seconds": left, "max": limit, "known": bool(w)}
 
 
 def staff_post(ip: str, body, now: float) -> dict:
@@ -137,6 +167,12 @@ def staff_post(ip: str, body, now: float) -> dict:
             granted = min(seconds, limit)
             old = WINDOWS.open.get(ip)
             again = body.get("again") is True
+            if again and not old and _closed_by_admin(ip, now):
+                # an admin closed this window before the board restarted: it is not opened again
+                # một quản trị đã đóng cửa này trước khi bảng khởi động lại: không mở lại
+                return {"open": False, "seconds": 0, "max": limit, "known": False}
+            if not again:
+                _forget_closed(ip)
             if again and old and old["password"] == password:
                 return {"open": True, "seconds": int(old["until"] - now), "max": limit, "known": True}
             opened = old["openedAt"] if again and old else now
@@ -189,6 +225,7 @@ def admin_close(address: str, user: str, now: float) -> dict:
     with WINDOWS.lock:
         if not WINDOWS.open.pop(str(address), None):
             raise ValueError(tx("This computer does not let admins in without asking now."))
+        _mark_closed(str(address), now)
         WINDOWS.tell("closed", place_name(address), by=user)
     return {"action": "viewer-open-close", "address": str(address), "tv": place_name(address)}
 

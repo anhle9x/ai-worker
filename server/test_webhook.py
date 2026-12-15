@@ -2379,11 +2379,20 @@ class RemoteAccess(unittest.TestCase):
         self.assertEqual([e["what"] for e in viewopen.take_told(time.time())], ["session-unknown"])
         self.assertEqual(self.raw("POST", "/admin/viewer-open-close", "tok-adm", {"address": ip})[0], 200)
         self.assertFalse(json.loads(staff("GET")[1])["open"])
-        # after the board restarts the computer gives the password again: kept, not told
-        # sau khi bảng khởi động lại máy đưa lại mật khẩu: giữ lại, không báo
-        viewopen.take_told(time.time())
+        # a window an admin closed stays closed across a restart of the board: the computer is not asked for it, nor let give it again
+        # cửa quản trị đã đóng vẫn đóng qua lần bảng khởi động lại: không xin máy đưa lại, cũng không cho máy đưa lại
+        viewopen.WINDOWS.__init__()
+        self.assertFalse(json.loads(staff("GET")[1])["open"])
+        self.assertFalse(json.loads(staff("POST", {"seconds": 1800, "password": pw, "again": True})[1])["open"])
+        self.assertEqual(views.admin_data(time.time(), "", "")["viewerOpen"]["windows"], {})
+        # the person opens a new window; the board restarts and forgets it: the computer is asked again, gives it back, and nobody is told
+        # người đó mở cửa mới; bảng khởi động lại và quên: máy được hỏi lại, đưa lại, và không ai được báo
+        self.assertEqual(staff("POST", {"seconds": 3600, "password": pw})[0], 200)
+        viewopen.WINDOWS.__init__()
+        self.assertEqual({k: v for k, v in json.loads(staff("GET")[1]).items() if k in ("open", "known")}, {"open": True, "known": False})
         self.assertEqual(staff("POST", {"seconds": 1800, "password": pw, "again": True})[0], 200)
         self.assertEqual(viewopen.take_told(time.time()), [])
+        self.assertTrue(json.loads(staff("GET")[1])["known"])
         # its time runs out on the board's own clock too
         # cửa cũng hết giờ theo đồng hồ của chính bảng
         self.assertEqual(viewopen.staff_state(ip, time.time() + 1801)["open"], False)

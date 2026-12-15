@@ -1174,7 +1174,11 @@ def run_gui():
                 if not choices:
                     lengths.append(item(tx("Turned off by the admins")))
                 for label, arg, allowed in choices:
-                    choice = item(label, lambda a=arg: ask_door(a))
+                    # the length picked is ticked, so nobody picks it again thinking it is off (Tunnel 0.6.2 and later say which)
+                    # thời lượng đã chọn được tích, để không ai chọn lại vì tưởng chưa bật (Tunnel 0.6.2 trở lên báo đó là mục nào)
+                    choice = Gtk.CheckMenuItem(label=label)
+                    choice.set_active(bool(until) and door.get("choice") == arg)
+                    choice.connect("activate", lambda _w, a=arg: ask_door(a))
                     choice.set_sensitive(allowed)
                     lengths.append(choice)
                 if choices:

@@ -1,4 +1,7 @@
 [
+ {"date": "2026-12-15", "mac": "1.21", "windows": "2.10", "linux": "2.19", "notes": [
+  {"en": "Let admins in without asking ticks the length you picked, so it is clear the door is open; picking the same length again changes nothing.", "vi": "Cho quản trị vào không cần hỏi tích vào thời lượng bạn đã chọn, để thấy rõ cửa đang mở; chọn lại đúng thời lượng đó không đổi gì."}
+ ]},
  {"date": "2026-12-15", "mac": "1.20", "windows": "2.8", "linux": "2.18", "notes": [
   {"en": "Right after installing, Open board opens My sessions in the browser, not in the text editor.", "vi": "Ngay sau khi cài, Mở bảng mở trang Phiên của tôi trong trình duyệt, không mở bằng trình soạn văn bản."}
  ]},

@@ -47,7 +47,7 @@ input:focus-visible,select:focus-visible,.qt-button:focus-visible{outline:2px so
 .qt-table.small{font-size:11.5px}.qt-table.small td:last-child{color:var(--m);max-width:420px}
 .qt-bad-row td:nth-child(3),.qt-bad{color:var(--red)}
 .qt-keep{white-space:nowrap}
-.qt-action{white-space:nowrap;text-align:right}.qt-action .qt-button{margin-left:6px}
+.qt-action{text-align:right}.qt-action .qt-button{margin:3px 0 3px 6px;white-space:nowrap}
 .qt-group{padding:8px 0;border-bottom:1px solid rgba(94,214,232,.07)}
 .qt-group b{display:block;color:#e8fbff}
 .qt-person{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 0}

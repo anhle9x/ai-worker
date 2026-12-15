@@ -210,6 +210,9 @@ type viewerUpdater struct {
 	version       func() string
 	sessionActive func() bool
 	install       func(path string) error
+	// the open window (viewopen.go), kept open across the install; nil when there is none
+	// cửa mở (viewopen.go), giữ mở qua lần cài; nil khi không có
+	door *viewerOpen
 }
 
 // readBoard reads the board's address the installer wrote next to the settings, in a file only an admin may write.
@@ -354,7 +357,12 @@ func (u *viewerUpdater) check() viewerState {
 	}
 	defer os.Remove(path)
 	log.Printf("Installing AI Worker Viewer %s (update %d)", m.Version, m.Serial)
-	if err := u.install(path); err != nil {
+	// the Viewer's installer replaces its folder, the window's file with it: the window is held and its file written again after
+	// bộ cài Viewer thay thư mục của nó, cả file cửa: cửa được giữ và file được ghi lại sau đó
+	u.door.Hold()
+	err = u.install(path)
+	u.door.Restore()
+	if err != nil {
 		_ = os.WriteFile(failedFile, []byte(strconv.FormatInt(m.Serial, 10)+"\n"), 0o600)
 		log.Println("The Viewer update failed:", err)
 		st.Result, st.Detail, st.Version = "failed", err.Error(), m.Version
@@ -435,7 +443,7 @@ func jitter(max time.Duration) time.Duration {
 // round is caught, so the tunnel never goes down with it.
 // runViewerUpdates hỏi bảng 10 tới 40 phút sau khi dịch vụ chạy, rồi mỗi 5 tới 7 giờ, tới khi stop bị đóng. Lỗi nặng trong một vòng bị
 // chặn lại, để đường hầm không bao giờ sập theo.
-func runViewerUpdates(confPath string, stop <-chan struct{}) {
+func runViewerUpdates(confPath string, door *viewerOpen, stop <-chan struct{}) {
 	u, err := newViewerUpdater(confPath)
 	if err != nil {
 		log.Println("Viewer updates are off:", err)
@@ -443,6 +451,7 @@ func runViewerUpdates(confPath string, stop <-chan struct{}) {
 	if u == nil {
 		return
 	}
+	u.door = door
 	wait := 10*time.Minute + jitter(30*time.Minute)
 	for {
 		select {

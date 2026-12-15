@@ -1349,6 +1349,9 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate, WKNavigatio
         choice.target = self
         choice.representedObject = arg
         choice.isEnabled = max < 0 || seconds <= max || arg == "today"
+        // the length picked is ticked, so nobody picks it again thinking it is off (Tunnel 0.6.2 and later say which)
+        // thời lượng đã chọn được tích, để không ai chọn lại vì tưởng chưa bật (Tunnel 0.6.2 trở lên báo đó là mục nào)
+        choice.state = until > 0 && door["choice"] as? String == arg ? .on : .off
       }
       let off = sub.addItem(withTitle: tx("Off"), action: #selector(pickDoor(_:)), keyEquivalent: "")
       off.target = self

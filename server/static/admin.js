@@ -561,7 +561,10 @@
       const who = x.name || x.account || '—'
       const act = o('td', 'qt-action')
       const own = placeOf(x.device)
-      const openUntil = own && doors.windows[own.address]
+      // the door may be open on a place of the same person no computer has sent through yet (installed again, usage not sent since)
+      // cửa có thể mở ở một chỗ của cùng người mà chưa máy nào gửi qua (vừa cài lại, chưa gửi số liệu từ đó)
+      const door = own && doors.windows[own.address] ? own : places.find(d => !d.device && d.name === who && doors.windows[d.address])
+      const openUntil = door && doors.windows[door.address]
       // the computer sent the ID of its AI Worker Viewer: a plain link that opens the Viewer on this computer at it. While the person
       // lets admins in without asking, the password is asked from the board at the click (logged, told on Telegram) and put in the link
       // máy đã gửi mã AI Worker Viewer của nó: một đường link thường mở Viewer trên máy này tới máy đó. Khi người đó cho quản trị vào
@@ -573,14 +576,14 @@
         if (openUntil) {
           control.addEventListener('click', e => {
             e.preventDefault()
-            post('/admin/viewer-open-control', { address: own.address }, d => { location.href = control.href + '?password=' + encodeURIComponent(d.password) })
+            post('/admin/viewer-open-control', { address: door.address }, d => { location.href = control.href + '?password=' + encodeURIComponent(d.password) })
           })
         }
         act.append(control)
       }
       if (openUntil) {
         act.append(button(tx('Close door'), () => {
-          if (confirm(tx('Stop letting admins in without asking on {name}? A session let in that way ends within a minute.', { name: who }))) post('/admin/viewer-open-close', { address: own.address }, () => toast(tx('Closed for {name}', { name: who })))
+          if (confirm(tx('Stop letting admins in without asking on {name}? A session let in that way ends within a minute.', { name: who }))) post('/admin/viewer-open-close', { address: door.address }, () => toast(tx('Closed for {name}', { name: who })))
         }))
       }
       // its place in Tunnel can be turned off alone: the computer keeps sending from the office
@@ -626,8 +629,12 @@
     // bộ cài kèm Tunnel chưa máy nào gửi qua: chưa phải máy, nên chỉ là một dòng dưới bảng, với đường huỷ nó
     // with two or more, a box on each line and one button cancel the ticked ones together
     // từ hai bộ cài trở lên, mỗi dòng có ô tích và một nút huỷ các bộ cài đã tích cùng lúc
+    // a place whose computer already connected through Tunnel but sent no usage yet is in use: it says so, and is never ticked with
+    // the unused ones, since cancelling it cuts that computer off
+    // chỗ mà máy đã nối qua Tunnel nhưng chưa gửi số liệu là đang dùng: ghi rõ như vậy, và không bao giờ được tích cùng các chỗ chưa dùng,
+    // vì huỷ nó là cắt máy đó khỏi Tunnel
     const ticks = []
-    const many = waiting.length > 1
+    const many = waiting.filter(d => !d.lastHandshake).length > 1
     const cancelTicked = button('', async () => {
       const chosen = ticks.filter(t => t.box.checked).map(t => t.place)
       if (!chosen.length || !confirm(tx('Cancel {n} installers? They can no longer join Tunnel.', { n: chosen.length }))) return
@@ -669,8 +676,11 @@
     }
     for (const d of waiting) {
       const line = o('div', 'qt-row')
-      const text = o('span', 'qt-muted', tx('Installer for {name} ({address}, made by {by}) not used yet.', { name: d.name, address: d.address, by: d.by || '—' }))
-      if (many) {
+      const joined = !!d.lastHandshake
+      const text = o('span', 'qt-muted', joined
+        ? tx('Installer for {name} ({address}, made by {by}): connected at {time}, no usage sent yet.', { name: d.name, address: d.address, by: d.by || '—', time: dateTime(d.lastHandshake) })
+        : tx('Installer for {name} ({address}, made by {by}) not used yet.', { name: d.name, address: d.address, by: d.by || '—' }))
+      if (many && !joined) {
         const box = o('input')
         box.type = 'checkbox'
         box.setAttribute('aria-label', tx('Tick the installer for {name}', { name: d.name }))
@@ -683,7 +693,8 @@
         line.append(text)
       }
       line.append(button(tx('Cancel installer'), () => {
-        if (confirm(tx('Cancel the installer for {name}? It can no longer join Tunnel.', { name: d.name }))) post('/admin/tunnel-revoke', { id: d.id }, () => toast(tx('Installer for {name} cancelled', { name: d.name })))
+        if (confirm(joined ? tx('A computer is connected through the installer for {name}. Cancel it? That computer is cut off from Tunnel at once.', { name: d.name })
+          : tx('Cancel the installer for {name}? It can no longer join Tunnel.', { name: d.name }))) post('/admin/tunnel-revoke', { id: d.id }, () => toast(tx('Installer for {name} cancelled', { name: d.name })))
       }))
       p.append(line)
     }

@@ -344,3 +344,57 @@ func TestStatusAsksForAStaleLimit(t *testing.T) {
 		t.Fatalf("max = %d five minutes later without the tray, want 3600", got)
 	}
 }
+
+func TestTheSameLengthPickedAgainChangesNothing(t *testing.T) {
+	now, session := time.Unix(1_000_000, 0), false
+	b := &openBoard{max: 3600}
+	o := newTestOpen(t, b, &now, &session)
+	if err := o.OpenAs("3600", 3600, 501); err != nil {
+		t.Fatal(err)
+	}
+	_, pw := readOpen(t, o)
+	if err := o.OpenAs("3600", 3600, 501); err != nil {
+		t.Fatal(err)
+	}
+	if _, again := readOpen(t, o); again != pw || len(b.posts) != 1 {
+		t.Fatalf("a second click changed the password or told the board again: %d posts", len(b.posts))
+	}
+	if st := o.State(); st.Choice != "3600" {
+		t.Fatalf("choice %q", st.Choice)
+	}
+	if err := o.OpenAs("today", 3000, 501); err != nil {
+		t.Fatal(err)
+	}
+	if st := o.State(); st.Choice != "today" || len(b.posts) != 2 {
+		t.Fatalf("another length was not taken: %+v, %d posts", st, len(b.posts))
+	}
+	o.Close("off", true)
+	if st := o.State(); st.Choice != "" {
+		t.Fatalf("choice %q after off", st.Choice)
+	}
+}
+
+func TestAViewerUpdateKeepsTheWindow(t *testing.T) {
+	now, session := time.Unix(1_000_000, 0), false
+	b := &openBoard{max: 3600}
+	o := newTestOpen(t, b, &now, &session)
+	if err := o.OpenAs("3600", 3600, 501); err != nil {
+		t.Fatal(err)
+	}
+	until, pw := readOpen(t, o)
+	o.Hold()
+	// the Viewer's installer replaces its folder
+	// bộ cài Viewer thay thư mục của nó
+	_ = os.Remove(o.path)
+	now = now.Add(10 * time.Second)
+	o.tick()
+	o.Restore()
+	now = now.Add(10 * time.Second)
+	o.tick()
+	if u, p := readOpen(t, o); u != until || p != pw || o.State().Until == 0 {
+		t.Fatal("the window closed across a Viewer update")
+	}
+	var nilDoor *viewerOpen
+	nilDoor.Hold()
+	nilDoor.Restore()
+}

@@ -71,7 +71,7 @@ namespace AIWorker
     {
         // this app's own version: kept equal to "windows" in ../app-versions.json (a test checks it), raised when the app changes
         // số bản của app này: giữ bằng "windows" trong ../app-versions.json (có bài kiểm), nâng khi app đổi
-        public const string AppVersion = "2.9";
+        public const string AppVersion = "2.10";
         public static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
         public readonly string ConfigDir;
         public readonly string Server;
@@ -1420,7 +1420,9 @@ namespace AIWorker
                 var midnight = new DateTimeOffset(DateTime.Today.AddDays(1)).ToUnixTimeSeconds() - now;
                 foreach (var (label, arg, seconds) in new[] { (core.T("1 hour"), "3600", 3600L), (core.T("4 hours"), "14400", 14400L), (core.T("8 hours"), "28800", 28800L), (core.T("Until the end of today"), "today", midnight) })
                 {
-                    var choice = new ToolStripMenuItem(label) { Enabled = max < 0 || seconds <= max || arg == "today" };
+                    // the length picked is ticked, so nobody picks it again thinking it is off (Tunnel 0.6.2 and later say which)
+                    // thời lượng đã chọn được tích, để không ai chọn lại vì tưởng chưa bật (Tunnel 0.6.2 trở lên báo đó là mục nào)
+                    var choice = new ToolStripMenuItem(label) { Enabled = max < 0 || seconds <= max || arg == "today", Checked = until > 0 && Core.Str(door, "choice") == arg };
                     choice.Click += (a, b) => AskDoor(arg);
                     item.DropDownItems.Add(choice);
                 }

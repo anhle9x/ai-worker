@@ -111,11 +111,11 @@ func serveUntil(confPath string, stop <-chan struct{}) error {
 
 	// on a staff computer, AI Worker Viewer updates (viewerupdate.go); nothing in a build without their key
 	// trên máy nhân viên, cập nhật AI Worker Viewer (viewerupdate.go); không có gì ở bản dựng không mang khoá của chúng
-	go runViewerUpdates(confPath, stop)
-	// and its open window: admins in without a click for a while (viewopen.go)
-	// và cửa mở của nó: quản trị vào không cần bấm trong một thời gian (viewopen.go)
+	// and its open window: admins in without a click for a while (viewopen.go), kept open across a Viewer update
+	// và cửa mở của nó: quản trị vào không cần bấm trong một thời gian (viewopen.go), giữ mở qua lần cập nhật Viewer
 	s.open = newViewerOpen(confPath)
 	go runViewerOpen(s.open, stop)
+	go runViewerUpdates(confPath, s.open, stop)
 
 	go func() {
 		<-stop
@@ -166,7 +166,7 @@ func (s *service) handle(c net.Conn) {
 			st.Error = "Not available on this computer."
 		} else if n, err := parseOpenArg(arg, time.Now()); err != nil {
 			st.Error = err.Error()
-		} else if err := s.open.Open(n, peerUID(c)); err != nil {
+		} else if err := s.open.OpenAs(arg, n, peerUID(c)); err != nil {
 			st.Error = err.Error()
 		}
 		cmd = "status"

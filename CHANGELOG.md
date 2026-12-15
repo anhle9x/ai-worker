@@ -2,6 +2,15 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.81.3 - 2026-12-15
+
+### Fixed
+
+- **"Let admins in without asking" stays open when AI Worker Viewer updates itself (Tunnel 0.6.2).** The Viewer's installer replaces its folder, the door's file with it, so Tunnel closed the door a second later and told the admins. Tunnel now holds the door while the Viewer installs and writes its file again after.
+- **The door survives a restart of the board (Tunnel 0.6.2).** The board keeps open doors in memory only; after a restart it answered "closed", and the computer closed its door without a word. The board now asks the computer to give the door again, unless an admin closed it or its time ran out, which it keeps on disk.
+- **The tray ticks the length picked (Windows 2.10, Mac 1.21, Ubuntu 2.19).** Nothing in the list was ticked while the door was open, so people picked it again, which made a new password and another Telegram message. Picking the same length again now changes nothing.
+- **Admin page, Computers and their keys:** an installer a computer already connected through but sent no usage through yet says "connected at …, no usage sent yet" instead of "not used yet", is never ticked with the unused ones, and asks plainly before it is cancelled. **Control without asking** shows when the door is open on such a place of the same person. The buttons of a row wrap instead of running past the edge of the table.
+
 ## 0.81.2 - 2026-12-15
 
 ### Fixed
