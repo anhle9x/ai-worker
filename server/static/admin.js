@@ -616,11 +616,11 @@
       }
       const from = x.roamingSince ? tx('Any network') + ' · ' + dateTime(x.roamingSince) : tx('Office only')
       const place = placeOf(x.device)
-      h.append(o('td', '', who), o('td', '', x.device), o('td', '', x.issuedAt ? dateTime(x.issuedAt) : '—'), o('td', '', x.state === 'revoked' && x.revokedAt ? states.revoked + ' · ' + dateTime(x.revokedAt) : states[x.state] || x.state),
+      h.append(o('td', '', who), o('td', '', x.device), o('td', 'qt-words', x.issuedAt ? dateTime(x.issuedAt) : '—'), o('td', 'qt-words', x.state === 'revoked' && x.revokedAt ? states.revoked + ' · ' + dateTime(x.revokedAt) : states[x.state] || x.state),
         ...(linked ? [o('td', 'qt-keep', place ? place.address : '—'), o('td', '', place ? place.by || '—' : '—'),
-          o('td', '', !place ? '—' : place.lastHandshake ? dateTime(place.lastHandshake) : tx('Not yet')),
-          o('td', place && place.viewer && ['failed', 'refused'].includes(place.viewer.result) ? 'qt-bad' : '', place ? viewerText(place.viewer) +
-            (doors.windows[place.address] ? ' · ' + tx('lets admins in until {time}', { time: dateTime(doors.windows[place.address]) }) : '') : '—')] : []), ...(tunnelOnly ? [] : [o('td', '', from)]), act)
+          o('td', 'qt-words', !place ? '—' : place.lastHandshake ? dateTime(place.lastHandshake) : tx('Not yet')),
+          o('td', place && place.viewer && ['failed', 'refused'].includes(place.viewer.result) ? 'qt-words qt-bad' : 'qt-words', place ? viewerText(place.viewer) +
+            (doors.windows[place.address] ? ' · ' + tx('lets admins in until {time}', { time: dateTime(doors.windows[place.address]) }) : '') : '—')] : []), ...(tunnelOnly ? [] : [o('td', 'qt-words', from)]), act)
       board.append(h)
     }
     if (k.computers.length) p.append(addLabel(board))

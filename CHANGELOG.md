@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.81.5 - 2026-12-16
+
+### Fixed
+
+- **Admin page, Computers and their keys:** dates and the Viewer text break between words only; a narrow table no longer cuts a date such as 16/12/2026 across two lines.
+
 ## 0.81.4 - 2026-12-16
 
 ### Fixed
