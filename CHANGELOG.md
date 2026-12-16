@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.81.4 - 2026-12-16
+
+### Fixed
+
+- **The admin's AI Worker Viewer stops when a staff computer closes "Let admins in without asking" (Viewer aw-1.5.5-3).** When the person turned the door off, or an admin closed it, the session was cut with a reason the Viewer took for a network error, so it connected again on its own and the staff computer showed an Accept box at once. The staff computer now gives the reason "Not allowed: this computer no longer lets admins in without asking", and the Viewer stops there. Every staff computer installs the Viewer again after this update and cannot be controlled for a few minutes; an open door stays open.
+
 ## 0.81.3 - 2026-12-15
 
 ### Fixed
