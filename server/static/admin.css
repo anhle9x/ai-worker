@@ -50,6 +50,9 @@ input:focus-visible,select:focus-visible,.qt-button:focus-visible{outline:2px so
 /* Dates and sentences break only between words, never inside a number. */
 /* Ngày giờ và câu chữ chỉ xuống dòng giữa các từ, không bẻ giữa một con số. */
 .qt-table td.qt-words{overflow-wrap:normal}
+/* A cell whose parts each go on a line of their own, such as the Viewer: version, time, door. */
+/* Ô mà mỗi phần nằm một dòng riêng, như cột Viewer: số bản, giờ, cửa. */
+.qt-table td.qt-lines{white-space:pre-line}
 .qt-action{text-align:right}.qt-action .qt-button{margin:3px 0 3px 6px;white-space:nowrap}
 .qt-group{padding:8px 0;border-bottom:1px solid rgba(94,214,232,.07)}
 .qt-group b{display:block;color:#e8fbff}

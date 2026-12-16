@@ -554,7 +554,7 @@
       const notes = { waiting: tx('update {v} waits for the remote session to end', { v: v.offered }), failed: tx('update {v} failed', { v: v.offered }),
         refused: tx('update refused: bad signature'), error: tx('could not check'), 'no-viewer': tx('not installed') }
       const note = notes[v.result]
-      return [v.version || (note ? '' : tx('as installed')), note].filter(Boolean).join(' · ') + ' · ' + dateTime(v.at)
+      return [v.version || (note ? '' : tx('as installed')), note, dateTime(v.at)].filter(Boolean).join('\n')
     }
     for (const x of k.computers) {
       const h = o('tr', x.state === 'revoked' ? 'qt-bad-row' : '')
@@ -619,8 +619,8 @@
       h.append(o('td', '', who), o('td', '', x.device), o('td', 'qt-words', x.issuedAt ? dateTime(x.issuedAt) : '—'), o('td', 'qt-words', x.state === 'revoked' && x.revokedAt ? states.revoked + ' · ' + dateTime(x.revokedAt) : states[x.state] || x.state),
         ...(linked ? [o('td', 'qt-keep', place ? place.address : '—'), o('td', '', place ? place.by || '—' : '—'),
           o('td', 'qt-words', !place ? '—' : place.lastHandshake ? dateTime(place.lastHandshake) : tx('Not yet')),
-          o('td', place && place.viewer && ['failed', 'refused'].includes(place.viewer.result) ? 'qt-words qt-bad' : 'qt-words', place ? viewerText(place.viewer) +
-            (doors.windows[place.address] ? ' · ' + tx('lets admins in until {time}', { time: dateTime(doors.windows[place.address]) }) : '') : '—')] : []), ...(tunnelOnly ? [] : [o('td', 'qt-words', from)]), act)
+          o('td', place && place.viewer && ['failed', 'refused'].includes(place.viewer.result) ? 'qt-words qt-lines qt-bad' : 'qt-words qt-lines', place ? viewerText(place.viewer) +
+            (doors.windows[place.address] ? '\n' + tx('lets admins in until {time}', { time: dateTime(doors.windows[place.address]) }) : '') : '—')] : []), ...(tunnelOnly ? [] : [o('td', 'qt-words', from)]), act)
       board.append(h)
     }
     if (k.computers.length) p.append(addLabel(board))

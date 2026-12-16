@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.81.6 - 2026-12-16
+
+### Changed
+
+- **Admin page, Computers and their keys:** the Viewer column puts the version, the time and the door each on a line of its own instead of joining them with dots.
+
 ## 0.81.5 - 2026-12-16
 
 ### Fixed
