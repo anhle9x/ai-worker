@@ -116,6 +116,9 @@ func serveUntil(confPath string, stop <-chan struct{}) error {
 	s.open = newViewerOpen(confPath)
 	go runViewerOpen(s.open, stop)
 	go runViewerUpdates(confPath, s.open, stop)
+	// and Tunnel's own updates (tunnelupdate.go), on the same rhythm, one round at a time with the Viewer's
+	// và bản cập nhật của chính Tunnel (tunnelupdate.go), cùng nhịp, lần lượt từng vòng với vòng của Viewer
+	go runTunnelUpdates(confPath, s.open, stop)
 
 	go func() {
 		<-stop

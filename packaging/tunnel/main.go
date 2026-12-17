@@ -16,6 +16,7 @@
 //	aiw-tunnel setup < lines        give the service the Address and [Peer] lines tunnel-server.sh printed
 //	aiw-tunnel enroll <board> < invite   join with a one-time invite from /admin, then switch on
 //	aiw-tunnel viewer-open <seconds>|today|off   a staff computer: let admins in without a click for a while (viewopen.go)
+//	aiw-tunnel self-update <config>  a staff computer: the updater's own service puts a new Tunnel in place (tunnelupdate.go)
 //
 // On the board server (Linux), run by tunnel-server.sh and the ai-worker-tunnel-server service:
 // Trên máy chủ bảng (Linux), do tunnel-server.sh và dịch vụ ai-worker-tunnel-server chạy:
@@ -67,6 +68,10 @@ func main() {
 		err = runForeground(os.Args[2])
 	case len(os.Args) == 3 && os.Args[1] == "serve":
 		err = serveMain(os.Args[2])
+	case len(os.Args) == 3 && os.Args[1] == "self-update":
+		// the updater, run by its own service from its own copy, never by hand (tunnelupdate.go)
+		// bộ cập nhật, do dịch vụ riêng chạy từ bản sao riêng, không chạy tay (tunnelupdate.go)
+		err = selfUpdateMain(os.Args[2])
 	case len(os.Args) == 3 && os.Args[1] == "enroll":
 		// the invite comes on stdin, so it never shows in the list of running programs
 		// mã mời đi vào qua stdin, nên không hiện trong danh sách tiến trình đang chạy
@@ -133,7 +138,7 @@ func main() {
 			fmt.Println(reply)
 		}
 	default:
-		fmt.Fprintln(os.Stderr, "Usage: aiw-tunnel init <config> | sudo aiw-tunnel up <config> | aiw-tunnel serve <config> | aiw-tunnel on|off|status|pubkey|version | aiw-tunnel viewer-open <seconds>|today|off | aiw-tunnel setup < lines from the server | aiw-tunnel enroll <board address> < invite | aiw-tunnel server <folder> | aiw-tunnel server-check <folder> [devices file] | aiw-tunnel server-show <folder> | aiw-tunnel genkey | aiw-tunnel pubkey - < private key")
+		fmt.Fprintln(os.Stderr, "Usage: aiw-tunnel init <config> | sudo aiw-tunnel up <config> | aiw-tunnel serve <config> | aiw-tunnel self-update <config> | aiw-tunnel on|off|status|pubkey|version | aiw-tunnel viewer-open <seconds>|today|off | aiw-tunnel setup < lines from the server | aiw-tunnel enroll <board address> < invite | aiw-tunnel server <folder> | aiw-tunnel server-check <folder> [devices file] | aiw-tunnel server-show <folder> | aiw-tunnel genkey | aiw-tunnel pubkey - < private key")
 		os.Exit(2)
 	}
 	if err != nil {

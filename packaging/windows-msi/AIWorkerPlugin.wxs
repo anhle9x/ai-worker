@@ -60,7 +60,9 @@
         <File Source="$(var.StageDir)\install-tunnel.ps1" />
         <?if $(var.HasTunnel) = 1 ?>
         <File Id="TunnelExe" Source="$(var.StageDir)\aiw-tunnel.exe" />
+        <File Id="TunnelExeArm64" Source="$(var.StageDir)\aiw-tunnel-arm64.exe" />
         <File Id="WintunDll" Source="$(var.StageDir)\wintun.dll" />
+        <File Id="WintunDllArm64" Source="$(var.StageDir)\wintun-arm64.dll" />
         <File Id="WintunLicense" Source="$(var.StageDir)\wintun-LICENSE.txt" />
         <File Id="TunnelLicenses" Source="$(var.StageDir)\LICENSES.txt" />
         <?endif?>

@@ -7,11 +7,13 @@
 # Cách dùng: install-staff.sh <tunnel.conf> <thư mục có aiw-tunnel> <địa chỉ bảng> [gói .pkg AI Worker Viewer]
 # What it does: the program and uninstall.sh into /Library/Application Support/AI Worker Tunnel (root only may write), the lines with
 # the computer's private key there (root only may read), Tunnel on, and the mark that lets the person turn it back on, never off
-# (serve.go usersMaySwitch, staffMay); the board's address for uninstall.sh to say goodbye. With a Viewer package it installs that too,
+# (serve.go usersMaySwitch, staffMay); the board's address for uninstall.sh to say goodbye; and Tunnel's updater, its own copy
+# aiw-tunnel-update and its own LaunchDaemon com.ai-worker.tunnel-update (tunnelupdate.go). With a Viewer package it installs that too,
 # so the person types the password once. Exit 0: done; 3: Tunnel done, the Viewer not; 1: Tunnel not done (the reason on stderr).
 # Việc nó làm: chương trình và uninstall.sh vào /Library/Application Support/AI Worker Tunnel (chỉ root ghi được), các dòng có khoá
 # riêng của máy ở đó (chỉ root đọc được), bật Tunnel, và dấu cho người dùng bật lại được, không tắt được (serve.go usersMaySwitch,
-# staffMay); địa chỉ bảng để uninstall.sh báo rời đi. Có gói Viewer thì cài luôn, để người dùng chỉ nhập mật khẩu một lần.
+# staffMay); địa chỉ bảng để uninstall.sh báo rời đi; và bộ cập nhật của Tunnel, bản sao riêng aiw-tunnel-update và LaunchDaemon riêng
+# com.ai-worker.tunnel-update (tunnelupdate.go). Có gói Viewer thì cài luôn, để người dùng chỉ nhập mật khẩu một lần.
 # Thoát 0: xong; 3: Tunnel xong, Viewer chưa; 1: Tunnel chưa xong (lý do ở stderr).
 set -u
 CONF="${1:-}"
@@ -20,6 +22,7 @@ BOARD="${3:-}"
 VIEWER="${4:-}"
 DIR="/Library/Application Support/AI Worker Tunnel"
 PLIST=/Library/LaunchDaemons/com.ai-worker.tunnel.plist
+UPDATE_PLIST=/Library/LaunchDaemons/com.ai-worker.tunnel-update.plist
 fail() { echo "$1" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || fail "install-staff.sh runs as root"
 [ -f "$CONF" ] && [ -x "$FROM/aiw-tunnel" ] || fail "this installer has no Tunnel"
@@ -40,13 +43,22 @@ if printf '%s\n' "$LINES" | grep -Evq '^(\[Interface\]|\[Peer\]|(PrivateKey|Addr
 fi
 case "$BOARD" in http://* | https://*) printf '%s' "$BOARD" | grep -Eq '^https?://[A-Za-z0-9.:-]+/?$' || BOARD="" ;; *) BOARD="" ;; esac
 
-# a service already there is stopped first, so its files can be replaced
-# dịch vụ đã có thì dừng trước, để thay được file của nó
+# a service already there is stopped first, so its files can be replaced; the updater first, so it does not start the service again
+# dịch vụ đã có thì dừng trước, để thay được file của nó; bộ cập nhật trước, để nó không bật lại dịch vụ
+launchctl bootout system/com.ai-worker.tunnel-update 2>/dev/null || true
 launchctl bootout system/com.ai-worker.tunnel 2>/dev/null || true
 mkdir -p "$DIR" && chown root:wheel "$DIR" && chmod 755 "$DIR" || fail "could not make $DIR"
 for f in aiw-tunnel uninstall.sh; do
   cp "$FROM/$f" "$DIR/.$f.new" && chown root:wheel "$DIR/.$f.new" && chmod 755 "$DIR/.$f.new" && mv -f "$DIR/.$f.new" "$DIR/$f" || fail "could not copy $f"
 done
+# the updater runs its own copy, never the program it replaces
+# bộ cập nhật chạy bản sao riêng, không bao giờ chạy chương trình nó thay
+cp "$FROM/aiw-tunnel" "$DIR/.aiw-tunnel-update.new" && chown root:wheel "$DIR/.aiw-tunnel-update.new" && chmod 755 "$DIR/.aiw-tunnel-update.new" &&
+  mv -f "$DIR/.aiw-tunnel-update.new" "$DIR/aiw-tunnel-update" || fail "could not copy the updater"
+# an update this install replaces is forgotten, so its updater never puts back what it found; the serial stays
+# bản cập nhật mà lần cài này thay thế bị quên đi, để bộ cập nhật của nó không đặt lại thứ nó gặp; số thứ tự giữ lại
+rm -f "$DIR/tunnel-update.journal" "$DIR/tunnel-confirmed" "$DIR/tunnel-failed" "$DIR/aiw-tunnel.old" "$DIR/aiw-tunnel.new" \
+  "$DIR/update/tunnel.go" "$DIR/update/tunnel.manifest" "$DIR/update/tunnel.manifest.sig" "$DIR/update/aiw-tunnel-new"
 [ -f "$FROM/LICENSES.txt" ] && cp "$FROM/LICENSES.txt" "$DIR/LICENSES.txt" && chmod 644 "$DIR/LICENSES.txt"
 # copied from an app macOS marked as downloaded: the copies lose that mark, so launchd starts the program without asking
 # chép từ app mà macOS đánh dấu là tải về: bản chép bỏ dấu đó, để launchd chạy chương trình mà không hỏi
@@ -57,6 +69,12 @@ printf 'on\n' > "$DIR/state" && printf 'staff\n' > "$DIR/users-may-switch" && ch
 if [ -n "$BOARD" ]; then printf '%s\n' "${BOARD%/}" > "$DIR/board" && chmod 644 "$DIR/board"; fi
 cp "$FROM/com.ai-worker.tunnel.plist" "$PLIST" && chown root:wheel "$PLIST" && chmod 644 "$PLIST" || fail "could not install the service"
 launchctl bootstrap system "$PLIST" || fail "launchd did not take the Tunnel service"
+# the updater's LaunchDaemon: it runs at once and at each start of the Mac, ending when there is nothing to do
+# LaunchDaemon của bộ cập nhật: chạy ngay và mỗi lần Mac khởi động, kết thúc khi không có việc
+if [ -f "$FROM/com.ai-worker.tunnel-update.plist" ]; then
+  cp "$FROM/com.ai-worker.tunnel-update.plist" "$UPDATE_PLIST" && chown root:wheel "$UPDATE_PLIST" && chmod 644 "$UPDATE_PLIST" &&
+    launchctl bootstrap system "$UPDATE_PLIST" || fail "launchd did not take the Tunnel updater"
+fi
 # the service answers on its socket within seconds; its state says whether the settings were taken
 # dịch vụ trả lời trên socket trong vài giây; trạng thái của nó cho biết thiết lập đã được nhận chưa
 ANSWER=""

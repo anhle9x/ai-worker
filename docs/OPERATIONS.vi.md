@@ -222,6 +222,7 @@ Quay về bản cũ: phát hành lại code cũ với số phiên bản mới, c
 ### Khoá
 
 - **Khoá ký:** thêm khoá mới vào `~/.ai-worker-keys/allowed_signers`, phát hành một bản, rồi từ bản sau ký bằng khoá mới. Nếu lộ khoá chính, ký ngay bằng khoá dự phòng và bỏ khoá cũ trong bản đó.
+- **Khoá cập nhật Viewer và khoá dự phòng của Tunnel:** khoá cập nhật Viewer ký bản cập nhật Viewer và Tunnel cho máy nhân viên; khoá dự phòng, cất ngoài máy ký, ký một bản Tunnel mang khoá cập nhật Viewer mới vào ngày mất khoá cũ. Xem [TUNNEL-UPDATES.vi.md](TUNNEL-UPDATES.vi.md).
 - **`INGEST_KEY`:** đổi khoá này thì các máy chưa có khoá riêng, và các máy cài mới, ngừng gửi cho tới khi cài gói đóng với khoá mới; máy đã gửi bằng khoá riêng của nó vẫn gửi và cập nhật bình thường. Chỉ đổi khi khoá bị lộ.
 
 ## 6. Chính sách ghi nhật ký

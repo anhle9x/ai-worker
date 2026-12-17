@@ -22,7 +22,7 @@ S="$APP/Contents/Resources/setup"
 [ -d "$APP" ] && ok "Mac: Install AI Worker.app" || bad "Mac: Install AI Worker.app"
 codesign --verify --strict --deep "$APP" 2>/dev/null && ok "Mac: seal valid" || bad "Mac: seal valid"
 [ "$("$S/tunnel/aiw-tunnel" version 2>/dev/null)" = "$TUNNEL_VERSION" ] && ok "Mac: Tunnel $TUNNEL_VERSION" || bad "Mac: Tunnel $TUNNEL_VERSION"
-for f in install-staff.sh uninstall.sh com.ai-worker.tunnel.plist LICENSES.txt; do [ -s "$S/tunnel/$f" ] && ok "Mac: tunnel/$f" || bad "Mac: tunnel/$f"; done
+for f in install-staff.sh uninstall.sh com.ai-worker.tunnel.plist com.ai-worker.tunnel-update.plist LICENSES.txt; do [ -s "$S/tunnel/$f" ] && ok "Mac: tunnel/$f" || bad "Mac: tunnel/$f"; done
 [ "$(head -c 16 "$S/tunnel.conf" 2>/dev/null)" = AIWORKER-TUNNEL- ] && [ "$(wc -c < "$S/tunnel.conf" | tr -d ' ')" = 1024 ] && ok "Mac: place for the Tunnel lines" || bad "Mac: place for the Tunnel lines"
 for arch in arm64 x86_64; do
   if [ -s "$S/viewer/AI-Worker-Viewer-$arch.pkg" ] && pkgutil --payload-files "$S/viewer/AI-Worker-Viewer-$arch.pkg" | grep -q 'AIWorkerViewer.app$'; then ok "Mac: Viewer ($arch)"

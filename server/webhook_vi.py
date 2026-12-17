@@ -439,6 +439,7 @@ VI = {
     "This computer's key is already in use or malformed.": "Khoá của máy này đã được dùng hoặc sai dạng.",
     "This invite cannot be used. Make a new one on the Admin page.": "Mã mời này không dùng được. Hãy tạo mã mới trên trang Quản trị.",
     "Too many tries. Wait a few minutes, then try again.": "Thử quá nhiều lần. Hãy chờ vài phút rồi thử lại.",
+    "No such Tunnel update on offer": "Không có bản cập nhật Tunnel này đang được đưa ra",
     "Unknown computer": "Không rõ máy nào",
     "{by} made a Tunnel invite for {name}.": "{by} đã tạo mã mời Tunnel cho {name}.",
     "{name} joined Tunnel (invited by {by}).": "{name} đã tham gia Tunnel ({by} mời).",

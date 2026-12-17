@@ -37,7 +37,7 @@ from board.devices import (
 from board.lang import tx
 from board.provinces import PROVINCES
 from board.login import SESSIONS
-from board.packages import menubar_extension, menubar_mac_dmg, menubar_mac_pkg, menubar_tunnel_deb, menubar_tunnel_pkg
+from board.packages import menubar_extension, menubar_mac_dmg, menubar_mac_pkg, menubar_tunnel_deb, menubar_tunnel_pkg, tunnel_updates
 from board import tunnel, viewopen
 from board.tgapp import SESSIONS as TG_APP_SESSIONS
 from board.security import ACCOUNT_NAME_RE, ADMIN, VIEWER, WALL
@@ -1103,7 +1103,7 @@ def admin_data(now: float, cookie: str, month: str) -> dict:
             "usdRate": USD_RATE, "month": month, "auditLog": AUDIT_LOG.read(month), "auditChain": AUDIT_LOG.check(now), "dailySeals": AUDIT_LOG.seals(14), "mcpCalls": AUDIT_LOG.read_calls(month, 100),
             # work handed to ChatGPT, Gemini or Gemma this month: totals and the newest records, never the text
             # việc giao cho ChatGPT, Gemini hay Gemma trong tháng: số tổng và các biên bản mới nhất, không bao giờ có chữ
-            "delegations": AUDIT_LOG.read_delegations(month, 50), "delegationTotals": AUDIT_LOG.delegation_totals(month), "menubarDmg": bool(menubar_mac_dmg()), "menubarMacPkg": bool(menubar_mac_pkg()), "menubarTunnelPkg": bool(menubar_tunnel_pkg()), "menubarTunnelDeb": [a for a in ("amd64", "arm64") if menubar_tunnel_deb(a)], "tunnel": tunnel.admin_view(now), "viewerOpen": viewopen.admin_view(now),
+            "delegations": AUDIT_LOG.read_delegations(month, 50), "delegationTotals": AUDIT_LOG.delegation_totals(month), "menubarDmg": bool(menubar_mac_dmg()), "menubarMacPkg": bool(menubar_mac_pkg()), "menubarTunnelPkg": bool(menubar_tunnel_pkg()), "menubarTunnelDeb": [a for a in ("amd64", "arm64") if menubar_tunnel_deb(a)], "tunnel": dict(tunnel.admin_view(now), updates=tunnel_updates()), "viewerOpen": viewopen.admin_view(now),
             "menubarMsi": os.path.isfile(os.path.join(packages.MENUBAR_DIR, "AI-Worker.msi")), "menubarExtension": bool(menubar_extension()), "pluginMsi": packages.plugin_msi_available(),
             "pluginDmg": bool(packages.plugin_staff_file("mac")), "pluginDeb": bool(packages.plugin_staff_file("ubuntu")),
             # the staff installers with Tunnel the server can make, one file for each computer (packages.plugin_tunnel_available)

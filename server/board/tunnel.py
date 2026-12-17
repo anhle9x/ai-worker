@@ -377,6 +377,76 @@ def viewer_report(ip: str, state, now: float) -> bool:
     return True
 
 
+# what a staff computer's Tunnel says about its own updates (packaging/tunnel/tunnelupdate.go), shown in the Tunnel column of the Admin page
+# những gì Tunnel của máy nhân viên báo về bản cập nhật của chính nó (packaging/tunnel/tunnelupdate.go), hiện ở cột Tunnel của trang Quản trị
+TUNNEL_RESULTS = frozenset(("installed", "current", "none", "waiting", "installing", "confirming", "failed", "rolled-back", "refused", "error"))
+VERSION = re.compile(r"[0-9]{1,4}(\.[0-9]{1,4}){1,3}(-[0-9]{1,4})?")
+
+
+def tunnel_report(ip: str, state, now: float) -> bool:
+    """Keep what a staff computer's Tunnel says about its own updates: the version it runs, the update offered, the serial installed, how
+    the last round or step went and when. Anything else is dropped. False when no staff place holds that address.
+    Giữ những gì Tunnel của máy nhân viên báo về bản cập nhật của chính nó: số bản đang chạy, bản cập nhật được đưa, số thứ tự đã cài, vòng
+    hay bước gần nhất ra sao và lúc nào. Mọi thứ khác bị bỏ. False khi không chỗ nhân viên nào giữ địa chỉ đó."""
+    if not staff_place(ip) or not isinstance(state, dict):
+        return False
+    ip = str(ip).strip()
+    result = state.get("result") if state.get("result") in TUNNEL_RESULTS else "error"
+
+    def version(key):
+        v = state.get(key)
+        return v if isinstance(v, str) and VERSION.fullmatch(v) else ""
+    serial = state.get("serial") if isinstance(state.get("serial"), int) and 0 < state["serial"] < 10 ** 16 else 0
+    detail = re.sub(r"[^ -~]", "", str(state.get("detail") or ""))[:160]
+
+    def edit(d):
+        for v in (d.get("devices") or {}).values():
+            if v.get("staff") and v["address"] == ip:
+                old = v.get("tunnelUpdate") or {}
+                v["tunnelUpdate"] = {"version": version("version"), "offered": version("offered"), "serial": serial or old.get("serial", 0),
+                                     "result": result, "detail": detail, "at": int(now * 1000)}
+                if result == "installed":
+                    v["tunnelUpdate"]["installedAt"] = int(now * 1000)
+                elif old.get("installedAt"):
+                    v["tunnelUpdate"]["installedAt"] = old["installedAt"]
+    STORE.mutate(edit)
+    return True
+
+
+def may_take_update(ip: str, serial: int) -> bool:
+    """Whether the staff computer at this address may fetch the Tunnel update with this serial: the computers an admin ticked to try it
+    first always may; the others once an admin opened that update (or a later one) to every computer.
+    Máy nhân viên ở địa chỉ này có được tải bản cập nhật Tunnel có số thứ tự này không: máy quản trị đã tích để thử trước thì luôn được;
+    máy khác thì khi quản trị đã mở bản đó (hay bản sau nó) cho mọi máy."""
+    ip = str(ip or "").strip()
+    if int(STORE.d.get("tunnelRelease") or 0) >= serial:
+        return True
+    return any(v.get("staff") and v["address"] == ip and v.get("pilot") for v in (STORE.d.get("devices") or {}).values())
+
+
+def set_pilot(dev_id: str, on: bool) -> str:
+    """Tick or untick a staff place to try Tunnel updates first. Returns its name; ValueError when it is not a staff place.
+    Tích hay bỏ tích một chỗ nhân viên để thử bản cập nhật Tunnel trước. Trả tên của nó; ValueError khi không phải chỗ nhân viên."""
+    def edit(d):
+        v = (d.get("devices") or {}).get(dev_id)
+        if not v or not v.get("staff"):
+            raise ValueError("unknown")
+        if on:
+            v["pilot"] = True
+        else:
+            v.pop("pilot", None)
+        return v["name"]
+    return STORE.mutate(edit)
+
+
+def release_update(serial: int) -> None:
+    """Open the Tunnel update with this serial, and every earlier one, to every staff computer. Never lowered.
+    Mở bản cập nhật Tunnel có số thứ tự này, và mọi bản trước nó, cho mọi máy nhân viên. Không bao giờ hạ xuống."""
+    def edit(d):
+        d["tunnelRelease"] = max(int(d.get("tunnelRelease") or 0), int(serial))
+    STORE.mutate(edit)
+
+
 def leave(ip: str) -> str:
     """A staff computer takes its own place out when AI Worker is removed from it: it asks through Tunnel, so the address it comes from is
     the one its key holds, and it can only take out its own place. Returns the name taken out, or "" when that address holds no staff place.
@@ -450,7 +520,7 @@ def admin_view(now: float) -> dict:
     d = STORE.d
     devices = [{"id": k, "name": v["name"], "address": v["address"], "key": v["publicKey"][:8], "by": v["by"], "createdAt": v["createdAt"], "tv": v.get("tv", ""),
                 "staff": bool(v.get("staff")), "device": v.get("device", ""), "lastHandshake": int(seen.get(v["publicKey"], 0)) * 1000 or None,
-                "viewer": v.get("viewer") or None}
+                "viewer": v.get("viewer") or None, "tunnelUpdate": v.get("tunnelUpdate") or None, "pilot": bool(v.get("pilot"))}
                for k, v in sorted((d.get("devices") or {}).items(), key=lambda kv: kv[1]["createdAt"])]
     # an invite the computer took is no longer news once that computer has connected after it was made (it already had Tunnel,
     # so it never spent the code): it stays out of the list until it runs out
@@ -463,7 +533,7 @@ def admin_view(now: float) -> dict:
     invites = [{"tv": i["tv"], "name": i["name"], "expiresAt": int(i["expiresAt"] * 1000), "fetched": not i.get("code")}
                for i in (d.get("invites") or {}).values()
                if i["expiresAt"] > now and not (not i.get("code") and connected.get(i["tv"], 0) >= i.get("createdAt", 0))]
-    return {"ready": bool(status), "devices": devices, "invites": invites, "max": MAX_DEVICES}
+    return {"ready": bool(status), "devices": devices, "invites": invites, "max": MAX_DEVICES, "release": int(d.get("tunnelRelease") or 0)}
 
 
 def board_ip(host: str) -> str:

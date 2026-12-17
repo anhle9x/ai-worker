@@ -10,10 +10,10 @@
 # It must be built from the same commit (job windows-app of the same run): an older one may not know staff mode and would show a pairing code.
 # -TrayApp <AI Worker.msi, app thanh menu> (tuỳ chọn): .msi mang thêm nó, và setup.cmd cài nó ở chế độ nhân viên (Chia sẻ màn hình).
 # Nó phải dựng từ cùng commit (job windows-app của cùng lượt chạy): bản cũ hơn có thể chưa biết chế độ nhân viên và sẽ hiện mã ghép.
-# -Tunnel <folder from packaging/tunnel/build-windows.sh> (optional): the .msi then also carries Tunnel (aiw-tunnel.exe, wintun.dll and their
-# licenses); it is set up only from a file an admin downloads "with Tunnel" (install-tunnel.ps1), any other install leaves it unused.
-# -Tunnel <thư mục do packaging/tunnel/build-windows.sh dựng> (tuỳ chọn): .msi mang thêm Tunnel (aiw-tunnel.exe, wintun.dll và giấy phép của
-# chúng); chỉ được cài từ file quản trị tải "kèm Tunnel" (install-tunnel.ps1), bản cài khác để nguyên không dùng.
+# -Tunnel <folder from packaging/tunnel/build-windows.sh> (optional): the .msi then also carries Tunnel (aiw-tunnel.exe, wintun.dll, their
+# ARM copies aiw-tunnel-arm64.exe and wintun-arm64.dll, and their licenses); it is set up only from a file an admin downloads "with Tunnel" (install-tunnel.ps1), any other install leaves it unused.
+# -Tunnel <thư mục do packaging/tunnel/build-windows.sh dựng> (tuỳ chọn): .msi mang thêm Tunnel (aiw-tunnel.exe, wintun.dll, bản ARM của
+# chúng aiw-tunnel-arm64.exe và wintun-arm64.dll, cùng giấy phép); chỉ được cài từ file quản trị tải "kèm Tunnel" (install-tunnel.ps1), bản cài khác để nguyên không dùng.
 param([Parameter(Mandatory = $true)][string]$Package, [Parameter(Mandatory = $true)][string]$Version, [Parameter(Mandatory = $true)][string]$Out, [string]$Viewer = '', [string]$TrayApp = '', [string]$Tunnel = '')
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
@@ -51,7 +51,7 @@ try {
   }
   $hasTunnel = 0
   if ($Tunnel) {
-    foreach ($name in 'aiw-tunnel.exe', 'wintun.dll', 'wintun-LICENSE.txt', 'LICENSES.txt') {
+    foreach ($name in 'aiw-tunnel.exe', 'aiw-tunnel-arm64.exe', 'wintun.dll', 'wintun-arm64.dll', 'wintun-LICENSE.txt', 'LICENSES.txt') {
       $f = Join-Path $Tunnel $name
       if (-not (Test-Path $f)) { throw "$Tunnel has no $name (build it with packaging/tunnel/build-windows.sh)" }
       Copy-Item $f (Join-Path $stage $name)

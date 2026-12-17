@@ -48,19 +48,46 @@ RestrictSUIDSGID=true
 WantedBy=multi-user.target
 """ % (LIB, STATE, NAME)
 
+# Tunnel's updater (tunnelupdate.go): its own copy of the program, in a unit of its own, since the service's unit may not write the
+# program's folder. It runs at start-up, so an update cut by a power cut is finished or undone, and when the service hands it an update;
+# with nothing to do it ends at once. It is not limited like the service: it replaces the program and restarts the service.
+# Bộ cập nhật của Tunnel (tunnelupdate.go): bản sao riêng của chương trình, trong unit riêng, vì unit của dịch vụ không được ghi thư mục
+# chương trình. Nó chạy lúc khởi động máy, để bản cập nhật bị mất điện cắt ngang được làm nốt hoặc hoàn lại, và khi dịch vụ giao bản cập
+# nhật; không có việc thì kết thúc ngay. Nó không bị giới hạn như dịch vụ: nó thay chương trình và khởi động lại dịch vụ.
+UPDATE_UNIT = """[Unit]
+Description=AI Worker Tunnel updater (puts a newer Tunnel in place, or the old one back)
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/%s/aiw-tunnel-update self-update %s/tunnel.conf
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=true
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+""" % (LIB, STATE)
+
 POSTINST = """#!/bin/sh
 set -e
+# an update this install replaces is forgotten, so its updater never puts back what it found; the serial stays
+# bản cập nhật mà lần cài này thay thế bị quên đi, để bộ cập nhật của nó không đặt lại thứ nó gặp; số thứ tự giữ lại
+rm -f %s/tunnel-update.journal %s/tunnel-confirmed %s/tunnel-failed %s/update/tunnel.go %s/update/tunnel.manifest %s/update/tunnel.manifest.sig
 systemctl daemon-reload >/dev/null 2>&1 || true
-systemctl enable %s.service >/dev/null 2>&1 || true
+systemctl enable %s.service %s-update.service >/dev/null 2>&1 || true
 systemctl restart %s.service >/dev/null 2>&1 || true
-""" % (NAME, NAME)
+""" % ((STATE,) * 6 + (NAME, NAME, NAME))
 
 PRERM = """#!/bin/sh
 set -e
 # stopping the service removes its rule, table and card
 # dừng dịch vụ là gỡ luật, bảng và card của nó
+systemctl disable --now %s-update.service >/dev/null 2>&1 || true
 systemctl disable --now %s.service >/dev/null 2>&1 || true
-""" % NAME
+""" % (NAME, NAME)
 
 POSTRM = """#!/bin/sh
 set -e
@@ -68,12 +95,14 @@ systemctl daemon-reload >/dev/null 2>&1 || true
 # the door that lets admins in without asking closes with the Tunnel that opened it
 # cửa cho quản trị vào không cần hỏi đóng cùng Tunnel đã mở nó
 rm -f /etc/ai-worker-viewer/viewer-open.json
+# what an update left next to the program / những gì bản cập nhật để lại cạnh chương trình
+rm -f /%s/aiw-tunnel.old /%s/aiw-tunnel.new /%s/aiw-tunnel-update.next
 # purge: the private key goes too / purge: khoá riêng cũng bị huỷ
 if [ "$1" = purge ]; then
   [ -f %s/tunnel.conf ] && shred -u %s/tunnel.conf || true
   rm -rf %s
 fi
-""" % (STATE, STATE, STATE)
+""" % (LIB, LIB, LIB, STATE, STATE, STATE)
 
 
 def tar_gz(entries: list) -> bytes:
@@ -99,8 +128,9 @@ def deb(arch: str, version: str) -> str:
     with open(os.path.join(HERE, "dist", "aiw-tunnel-linux-" + arch), "rb") as f:
         program = f.read()
     launcher = b"#!/bin/sh\nexec /" + LIB.encode() + b"/aiw-tunnel \"$@\"\n"
-    files = [(LIB + "/aiw-tunnel", program, 0o755), ("usr/bin/aiw-tunnel", launcher, 0o755),
-             ("lib/systemd/system/%s.service" % NAME, UNIT.encode(), 0o644)]
+    files = [(LIB + "/aiw-tunnel", program, 0o755), (LIB + "/aiw-tunnel-update", program, 0o755), ("usr/bin/aiw-tunnel", launcher, 0o755),
+             ("lib/systemd/system/%s.service" % NAME, UNIT.encode(), 0o644),
+             ("lib/systemd/system/%s-update.service" % NAME, UPDATE_UNIT.encode(), 0o644)]
     # the licenses of the Go libraries built into the program, where Debian keeps a package's copyright notices
     # giấy phép của các thư viện Go dựng vào chương trình, ở chỗ Debian giữ thông báo bản quyền của một gói
     with open(os.path.join(HERE, "LICENSES.txt"), "rb") as f:

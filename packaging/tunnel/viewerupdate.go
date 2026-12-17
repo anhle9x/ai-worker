@@ -73,9 +73,17 @@ var (
 	reBoard   = regexp.MustCompile(`^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$`)
 )
 
-// parseViewerManifest reads the signed manifest: exactly the lines app, target, version, serial, size and sha256, each once, nothing else.
-// parseViewerManifest đọc bản kê có chữ ký: đúng các dòng app, target, version, serial, size và sha256, mỗi dòng một lần, không gì khác.
+// parseViewerManifest reads the signed manifest of a Viewer update (parseManifest).
+// parseViewerManifest đọc bản kê có chữ ký của bản cập nhật Viewer (parseManifest).
 func parseViewerManifest(text string) (viewerManifest, error) {
+	return parseManifest(text, "ai-worker-viewer", viewerMaxSize)
+}
+
+// parseManifest reads a signed manifest: exactly the lines app, target, version, serial, size and sha256, each once, nothing else; app
+// must be the one named, and the package no larger than max.
+// parseManifest đọc một bản kê có chữ ký: đúng các dòng app, target, version, serial, size và sha256, mỗi dòng một lần, không gì khác;
+// app phải đúng tên được nêu, và gói không lớn hơn max.
+func parseManifest(text, app string, max int64) (viewerManifest, error) {
 	var m viewerManifest
 	if len(text) > 4096 {
 		return m, errors.New("the manifest is too long")
@@ -88,15 +96,15 @@ func parseViewerManifest(text string) (viewerManifest, error) {
 		}
 		seen[k] = v
 	}
-	if len(seen) != 6 || seen["app"] != "ai-worker-viewer" || !reTarget.MatchString(seen["target"]) || !reVersion.MatchString(seen["version"]) ||
+	if len(seen) != 6 || seen["app"] != app || !reTarget.MatchString(seen["target"]) || !reVersion.MatchString(seen["version"]) ||
 		!reSerial.MatchString(seen["serial"]) || !reSize.MatchString(seen["size"]) || !reSHA256.MatchString(seen["sha256"]) {
-		return m, errors.New("the manifest is not a Viewer update")
+		return m, errors.New("the manifest is not an update for " + app)
 	}
 	m.Target, m.Version, m.SHA256 = seen["target"], seen["version"], seen["sha256"]
 	m.Serial, _ = strconv.ParseInt(seen["serial"], 10, 64)
 	m.Size, _ = strconv.ParseInt(seen["size"], 10, 64)
-	if m.Size > viewerMaxSize {
-		return m, errors.New("the Viewer package is too large")
+	if m.Size > max {
+		return m, errors.New("the package is too large")
 	}
 	return m, nil
 }
@@ -159,7 +167,7 @@ func verifySSHSig(message []byte, armored string, keys []ssh.PublicKey, namespac
 		}
 	}
 	if len(rest) != 0 || string(ns) != namespace || string(hashAlg) != "sha512" {
-		return errors.New("the signature is not for a Viewer update")
+		return errors.New("the signature is not for this kind of update")
 	}
 	var key ssh.PublicKey
 	for _, k := range keys {
@@ -271,7 +279,13 @@ func newViewerUpdater(confPath string) (*viewerUpdater, error) {
 var errNoUpdate = errors.New("no update on the board")
 
 func (u *viewerUpdater) get(path string, limit int64, w io.Writer) error {
-	resp, err := u.client.Get(u.board + path)
+	return boardGet(u.client, u.board, path, limit, w)
+}
+
+// boardGet fetches path from the board into w, at most limit bytes; a 404 is errNoUpdate.
+// boardGet lấy path từ bảng vào w, nhiều nhất limit byte; 404 là errNoUpdate.
+func boardGet(client *http.Client, board, path string, limit int64, w io.Writer) error {
+	resp, err := client.Get(board + path)
 	if err != nil {
 		return err
 	}
@@ -380,7 +394,14 @@ func (u *viewerUpdater) check() viewerState {
 // download fetches the package into a folder only an admin can open, checks its size and SHA-256, and returns its path.
 // download tải gói vào thư mục chỉ quản trị mở được, kiểm cỡ và SHA-256, rồi trả đường dẫn của nó.
 func (u *viewerUpdater) download(m viewerManifest) (string, error) {
-	dir := filepath.Join(u.dir, "update")
+	ext := map[string]string{"windows": ".exe", "mac": ".pkg", "linux": ".deb"}[strings.SplitN(m.Target, "-", 2)[0]]
+	return fetchPackage(u.client, u.board, u.dir, "AIWorkerViewer-update"+ext, "/app/staff/viewer/"+m.Target+"/package", m)
+}
+
+// updateFolder is the folder updates are fetched into, next to the settings: made if missing, only an admin may write it.
+// updateFolder là thư mục tải bản cập nhật vào, cạnh thiết lập: tạo nếu chưa có, chỉ quản trị ghi được.
+func updateFolder(dir string) (string, error) {
+	dir = filepath.Join(dir, "update")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
@@ -392,10 +413,21 @@ func (u *viewerUpdater) download(m viewerManifest) (string, error) {
 	if st, err := os.Lstat(dir); err != nil || !st.IsDir() || adminOnly(dir, st) != nil {
 		return "", errors.New("the update folder may be written by others")
 	}
-	ext := map[string]string{"windows": ".exe", "mac": ".pkg", "linux": ".deb"}[strings.SplitN(m.Target, "-", 2)[0]]
-	path := filepath.Join(dir, "AIWorkerViewer-update"+ext)
+	return dir, nil
+}
+
+// fetchPackage fetches urlPath from the board as name in the update folder (updateFolder), checks its size and SHA-256 against m, and
+// returns its path; nothing is left behind when it fails.
+// fetchPackage tải urlPath từ bảng thành name trong thư mục cập nhật (updateFolder), kiểm cỡ và SHA-256 với m, rồi trả đường dẫn; hỏng
+// thì không để lại gì.
+func fetchPackage(client *http.Client, board, confDir, name, urlPath string, m viewerManifest) (string, error) {
+	dir, err := updateFolder(confDir)
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, name)
 	_ = os.Remove(path)
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
 	if err != nil {
 		return "", err
 	}
@@ -405,7 +437,7 @@ func (u *viewerUpdater) download(m viewerManifest) (string, error) {
 		return "", err
 	}
 	h := sha256.New()
-	err = u.get("/app/staff/viewer/"+m.Target+"/package", m.Size, io.MultiWriter(f, h))
+	err = boardGet(client, board, urlPath, m.Size, io.MultiWriter(f, h))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -468,7 +500,13 @@ func runViewerUpdates(confPath string, door *viewerOpen, stop <-chan struct{}) {
 			if board := readBoard(u.dir); board != "" {
 				u.board = board
 			}
-			st := u.check()
+			// held with defer, so a panic in the round lets the other kind of round go on
+			// giữ bằng defer, để lỗi nặng trong vòng không chặn loại vòng kia
+			st := func() viewerState {
+				updateRounds.Lock()
+				defer updateRounds.Unlock()
+				return u.check()
+			}()
 			u.report(st)
 			// someone controlling the computer, or the board not reached: soon again, else in a few hours
 			// có người đang điều khiển máy, hay chưa tới được bảng: thử lại sớm, không thì vài giờ nữa

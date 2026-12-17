@@ -14,6 +14,7 @@ All AI Worker documents, grouped by purpose. Each one has an English file and a 
 | | [PERMISSIONS.md](PERMISSIONS.md): roles, who sees and does what | Developers, admins |
 | **III. Install** | [INSTALL.md](INSTALL.md): what you need, first deployment, building the package, updates, settings | Admins |
 | | [server/README.md](../server/README.md): installing the team board server | Admins |
+| | [TUNNEL-UPDATES.md](TUNNEL-UPDATES.md): how Tunnel on staff computers updates itself, trying it first, the spare key | Admins |
 | | [COMPONENTS.md](COMPONENTS.md): parts, requirements, versions | Admins, developers |
 | | [THIRD-PARTY.md](../THIRD-PARTY.md): outside code and licenses | Admins, legal |
 | **IV. User guide** | [USER-GUIDE.md](USER-GUIDE.md): staff, managers, admins | Everyone |

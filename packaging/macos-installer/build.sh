@@ -82,7 +82,7 @@ if [ -x "$TUNNEL_SRC/dist/aiw-tunnel" ] && grep -q '"webhook"[[:space:]]*:[[:spa
   TUNNEL="$APP/Contents/Resources/setup/tunnel"
   mkdir -p "$TUNNEL"
   cp "$TUNNEL_SRC/dist/aiw-tunnel" "$TUNNEL_SRC/install-staff.sh" "$TUNNEL_SRC/uninstall.sh" "$TUNNEL_SRC/LICENSES.txt" \
-    "$TUNNEL_SRC/pkg/com.ai-worker.tunnel.plist" "$TUNNEL/"
+    "$TUNNEL_SRC/pkg/com.ai-worker.tunnel.plist" "$TUNNEL_SRC/pkg/com.ai-worker.tunnel-update.plist" "$TUNNEL/"
   # the same text as MAC_TUNNEL_PLACEHOLDER in server/board/packages.py: 1024 bytes
   # đúng chữ MAC_TUNNEL_PLACEHOLDER trong server/board/packages.py: 1024 byte
   printf 'AIWORKER-TUNNEL-%01008d' 0 > "$APP/Contents/Resources/setup/tunnel.conf"

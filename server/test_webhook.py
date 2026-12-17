@@ -805,6 +805,10 @@ class RoutePermissions(unittest.TestCase):
         "/app/staff/viewer/mac-x64/package": (403, 403, 403, 403, 403),
         "/app/staff/viewer/linux-amd64": (403, 403, 403, 403, 403),
         "/app/staff/viewer/linux-amd64/package": (403, 403, 403, 403, 403),
+        # Tunnel's own updates (packaging/tunnel/tunnelupdate.go): the same, only a staff computer's Tunnel
+        # bản cập nhật của chính Tunnel (packaging/tunnel/tunnelupdate.go): cũng vậy, chỉ Tunnel của máy nhân viên
+        **{"/app/staff/tunnel/" + target + end: (403, 403, 403, 403, 403)
+           for target in ("windows-amd64", "windows-arm64", "mac-arm64", "mac-x64", "linux-amd64", "linux-arm64") for end in ("", "/package")},
         # a staff computer's Viewer window (board/viewopen.py): only its Tunnel, from the address its place holds
         # cửa Viewer của máy nhân viên (board/viewopen.py): chỉ Tunnel của nó, từ địa chỉ chỗ của nó giữ
         "/app/staff/viewer/open": (403, 403, 403, 403, 403),
@@ -899,12 +903,13 @@ class RoutePermissions(unittest.TestCase):
                      "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam", "/admin/gemma-server", "/admin/gemma-check",
                      "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke", "/admin/phone-approve",
                      "/admin/viewer-open-limit", "/admin/viewer-open-control", "/admin/viewer-open-close",
+                     "/admin/tunnel-update-pilot", "/admin/tunnel-update-release",
                      "/admin/plugin-tunnel.msi",
                      "/admin/plugin-tunnel.zip", "/admin/plugin-tunnel.deb")
     NEEDS_OTP_CONFIRM = ("/admin/accounts", "/admin/sessions", "/admin/tv-view", "/admin/tv-approve",
                         "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-app", "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam",
                         "/admin/gemma-server", "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke", "/admin/phone-approve",
-                        "/admin/viewer-open-limit",
+                        "/admin/viewer-open-limit", "/admin/tunnel-update-release",
                         "/admin/plugin-tunnel.msi", "/admin/plugin-tunnel.zip", "/admin/plugin-tunnel.deb")
 
     @classmethod
@@ -1681,6 +1686,7 @@ class RoutePermissions(unittest.TestCase):
                                                                        "/tg/phone-pair", "/tg/phone-unpair", "/phone/code", "/approve/away", "/approve/open", "/approve/poll", "/tg/approve",
                                                                        "/projects/ingest", "/admin/project-key", "/admin/project-prices", "/admin/project-delete",
                                                                        "/internal/rows", "/internal/ingest", "/sse/ticket", "/tunnel/enroll", "/ingest/leave", "/app/staff/viewer/state", "/app/staff/viewer/open",
+                                                                       "/app/staff/tunnel/state",
                                                                        "/share/ticket", "/share/open", "/share/poll", "/share/allow", "/share/refuse", "/share/end",
                                                                        "/admin/share-ticket", "/admin/share-claim", "/admin/share-poll", "/admin/share-answer", "/admin/share-end"})
 
@@ -2211,8 +2217,10 @@ class RemoteAccess(unittest.TestCase):
         for arch in ("amd64", "arm64"):
             tunnel = packages._ar([("debian-binary", b"2.0\n"), ("control.tar.gz", packages._tar_gz([("control", b"Package: ai-worker-tunnel\n", 0o644)])),
                                    ("data.tar.gz", packages._tar_gz([(packages.TUNNEL_LIB + "/aiw-tunnel", b"ELF-" + arch.encode(), 0o755),
+                                                                     (packages.TUNNEL_LIB + "/aiw-tunnel-update", b"ELF-" + arch.encode(), 0o755),
                                                                      ("usr/bin/aiw-tunnel", b"#!/bin/sh\n", 0o755),
-                                                                     ("lib/systemd/system/ai-worker-tunnel.service", b"[Unit]\n", 0o644)]))])
+                                                                     ("lib/systemd/system/ai-worker-tunnel.service", b"[Unit]\n", 0o644),
+                                                                     ("lib/systemd/system/ai-worker-tunnel-update.service", b"[Unit]\n", 0o644)]))])
             with open(os.path.join(self.folder, "ai-worker-tunnel_%s.deb" % arch), "wb") as f:
                 f.write(tunnel)
         self.tunnel.take_told()
@@ -2236,6 +2244,13 @@ class RemoteAccess(unittest.TestCase):
         self.assertEqual((data[packages.TUNNEL_LIB + "/aiw-tunnel-amd64"][0], data[packages.TUNNEL_LIB + "/aiw-tunnel-arm64"][0]),
                          (b"ELF-amd64", b"ELF-arm64"))
         self.assertIn(b"aiw-tunnel-$chip", data[packages.TUNNEL_LIB + "/aiw-tunnel"][0])
+        # Tunnel's updater: its own copy for each chip behind the same kind of script, and its unit, switched on with the service's
+        # bộ cập nhật của Tunnel: bản sao riêng cho mỗi chip sau cùng loại script, và unit của nó, được bật cùng unit của dịch vụ
+        self.assertEqual((data[packages.TUNNEL_LIB + "/aiw-tunnel-update-amd64"][0], data[packages.TUNNEL_LIB + "/aiw-tunnel-update-arm64"][0]),
+                         (b"ELF-amd64", b"ELF-arm64"))
+        self.assertIn(b"aiw-tunnel-update-$chip", data[packages.TUNNEL_LIB + "/aiw-tunnel-update"][0])
+        self.assertIn("lib/systemd/system/ai-worker-tunnel-update.service", data)
+        self.assertIn(b"enable ai-worker-tunnel.service ai-worker-tunnel-update.service", control["postinst"])
         self.assertIn("opt/ai-worker/setup/ai-worker/web/company.json", data)
         self.assertIn(b"Conflicts: ai-worker-tunnel\n", control["control"])
         self.assertIn(b"Depends: bash, curl, iproute2, systemd\n", control["control"])
@@ -2453,6 +2468,90 @@ class RemoteAccess(unittest.TestCase):
             self.assertEqual(self.raw("POST", "/app/staff/viewer/state", None, "{" + " " * 2000 + "}", ip="10.99.0.192", origin=False)[0], 413)
         finally:
             packages.VIEWER_UPDATE_DIR = old
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+    def test_a_staff_computers_tunnel_updates_itself_ticked_computers_first(self):
+        self.staff_setup()
+        for name in ("KC", "BK"):
+            self.assertEqual(self.raw("POST", "/admin/plugin-tunnel.msi", "tok-adm", {"name": name})[0], 200)
+        places = {d["name"]: d for d in w.tunnel.admin_view(time.time())["devices"]}
+        kc, bk = places["KC"]["address"], places["BK"]["address"]
+        folder = tempfile.mkdtemp()
+        old = packages.TUNNEL_UPDATE_DIR
+        packages.TUNNEL_UPDATE_DIR = folder
+        get = lambda path, ip: self.raw("GET", path, None, ip=ip, origin=False)
+        try:
+            # nothing signed yet: nothing offered
+            # chưa có gì được ký: không đưa ra gì
+            self.assertEqual(get("/app/staff/tunnel/windows-amd64", kc)[0], 404)
+            os.makedirs(os.path.join(folder, "windows-amd64"))
+            path = os.path.join(folder, "windows-amd64", "package")
+            with open(path, "wb") as f:
+                f.write(b"MZ tunnel")
+            with open(path + ".manifest", "w") as f:
+                f.write("app=ai-worker-tunnel\ntarget=windows-amd64\nversion=0.7.0\nserial=9\nsize=9\nsha256=" + "0" * 64 + "\n")
+            with open(path + ".manifest.sig", "w") as f:
+                f.write("-----BEGIN SSH SIGNATURE-----\nAAAA\n-----END SSH SIGNATURE-----\n")
+            self.assertEqual(packages.tunnel_updates(), {"windows-amd64": {"version": "0.7.0", "serial": 9}})
+            # on offer, but no computer ticked to try it first and not opened to all: nobody gets it
+            # đang đưa ra, nhưng chưa máy nào được tích thử trước và chưa mở cho tất cả: không ai nhận
+            self.assertEqual(get("/app/staff/tunnel/windows-amd64", kc)[0], 404)
+            self.assertIn(self.raw("POST", "/admin/tunnel-update-pilot", "tok-viewer", {"id": places["KC"]["id"], "on": True})[0], (401, 403))
+            self.assertEqual(self.raw("POST", "/admin/tunnel-update-pilot", "tok-adm", {"id": "0" * 12, "on": True})[0], 400)
+            self.assertEqual(self.raw("POST", "/admin/tunnel-update-pilot", "tok-adm", {"id": places["KC"]["id"], "on": True})[0], 200)
+            self.assertTrue(next(d for d in w.tunnel.admin_view(time.time())["devices"] if d["name"] == "KC")["pilot"])
+            # only through Tunnel, from a staff place, never from a web page; then the ticked computer only
+            # chỉ qua Tunnel, từ chỗ nhân viên, không bao giờ từ trang web; rồi chỉ máy đã tích
+            for ip in ("10.99.0.130", "198.51.100.9", "10.99.0.250"):
+                self.assertEqual(get("/app/staff/tunnel/windows-amd64", ip)[0], 403)
+                self.assertEqual(self.raw("POST", "/app/staff/tunnel/state", None, {"result": "current"}, ip=ip, origin=False)[0], 403)
+            self.assertEqual(self.raw("GET", "/app/staff/tunnel/windows-amd64", None, ip=kc)[0], 403)
+            status, body = get("/app/staff/tunnel/windows-amd64", kc)
+            self.assertEqual(status, 200, body)
+            self.assertIn("app=ai-worker-tunnel", json.loads(body)["manifest"])
+            self.assertEqual(get("/app/staff/tunnel/windows-amd64/package", kc), (200, b"MZ tunnel"))
+            self.assertEqual(get("/app/staff/tunnel/windows-arm64", kc)[0], 404)
+            self.assertEqual(get("/app/staff/tunnel/windows-amd64", bk)[0], 404)
+            self.assertIn("tunnel-update-download", [r.get("action") for r in all_audit_rows()])
+            # opened to every computer: only an update on offer, and with the OTP's route
+            # mở cho mọi máy: chỉ bản đang đưa ra, và qua đường có OTP
+            self.assertEqual(self.raw("POST", "/admin/tunnel-update-release", "tok-adm", {"serial": 8})[0], 400)
+            self.assertEqual(self.raw("POST", "/admin/tunnel-update-release", "tok-adm", {"serial": "9"})[0], 400)
+            self.assertEqual(self.raw("POST", "/admin/tunnel-update-release", "tok-adm", {"serial": 9})[0], 200)
+            self.assertEqual(w.tunnel.admin_view(time.time())["release"], 9)
+            self.assertEqual(get("/app/staff/tunnel/windows-amd64", bk)[0], 200)
+            # a newer update goes back to the ticked computers first
+            # bản cập nhật mới hơn lại tới các máy đã tích trước
+            with open(path + ".manifest", "w") as f:
+                f.write("app=ai-worker-tunnel\ntarget=windows-amd64\nversion=0.7.1\nserial=10\nsize=9\nsha256=" + "0" * 64 + "\n")
+            self.assertEqual(get("/app/staff/tunnel/windows-amd64", bk)[0], 404)
+            self.assertEqual(get("/app/staff/tunnel/windows-amd64", kc)[0], 200)
+            # a manifest for another kind of update is never handed out
+            # bản kê của loại cập nhật khác không bao giờ được phát
+            with open(path + ".manifest", "w") as f:
+                f.write("app=ai-worker-viewer\ntarget=windows-amd64\nversion=0.7.1\nserial=10\nsize=9\nsha256=" + "0" * 64 + "\n")
+            self.assertEqual(get("/app/staff/tunnel/windows-amd64", kc)[0], 404)
+            # the report: only the known fields are kept, and the Admin page shows them on the place
+            # báo cáo: chỉ giữ các trường đã biết, và trang Quản trị hiện chúng trên chỗ đó
+            status, body = self.raw("POST", "/app/staff/tunnel/state", None, {"result": "installed", "version": "0.7.0", "serial": 9,
+                                    "detail": "ok\u0007", "extra": "x"}, ip=kc, origin=False)
+            self.assertEqual(status, 200, body)
+            place = next(d for d in w.tunnel.admin_view(time.time())["devices"] if d["address"] == kc)
+            self.assertEqual({k: place["tunnelUpdate"][k] for k in ("version", "serial", "result", "detail")},
+                             {"version": "0.7.0", "serial": 9, "result": "installed", "detail": "ok"})
+            self.assertNotIn("extra", place["tunnelUpdate"])
+            self.assertIn("tunnel-update-installed", [r.get("action") for r in all_audit_rows()])
+            self.assertEqual(self.raw("POST", "/app/staff/tunnel/state", None, {"result": "rm -rf", "version": "0.7.0; x", "offered": "0.7.1"},
+                                      ip=kc, origin=False)[0], 200)
+            place = next(d for d in w.tunnel.admin_view(time.time())["devices"] if d["address"] == kc)
+            self.assertEqual((place["tunnelUpdate"]["result"], place["tunnelUpdate"]["version"], place["tunnelUpdate"]["offered"],
+                              place["tunnelUpdate"]["serial"]), ("error", "", "0.7.1", 9))
+            self.assertEqual(self.raw("POST", "/app/staff/tunnel/state", None, "{" + " " * 2000 + "}", ip=kc, origin=False)[0], 413)
+            self.assertEqual(self.raw("POST", "/admin/tunnel-update-pilot", "tok-adm", {"id": places["KC"]["id"], "on": False})[0], 200)
+            self.assertFalse(next(d for d in w.tunnel.admin_view(time.time())["devices"] if d["name"] == "KC")["pilot"])
+        finally:
+            packages.TUNNEL_UPDATE_DIR = old
             shutil.rmtree(folder, ignore_errors=True)
 
 
@@ -5466,6 +5565,8 @@ class PageMatchesServer(unittest.TestCase):
             "/admin/viewer-open-limit": body_reads(inspect.getsource(viewopen.set_limit)),
             "/admin/viewer-open-control": body_reads(branch("/admin/viewer-open-control")),
             "/admin/viewer-open-close": body_reads(branch("/admin/viewer-open-close")),
+            "/admin/tunnel-update-pilot": body_reads(branch("/admin/tunnel-update-pilot")),
+            "/admin/tunnel-update-release": body_reads(branch("/admin/tunnel-update-release")),
             **{path: body_reads(inspect.getsource(w.Handler.share_admin)) for path in
                ("/admin/share-ticket", "/admin/share-claim", "/admin/share-poll", "/admin/share-answer", "/admin/share-end")},
         }

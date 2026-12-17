@@ -20,9 +20,12 @@ BOARD=$(head -1 "$DIR/board" 2>/dev/null || true)
 if printf '%s' "$BOARD" | grep -Eq '^https?://[A-Za-z0-9.:-]+$'; then
   curl -fsS -m 8 -X POST -H 'Content-Type: application/json' -d '{}' "$BOARD/ingest/leave" >/dev/null 2>&1 || true
 fi
+launchctl bootout system/com.ai-worker.tunnel-update 2>/dev/null || true
 launchctl bootout system/com.ai-worker.tunnel 2>/dev/null || true   # the service removes its route and card as it stops
-rm -f /Library/LaunchDaemons/com.ai-worker.tunnel.plist /var/run/ai-worker-tunnel.sock "$DIR/aiw-tunnel" "$DIR/state" "$DIR/uninstall.sh" "$DIR/com.ai-worker.tunnel.plist" \
-  "$DIR/users-may-switch" "$DIR/board"
+rm -f /Library/LaunchDaemons/com.ai-worker.tunnel.plist /Library/LaunchDaemons/com.ai-worker.tunnel-update.plist /var/run/ai-worker-tunnel.sock \
+  "$DIR/aiw-tunnel" "$DIR/aiw-tunnel-update" "$DIR/aiw-tunnel.old" "$DIR/aiw-tunnel.new" "$DIR/state" "$DIR/uninstall.sh" "$DIR/com.ai-worker.tunnel.plist" \
+  "$DIR/users-may-switch" "$DIR/board" "$DIR/tunnel-serial" "$DIR/tunnel-failed" "$DIR/tunnel-update.journal" "$DIR/tunnel-confirmed" "$DIR/tunnel-update.result"
+rm -rf "$DIR/update"
 # The door that lets admins in without asking closes with the Tunnel that opened it.
 # Cửa cho quản trị vào không cần hỏi đóng cùng Tunnel đã mở nó.
 rm -f "/Library/Application Support/AIWorkerViewer/viewer-open.json"

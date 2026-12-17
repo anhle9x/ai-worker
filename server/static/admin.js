@@ -33,6 +33,10 @@
     'viewer-open-restart': tx('A computer closed its door when it restarted'), 'viewer-open-refused': tx('A computer asked to let admins in: refused'),
     'viewer-open-session-start': tx('A remote session started'), 'viewer-open-session-end': tx('A remote session ended'),
     'telegram-viewer-open': tx('Told admins about letting admins in without asking'),
+    'tunnel-update-pilot': tx('Ticked a computer to try Tunnel updates first'), 'tunnel-update-pilot-off': tx('Unticked a computer from trying Tunnel updates first'),
+    'tunnel-update-release': tx('Opened a Tunnel update to all computers'), 'tunnel-update-download': tx('A computer fetched a Tunnel update'),
+    'tunnel-update-installed': tx('A computer runs a new Tunnel'), 'tunnel-update-rolled-back': tx('A new Tunnel did not reach the board: back to the old one'),
+    'tunnel-update-failed': tx('A Tunnel update failed'),
   }
   // Error text that means "the admin cancelled", so no error toast is shown.
   // Chữ lỗi nghĩa là "quản trị viên đã huỷ", nên không hiện thông báo lỗi.
@@ -541,10 +545,35 @@
       row.append(o('span', '', tx('Staff may let admins in without asking') + ':'), pick)
       p.append(row, o('small', 'qt-muted', tx('The person turns it on from the tray, for 1, 4 or 8 hours or until the end of the day, never longer than this. Control then needs no click on their side. A session already in goes on when the time is up. Every admin gets a Telegram message each time.')))
     }
+    // Tunnel's own updates (packaging/tunnel/tunnelupdate.go, board/tunnel.py may_take_update): an update signed on the server goes first
+    // to the computers ticked "Try first" in the Tunnel column, and to every staff computer only once an admin opens it here
+    // bản cập nhật của chính Tunnel (packaging/tunnel/tunnelupdate.go, board/tunnel.py may_take_update): bản được ký trên máy chủ tới
+    // trước các máy được tích "Thử trước" ở cột Tunnel, và tới mọi máy nhân viên chỉ khi quản trị mở nó ở đây
+    const offers = Object.values((snapshot.tunnel && snapshot.tunnel.updates) || {})
+    const release = (snapshot.tunnel && snapshot.tunnel.release) || 0
+    if (places.length && offers.length) {
+      const versions = [...new Set(offers.map(u => u.version))].join(', ')
+      const newest = Math.max(...offers.map(u => u.serial))
+      const row = o('div', 'qt-row')
+      if (newest > release) {
+        const pilots = places.filter(d => d.pilot)
+        row.append(o('span', '', pilots.length
+          ? tx('Tunnel update {v} goes only to the computers ticked "Try first": {names}.', { v: versions, names: pilots.map(d => d.name).join(', ') })
+          : tx('Tunnel update {v} is waiting: tick "Try first" on a computer in the Tunnel column, or open it to all.', { v: versions })))
+        row.append(button(tx('Open to all computers'), () => {
+          if (confirm(tx('Send Tunnel {v} to every staff computer? Each one takes it at its next check, within 7 hours, when nobody is controlling it. One whose new Tunnel cannot reach the board goes back to its old one by itself.', { v: versions }))) {
+            post('/admin/tunnel-update-release', { serial: newest }, () => toast(tx('Tunnel {v} opened to all computers', { v: versions })))
+          }
+        }))
+      } else {
+        row.append(o('span', '', tx('Tunnel update {v} is open to all computers.', { v: versions })))
+      }
+      p.append(row, o('small', 'qt-muted', tx('Tick "Try first" on one or two computers, wait until their Tunnel column says the new version runs, then open it to all. A computer whose new Tunnel does not reach the board within 10 minutes goes back to the old one by itself.')))
+    }
     if (!k.computers.length && !waiting.length) return p
     const board = o('table', 'qt-table small')
     const head = o('tr')
-    for (const c of [tx('Person'), tx('Computer'), tx('Key issued'), tx('State'), ...(linked ? [tx('Address'), tx('Made by'), tx('Last connected'), tx('Viewer')] : []), ...(tunnelOnly ? [] : [tx('Sends from')]), '']) head.append(o('th', '', c))
+    for (const c of [tx('Person'), tx('Computer'), tx('Key issued'), tx('State'), ...(linked ? [tx('Address'), tx('Made by'), tx('Last connected'), tx('Viewer'), tx('Tunnel')] : []), ...(tunnelOnly ? [] : [tx('Sends from')]), '']) head.append(o('th', '', c))
     board.append(head)
     const states = { active: tx('Sending with its key'), expired: tx('Key too old, enrols again at its next send'), revoked: tx('Revoked') }
     // what the computer's Tunnel last said about AI Worker Viewer updates (packaging/tunnel/viewerupdate.go, board/tunnel.py viewer_report)
@@ -555,6 +584,30 @@
         refused: tx('update refused: bad signature'), error: tx('could not check'), 'no-viewer': tx('not installed') }
       const note = notes[v.result]
       return [v.version || (note ? '' : tx('as installed')), note, dateTime(v.at)].filter(Boolean).join('\n')
+    }
+    // what the computer's Tunnel last said about its own updates (board/tunnel.py tunnel_report), and the box to try them first
+    // điều Tunnel của máy báo gần nhất về bản cập nhật của chính nó (board/tunnel.py tunnel_report), và ô để thử trước
+    const tunnelBad = v => v && ['failed', 'rolled-back', 'refused'].includes(v.result)
+    const tunnelText = v => {
+      if (!v) return '—'
+      const notes = { waiting: tx('update {v} waits until nobody controls the computer and its door is closed', { v: v.offered }),
+        installing: tx('installing {v}', { v: v.offered }), confirming: tx('checking that {v} reaches the board', { v: v.version }),
+        failed: tx('update {v} failed', { v: v.offered }), 'rolled-back': tx('{v} did not reach the board: back to the old one', { v: v.offered }),
+        refused: tx('update refused: bad signature'), error: tx('could not check') }
+      return [v.version, notes[v.result], tunnelBad(v) ? v.detail : '', dateTime(v.at)].filter(Boolean).join('\n')
+    }
+    const tunnelCell = place => {
+      const cell = o('td', tunnelBad(place.tunnelUpdate) ? 'qt-words qt-lines qt-bad' : 'qt-words qt-lines', tunnelText(place.tunnelUpdate))
+      const pick = o('label', 'qt-try')
+      const box = o('input')
+      box.type = 'checkbox'
+      box.checked = !!place.pilot
+      box.addEventListener('change', () => post('/admin/tunnel-update-pilot', { id: place.id, on: box.checked }).then(r => {
+        if (!r) box.checked = !box.checked
+      }))
+      pick.append(box, ' ' + tx('Try first'))
+      cell.append(pick)
+      return cell
     }
     for (const x of k.computers) {
       const h = o('tr', x.state === 'revoked' ? 'qt-bad-row' : '')
@@ -620,7 +673,8 @@
         ...(linked ? [o('td', 'qt-keep', place ? place.address : '—'), o('td', '', place ? place.by || '—' : '—'),
           o('td', 'qt-words', !place ? '—' : place.lastHandshake ? dateTime(place.lastHandshake) : tx('Not yet')),
           o('td', place && place.viewer && ['failed', 'refused'].includes(place.viewer.result) ? 'qt-words qt-lines qt-bad' : 'qt-words qt-lines', place ? viewerText(place.viewer) +
-            (doors.windows[place.address] ? '\n' + tx('lets admins in until {time}', { time: dateTime(doors.windows[place.address]) }) : '') : '—')] : []), ...(tunnelOnly ? [] : [o('td', 'qt-words', from)]), act)
+            (doors.windows[place.address] ? '\n' + tx('lets admins in until {time}', { time: dateTime(doors.windows[place.address]) }) : '') : '—'),
+          place ? tunnelCell(place) : o('td', '', '—')] : []), ...(tunnelOnly ? [] : [o('td', 'qt-words', from)]), act)
       board.append(h)
     }
     if (k.computers.length) p.append(addLabel(board))
@@ -686,7 +740,7 @@
         box.setAttribute('aria-label', tx('Tick the installer for {name}', { name: d.name }))
         box.addEventListener('change', refresh)
         ticks.push({ box, place: d })
-        const pick = o('label', 'qt-check')
+        const pick = o('label', 'qt-try')
         pick.append(box, text)
         line.append(pick)
       } else {

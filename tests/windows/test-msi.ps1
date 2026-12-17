@@ -182,6 +182,13 @@ if ($withTunnel) {
   if (-not (Get-Service -Name 'AIWorkerTunnel' -ErrorAction SilentlyContinue)) { Write-Host $r.Out }
   Check 'the service is there, automatic, and running' { $sv = Get-Service -Name 'AIWorkerTunnel'; $sv.Status -eq 'Running' -and $sv.StartType -eq 'Automatic' } $status
   Check 'it took its settings' { $status -match '"configured":true' } $status
+  # its updater (packaging/tunnel/tunnelupdate.go): its own copy and service, starting with Windows, ending at once with nothing to do
+  # bộ cập nhật của nó (packaging/tunnel/tunnelupdate.go): bản sao và dịch vụ riêng, chạy cùng Windows, kết thúc ngay khi không có việc
+  Check 'the updater has its own copy and an automatic service' { (Test-Path "$tunnelDir\aiw-tunnel-update.exe") -and ((Get-Service -Name 'AIWorkerTunnelUpdate').StartType -eq 'Automatic') } (Get-Service -Name 'AIWorkerTunnelUpdate' -ErrorAction SilentlyContinue | Format-List * | Out-String)
+  Start-Service -Name 'AIWorkerTunnelUpdate' -ErrorAction SilentlyContinue
+  $until = (Get-Date).AddSeconds(20)
+  while ((Get-Date) -lt $until -and (Get-Service -Name 'AIWorkerTunnelUpdate').Status -ne 'Stopped') { Start-Sleep -Seconds 1 }
+  Check 'the updater ends at once when there is nothing to do, and Tunnel keeps running' { (Get-Service -Name 'AIWorkerTunnelUpdate').Status -eq 'Stopped' -and (Get-Service -Name 'AIWorkerTunnel').Status -eq 'Running' }
   Check 'wintun.dll is the pinned one' { (Get-FileHash -Algorithm SHA256 "$tunnelDir\wintun.dll").Hash -eq 'E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE' }
   Check 'the licenses are next to the program' { (Test-Path "$tunnelDir\wintun-LICENSE.txt") -and (Test-Path "$tunnelDir\LICENSES.txt") }
   Check 'the config holds the staff address, readable by SYSTEM and Administrators only' {
@@ -321,7 +328,7 @@ if ($withViewer) {
 if ($withTunnel) {
   $until = (Get-Date).AddSeconds(90)
   while ((Get-Date) -lt $until -and ((Get-Service -Name 'AIWorkerTunnel' -ErrorAction SilentlyContinue) -or (Test-Path "$tunnelDir\aiw-tunnel.exe"))) { Start-Sleep -Seconds 3 }
-  Check 'Tunnel, its service, its card and its key are gone with AI Worker' { -not (Get-Service -Name 'AIWorkerTunnel' -ErrorAction SilentlyContinue) -and -not (Test-Path $tunnelDir) -and -not (Test-Path $tunnelData) -and -not (Get-NetAdapter -Name 'AI Worker' -ErrorAction SilentlyContinue) } "service: $((Get-Service -Name 'AIWorkerTunnel' -ErrorAction SilentlyContinue).Status); program: $(Test-Path $tunnelDir); config: $(Test-Path $tunnelData)"
+  Check 'Tunnel, its service, its card and its key are gone with AI Worker' { -not (Get-Service -Name 'AIWorkerTunnel' -ErrorAction SilentlyContinue) -and -not (Get-Service -Name 'AIWorkerTunnelUpdate' -ErrorAction SilentlyContinue) -and -not (Test-Path $tunnelDir) -and -not (Test-Path $tunnelData) -and -not (Get-NetAdapter -Name 'AI Worker' -ErrorAction SilentlyContinue) } "service: $((Get-Service -Name 'AIWorkerTunnel' -ErrorAction SilentlyContinue).Status); program: $(Test-Path $tunnelDir); config: $(Test-Path $tunnelData)"
 }
 Check 'the Start menu entry is gone' { -not (Test-Path $shortcut) }
 Check 'user.json stays' { (UserFile).name -eq 'Nguyễn Thị Lan' } # i18n-allow

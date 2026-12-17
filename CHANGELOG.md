@@ -2,6 +2,17 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.82.0 - 2026-12-17
+
+### Added
+
+- **Tunnel updates itself on staff computers (Tunnel 0.7.0).** The board offers a new Tunnel signed with the Viewer update key (or a spare key kept off the signing computer); a separate service swaps the program, writes each step in a journal so a kill or a power cut never leaves the computer without Tunnel, and puts the old program back when the new one does not reach the board within 10 minutes. It never restarts while someone controls the computer or its door is open. On the Admin page a new Tunnel goes first to the computers ticked **Try first** in the new Tunnel column, then to all with **Open to all computers**. Every computer has to be installed by hand once more to get it. See docs/TUNNEL-UPDATES.md.
+- **Tunnel for Windows on ARM.** The Windows installer now carries the arm64 Tunnel and its driver; until now it was never built.
+
+### Fixed
+
+- **AI Worker Viewer updates on Ubuntu.** Tunnel ran apt inside its own service, which may not write `/usr`, so the Viewer package could not unpack. apt now runs in a unit of its own (`systemd-run`).
+
 ## 0.81.6 - 2026-12-16
 
 ### Changed

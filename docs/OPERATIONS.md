@@ -222,6 +222,7 @@ Rolling back the plugin: release the old code again under a new version number, 
 ### Keys
 
 - **Signing key:** add the new key to `~/.ai-worker-keys/allowed_signers`, release one version, then sign with the new key. If the main key leaks, sign at once with the backup key and drop the old key in that version.
+- **Viewer update key and Tunnel spare key:** the Viewer update key signs Viewer and Tunnel updates for staff computers; the spare key, kept off the signing computer, signs a Tunnel that carries a new Viewer update key the day the old one is lost. See [TUNNEL-UPDATES.md](TUNNEL-UPDATES.md).
 - **`INGEST_KEY`:** changing it stops computers that have no key of their own yet, and new installs, until they get a package built with the new key; computers that already send with their own key keep sending and updating. Change it only when it has leaked.
 
 ## 6. Logging policy

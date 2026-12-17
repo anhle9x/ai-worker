@@ -183,6 +183,7 @@ Test tự động dùng máy chủ giả và trình duyệt giả. Trước khi 
 | Thanh menu macOS | Máy Mac thật | Cài `.dmg` hoặc `.zip`, ghép | Biểu tượng hiện số người chờ, có thông báo |
 | Thanh menu Ubuntu | Ubuntu chạy X11 **và** Ubuntu chạy Wayland | Cài `.deb`, ghép | Biểu tượng hiện trên thanh trên cùng ở cả hai |
 | Tiện ích Chrome | Chrome thật | Nạp tiện ích, ghép, mở khung bật lên | Khung và huy hiệu hiện số người chờ |
+| Tunnel tự cập nhật | Máy ảo Windows đã cài Tunnel, có một bản Tunnel mới hơn đã ký | Mọi ca trong [TUNNEL-UPDATES.vi.md](TUNNEL-UPDATES.vi.md), mục "Kịch bản thử trên máy ảo Windows": giết ở từng bước, tắt nguồn lúc đang thay, bản hỏng, cắt mạng, máy ngủ | Lần nào Tunnel cũng chạy và tới được bảng; cột Tunnel nói đúng chuyện đã xảy ra |
 | Khổ điện thoại | Điện thoại hoặc cửa sổ 375 px | Mở bảng nhóm | Không tràn ngang; bấm được các nút |
 
 ## 4. Trước khi phát hành

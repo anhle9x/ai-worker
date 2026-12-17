@@ -183,6 +183,7 @@ Automatic tests use fake servers and fake browsers. Before a release that touche
 | macOS menu bar | A real Mac | Install the `.dmg` or `.zip`, pair | Icon shows the waiting count, notification arrives |
 | Ubuntu menu bar | Ubuntu with X11 **and** Ubuntu with Wayland | Install the `.deb`, pair | Icon shows in the top bar on both |
 | Chrome extension | Real Chrome | Load the extension, pair, open the popup | Popup and badge show the waiting count |
+| Tunnel updates itself | A Windows VM with Tunnel installed and a newer Tunnel signed | Every case in [TUNNEL-UPDATES.md](TUNNEL-UPDATES.md), section "Tests on a Windows virtual machine": a kill at each step, power off while swapping, a bad program, a cut network, sleep | Tunnel ends running and reaches the board each time; the Tunnel column tells what happened |
 | Phone width | A phone or a 375 px window | Open the team board | Nothing overflows; buttons can be tapped |
 
 ## 4. Before a release

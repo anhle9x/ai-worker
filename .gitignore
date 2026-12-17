@@ -56,5 +56,6 @@ packaging/locate-mac/build/
 server/menubar/AI-Worker.msi.manifest
 server/menubar/AI-Worker.msi.manifest.sig
 server/menubar/viewer-updates/
+server/menubar/tunnel-updates/
 server/menubar/AI-Worker-linux-app.tar*
 server/menubar/update-signers

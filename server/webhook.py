@@ -890,6 +890,60 @@ class Handler(BaseHTTPRequestHandler):
             AUDIT_LOG.write(action="viewer-update-" + body["result"], address=ip, version=str(body.get("version") or "")[:20], clientIp=ip)
         self.reply(200, {"ok": True})
 
+    def get_staff_tunnel_update(self, y: "RequestCtx") -> None:
+        """Tunnel's own updates for a staff computer's Tunnel (packaging/tunnel/tunnelupdate.go): /app/staff/tunnel/<system-chip> gives the
+        signed manifest, /package the program. The same checks as the Viewer's (get_staff_viewer_update): only through Tunnel, from an
+        address a staff place holds, never from a web page, a few times an hour. An update not yet opened to every computer goes only to
+        the ones an admin ticked to try it first (board/tunnel.py may_take_update); the others hear there is none.
+        Bản cập nhật của chính Tunnel cho Tunnel của máy nhân viên (packaging/tunnel/tunnelupdate.go): /app/staff/tunnel/<hệ-chip> trả bản
+        kê có chữ ký, /package trả chương trình. Cùng phép kiểm như của Viewer (get_staff_viewer_update): chỉ qua Tunnel, từ địa chỉ một chỗ
+        nhân viên đang giữ, không bao giờ từ trang web, vài lần mỗi giờ. Bản cập nhật chưa mở cho mọi máy chỉ tới các máy quản trị đã tích
+        để thử trước (board/tunnel.py may_take_update); máy khác được báo là không có."""
+        ip = self.client_ip()
+        if self.headers.get("Origin"):
+            return self.reply(403, {"error": tx("Wrong origin")})
+        if not tunnel.staff_place(ip):
+            return self.reply(403, {"error": tx("Only a staff computer in Tunnel can fetch this.")}, quiet=True)
+        target = self.path.split("/")[4]
+        update = packages.tunnel_update(target)
+        if not update or not tunnel.may_take_update(ip, update["serial"]):
+            return self.reply(404, {"error": tx("Not found")}, quiet=True)
+        if not self.path.endswith("/package"):
+            return self.reply(200, {"manifest": update["manifest"], "signature": update["signature"]})
+        if not STAFF_APP_LIMIT.allow("tunnel " + ip, y.now):
+            return self.reply(429, {"error": tx("Too many tries. Wait a few minutes, then try again.")})
+        with open(update["path"], "rb") as f:
+            body = f.read()
+        AUDIT_LOG.write(action="tunnel-update-download", address=ip, system=target, version=update["version"], clientIp=ip)
+        self.reply_page(200, body, content_type="application/octet-stream")
+
+    def post_staff_tunnel_state(self, y: "RequestCtx") -> None:
+        """What a staff computer's Tunnel says about its own update (board/tunnel.py tunnel_report). Only through Tunnel, for the place that
+        address holds: a 200 here is what a new Tunnel waits for before it counts itself as working, so it must never come any other way.
+        Những gì Tunnel của máy nhân viên báo về bản cập nhật của chính nó (board/tunnel.py tunnel_report). Chỉ qua Tunnel, cho chỗ mà địa
+        chỉ đó giữ: 200 ở đây là thứ Tunnel mới chờ trước khi tự coi là chạy được, nên không bao giờ được tới bằng đường khác."""
+        ip = self.client_ip()
+        if self.headers.get("Origin"):
+            return self.reply(403, {"error": tx("Wrong origin")})
+        if not tunnel.staff_place(ip):
+            return self.reply(403, {"error": tx("Only a staff computer in Tunnel can fetch this.")}, quiet=True)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if not 0 < n <= 1024:
+            return self.reply(413 if n else 400, {"error": tx("Invalid request")})
+        try:
+            body = json.loads(self.rfile.read(n), parse_constant=refuse_constant)
+        except ValueError:
+            return self.reply(400, {"error": tx("Invalid request")})
+        if not tunnel.tunnel_report(ip, body, y.now):
+            return self.reply(400, {"error": tx("Invalid request")})
+        if body.get("result") in ("installed", "rolled-back", "failed"):
+            AUDIT_LOG.write(action="tunnel-update-" + body["result"], address=ip, version=str(body.get("offered") or body.get("version") or "")[:20],
+                            clientIp=ip)
+        self.reply(200, {"ok": True})
+
     def staff_viewer_open(self, y: "RequestCtx") -> None:
         """The open window of a staff computer's AI Worker Viewer (board/viewopen.py), for that computer's Tunnel service
         (packaging/tunnel/viewopen.go): GET reads its state and the limit, never the password; POST opens it, closes it or reports a
@@ -2206,6 +2260,26 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError(tx("Unknown computer"))
                 extra = {"password": viewopen.control(address, user, time.time())}
                 details = {"action": "viewer-open-control", "address": address, "tv": viewopen.place_name(address)}
+            elif self.path == "/admin/tunnel-update-pilot":
+                # a staff computer ticked (or not) to try Tunnel updates first (board/tunnel.py may_take_update)
+                # một máy nhân viên được tích (hay bỏ tích) để thử bản cập nhật Tunnel trước (board/tunnel.py may_take_update)
+                dev_id = str(body.get("id") or "")
+                if not re.fullmatch(r"[0-9a-f]{12}", dev_id) or not isinstance(body.get("on"), bool):
+                    raise ValueError(tx("Unknown computer"))
+                try:
+                    name = tunnel.set_pilot(dev_id, body["on"])
+                except ValueError:
+                    raise ValueError(tx("Unknown computer")) from None
+                details = {"action": "tunnel-update-pilot" if body["on"] else "tunnel-update-pilot-off", "tv": name, "id": dev_id}
+            elif self.path == "/admin/tunnel-update-release":
+                # the Tunnel update on offer goes to every staff computer, not only those trying it first; the serial must be one on offer
+                # bản cập nhật Tunnel đang đưa ra tới mọi máy nhân viên, không chỉ các máy thử trước; số thứ tự phải là một bản đang đưa ra
+                serial = body.get("serial")
+                offered = {u["serial"]: (t, u["version"]) for t, u in packages.tunnel_updates().items()}
+                if not isinstance(serial, int) or serial not in offered:
+                    raise ValueError(tx("No such Tunnel update on offer"))
+                tunnel.release_update(serial)
+                details = {"action": "tunnel-update-release", "version": offered[serial][1], "serial": serial}
             elif self.path == "/admin/viewer-open-close":
                 address = str(body.get("address") or "")
                 if not tunnel.staff_place(address):
@@ -2716,6 +2790,8 @@ GET_ROUTES = {
     **{"/app/staff/viewer/" + target + end: Route(Handler.get_staff_viewer_update, PERM_PUBLIC)
        for target in packages.VIEWER_TARGETS for end in ("", "/package")},
     "/app/staff/viewer/open": Route(Handler.staff_viewer_open, PERM_PUBLIC),
+    **{"/app/staff/tunnel/" + target + end: Route(Handler.get_staff_tunnel_update, PERM_PUBLIC)
+       for target in packages.TUNNEL_TARGETS for end in ("", "/package")},
     "/ext/state": Route(Handler.get_ext_state, PERM_DEVICE_KEY),
     "/ext/data": Route(Handler.get_ext_data, PERM_DEVICE_KEY),
     "/ext/mini": Route(Handler.get_ext_mini, PERM_DEVICE_KEY, allow_query=True),
@@ -2800,6 +2876,7 @@ POST_ROUTES = {
     "/ingest/leave": Route(Handler.post_ingest_leave, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     "/app/staff/viewer/state": Route(Handler.post_staff_viewer_state, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     "/app/staff/viewer/open": Route(Handler.staff_viewer_open, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
+    "/app/staff/tunnel/state": Route(Handler.post_staff_tunnel_state, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     "/tv/poll": Route(Handler.tv_pair, PERM_PUBLIC, origin_policy=ORIGIN_IF_PRESENT),
     # "Let IT see my screen": the plugin asks for a ticket with this computer's own key (no Origin: never from a web page); the person's
     # page then holds its session in a cookie, and only from the board's own page
@@ -2845,6 +2922,10 @@ POST_ROUTES = {
     "/admin/viewer-open-limit": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     "/admin/viewer-open-control": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED),
     "/admin/viewer-open-close": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED),
+    # who tries a Tunnel update first, and opening it to every computer: the second one can cut every staff computer off, so it asks the OTP
+    # ai thử bản cập nhật Tunnel trước, và mở nó cho mọi máy: việc sau có thể cắt mọi máy nhân viên, nên hỏi OTP
+    "/admin/tunnel-update-pilot": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED),
+    "/admin/tunnel-update-release": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     # let one computer send numbers and fetch updates from any network, or take that back (OFFICE_NETS)
     # cho một máy gửi số liệu và tải bản cập nhật từ mọi mạng, hoặc thôi cho (OFFICE_NETS)
     "/admin/device-roam": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),

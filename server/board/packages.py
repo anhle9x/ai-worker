@@ -353,14 +353,17 @@ def plugin_mac_zip(tunnel: dict):
 # mang khoá đi cùng gói.
 TUNNEL_LIB = "usr/lib/ai-worker-tunnel"
 TUNNEL_STATE = "var/lib/ai-worker-tunnel"
-# Tunnel first: the finish window checks the connection to the board through it
-# Tunnel trước: cửa sổ hoàn tất kiểm kết nối tới bảng qua nó
-STAFF_TUNNEL_POSTINST = """systemctl daemon-reload >/dev/null 2>&1 || true
-systemctl enable ai-worker-tunnel.service >/dev/null 2>&1 || true
+# Tunnel first: the finish window checks the connection to the board through it. An update this install replaces is forgotten first, so
+# its updater never puts back what it found (packaging/tunnel/tunnelupdate.go); the serial stays
+# Tunnel trước: cửa sổ hoàn tất kiểm kết nối tới bảng qua nó. Bản cập nhật mà lần cài này thay thế bị quên đi trước, để bộ cập nhật của
+# nó không đặt lại thứ nó gặp (packaging/tunnel/tunnelupdate.go); số thứ tự giữ lại
+STAFF_TUNNEL_POSTINST = """rm -f /%(s)s/tunnel-update.journal /%(s)s/tunnel-confirmed /%(s)s/tunnel-failed /%(s)s/update/tunnel.go /%(s)s/update/tunnel.manifest /%(s)s/update/tunnel.manifest.sig
+systemctl daemon-reload >/dev/null 2>&1 || true
+systemctl enable ai-worker-tunnel.service ai-worker-tunnel-update.service >/dev/null 2>&1 || true
 systemctl restart ai-worker-tunnel.service >/dev/null 2>&1 || true
 i=0
 while [ $i -lt 20 ] && [ ! -S /run/ai-worker-tunnel.sock ]; do sleep 0.5; i=$((i+1)); done
-"""
+""" % {"s": TUNNEL_STATE}
 # Removed for good (not upgraded): tell the board first, through Tunnel, so it takes out this computer's place and key (a few seconds at
 # most); then stopping the service removes its rule, table and card
 # Gỡ hẳn (không phải nâng cấp): báo bảng trước, qua Tunnel, để bảng gỡ chỗ và khoá của máy này (nhiều nhất vài giây); rồi dừng dịch vụ là
@@ -370,6 +373,7 @@ if [ "$1" = remove ]; then
   u=$(sed -n 's|.*"webhook"[[:space:]]*:[[:space:]]*"\\(https\\{0,1\\}://[A-Za-z0-9.:-]*\\)/\\{0,1\\}".*|\\1|p' /opt/ai-worker/setup/ai-worker/web/company.json 2>/dev/null | head -1)
   [ -n "$u" ] && curl -fsS -m 8 -X POST -H 'Content-Type: application/json' -d '{}' "$u/ingest/leave" >/dev/null 2>&1 || true
 fi
+systemctl disable --now ai-worker-tunnel-update.service >/dev/null 2>&1 || true
 systemctl disable --now ai-worker-tunnel.service >/dev/null 2>&1 || true
 exit 0
 """
@@ -377,16 +381,18 @@ exit 0
 # apt purge: khoá và file vai trò nhân viên của Viewer cũng bị xoá (file vai trò của quản trị để nguyên)
 STAFF_TUNNEL_POSTRM = """#!/bin/sh
 systemctl daemon-reload >/dev/null 2>&1 || true
+rm -f /%s/aiw-tunnel-amd64.old /%s/aiw-tunnel-arm64.old /%s/aiw-tunnel-amd64.new /%s/aiw-tunnel-arm64.new
 [ "$1" = purge ] && rm -rf /%s
 [ "$1" = purge ] && grep -qs '"role" *: *"staff"' /etc/ai-worker-viewer/ai-worker-viewer.json && rm -f /etc/ai-worker-viewer/ai-worker-viewer.json && rmdir /etc/ai-worker-viewer 2>/dev/null
 exit 0
-""" % TUNNEL_STATE
-# the program for this computer's chip
-# chương trình cho loại chip của máy này
+""" % (TUNNEL_LIB, TUNNEL_LIB, TUNNEL_LIB, TUNNEL_LIB, TUNNEL_STATE)
+# the program for this computer's chip; the same for Tunnel's updater, which runs its own copy (packaging/tunnel/tunnelupdate.go)
+# chương trình cho loại chip của máy này; cũng vậy cho bộ cập nhật của Tunnel, vốn chạy bản sao riêng (packaging/tunnel/tunnelupdate.go)
 STAFF_TUNNEL_PICK = """#!/bin/sh
 case "$(uname -m)" in aarch64|arm64) chip=arm64 ;; *) chip=amd64 ;; esac
-exec /%s/aiw-tunnel-$chip "$@"
+exec /%s/%%s-$chip "$@"
 """ % TUNNEL_LIB
+TUNNEL_PROGRAMS = ("aiw-tunnel", "aiw-tunnel-update")
 
 
 # Where the plugin .deb keeps the Ubuntu AI Worker Viewer part (packaging/build.sh): its postinst copies the role file to /etc, the setup
@@ -413,11 +419,13 @@ def plugin_deb_tunnel(tunnel: dict, viewer: dict | None = None):
     control_files = {name: data for name, data, _mode in _tar_files(plugin["control.tar.gz"])}
     for arch in ("amd64", "arm64"):
         for name, data, mode in _tar_files(_deb_members(menubar_tunnel_deb(arch))["data.tar.gz"]):
-            if name == TUNNEL_LIB + "/aiw-tunnel":
+            if name in [TUNNEL_LIB + "/" + p for p in TUNNEL_PROGRAMS]:
                 files.append((name + "-" + arch, data, 0o755))
             elif arch == "amd64":
                 files.append((name, data, mode))
-    files.append((TUNNEL_LIB + "/aiw-tunnel", STAFF_TUNNEL_PICK.encode(), 0o755))
+    for program in TUNNEL_PROGRAMS:
+        if any(n == TUNNEL_LIB + "/" + program + "-amd64" for n, _, _ in files):
+            files.append((TUNNEL_LIB + "/" + program, (STAFF_TUNNEL_PICK % program).encode(), 0o755))
     # on after installing, and the person may turn it back on, never off (packaging/tunnel/serve.go usersMaySwitch, staffMay)
     # bật sẵn sau khi cài, và người dùng bật lại được, không tắt được (packaging/tunnel/serve.go usersMaySwitch, staffMay)
     files += [(TUNNEL_STATE + "/tunnel.conf", tunnel_conf(tunnel).encode(), 0o600), (TUNNEL_STATE + "/users-may-switch", b"staff\n", 0o600),
@@ -611,6 +619,48 @@ def viewer_update(target: str) -> dict:
     if not os.path.isfile(path) or "-----BEGIN SSH SIGNATURE-----" not in signature or "\ntarget=%s\n" % target not in "\n" + manifest:
         return {}
     return {"path": path, "manifest": manifest, "signature": signature}
+
+
+# Tunnel's own updates for staff computers (packaging/tunnel/tunnelupdate.go): one folder per system and chip under
+# server/menubar/tunnel-updates, each with the program and its manifest signed by packaging/sign-tunnel-updates.sh
+# Bản cập nhật của chính Tunnel cho máy nhân viên (packaging/tunnel/tunnelupdate.go): mỗi hệ và loại chip một thư mục trong
+# server/menubar/tunnel-updates, mỗi thư mục có chương trình và bản kê do packaging/sign-tunnel-updates.sh ký
+TUNNEL_TARGETS = ("windows-amd64", "windows-arm64", "mac-arm64", "mac-x64", "linux-amd64", "linux-arm64")
+TUNNEL_UPDATE_DIR = os.path.join(MENUBAR_DIR, "tunnel-updates")
+
+
+def tunnel_update(target: str) -> dict:
+    """The Tunnel update a staff computer's Tunnel may fetch: {path, manifest, signature, version, serial}, or {} when there is none for
+    that system. As for the Viewer, the server only hands it out: the Tunnel checks the signature with keys compiled into it.
+    Bản cập nhật Tunnel mà Tunnel của máy nhân viên được tải: {path, manifest, signature, version, serial}, hoặc {} khi không có cho hệ
+    đó. Như với Viewer, máy chủ chỉ phát: Tunnel kiểm chữ ký bằng khoá biên dịch sẵn trong nó."""
+    if target not in TUNNEL_TARGETS:
+        return {}
+    path = os.path.join(TUNNEL_UPDATE_DIR, target, "package")
+    try:
+        with open(path + ".manifest", encoding="utf-8") as f:
+            manifest = f.read(4096)
+        with open(path + ".manifest.sig", encoding="utf-8") as f:
+            signature = f.read(4096)
+    except OSError:
+        return {}
+    lines = dict(line.split("=", 1) for line in manifest.splitlines() if "=" in line)
+    if (not os.path.isfile(path) or "-----BEGIN SSH SIGNATURE-----" not in signature or lines.get("app") != "ai-worker-tunnel"
+            or lines.get("target") != target or not re.fullmatch(r"[0-9]{1,4}(\.[0-9]{1,4}){1,3}(-[0-9]{1,4})?", lines.get("version", ""))
+            or not re.fullmatch(r"[1-9][0-9]{0,15}", lines.get("serial", ""))):
+        return {}
+    return {"path": path, "manifest": manifest, "signature": signature, "version": lines["version"], "serial": int(lines["serial"])}
+
+
+def tunnel_updates() -> dict:
+    """For the Admin page: the Tunnel update on offer for each system and chip, {target: {version, serial}}; a system with none is left out.
+    Cho trang Quản trị: bản cập nhật Tunnel đang đưa ra cho mỗi hệ và chip, {target: {version, serial}}; hệ không có thì bỏ qua."""
+    out = {}
+    for target in TUNNEL_TARGETS:
+        u = tunnel_update(target)
+        if u:
+            out[target] = {"version": u["version"], "serial": u["serial"]}
+    return out
 
 
 def menubar_updates() -> dict:

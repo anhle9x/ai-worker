@@ -9,9 +9,13 @@
 # What it does, as SYSTEM-owned files: aiw-tunnel.exe and wintun.dll (its SHA-256 checked against the pin) into Program Files\AIWorkerTunnel,
 # the config with the computer's private key into ProgramData\AIWorkerTunnel (SYSTEM and Administrators only), the service AIWorkerTunnel
 # (automatic, as LocalSystem), Tunnel turned on, and the mark that lets the person see it and turn it back on from the icon next to the clock (never off).
+# And Tunnel's updater: its own copy aiw-tunnel-update.exe and its own service AIWorkerTunnelUpdate (automatic, ends at once when it has
+# nothing to do), which puts a newer Tunnel in place when the board offers one (packaging/tunnel/tunnelupdate.go).
 # Việc nó làm, file thuộc SYSTEM: aiw-tunnel.exe và wintun.dll (SHA-256 kiểm với bản ghim) vào Program Files\AIWorkerTunnel, cấu hình có
 # khoá riêng của máy vào ProgramData\AIWorkerTunnel (chỉ SYSTEM và Administrators), dịch vụ AIWorkerTunnel (tự chạy, LocalSystem), bật
 # Tunnel, và dấu cho người dùng xem và bật lại Tunnel ở biểu tượng cạnh đồng hồ (không tắt được).
+# Và bộ cập nhật của Tunnel: bản sao riêng aiw-tunnel-update.exe và dịch vụ riêng AIWorkerTunnelUpdate (tự chạy, kết thúc ngay khi không
+# có việc), đặt bản Tunnel mới hơn vào khi bảng đưa ra (packaging/tunnel/tunnelupdate.go).
 #   -Config    tunnel.json written by prepare.ps1 from the .msi: {"privateKey","address","serverKey","endpoint","allowedIPs","keepalive"}
 #   -From      the folder holding aiw-tunnel.exe, wintun.dll and their licenses (the .msi's install folder); default: this script's folder
 #   -Elevated  the second half, already running with admin rights / nửa sau, đã chạy với quyền quản trị
@@ -33,6 +37,7 @@ $installDir = Join-Path $programFiles 'AIWorkerTunnel'
 $dataDir = Join-Path $env:ProgramData 'AIWorkerTunnel'
 $conf = Join-Path $dataDir 'tunnel.conf'
 $service = 'AIWorkerTunnel'
+$updateService = 'AIWorkerTunnelUpdate'
 
 # The settings, checked here again: the file sits in a folder the person can write, and this half runs with admin rights.
 # Only a staff address (10.99.0.192 to .254) and single addresses for the server.
@@ -91,12 +96,15 @@ function Install-Tunnel([string]$ConfigPath, [string]$FromDir) {
   if (-not (Test-Path $exe) -or -not (Test-Path $dll)) { throw "this installer has no Tunnel for this chip ($chip)" }
   if ((Sha256Of $dll) -ne $WintunSha256[$chip]) { throw 'wintun.dll is not the pinned one' }
 
-  # a service already there is stopped first, so its files can be replaced
-  # dịch vụ đã có thì dừng trước, để thay được file của nó
-  $existing = Get-Service -Name $service -ErrorAction SilentlyContinue
-  if ($existing -and $existing.Status -ne 'Stopped') { Stop-Service -Name $service -Force; (Get-Service -Name $service).WaitForStatus('Stopped', '00:00:20') }
+  # a service already there is stopped first, so its files can be replaced; the updater first, so it does not start the service again
+  # dịch vụ đã có thì dừng trước, để thay được file của nó; bộ cập nhật trước, để nó không bật lại dịch vụ
+  foreach ($name in $updateService, $service) {
+    $existing = Get-Service -Name $name -ErrorAction SilentlyContinue
+    if ($existing -and $existing.Status -ne 'Stopped') { Stop-Service -Name $name -Force; (Get-Service -Name $name).WaitForStatus('Stopped', '00:00:30') }
+  }
   New-Item -ItemType Directory -Force -Path $installDir | Out-Null
   Copy-Item -Force $exe (Join-Path $installDir 'aiw-tunnel.exe')
+  Copy-Item -Force $exe (Join-Path $installDir 'aiw-tunnel-update.exe')
   Copy-Item -Force $dll (Join-Path $installDir 'wintun.dll')
   foreach ($name in 'LICENSES.txt', 'wintun-LICENSE.txt') { $f = Join-Path $FromDir $name; if (Test-Path $f) { Copy-Item -Force $f (Join-Path $installDir $name) } }
   # the folder in Program Files inherits "users may read and run", never write; checked again against a copy swapped meanwhile
@@ -105,6 +113,16 @@ function Install-Tunnel([string]$ConfigPath, [string]$FromDir) {
 
   New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
   Set-Private $dataDir
+  # an update this install replaces is forgotten, so its updater never puts back what it found; the serial stays, so an older update
+  # is still never taken
+  # bản cập nhật mà lần cài này thay thế bị quên đi, để bộ cập nhật của nó không đặt lại thứ nó gặp; số thứ tự giữ lại, để bản cập nhật
+  # cũ hơn vẫn không bao giờ được nhận
+  foreach ($f in (Join-Path $dataDir 'tunnel-update.journal'), (Join-Path $dataDir 'tunnel-confirmed'), (Join-Path $dataDir 'tunnel-failed'),
+      (Join-Path $dataDir 'update\tunnel.go'), (Join-Path $dataDir 'update\tunnel.manifest'), (Join-Path $dataDir 'update\tunnel.manifest.sig'),
+      (Join-Path $dataDir 'update\aiw-tunnel-new.exe'), (Join-Path $installDir 'aiw-tunnel.exe.old'), (Join-Path $installDir 'aiw-tunnel.exe.new'),
+      (Join-Path $installDir 'aiw-tunnel-update.exe.prev'), (Join-Path $installDir 'aiw-tunnel-update.exe.next')) {
+    Remove-Item -Force -ErrorAction SilentlyContinue $f
+  }
   $text = "[Interface]`r`nPrivateKey = $($s.privateKey)`r`nAddress = $($s.address)`r`n`r`n[Peer]`r`nPublicKey = $($s.serverKey)`r`nEndpoint = $($s.endpoint)`r`nAllowedIPs = $($s.allowedIPs)`r`nPersistentKeepalive = $($s.keepalive)`r`n"
   $utf8 = New-Object Text.UTF8Encoding $false
   $tmp = Join-Path $dataDir ('.tunnel-' + [guid]::NewGuid().ToString('N') + '.conf')
@@ -135,6 +153,19 @@ function Install-Tunnel([string]$ConfigPath, [string]$FromDir) {
   # started again after a crash: 5 seconds, then 30, then each minute
   # khởi động lại sau khi lỗi: 5 giây, rồi 30, rồi mỗi phút
   & sc.exe failure $service reset= 86400 actions= restart/5000/restart/30000/restart/60000 | Out-Null
+  # the updater: made here, never by the program itself. It starts with Windows so an update cut by a power cut is finished or undone,
+  # ends at once when there is nothing to do, and is started again if it dies halfway
+  # bộ cập nhật: tạo ở đây, không bao giờ do chính chương trình tạo. Nó chạy cùng Windows để bản cập nhật bị mất điện cắt ngang được làm
+  # nốt hoặc hoàn lại, kết thúc ngay khi không có việc, và được bật lại nếu chết giữa chừng
+  $updateBin = '"' + (Join-Path $installDir 'aiw-tunnel-update.exe') + '" self-update "' + $conf + '"'
+  $updateDescription = 'AI Worker Tunnel updater: puts a newer Tunnel in place when the team board offers one, and puts the old one back if it does not work.'
+  if (Get-Service -Name $updateService -ErrorAction SilentlyContinue) {
+    Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$updateService" -Name ImagePath -Value $updateBin
+    Set-Service -Name $updateService -StartupType Automatic -Description $updateDescription
+  } else {
+    New-Service -Name $updateService -BinaryPathName $updateBin -DisplayName 'AI Worker Tunnel Update' -Description $updateDescription -StartupType Automatic | Out-Null
+  }
+  & sc.exe failure $updateService reset= 86400 actions= restart/10000/restart/30000/restart/60000 | Out-Null
   Start-Service -Name $service
   # the service answers on its pipe within seconds; its state says whether the settings were taken
   # dịch vụ trả lời trên pipe trong vài giây; trạng thái của nó cho biết thiết lập đã được nhận chưa
@@ -151,6 +182,8 @@ function Install-Tunnel([string]$ConfigPath, [string]$FromDir) {
 if ($Remove) {
   # stopping the service removes its card and route; whatever fails, the rest is still tried
   # dừng dịch vụ là gỡ card và route của nó; bước nào hỏng thì các bước sau vẫn chạy
+  Stop-Service -Name $updateService -Force -ErrorAction SilentlyContinue
+  & sc.exe delete $updateService | Out-Null
   Stop-Service -Name $service -Force -ErrorAction SilentlyContinue
   & sc.exe delete $service | Out-Null
   Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $dataDir, $installDir
