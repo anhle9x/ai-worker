@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -686,5 +687,37 @@ func TestTunnelAfterStartOtherVersion(t *testing.T) {
 	tunnelAfterStart(dir, board.URL, board.Client(), stop, 10*time.Millisecond)
 	if exists(filepath.Join(dir, tunnelConfirmFile)) {
 		t.Error("an older program confirmed the update")
+	}
+}
+
+// A report never rides on the connection of an earlier one: the first try after a start may leave before the tunnel is up, by the
+// computer's own network, and a connection kept from it would carry every later try the same way (refused as outside, KC 2026-12-17).
+// Lần báo không bao giờ đi trên kết nối của lần trước: lần thử đầu sau khi khởi động có thể đi trước khi đường hầm lên, bằng mạng của
+// chính máy, và một kết nối giữ lại từ nó sẽ chở mọi lần thử sau đi đúng đường đó (bị từ chối như máy ngoài, KC 17/12/2026).
+func TestReportTunnelOpensANewConnectionEachTime(t *testing.T) {
+	var mu sync.Mutex
+	conns := 0
+	board := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(403)
+	}))
+	board.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			mu.Lock()
+			conns++
+			mu.Unlock()
+		}
+	}
+	board.Start()
+	defer board.Close()
+	client := &http.Client{Timeout: 5 * time.Second}
+	for i := 0; i < 3; i++ {
+		if err := reportTunnelWhy(client, board.URL, tunnelState{Version: "0.7.3", Result: "confirming"}); err == nil || !strings.Contains(err.Error(), "403") {
+			t.Fatalf("want a 403 error, got %v", err)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if conns != 3 {
+		t.Fatalf("3 reports used %d connections, want 3", conns)
 	}
 }

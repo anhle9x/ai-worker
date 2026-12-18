@@ -2340,34 +2340,67 @@ async function phoneAnswer($: EngineInterface, tool: unknown, input: unknown, st
   }
 }
 
-/** /phone away [hours] and /phone back: away mode on this computer, which ends by itself; its code is typed once in the window inside Telegram. */
-/** /phone away [số giờ] và /phone back: chế độ rời máy trên máy này, tự tắt; mã của nó gõ một lần vào khung bên trong Telegram. */
+// the away code to show, in this module's memory only: a placed row draws it on the screen, and the session's log, which keeps the
+// command's text, never holds it (ui.place); gone when away mode ends or Claude restarts
+// mã rời máy cần hiện, chỉ trong bộ nhớ của mô-đun này: một dòng đặt vào (ui.place) vẽ nó lên màn hình, còn nhật ký phiên, nơi giữ chữ
+// của lệnh, không bao giờ chứa nó; mất khi chế độ rời máy hết hoặc Claude khởi động lại
+const AWAY_ROW = 'phone-away-code'
+let awayShown: { row: string; code: string; until: number } | undefined
+let awayRows = 0
+
+/** Shows the away code in a row of its own that the session's log does not keep; false when no screen can draw it. */
+/** Hiện mã rời máy trong một dòng riêng mà nhật ký phiên không giữ; false khi không màn hình nào vẽ được nó. */
+async function placeAwayCode($: EngineInterface, code: string, until: number): Promise<boolean> {
+  const row = `${AWAY_ROW}-${++awayRows}`
+  awayShown = { row, code, until }
+  const placed = await $.ui.place({ id: row }).catch(() => undefined)
+  if (placed?.isPlaced) return true
+  awayShown = undefined
+  return false
+}
+
+/** /phone away [hours] and /phone back: away mode on this computer, which ends by itself. Its code is typed in the window inside Telegram once in 30 days per chat, so it is shown only when the server says a chat still needs it. */
+/** /phone away [số giờ] và /phone back: chế độ rời máy trên máy này, tự tắt. Mỗi chat gõ mã của nó vào khung bên trong Telegram một lần trong 30 ngày, nên mã chỉ hiện khi máy chủ báo còn chat cần mã. */
 async function runPhoneAway($: EngineInterface, on: boolean, hours: number | undefined): Promise<{ text: string }> {
   if (!share.webhook) return { text: tx('This computer is not connected to a team server.') }
   const key = await $.store.get(DEVICE_KEY).catch(() => undefined)
   if (typeof key !== 'string' || !key.startsWith('awd1.')) return { text: tx('This computer has no key of its own from the team server yet. Try again after Claude has run here for a few minutes.') }
-  if (!on) await $.store.set(PHONE_AWAY_KEY, 0).catch(() => undefined)
+  if (!on) {
+    await $.store.set(PHONE_AWAY_KEY, 0).catch(() => undefined)
+    awayShown = undefined
+  }
   try {
     const r = await net($)(`${share.webhook}/approve/away`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(on ? { on: true, ...(hours ? { hours } : {}) } : { on: false }) })
     if (!on) return { text: tx('Away mode is off. Prompts show only on this computer.') }
     if (r.status === 404) return { text: tx('Approving from a phone is not turned on on the team server. Ask an admin.') }
     if (r.status === 409) return { text: tx('Pair your phone first: type /ai-worker:phone.') }
     if (!r.ok) return { text: tx('server returned {code}', { code: r.status }) }
-    const got = JSON.parse(r.text) as { code?: unknown; until?: unknown }
+    const got = JSON.parse(r.text) as { code?: unknown; until?: unknown; needsCode?: unknown }
     const code = typeof got.code === 'string' && /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(got.code) ? got.code : ''
     const until = typeof got.until === 'number' ? got.until : 0
     if (!code || !until) return { text: tx('The team server gave an answer this plugin does not understand.') }
     await $.store.set(PHONE_AWAY_KEY, until)
     const at = new Date(until)
-    return {
-      text: [
-        tx('Away mode is on until {time}.', { time: `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` }),
+    // a server older than needsCode asks for the code at every away mode
+    // máy chủ cũ hơn needsCode hỏi mã ở mỗi lần rời máy
+    const needsCode = got.needsCode !== false
+    const lines = [tx('Away mode is on until {time}.', { time: `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` })]
+    if (!needsCode) {
+      awayShown = undefined
+      lines.push(tx('Your phone typed the away code in the last 30 days: no code is needed this time.'))
+    } else if (await placeAwayCode($, code, until)) {
+      lines.push(tx('Your away code is in the box on this screen only: it is not written to this session\'s log. The window inside Telegram asks for it once; after that your phone needs no code for 30 days, until you unpair or pair again. Keep it to yourself.'))
+    } else {
+      lines.push(
         tx('Your away code: {code}', { code }),
-        tx('The window inside Telegram asks for it once, before your first answer. Keep it to yourself; it is not saved anywhere on this computer.'),
-        tx('While away, a prompt to edit or read files, fetch a web page or use a connected tool waits up to 2 minutes for your phone, then shows here. Shell commands and the plugin\'s own questions always wait for you here.'),
-        tx('Back at the computer: /ai-worker:phone back'),
-      ].join('\n'),
+        tx('The window inside Telegram asks for it once; after that your phone needs no code for 30 days, until you unpair or pair again. Keep it to yourself: this screen cannot show it apart, so it is also in this session\'s log on this computer.'),
+      )
     }
+    lines.push(
+      tx('While away, a prompt to edit or read files, fetch a web page or use a connected tool waits up to 2 minutes for your phone, then shows here. Shell commands and the plugin\'s own questions always wait for you here.'),
+      tx('Back at the computer: /ai-worker:phone back'),
+    )
+    return { text: lines.join('\n') }
   } catch (e) {
     return { text: on ? tx('Could not reach the team server: {error}', { error: e instanceof Error ? e.message : String(e) }) : tx('Away mode is off. Prompts show only on this computer.') }
   }
@@ -3057,6 +3090,23 @@ export const register: Register = on => {
     const m = OWN_ASK.exec(e.tool)
     if (!m || !viaMcp) return r
     return { ...r, isDeferred: true, description: tx('Duplicate of mcp__ai-workers__{tool}: use that tool instead of this one.', { tool: m[1]! }) }
+  })
+
+  // the away code's own row (placeAwayCode): drawn from memory, so the session's log never holds the code; once away mode ends the row
+  // says so instead
+  // dòng riêng của mã rời máy (placeAwayCode): vẽ từ bộ nhớ, nên nhật ký phiên không bao giờ giữ mã; khi chế độ rời máy hết, dòng này
+  // nói vậy thay cho mã
+  on('ui.render', { component: 'Placed' }, async ($, e, next) => {
+    if (e.props.plugin !== $.plugin.name || !e.props.id.startsWith(`${AWAY_ROW}-`)) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    const shown = awayShown && awayShown.row === e.props.id && awayShown.until > (await $.clock.now()) ? awayShown : undefined
+    if (!shown) return <Text dimColor>{tx('The away code is no longer shown.')}</Text>
+    return (
+      <Box flexDirection="column" borderStyle="round" paddingX={1}>
+        <Text>{tx('Your away code (shown only here, not in the session\'s log):')}</Text>
+        <Text bold>{shown.code}</Text>
+      </Box>
+    )
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {

@@ -17,6 +17,7 @@ import random
 import os
 import re
 import socket
+import subprocess
 import sqlite3
 import shutil
 import tempfile
@@ -508,6 +509,19 @@ class BoardPage(unittest.TestCase):
             self.assertEqual([e["ip"] for e in devices.read_device("device-iphist")["ipHistory"]], ["192.168.5.2", "192.168.5.1"])
         finally:
             drop_device("device-iphist")
+
+    def test_ingest_keeps_the_viewer_id_when_a_send_has_none(self):
+        raw = {"v": 1, "device": "device-viewid", "name": "Vi", "account": "vi@example.com", "updatedAt": int(time.time() * 1000), "remoteId": "123456789"}
+        t = time.time()
+        devices.save_ingest(devices.clean_payload(raw, t), t)
+        without = {k: v for k, v in raw.items() if k != "remoteId"}
+        devices.save_ingest(devices.clean_payload(dict(without, updatedAt=raw["updatedAt"] + 60_000), t + 60), t + 60)
+        try:
+            self.assertEqual(devices.read_device("device-viewid").get("remoteId"), "123456789")
+            devices.save_ingest(devices.clean_payload(dict(raw, remoteId="987654321", updatedAt=raw["updatedAt"] + 120_000), t + 120), t + 120)
+            self.assertEqual(devices.read_device("device-viewid").get("remoteId"), "987654321")
+        finally:
+            drop_device("device-viewid")
 
 
 class ConnectorReports(unittest.TestCase):
@@ -6014,6 +6028,23 @@ class TelegramApp(unittest.TestCase):
         self.assertEqual(sorted(r["clientIp"] for r in rows), ips[:3])
         self.assertEqual([r.get("reason") for r in rows if r["clientIp"] == ips[2]], ["many"])
 
+    def test_the_installer_puts_the_signed_viewer_and_tunnel_updates_in_place(self):
+        # the lines of install.sh that copy the signed updates, run in a folder of their own; the server reads them from APP_DIR/menubar
+        # các dòng của install.sh chép bản cập nhật đã ký, chạy trong một thư mục riêng; máy chủ đọc chúng từ APP_DIR/menubar
+        src = read_text("install.sh")
+        start = src.index("  for signed in ")
+        block = src[start:src.index("\n  done\n", start) + len("\n  done\n")]
+        with tempfile.TemporaryDirectory() as tmp:
+            for kind in ("viewer-updates", "tunnel-updates"):
+                os.makedirs(os.path.join(tmp, "src", "menubar", kind, "windows-amd64"))
+                with open(os.path.join(tmp, "src", "menubar", kind, "windows-amd64", "package"), "w") as f:
+                    f.write(kind)
+            subprocess.run(["bash", "-c", block], cwd=os.path.join(tmp, "src"), env=dict(os.environ, APP_DIR=os.path.join(tmp, "app")), check=True)
+            for kind in ("viewer-updates", "tunnel-updates"):
+                with open(os.path.join(tmp, "app", "menubar", kind, "windows-amd64", "package")) as f:
+                    self.assertEqual(f.read(), kind)
+        self.assertEqual(os.path.basename(packages.TUNNEL_UPDATE_DIR), "tunnel-updates")
+
     def test_the_key_the_installer_writes_follows_telegrams_rule(self):
         self.assertEqual(self.tgapp.app_key_from_token(self.TOKEN), hmac.new(b"WebAppData", self.TOKEN.encode(), hashlib.sha256).hexdigest())
         src = read_text("install.sh")
@@ -6379,6 +6410,8 @@ class PhoneApprove(unittest.TestCase):
         self.phone_was = settings.PHONE_APPROVE_ENABLED
         settings.PHONE_APPROVE_ENABLED = True
         approvals.SWITCH.mutate(lambda d: d.update(on=True))
+        with db.data_db().tx() as c:
+            c.execute("DELETE FROM phone_verified")
 
     def tearDown(self):
         settings.PHONE_APPROVE_ENABLED = self.phone_was
@@ -6557,6 +6590,99 @@ class PhoneApprove(unittest.TestCase):
         self.assertEqual(self.answer(token, rid, "allow", code)[0], 410)
         self.assertEqual(self.device("/approve/open", {"kind": "edit"}), (409, {"error": "not-away"}))
         self.assertIn("approve-away-off", [r["action"] for r in all_audit_rows()])
+
+    def away_needs(self):
+        status, d = self.device("/approve/away", {"on": True, "hours": 2})
+        self.assertEqual(status, 200, d)
+        # the code always comes, for an older plugin; needsCode says whether the computer shows it
+        # mã luôn được gửi, cho plugin cũ; needsCode cho biết máy có hiện nó không
+        self.assertRegex(d["code"], r"^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$")
+        return d["code"], d["needsCode"]
+
+    def needs_code(self, token):
+        return json.loads(self.call("GET", "/tg/phone", Authorization="Bearer " + token)[1])["needsCode"]
+
+    def verified_at(self):
+        return db.data_db().rows("SELECT chat, at FROM phone_verified")
+
+    def test_the_code_is_asked_once_then_not_for_30_days(self):
+        """The first answer of a chat needs the away code; once right, the chat answers without it across away modes for 30 days.
+        Câu trả lời đầu của một chat cần mã rời máy; gõ đúng một lần là chat trả lời không cần mã qua nhiều lần rời máy trong 30 ngày."""
+        token = self.paired()
+        seen = len(all_audit_rows())
+        code, needs = self.away_needs()
+        self.assertTrue(needs)
+        self.assertTrue(self.needs_code(token))
+        rid = self.ask()
+        self.assertEqual(self.answer(token, rid, "allow", "")[0], 403)
+        self.assertEqual(self.verified_at(), [])
+        self.assertEqual(self.answer(token, rid, "allow", code), (200, {"ok": True}))
+        rows = self.verified_at()
+        self.assertEqual([chat for chat, _ in rows], [self.chat_row(self.HOA)[0]])
+        self.assertAlmostEqual(rows[0][1], time.time(), delta=30)
+        row = [r for r in all_audit_rows() if r["action"] == "approve-verified"][-1]
+        self.assertEqual((row["days"], row["account"]), (30, "hoa@example.com"))
+        self.assertNotIn(code, json.dumps(row))
+        self.assertFalse(self.needs_code(token))
+        # away mode off and on again: no code to show, and none to type
+        # tắt rồi bật lại chế độ rời máy: không có mã để hiện, cũng không cần gõ
+        self.assertEqual(self.device("/approve/away", {"on": False}), (200, {"ok": True}))
+        new_code, needs = self.away_needs()
+        self.assertFalse(needs)
+        self.assertNotEqual(new_code, code)
+        rid = self.ask("read")
+        self.assertEqual(self.answer(token, rid, "deny", ""), (200, {"ok": True}))
+        self.assertEqual(self.poll(rid), (200, {"state": "deny"}))
+        rid = self.ask("web")
+        self.assertEqual(self.call("POST", "/tg/approve", json.dumps({"id": rid, "decision": "allow"}), Authorization="Bearer " + token)[0], 200)
+        self.assertEqual(self.poll(rid), (200, {"state": "allow"}))
+        self.assertEqual(len([r for r in all_audit_rows()[seen:] if r["action"] == "approve-verified"]), 1)
+        # the other limits stay: shell never, and another person's chat still sees nothing
+        # các giới hạn khác vẫn giữ: không bao giờ có lệnh shell, và chat của người khác vẫn không thấy gì
+        self.assertEqual(self.device("/approve/open", {"kind": "shell"}), (409, {"error": "kind"}))
+        self.allowed(self.LAN, name="Lan on Telegram")
+        other = self.open_window(self.LAN)
+        rid = self.ask()
+        self.assertEqual(self.answer(other, rid, "allow", "")[0], 410)
+        # the stored row holds no code and no hash of one
+        # dòng đã lưu không có mã hay băm của mã
+        self.assertEqual([c[1] for c in db.data_db().rows("PRAGMA table_info(phone_verified)")], ["chat", "at"])
+
+    def test_after_30_days_the_code_is_asked_again(self):
+        token = self.paired()
+        code, _ = self.away_needs()
+        self.assertEqual(self.answer(token, self.ask(), "allow", code)[0], 200)
+        self.assertFalse(self.needs_code(token))
+        with db.data_db().tx() as c:
+            c.execute("UPDATE phone_verified SET at = at - ?", (self.ap.VERIFIED_SECONDS + 1,))
+        self.assertTrue(self.needs_code(token))
+        self.assertEqual(self.answer(token, self.ask(), "allow", "")[0], 403)
+        # an away mode that outlasts the 30 days shows its code too
+        # lần rời máy kéo dài quá 30 ngày cũng hiện mã
+        with db.data_db().tx() as c:
+            c.execute("UPDATE phone_verified SET at = ?", (int(time.time()) - self.ap.VERIFIED_SECONDS + 3600,))
+        self.assertFalse(self.needs_code(token))
+        self.assertTrue(self.away_needs()[1])
+
+    def test_unpairing_or_pairing_again_asks_for_the_code_again(self):
+        token = self.paired()
+        for how in ("unpair", "pair again"):
+            with self.subTest(how=how):
+                code, _ = self.away_needs()
+                self.assertEqual(self.answer(token, self.ask(), "allow", code)[0], 200)
+                self.assertFalse(self.needs_code(token))
+                if how == "unpair":
+                    self.assertEqual(self.call("POST", "/tg/phone-unpair", "{}", Authorization="Bearer " + token)[0], 200)
+                status, d = self.code()
+                self.assertEqual(self.call("POST", "/tg/phone-pair", json.dumps({"code": d["code"]}), Authorization="Bearer " + token)[0], 200)
+                self.assertEqual(self.verified_at(), [])
+                self.assertTrue(self.needs_code(token))
+                code, needs = self.away_needs()
+                self.assertTrue(needs)
+                rid = self.ask()
+                self.assertEqual(self.answer(token, rid, "allow", "")[0], 403)
+                self.assertEqual(self.answer(token, rid, "allow", code)[0], 200)
+                self.assertEqual(self.device("/approve/away", {"on": False})[0], 200)
 
     def test_the_admins_switch_needs_the_server_and_tells_every_admin(self):
         self.paired()

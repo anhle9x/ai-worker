@@ -695,7 +695,7 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
             "{n} s left": tx("{n} s left"),
             "Away code": tx("Away code"),
             "OK": tx("OK"),
-            "Type the away code your computer showed when you turned away mode on.": tx("Type the away code your computer showed when you turned away mode on."),
+            "Type the away code your computer showed when you turned away mode on. Once right, this phone needs no code for 30 days, until you unpair or pair again. No code on the computer? Turn away mode on again: /ai-worker:phone away": tx("Type the away code your computer showed when you turned away mode on. Once right, this phone needs no code for 30 days, until you unpair or pair again. No code on the computer? Turn away mode on again: /ai-worker:phone away"),
             "Allow once": tx("Allow once"),
             "Deny": tx("Deny"),
             "away mode": tx("away mode")} if telegram else {}),

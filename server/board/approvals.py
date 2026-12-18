@@ -3,19 +3,21 @@ tool leaves the computer (one word of KINDS), with a random id: never a command,
 server never calls it: /approve/open with the computer's own key (awd1.), then /approve/poll, which the server holds up to POLL_SECONDS.
 Any trouble on the way and the computer shows its own prompt as if nothing had happened (fail-open).
 Three locks, all off by default: PHONE_APPROVE=1 on the server, the admin's switch with the OTP (SWITCH), and the person's own "away mode"
-on the computer (start_away), which ends by itself and comes with a long code. The window asks for that code once per session and keeps
-it in the page's memory only, so a leaked bot token, which can sign the window's fields, still cannot approve anything.
+on the computer (start_away), which ends by itself and comes with a long code. A chat types that code once: the server then keeps for
+VERIFIED_DAYS that this chat proved it sees its computer's screen (VERIFIED, in board.db), across away modes, and asks again after an
+unpairing, a new pairing or VERIFIED_DAYS. Until then a leaked bot token, which can sign the window's fields, cannot approve anything.
 Only the owner of the computer approves: the chat paired with it (board/phone.py), never an admin for them. One answer per request,
-"allow once" or "deny", within REQUEST_SECONDS. Everything is in memory: a restart ends every request and every away mode.
+"allow once" or "deny", within REQUEST_SECONDS. Requests and away modes are in memory: a restart ends them all, not VERIFIED.
   Duyệt hộp xin quyền của Claude Code từ điện thoại của chính người dùng, khi họ rời máy của mình. Chỉ loại công cụ rời khỏi máy (một chữ
   trong KINDS), kèm một mã ngẫu nhiên: không bao giờ có lệnh, đường dẫn, file hay dự án. Máy hỏi, máy chủ không bao giờ gọi máy:
   /approve/open bằng khoá riêng của máy (awd1.), rồi /approve/poll, máy chủ giữ lời gọi này tối đa POLL_SECONDS. Trục trặc bất kỳ ở giữa
   thì máy hiện hộp hỏi của chính nó như chưa có gì xảy ra (fail-open).
   Ba lớp khoá, đều tắt mặc định: PHONE_APPROVE=1 trên máy chủ, công tắc của quản trị có OTP (SWITCH), và "chế độ rời máy" do chính người
-  dùng bật trên máy (start_away), chế độ này tự tắt và đi kèm một mã dài. Khung hỏi mã đó một lần mỗi phiên và chỉ giữ trong bộ nhớ của
-  trang, nên khoá bot bị lộ, thứ ký được các trường của khung, vẫn không duyệt được gì.
+  dùng bật trên máy (start_away), chế độ này tự tắt và đi kèm một mã dài. Một chat gõ mã đó một lần: máy chủ khi đó nhớ trong
+  VERIFIED_DAYS ngày rằng chat này đã chứng minh nó thấy màn hình máy của mình (VERIFIED, trong board.db), qua nhiều lần rời máy, và hỏi
+  lại sau khi bỏ ghép, ghép mới hoặc quá VERIFIED_DAYS ngày. Trước đó, khoá bot bị lộ, thứ ký được các trường của khung, không duyệt được gì.
   Chỉ chủ máy được duyệt: chat đã ghép với máy đó (board/phone.py), không bao giờ là quản trị duyệt thay. Mỗi yêu cầu một câu trả lời,
-  "cho phép một lần" hoặc "từ chối", trong REQUEST_SECONDS. Mọi thứ nằm trong bộ nhớ: khởi động lại là hết mọi yêu cầu và chế độ rời máy."""
+  "cho phép một lần" hoặc "từ chối", trong REQUEST_SECONDS. Yêu cầu và chế độ rời máy nằm trong bộ nhớ: khởi động lại là hết cả, trừ VERIFIED."""
 
 import hashlib
 import hmac
@@ -51,6 +53,41 @@ DECIDE_LIMIT = CallLimit(30, 600)
 # mã rời máy gõ sai trong khung, theo chat; quá mức thì chat không duyệt được trong 10 phút
 WRONG_CODE_LIMIT = CallLimit(5, 600)
 OPEN, ALLOWED, DENIED, EXPIRED = "open", "allow", "deny", "expired"
+# how long a chat that typed a right away code answers without it
+# chat đã gõ đúng mã rời máy được trả lời mà không cần mã trong bao lâu
+VERIFIED_DAYS = 30
+VERIFIED_SECONDS = VERIFIED_DAYS * 86400
+
+
+class Verified:
+    """The chats that typed a right away code, and when (the table phone_verified). A chat is forgotten when it unpairs or pairs again,
+    so a code always comes from a computer the chat has now; a row past VERIFIED_SECONDS counts for nothing and goes at the next write.
+    Các chat đã gõ đúng mã rời máy, và lúc nào (bảng phone_verified). Chat bị quên khi bỏ ghép hoặc ghép lại, nên mã luôn đến từ một
+    máy mà chat đang có; dòng quá VERIFIED_SECONDS không còn tác dụng và bị xoá ở lần ghi kế tiếp."""
+
+    def __init__(self, database):
+        self.db = database
+
+    def until(self, chat: str, now: float) -> float:
+        """Until when this chat answers without the code; 0 when it must type it.
+        Chat này được trả lời không cần mã tới lúc nào; 0 khi phải gõ mã."""
+        if not isinstance(chat, str) or not chat:
+            return 0
+        rows = self.db.rows("SELECT at FROM phone_verified WHERE chat = ?", (chat,))
+        end = rows[0][0] + VERIFIED_SECONDS if rows else 0
+        return end if end > now else 0
+
+    def note(self, chat: str, now: float) -> None:
+        with self.db.tx() as c:
+            c.execute("DELETE FROM phone_verified WHERE at <= ?", (int(now) - VERIFIED_SECONDS,))
+            c.execute("INSERT OR REPLACE INTO phone_verified (chat, at) VALUES (?, ?)", (chat, int(now)))
+
+    def forget(self, chat: str) -> bool:
+        with self.db.tx() as c:
+            return c.execute("DELETE FROM phone_verified WHERE chat = ?", (chat,)).rowcount > 0
+
+
+VERIFIED = Verified(data_db())
 
 
 def note_wrong(telegram_id: str, now: float) -> None:
@@ -199,11 +236,11 @@ class Requests:
             rows = sorted((r["at"], rid, r) for rid, r in self.rows.items() if r["device"] in devices and r["state"] == OPEN)
             return [{"id": rid, "computer": r["device"][-4:], "kind": r["kind"], "at": int(r["at"] * 1000)} for _, rid, r in rows]
 
-    def decide(self, rid, devices: list, decision, code, chat: str, now: float) -> str:
-        """The owner's answer: "ok", or why not ("gone", "code", "decision"). The away code of the request's computer must match; a
-        request is answered once.
-        Câu trả lời của chủ máy: "ok", hoặc vì sao không ("gone", "code", "decision"). Mã rời máy của máy có yêu cầu phải khớp; mỗi
-        yêu cầu chỉ được trả lời một lần."""
+    def decide(self, rid, devices: list, decision, code, chat: str, now: float, verified: bool = False) -> str:
+        """The owner's answer: "ok", or why not ("gone", "code", "decision"). The away code of the request's computer must match,
+        unless the chat is verified (VERIFIED); a request is answered once.
+        Câu trả lời của chủ máy: "ok", hoặc vì sao không ("gone", "code", "decision"). Mã rời máy của máy có yêu cầu phải khớp, trừ
+        khi chat đã được xác minh (VERIFIED); mỗi yêu cầu chỉ được trả lời một lần."""
         if decision not in (ALLOWED, DENIED):
             return "decision"
         with self.lock:
@@ -213,7 +250,9 @@ class Requests:
                 return "gone"
             away = self.away.get(r["device"])
             given = normal_code(code)
-            if not away or not given or not hmac.compare_digest(away["hash"], _hash(given)):
+            if not away:
+                return "gone"
+            if not verified and (not given or not hmac.compare_digest(away["hash"], _hash(given))):
                 return "code"
             r["state"], r["by"] = decision, chat
             self.changed.notify_all()

@@ -140,6 +140,13 @@ DATA_STEPS = [
     [
         "ALTER TABLE device_hours ADD COLUMN sent_at INTEGER NOT NULL DEFAULT 0",
     ],
+    # version 9: the Telegram chats that typed a right away code (board/approvals.py), and when: such a chat answers its own computers'
+    # requests without the code for 30 days. Only the chat's id on the board and a time: no code, no hash of one, no Telegram number
+    # phiên bản 9: các chat Telegram đã gõ đúng mã rời máy (board/approvals.py), và lúc nào: chat đó trả lời yêu cầu của chính các máy
+    # của nó mà không cần mã trong 30 ngày. Chỉ có mã của chat trên bảng và một thời điểm: không có mã, không có băm, không có số Telegram
+    [
+        "CREATE TABLE phone_verified (chat TEXT PRIMARY KEY, at INTEGER NOT NULL)",
+    ],
 ]
 KEYS_STEPS = [
     [

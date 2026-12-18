@@ -463,7 +463,11 @@ export const VI: Record<string, string> = {
   'Pair your phone first: type /ai-worker:phone.': 'Hãy ghép điện thoại trước: gõ /ai-worker:phone.',
   'Away mode is on until {time}.': 'Chế độ rời máy bật tới {time}.',
   'Your away code: {code}': 'Mã rời máy của bạn: {code}',
-  'The window inside Telegram asks for it once, before your first answer. Keep it to yourself; it is not saved anywhere on this computer.': 'Khung bên trong Telegram hỏi mã này một lần, trước câu trả lời đầu tiên. Đừng đưa cho ai; mã không được lưu ở đâu trên máy này.',
+  'Your phone typed the away code in the last 30 days: no code is needed this time.': 'Điện thoại của bạn đã gõ mã rời máy trong 30 ngày qua: lần này không cần mã.',
+  'Your away code is in the box on this screen only: it is not written to this session\'s log. The window inside Telegram asks for it once; after that your phone needs no code for 30 days, until you unpair or pair again. Keep it to yourself.': 'Mã rời máy nằm trong khung trên màn hình này thôi: mã không được ghi vào nhật ký của phiên. Khung bên trong Telegram hỏi mã một lần; sau đó điện thoại của bạn không cần mã trong 30 ngày, cho tới khi bạn bỏ ghép hoặc ghép lại. Đừng đưa mã cho ai.',
+  'The window inside Telegram asks for it once; after that your phone needs no code for 30 days, until you unpair or pair again. Keep it to yourself: this screen cannot show it apart, so it is also in this session\'s log on this computer.': 'Khung bên trong Telegram hỏi mã này một lần; sau đó điện thoại của bạn không cần mã trong 30 ngày, cho tới khi bạn bỏ ghép hoặc ghép lại. Đừng đưa mã cho ai: màn hình này không hiện riêng được, nên mã cũng nằm trong nhật ký của phiên trên máy này.',
+  'The away code is no longer shown.': 'Mã rời máy không còn hiện nữa.',
+  'Your away code (shown only here, not in the session\'s log):': 'Mã rời máy của bạn (chỉ hiện ở đây, không có trong nhật ký phiên):',
   'While away, a prompt to edit or read files, fetch a web page or use a connected tool waits up to 2 minutes for your phone, then shows here. Shell commands and the plugin\'s own questions always wait for you here.': 'Khi rời máy, hộp hỏi để sửa hay đọc file, mở trang web hoặc dùng công cụ đã kết nối chờ điện thoại của bạn tối đa 2 phút, rồi hiện ở đây. Lệnh shell và câu hỏi của chính plugin luôn chờ bạn ở máy này.',
   'Back at the computer: /ai-worker:phone back': 'Về lại máy: /ai-worker:phone back',
 }

@@ -1403,6 +1403,10 @@ def save_ingest(d: dict, now: float, kind: str = "v1", decided: bool = False, st
         ip = new.get("lanIp") or new.get("ip")
         history = (old or {}).get("ipHistory", [])
         new["ipHistory"] = add_ip_history(history, ip, int(now * 1000)) if ip else history
+        # a send whose Viewer did not answer --get-id in time keeps the ID last sent, so the Control button on the Admin page stays
+        # lần gửi mà Viewer không kịp trả lời --get-id thì giữ mã đã gửi lần trước, để nút Điều khiển ở trang Quản trị không biến mất
+        if "remoteId" not in new and (old or {}).get("remoteId"):
+            new["remoteId"] = old["remoteId"]
         # only the hours that changed are written, and the devices row only when more than the time changed (STATE_REWRITE_SECONDS);
         # the result is what merge_hours or replace_hours gives on the whole book
         # chỉ ghi các giờ đã đổi, và dòng devices chỉ khi đổi nhiều hơn thời điểm (STATE_REWRITE_SECONDS); kết quả đúng như

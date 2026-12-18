@@ -445,7 +445,7 @@ Cùng vòng hỏi đó của tiến trình bot (`{tick}`) còn chở tin báo. `
 
 Hai bước thêm trên khung, mỗi bước tắt cho tới khi được bật. **Ghép** (khi có `TELEGRAM_APP=1`): người dùng gõ `/ai-worker:phone` trên máy, máy gọi `POST /phone/code` bằng khoá riêng của nó (`awd1.`) và hiện một mã 12 chữ, dùng một lần trong 10 phút; gõ vào phần Cài đặt của khung (`POST /tg/phone-pair`) thì máy đó, cùng các máy dùng connector của cùng người, được thêm vào `phoneDevices` của chat. Từ đó khung hiện một dải chỉ có những máy ấy và mỗi máy đang chờ gì (`GET /tg/phone`), và bot báo cho chat đó, chỉ chat đó, khi một máy đã chờ một phút trở lên để xin quyền hay chờ câu trả lời: dòng đầu không nêu tên ai, tối đa một tin mỗi phút và 20 tin mỗi giờ (`phone_due` trong `server/board/chat.py`, ghi nhật ký `telegram-phone-alert` kèm số máy).
 
-**Duyệt từ điện thoại** (`server/board/approvals.py`, `hooks/approve.ts`) có ba lớp khoá, đều tắt mặc định: `PHONE_APPROVE=1` trên máy chủ, công tắc của quản trị trên trang Quản trị có OTP (mọi chat của quản trị được báo khi nó đổi), và chế độ rời máy do chính người dùng bật, `/ai-worker:phone away [số giờ]`, tự tắt sau 4 giờ (tối đa 8) hoặc bằng `/ai-worker:phone back`. Chế độ rời máy cấp một mã rời máy 12 chữ, hiện một lần trên máy; máy chủ chỉ giữ SHA-256 của nó, và khung hỏi mã một lần rồi chỉ giữ trong bộ nhớ của trang. Vì vậy khoá bot bị lộ, thứ ký được các trường của khung, vẫn không duyệt được gì.
+**Duyệt từ điện thoại** (`server/board/approvals.py`, `hooks/approve.ts`) có ba lớp khoá, đều tắt mặc định: `PHONE_APPROVE=1` trên máy chủ, công tắc của quản trị trên trang Quản trị có OTP (mọi chat của quản trị được báo khi nó đổi), và chế độ rời máy do chính người dùng bật, `/ai-worker:phone away [số giờ]`, tự tắt sau 4 giờ (tối đa 8) hoặc bằng `/ai-worker:phone back`. Chế độ rời máy cấp một mã rời máy 12 chữ; máy chủ chỉ giữ SHA-256 của nó. Một chat gõ mã một lần: máy chủ khi đó nhớ chat đó trong `board.db` (`phone_verified`, mã của chat và thời điểm, không có mã rời máy) và nhận câu trả lời của nó không cần mã trong 30 ngày, qua nhiều lần rời máy, cho tới khi bỏ ghép hoặc ghép lại. Vì vậy máy chỉ hiện mã khi `/approve/away` báo `needsCode` (có chat đã ghép chưa được xác minh, hoặc 30 ngày của nó hết trước lần rời máy này), và hiện trong một dòng đặt lên màn hình (`$.ui.place`) mà nhật ký phiên không bao giờ giữ; khi không có màn hình để vẽ (chạy `-p`) thì mã nằm trong chữ của lệnh, và chữ đó nói rằng mã khi ấy nằm trong nhật ký phiên. Khung chỉ hỏi mã khi `GET /tg/phone` báo `needsCode` và chỉ giữ mã trong bộ nhớ của trang. Trước khi chat gõ đúng mã, khoá bot bị lộ, thứ ký được các trường của khung, không duyệt được gì; sau đó nó trả lời được các yêu cầu của chính chat đó trong tối đa 30 ngày (SECURITY.vi.md).
 
 ```mermaid
 sequenceDiagram
@@ -460,8 +460,8 @@ sequenceDiagram
   W-->>B: "Claude trên máy của bạn xin sửa một file", nút mở khung
   C->>W: POST /approve/poll {id}, giữ tối đa 25 giây, hỏi lại
   P->>W: GET /tg/phone: các yêu cầu đang mở của máy đã ghép
-  P->>W: POST /tg/approve {id, cho phép hay từ chối, mã rời máy}
-  W->>W: Đã ghép với máy này? Mã khớp? Còn mở? Chỉ trả lời một lần
+  P->>W: POST /tg/approve {id, cho phép hay từ chối, mã rời máy lần đầu}
+  W->>W: Đã ghép với máy này? Chat đã xác minh trong 30 ngày, hoặc mã khớp? Còn mở? Chỉ trả lời một lần
   W-->>C: cho phép hay từ chối
   Note over C: cho phép: chỉ lệnh gọi này, không lưu quy tắc, không đổi đầu vào.<br/>Không có trả lời hay có lỗi: hộp hỏi hiện ở máy
 ```

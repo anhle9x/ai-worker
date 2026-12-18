@@ -59,6 +59,7 @@ Cạnh thiết lập Tunnel, trong thư mục chỉ quản trị máy ghi đư�
 | `tunnel-confirmed` | Tunnel mới ghi khi bảng đã trả lời |
 | `tunnel-update.result` | Lần cập nhật gần nhất kết thúc ra sao, báo bảng ở lần chạy sau |
 | `tunnel-failed` | Số thứ tự, số lần thử và thời điểm của bản cập nhật đã quay về |
+| `tunnel.log`, `tunnel-update.log` | Chỉ trên Windows: dịch vụ và bộ cập nhật đã làm gì, giữ thêm một file `.old` cũ hơn |
 | `update/` | Chương trình đã tải và bản kê của nó, tới khi bộ cập nhật lấy đi |
 
 Cài Tunnel bằng tay sẽ dừng bộ cập nhật trước và xoá các file này, để một lần cập nhật dở dang không bao giờ đè lên bản vừa cài.

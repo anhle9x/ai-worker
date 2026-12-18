@@ -59,6 +59,7 @@ Next to the Tunnel settings, in a folder only an administrator writes:
 | `tunnel-confirmed` | Written by the new Tunnel once the board answered |
 | `tunnel-update.result` | How the last update ended, told to the board at the next start |
 | `tunnel-failed` | Serial, tries and time of an update that went back |
+| `tunnel.log`, `tunnel-update.log` | Windows only: what the service and the updater did, one older `.old` file kept |
 | `update/` | The program downloaded and its manifest, until the updater takes them |
 
 Installing Tunnel by hand stops the updater first and removes these files, so an update in progress never runs over a new install.

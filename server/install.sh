@@ -137,16 +137,20 @@ if [ -d menubar ]; then
     cp -R menubar/webview2/. "$APP_DIR/menubar/webview2/"
     find "$APP_DIR/menubar/webview2" -type d -exec chmod 0755 {} + ; find "$APP_DIR/menubar/webview2" -type f -exec chmod 0644 {} +
   fi
-  # signed AI Worker Viewer updates for staff computers (packaging/sign-viewer-updates.sh); the signing key is not here
-  # bản cập nhật AI Worker Viewer đã ký cho máy nhân viên (packaging/sign-viewer-updates.sh); khoá ký không có ở đây
-  if [ -d menubar/viewer-updates ]; then
-    rm -rf "$APP_DIR/menubar/viewer-updates.new"
-    mkdir -p "$APP_DIR/menubar/viewer-updates.new"
-    cp -R menubar/viewer-updates/. "$APP_DIR/menubar/viewer-updates.new/"
-    find "$APP_DIR/menubar/viewer-updates.new" -type d -exec chmod 0755 {} + ; find "$APP_DIR/menubar/viewer-updates.new" -type f -exec chmod 0644 {} +
-    rm -rf "$APP_DIR/menubar/viewer-updates"
-    mv "$APP_DIR/menubar/viewer-updates.new" "$APP_DIR/menubar/viewer-updates"
-  fi
+  # signed AI Worker Viewer and Tunnel updates for staff computers (packaging/sign-viewer-updates.sh, sign-tunnel-updates.sh); the signing
+  # key is not here
+  # bản cập nhật AI Worker Viewer và Tunnel đã ký cho máy nhân viên (packaging/sign-viewer-updates.sh, sign-tunnel-updates.sh); khoá ký
+  # không có ở đây
+  for signed in viewer-updates tunnel-updates; do
+    if [ -d "menubar/$signed" ]; then
+      rm -rf "$APP_DIR/menubar/$signed.new"
+      mkdir -p "$APP_DIR/menubar/$signed.new"
+      cp -R "menubar/$signed/." "$APP_DIR/menubar/$signed.new/"
+      find "$APP_DIR/menubar/$signed.new" -type d -exec chmod 0755 {} + ; find "$APP_DIR/menubar/$signed.new" -type f -exec chmod 0644 {} +
+      rm -rf "$APP_DIR/menubar/$signed"
+      mv "$APP_DIR/menubar/$signed.new" "$APP_DIR/menubar/$signed"
+    fi
+  done
 fi
 chown -R ai-worker: "$APP_DIR/data"
 # data is readable only by the account running the webhook

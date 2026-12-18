@@ -874,16 +874,35 @@ func (u *tunnelUpdater) check() tunnelState {
 // report tells the board; true when it answered 200, which only happens through Tunnel (server/webhook.py post_staff_tunnel_state)
 // report báo bảng; true khi bảng trả 200, điều chỉ xảy ra qua Tunnel (server/webhook.py post_staff_tunnel_state)
 func reportTunnel(client *http.Client, board string, st tunnelState) bool {
+	return reportTunnelWhy(client, board, st) == nil
+}
+
+// reportTunnelWhy is reportTunnel with the reason it did not reach the board, for the log
+// reportTunnelWhy là reportTunnel kèm lý do không tới được bảng, để ghi nhật ký
+func reportTunnelWhy(client *http.Client, board string, st tunnelState) error {
 	if len(st.Detail) > 160 {
 		st.Detail = st.Detail[:160]
 	}
 	b, _ := json.Marshal(st)
-	resp, err := client.Post(board+"/app/staff/tunnel/state", "application/json", bytes.NewReader(b))
+	req, err := http.NewRequest(http.MethodPost, board+"/app/staff/tunnel/state", bytes.NewReader(b))
 	if err != nil {
-		return false
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	// a new connection each time: the first try after a start may leave by the computer's own network before the tunnel is up, and a
+	// connection kept from it would carry every later try that way too, refused by the board as outside (KC 2026-12-17)
+	// mỗi lần một kết nối mới: lần thử đầu sau khi khởi động có thể đi bằng mạng của chính máy trước khi đường hầm lên, và một kết nối
+	// giữ lại từ nó sẽ chở mọi lần thử sau đi đường đó, bị bảng từ chối như máy ngoài (KC 17/12/2026)
+	req.Close = true
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
 	}
 	resp.Body.Close()
-	return resp.StatusCode == 200
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("the board answered %d", resp.StatusCode)
+	}
+	return nil
 }
 
 // tunnelAfterStart runs once when the service starts. If this program is the one an update just put in place, it tells the board
@@ -893,12 +912,25 @@ func reportTunnel(client *http.Client, board string, st tunnelState) bool {
 func tunnelAfterStart(dir, board string, client *http.Client, stop <-chan struct{}, every time.Duration) {
 	if b, err := os.ReadFile(filepath.Join(dir, tunnelJournalFile)); err == nil {
 		var j journal
-		if json.Unmarshal(b, &j) == nil && j.Version == version && (j.Step == stepSwapped || j.Step == stepStarted) {
+		jerr := json.Unmarshal(b, &j)
+		if jerr != nil || j.Version != version || (j.Step != stepSwapped && j.Step != stepStarted) {
+			log.Printf("Tunnel %s: an update journal is there but not for this start (version %q, step %q, %v)", version, j.Version, j.Step, jerr)
+		}
+		if jerr == nil && j.Version == version && (j.Step == stepSwapped || j.Step == stepStarted) {
+			log.Printf("Tunnel %s started by update %d (step %s): telling the board", version, j.Serial, j.Step)
 			for i := 0; ; i++ {
-				if reportTunnel(client, board, tunnelState{Version: version, Serial: j.Serial, Result: "confirming"}) {
-					_ = writeFileSync(filepath.Join(dir, tunnelConfirmFile), []byte(strconv.FormatInt(j.Serial, 10)+"\n"))
+				err := reportTunnelWhy(client, board, tunnelState{Version: version, Serial: j.Serial, Result: "confirming"})
+				if err == nil {
+					if werr := writeFileSync(filepath.Join(dir, tunnelConfirmFile), []byte(strconv.FormatInt(j.Serial, 10)+"\n")); werr != nil {
+						log.Printf("Tunnel %s reached the board but could not write the confirm file: %v", version, werr)
+					}
 					log.Printf("Tunnel %s reached the board: update confirmed", version)
 					break
+				}
+				// the first tries fail while the tunnel comes up; after that, one line a few minutes is enough to see why
+				// các lần đầu trượt trong lúc đường hầm đang lên; sau đó, vài phút một dòng là đủ để thấy vì sao
+				if i == 0 || i%10 == 3 {
+					log.Printf("Tunnel %s has not reached the board yet (try %d): %v", version, i+1, err)
 				}
 				if i*int(every/time.Second) > int(tunnelConfirmWait/time.Second)*2 {
 					return

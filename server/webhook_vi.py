@@ -522,7 +522,7 @@ VI = {
     "This request was already answered or ran out.": "Yêu cầu này đã được trả lời hoặc đã hết hạn.",
     "Too many wrong codes. Try again in 10 minutes.": "Gõ sai mã quá nhiều lần. Thử lại sau 10 phút.",
     "Turned off on the server (PHONE_APPROVE is not 1).": "Đang tắt trên máy chủ (PHONE_APPROVE không phải 1).",
-    "Type the away code your computer showed when you turned away mode on.": "Gõ mã rời máy mà máy của bạn hiện khi bạn bật chế độ rời máy.",
+    "Type the away code your computer showed when you turned away mode on. Once right, this phone needs no code for 30 days, until you unpair or pair again. No code on the computer? Turn away mode on again: /ai-worker:phone away": "Gõ mã rời máy mà máy của bạn hiện khi bạn bật chế độ rời máy. Gõ đúng một lần là điện thoại này không cần mã trong 30 ngày, cho tới khi bạn bỏ ghép hoặc ghép lại. Máy không hiện mã? Hãy bật lại chế độ rời máy: /ai-worker:phone away",
     "Wrong away code. Use the code your computer showed when you turned away mode on.": "Sai mã rời máy. Hãy dùng mã mà máy của bạn hiện khi bạn bật chế độ rời máy.",
     "away mode": "chế độ rời máy",
     "edit a file": "sửa một file",

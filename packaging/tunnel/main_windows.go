@@ -1,6 +1,8 @@
 package main
 
 import (
+	"path/filepath"
+
 	"golang.org/x/sys/windows/svc"
 )
 
@@ -15,6 +17,7 @@ func serveMain(conf string) error {
 	if is, err := svc.IsWindowsService(); err != nil || !is {
 		return serve(conf)
 	}
+	logToFile(filepath.Dir(conf), "tunnel.log")
 	return svc.Run(serviceName, &winService{conf: conf})
 }
 

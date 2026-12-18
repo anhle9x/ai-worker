@@ -1174,7 +1174,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_tg_phone(self, y: "RequestCtx") -> None:
         """The chat's own computers and what each is doing now, for the window. Nothing about anyone else.
         Các máy của chính chat và mỗi máy đang làm gì, cho khung. Không có gì về người khác."""
-        _, _, row = self.tg_chat_of(y)
+        _, chat_id, row = self.tg_chat_of(y)
         devices = [d for d in row.get("phoneDevices") or [] if isinstance(d, str)]
         out = {"computers": phone.states(devices, INGEST_GATE.identities, y.now), "max": phone.PAIRED_MAX}
         # with approving from a phone turned on: which computers are in away mode, and their open requests (kind only)
@@ -1183,6 +1183,9 @@ class Handler(BaseHTTPRequestHandler):
             for c, device in zip(out["computers"], devices):
                 c["away"] = int(approvals.REQUESTS.away_until(device, y.now) * 1000)
             out["asks"] = approvals.REQUESTS.open_for(devices, y.now)
+            # whether this chat still has to type the away code: once in VERIFIED_DAYS, not at every away mode
+            # chat này còn phải gõ mã rời máy không: một lần trong VERIFIED_DAYS ngày, không phải mỗi lần rời máy
+            out["needsCode"] = not approvals.VERIFIED.until(chat_id, y.now)
         self.reply(200, out)
 
     def tg_phone_pair(self, y: "RequestCtx") -> None:
@@ -1200,6 +1203,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"error": tx("Wrong or old code. Type /ai-worker:phone on your computer for a new one.")}, quiet=True)
         devices = [d for d in row.get("phoneDevices") or [] if isinstance(d, str) and d != device] + [device]
         TV.set_phone(chat_id, devices[-phone.PAIRED_MAX:])
+        # a new pairing asks for the away code again
+        # ghép mới thì hỏi lại mã rời máy
+        approvals.VERIFIED.forget(chat_id)
         account, name = (INGEST_GATE.identities.get(device) or ["", ""])[:2]
         AUDIT_LOG.write(action="phone-pair", tv=row.get("name", ""), id=chat_id, kind=KIND_TELEGRAM, account=account, name=name)
         self.reply(200, {"ok": True})
@@ -1210,6 +1216,7 @@ class Handler(BaseHTTPRequestHandler):
         telegram_id, chat_id, row = self.tg_chat_of(y)
         TV.set_phone(chat_id, [])
         phone.WAITS.forget(telegram_id)
+        approvals.VERIFIED.forget(chat_id)
         AUDIT_LOG.write(action="phone-unpair", tv=row.get("name", ""), id=chat_id, kind=KIND_TELEGRAM)
         self.reply(200, {"ok": True})
 
@@ -1249,7 +1256,8 @@ class Handler(BaseHTTPRequestHandler):
             if not state:
                 return self.reply(404, {"error": tx("Not found")}, quiet=True)
             return self.reply(200, {"state": state}, quiet=True)
-        paired = any(device in (v.get("phoneDevices") or []) for v in TV.d.values() if v.get("kind") == KIND_TELEGRAM and v["expiresAt"] > y.now and v.get("app") is True)
+        chats = [k for k, v in TV.d.items() if v.get("kind") == KIND_TELEGRAM and v["expiresAt"] > y.now and v.get("app") is True and device in (v.get("phoneDevices") or [])]
+        paired = bool(chats)
         if self.path == "/approve/away":
             if body.get("on") is False:
                 if approvals.REQUESTS.stop_away(device):
@@ -1260,8 +1268,12 @@ class Handler(BaseHTTPRequestHandler):
             if not approvals.AWAY_LIMIT.allow(device, y.now):
                 return self.reply(429, {"error": tx("Too many tries. Try again in a few minutes.")}, quiet=True)
             code, until = approvals.REQUESTS.start_away(device, body.get("hours"), y.now)
-            AUDIT_LOG.write(action="approve-away-on", hours=round((until - y.now) / 3600), **who)
-            return self.reply(200, {"code": phone.shown(code), "until": int(until * 1000)})
+            # the computer shows the code only when a chat paired with it must type it before this away mode ends; the code is sent
+            # either way, for a plugin older than needsCode
+            # máy chỉ hiện mã khi có chat đã ghép với nó phải gõ mã trước khi lần rời máy này hết; mã vẫn được gửi, cho plugin cũ hơn needsCode
+            needs = any(approvals.VERIFIED.until(chat, y.now) < until for chat in chats)
+            AUDIT_LOG.write(action="approve-away-on", hours=round((until - y.now) / 3600), needsCode=needs, **who)
+            return self.reply(200, {"code": phone.shown(code), "until": int(until * 1000), "needsCode": needs})
         if not paired or not approvals.OPEN_LIMIT.allow(device, y.now):
             return self.reply(409, {"error": "not now"}, quiet=True)
         rid, why = approvals.REQUESTS.open(device, body.get("kind"), who, y.now)
@@ -1286,13 +1298,19 @@ class Handler(BaseHTTPRequestHandler):
         devices = [d for d in row.get("phoneDevices") or [] if isinstance(d, str)]
         with approvals.REQUESTS.lock:
             r = dict(approvals.REQUESTS.rows.get(body.get("id")) or {}) if isinstance(body.get("id"), str) else {}
-        result = approvals.REQUESTS.decide(body.get("id"), devices, body.get("decision"), body.get("code"), chat_id, y.now)
+        verified = approvals.VERIFIED.until(chat_id, y.now) > 0
+        result = approvals.REQUESTS.decide(body.get("id"), devices, body.get("decision"), body.get("code"), chat_id, y.now, verified)
         if result == "code":
             approvals.note_wrong(telegram_id, y.now)
             AUDIT_LOG.write(action="approve-refused", reason="code", tv=row.get("name", ""), id=chat_id, kind=KIND_TELEGRAM)
             return self.reply(403, {"error": tx("Wrong away code. Use the code your computer showed when you turned away mode on."), "needsCode": True})
         if result != "ok":
             return self.reply(410 if result == "gone" else 400, {"error": tx("This request was already answered or ran out.") if result == "gone" else tx("Invalid settings")})
+        if not verified:
+            # the right code: this chat answers without it for VERIFIED_DAYS, until it unpairs or pairs again
+            # mã đúng: chat này trả lời không cần mã trong VERIFIED_DAYS ngày, cho tới khi bỏ ghép hoặc ghép lại
+            approvals.VERIFIED.note(chat_id, y.now)
+            AUDIT_LOG.write(action="approve-verified", days=approvals.VERIFIED_DAYS, tv=row.get("name", ""), id=chat_id, kind=KIND_TELEGRAM, **(r.get("who") or {}))
         AUDIT_LOG.write(action="approve-" + body["decision"], tool=r.get("kind", ""), tv=row.get("name", ""), id=chat_id, kind=KIND_TELEGRAM, **(r.get("who") or {}))
         self.reply(200, {"ok": True})
 

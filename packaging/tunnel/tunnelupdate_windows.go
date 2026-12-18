@@ -140,6 +140,7 @@ func selfUpdateMain(conf string) error {
 	if is, err := svc.IsWindowsService(); err != nil || !is {
 		return selfUpdate(conf, nil)
 	}
+	logToFile(filepath.Dir(conf), "tunnel-update.log")
 	return svc.Run(updateServiceName, &updateService{conf: conf})
 }
 

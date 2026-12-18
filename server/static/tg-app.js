@@ -86,18 +86,23 @@
 
   // the chat's own computers (/tg/phone): a line on top while one of them waits for the person, and a part of Settings to pair them
   // các máy của chính chat (/tg/phone): một dòng ở trên khi một máy đang chờ người đó, và một phần trong Cài đặt để ghép máy
-  var phone = { computers: [], max: 3 }
+  var phone = { computers: [], max: 3, needsCode: true }
   var stateWords = { permission: 'Waiting for your permission', waiting: 'Waiting for you', working: 'Working', idle: 'Idle', offline: 'offline' }
   function minutes (since) { return since ? Math.max(0, Math.floor((Date.now() - since) / 60000)) : 0 }
-  // the away code the computer showed when away mode was turned on: typed once, kept in this page's memory only (never stored), sent
-  // with each answer; a leaked bot token can sign the window's fields but cannot know it
-  // mã rời máy máy đã hiện khi bật chế độ rời máy: gõ một lần, chỉ giữ trong bộ nhớ của trang này (không bao giờ lưu), gửi kèm mỗi câu
-  // trả lời; khoá bot bị lộ ký được các trường của khung nhưng không biết được mã này
+  // the away code the computer showed when away mode was turned on: asked only while the server says this chat needs it (once in 30
+  // days, phone.needsCode), kept in this page's memory only (never stored) and sent with the answer; a leaked bot token can sign the
+  // window's fields but cannot know it
+  // mã rời máy máy đã hiện khi bật chế độ rời máy: chỉ hỏi khi máy chủ báo chat này cần (một lần trong 30 ngày, phone.needsCode), chỉ
+  // giữ trong bộ nhớ của trang này (không bao giờ lưu) và gửi kèm câu trả lời; khoá bot bị lộ ký được các trường của khung nhưng không
+  // biết được mã này
   var awayCode = ''
   var kindWords = { edit: 'edit a file', read: 'read files', web: 'fetch a web page', mcp: 'use a connected tool' }
   function answer (ask, decision, note) {
-    post('/tg/approve', { id: ask.id, decision: decision, code: awayCode }).then(function (r) {
-      if (r.d && r.d.needsCode) awayCode = ''
+    post('/tg/approve', phone.needsCode ? { id: ask.id, decision: decision, code: awayCode } : { id: ask.id, decision: decision }).then(function (r) {
+      if (r.d && r.d.needsCode) { awayCode = ''; phone.needsCode = true }
+      // a right code: the server remembers this chat, so the code is not kept any longer
+      // mã đúng: máy chủ nhớ chat này, nên không giữ mã thêm nữa
+      if (r.ok) { awayCode = ''; phone.needsCode = false }
       note.textContent = r.ok ? w(decision === 'allow' ? 'Allowed once' : 'Denied') : (r.d.error || w('Could not save'))
       note.className = 'mine-note' + (r.ok ? '' : ' err')
       setTimeout(refresh, r.ok ? 1200 : 0)
@@ -110,7 +115,7 @@
     card.appendChild(el('span', 'mine-left', w('{n} s left', left)))
     var note = el('small', 'mine-note')
     note.setAttribute('role', 'status')
-    if (!awayCode) {
+    if (phone.needsCode && !awayCode) {
       var form = el('form', 'phone-pair')
       var input = el('input')
       input.type = 'text'
@@ -127,9 +132,12 @@
       form.addEventListener('submit', function (e) {
         e.preventDefault()
         awayCode = input.value.replace(/[\s-]/g, '').toUpperCase()
+        // Return keeps the focus in the field, and drawMine leaves a box being typed in alone: let go of it first
+        // phím Return giữ con trỏ trong ô, và drawMine không vẽ lại khung đang gõ: bỏ con trỏ ra trước
+        input.blur()
         drawMine()
       })
-      card.appendChild(el('p', 'phone-note', w('Type the away code your computer showed when you turned away mode on.')))
+      card.appendChild(el('p', 'phone-note', w('Type the away code your computer showed when you turned away mode on. Once right, this phone needs no code for 30 days, until you unpair or pair again. No code on the computer? Turn away mode on again: /ai-worker:phone away')))
       card.appendChild(form)
     } else {
       var row = el('div', 'mine-buttons')
@@ -237,7 +245,7 @@
   }
   function refresh () {
     return call('/tg/phone').then(function (r) { return r.json() }).then(function (d) {
-      phone = { computers: Array.isArray(d.computers) ? d.computers : [], max: d.max || 3, asks: Array.isArray(d.asks) ? d.asks : [] }
+      phone = { computers: Array.isArray(d.computers) ? d.computers : [], max: d.max || 3, asks: Array.isArray(d.asks) ? d.asks : [], needsCode: d.needsCode !== false }
       drawMine()
       drawPhone()
       // every 5 seconds while a computer of this chat is in away mode, so a request is seen in time; the board's numbers keep their 30

@@ -148,6 +148,11 @@ func newViewerOpen(confPath string) *viewerOpen {
 		if body != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
+		// a new connection each time, as for the Tunnel's own reports (tunnelupdate.go reportTunnelWhy): one opened before the tunnel
+		// was up would keep every later ask outside, refused by the board
+		// mỗi lần một kết nối mới, như lần báo của chính Tunnel (tunnelupdate.go reportTunnelWhy): kết nối mở trước khi đường hầm lên
+		// sẽ giữ mọi lần hỏi sau ở bên ngoài, bị bảng từ chối
+		req.Close = true
 		resp, err := client.Do(req)
 		if err != nil {
 			return a, err

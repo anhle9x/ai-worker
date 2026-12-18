@@ -2,6 +2,21 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.83.0 - 2026-12-18
+
+### Changed
+
+- **Approving from a phone asks for the away code once in 30 days, not at every away mode.** The first time a Telegram chat answers a request, the window asks for the code `/ai-worker:phone away` showed, as before. Once it is right, the board remembers that chat for 30 days, across away modes: `/ai-worker:phone away` then shows no code and the window shows **Allow once** and **Deny** straight away. Unpairing (**Unpair my computers**), pairing a computer again, or 30 days ask for the code again; an away mode that would outlast the 30 days shows its code too. The other limits stay: away mode 8 hours at most, 2 minutes per request, never a shell command, only the paired owner answers, and 5 wrong codes lock the chat for 10 minutes. The audit log adds `approve-verified` when a chat types the right code. The trade-off, in SECURITY.md: once a chat typed the right code, a leaked bot token can answer that chat's own requests for up to 30 days; rotate the token and unpair if you think it leaked. The server adds a table, `phone_verified`, with only the chat's id on the board and the time (schema version 9); a plugin older than this still shows the code at every away mode and works as before.
+
+### Fixed
+
+- **The away code no longer lands in Claude Code's session log.** `/ai-worker:phone away` printed the code in the conversation, so it was written to the session's `.jsonl` file, though the text said it was saved nowhere on the computer. The code now shows in a row of its own on the screen, which the session's log does not keep, and only when a code is needed. Where Claude Code has no screen to draw that row (a `-p` run), the code is printed as before and the text now says it is in the session's log.
+- **Telegram window: Return after the away code now shows Allow once and Deny.** The field kept the focus, so the buttons came only after a tap elsewhere.
+- **Tunnel updates reach staff computers.** The server's installer copied the signed Viewer updates to `/opt/ai-worker` but not the signed Tunnel updates, so a Tunnel signed with `packaging/sign-tunnel-updates.sh` never left the server. `install.sh` now puts both in place.
+- **A new Tunnel confirms through Tunnel (Tunnel 0.7.3).** Its first report to the board could leave by the computer's own network a second before the tunnel was up, and the connection kept from it carried every later report the same way; the board refused them as outside, and the update went back after 10 minutes. Each report, and each ask about the admin's open window, now opens a new connection. Seen on a Windows staff computer behind a real board; the test board had no outside rule.
+- **Tunnel on Windows writes a log.** The service and the updater had nowhere to write on Windows; they now log to `tunnel.log` and `tunnel-update.log` next to the settings, including why a new Tunnel has not reached the board yet.
+- **Admin page, Control button:** a computer whose AI Worker Viewer did not answer in time on one send lost its Control button until the next send that carried the ID. The board now keeps the Viewer ID last sent.
+
 ## 0.82.0 - 2026-12-17
 
 ### Added
