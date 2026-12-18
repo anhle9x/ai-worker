@@ -2,12 +2,13 @@ import type { On } from 'claude-code'
 import { expect, mock, test, type TestBody } from 'claude-code/testing'
 
 type Engine = Parameters<TestBody>[0]
-type Phone = { calls: Array<{ path: string; body: Record<string, unknown>; auth: string }>; open: number; poll: Array<number | string> }
+type Run = { argv: readonly string[]; env?: Record<string, string>; stdin?: string }
+type Phone = { calls: Array<{ path: string; body: Record<string, unknown>; auth: string }>; open: number; poll: Array<number | string>; runs: Run[]; programs: Record<string, number>; needsCode?: boolean }
 
 /** A computer in away mode whose team server answers /approve/open with `open` and each /approve/poll with the next of `poll`: a state, or a status. */
 /** Một máy đang ở chế độ rời máy, máy chủ nhóm trả /approve/open bằng `open` và mỗi /approve/poll bằng phần tử kế tiếp của `poll`: một trạng thái, hoặc một mã trạng thái. */
 function away(on: On, phone: Partial<Phone> = {}, kept: Record<string, unknown> = { deviceKey: 'awd1.own', phoneAwayUntil: Date.now() + 3_600_000 }): Phone {
-  const p: Phone = { calls: [], open: 200, poll: ['allow'], ...phone }
+  const p: Phone = { calls: [], open: 200, poll: ['allow'], runs: [], programs: {}, ...phone }
   mock.clock(on, { now: 1_000_000 })
   mock.store(on, kept)
   mock.env(on, { HOME: '/Users/an' })
@@ -26,9 +27,21 @@ function away(on: On, phone: Partial<Phone> = {}, kept: Record<string, unknown> 
   // beneath the plugin: no decision, so the prompt would show
   // bên dưới plugin: chưa có quyết định, nên hộp hỏi sẽ hiện
   on('classic.PermissionRequest', () => ({}) as never)
-  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  // programs this computer has, by name, and what each exits with; any other cannot start
+  // các chương trình máy này có, theo tên, và mã thoát của từng cái; cái khác không chạy được
+  on('process.run', (_, e) => {
+    p.runs.push({ argv: e.argv, env: e.init?.env, stdin: e.init?.stdin })
+    const code = p.programs[e.argv[0]!]
+    if (code === undefined) throw new Error('no such program')
+    return { value: { exitCode: code, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('ui.place', () => ({ value: { isPlaced: true } }) as never)
+  on('command.run', () => ({ text: 'not the plugin' }))
   on('http.fetch', (_, e) => {
     const path = e.url.replace('https://board.example', '')
+    if (path === '/approve/away' && p.needsCode !== undefined) {
+      return { value: { ok: true, status: 200, headers: {}, text: JSON.stringify({ code: 'ABCD-EFGH-JKMN', until: 1_000_000 + 3_600_000, needsCode: p.needsCode }) } }
+    }
     const reply = (status: number, body: unknown = {}) => ({ value: { ok: status >= 200 && status < 300, status, headers: {}, text: JSON.stringify(body) } })
     if (!path.startsWith('/approve/')) return reply(404)
     const headers = (e.init?.headers ?? {}) as Record<string, string>
@@ -112,4 +125,41 @@ test('a server that refuses, fails or never answers leaves the prompt to the com
   const before = p.calls.length
   expect((await ask($, 'Read')).decision).toBeUndefined()
   expect(p.calls.length - before).toBeLessThanOrEqual(13)
+})
+
+const WINDOWS = ['osascript', 'powershell', 'zenity']
+
+/** Turns away mode on with /phone away and gives the text Claude shows and the system windows that were tried. */
+/** Bật chế độ rời máy bằng /phone away, trả về chữ Claude hiện và các cửa sổ hệ thống đã thử mở. */
+async function turnAway($: Engine, p: Phone) {
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const { text } = (await $.command.run({ command: 'ai-worker:phone', args: 'away', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })) as { text: string }
+  return { text, windows: p.runs.filter(r => WINDOWS.includes(r.argv[0]!)) }
+}
+
+test('the away code opens in a window of the system, never in the command line or the session\'s text', async ($, on) => {
+  const p = away(on, { needsCode: true, programs: { osascript: 0 } })
+  const { text, windows } = await turnAway($, p)
+  expect(text).not.toContain('ABCD-EFGH-JKMN')
+  expect(text).toContain('window that opened')
+  expect(windows.length).toBe(1)
+  expect(windows[0]!.argv.join(' ')).not.toContain('ABCD-EFGH-JKMN')
+  expect(windows[0]!.env?.AIW_AWAY_TEXT).toContain('ABCD-EFGH-JKMN')
+})
+
+test('with no macOS the next system window is tried, and Linux reads the code from standard input', async ($, on) => {
+  const p = away(on, { needsCode: true, programs: { powershell: 1, zenity: 0 } })
+  const { text, windows } = await turnAway($, p)
+  expect(text).not.toContain('ABCD-EFGH-JKMN')
+  expect(windows.map(w => w.argv[0])).toEqual(WINDOWS)
+  expect(windows[2]!.stdin).toContain('ABCD-EFGH-JKMN')
+  expect(windows[2]!.argv.join(' ')).not.toContain('ABCD-EFGH-JKMN')
+})
+
+test('a phone that typed its code in the last 30 days opens no window at all', async ($, on) => {
+  const p = away(on, { needsCode: false, programs: { osascript: 0 } })
+  const { text, windows } = await turnAway($, p)
+  expect(windows).toEqual([])
+  expect(text).not.toContain('ABCD-EFGH-JKMN')
+  expect(text).toContain('30 days')
 })

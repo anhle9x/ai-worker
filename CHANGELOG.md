@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.83.1 - 2026-12-19
+
+### Fixed
+
+- **`/ai-worker:phone away` shows the away code in a window of the computer's own.** In 0.83.0 the code was meant to show in a box on Claude's screen, but the Claude desktop app does not draw that box, so the text said the code was in a box and there was none. The code now opens in a small window of the system (a dialog on macOS, a message box on Windows, zenity on Linux) that stays until you close it, and it is still not written to the session's log: the text reaches the window through the environment or standard input, never the command line. A computer with none of these falls back to the box, and then to the text as before.
+
 ## 0.83.0 - 2026-12-18
 
 ### Changed

@@ -2359,6 +2359,45 @@ async function placeAwayCode($: EngineInterface, code: string, until: number): P
   return false
 }
 
+// a window of the system's own that shows the away code: the text goes in through the environment or standard input, never the command
+// line other programs can list; macOS reads it with printenv, since AppleScript's own reading of a variable garbles Vietnamese
+// một cửa sổ của chính hệ điều hành hiện mã rời máy: chữ đi vào qua biến môi trường hoặc đầu vào chuẩn, không bao giờ qua dòng lệnh mà
+// chương trình khác liệt kê được; macOS đọc nó bằng printenv, vì AppleScript tự đọc biến thì làm hỏng chữ tiếng Việt
+const AWAY_WINDOW_SECONDS = 590
+const AWAY_WINDOWS: ReadonlyArray<{ argv: string[]; stdin?: boolean }> = [
+  {
+    argv: [
+      'osascript',
+      '-e',
+      `display dialog (do shell script "/usr/bin/printenv AIW_AWAY_TEXT") with title "AI Worker" buttons {"OK"} default button 1 with icon note giving up after ${AWAY_WINDOW_SECONDS}`,
+    ],
+  },
+  {
+    argv: [
+      'powershell',
+      '-NoProfile',
+      '-Command',
+      "Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.MessageBox]::Show($env:AIW_AWAY_TEXT, 'AI Worker')",
+    ],
+  },
+  { argv: ['zenity', '--text-info', '--title=AI Worker', `--timeout=${AWAY_WINDOW_SECONDS}`], stdin: true },
+]
+
+/** Opens a window of the system's own with the away code, left open for the person to close; false when no system window could open. */
+/** Mở một cửa sổ của chính hệ điều hành hiện mã rời máy, để người dùng tự đóng; false khi không mở được cửa sổ nào. */
+async function windowAwayCode($: EngineInterface, text: string): Promise<boolean> {
+  for (const w of AWAY_WINDOWS) {
+    const run = $.process
+      .run(w.argv, { env: { AIW_AWAY_TEXT: text }, ...(w.stdin ? { stdin: text } : {}), timeoutMs: (AWAY_WINDOW_SECONDS + 10) * 1000 })
+      .then(r => r.exitCode === 0, () => false)
+    // the window stays open until it is closed: still running after a moment means it is on the screen
+    // cửa sổ mở cho tới khi được đóng: sau một lúc mà vẫn đang chạy nghĩa là nó đang trên màn hình
+    const first = await Promise.race([run, $.clock.sleep(1500).then(() => 'open' as const)])
+    if (first === 'open' || first) return true
+  }
+  return false
+}
+
 /** /phone away [hours] and /phone back: away mode on this computer, which ends by itself. Its code is typed in the window inside Telegram once in 30 days per chat, so it is shown only when the server says a chat still needs it. */
 /** /phone away [số giờ] và /phone back: chế độ rời máy trên máy này, tự tắt. Mỗi chat gõ mã của nó vào khung bên trong Telegram một lần trong 30 ngày, nên mã chỉ hiện khi máy chủ báo còn chat cần mã. */
 async function runPhoneAway($: EngineInterface, on: boolean, hours: number | undefined): Promise<{ text: string }> {
@@ -2388,6 +2427,9 @@ async function runPhoneAway($: EngineInterface, on: boolean, hours: number | und
     if (!needsCode) {
       awayShown = undefined
       lines.push(tx('Your phone typed the away code in the last 30 days: no code is needed this time.'))
+    } else if (await windowAwayCode($, `${tx('Your away code: {code}', { code })}\n\n${tx('Type it in the window inside Telegram once; after that your phone needs no code for 30 days, until you unpair or pair again. Keep it to yourself.')}`)) {
+      awayShown = undefined
+      lines.push(tx('Your away code is in a window that opened on this computer: it is not written to this session\'s log. The window inside Telegram asks for it once; after that your phone needs no code for 30 days, until you unpair or pair again.'))
     } else if (await placeAwayCode($, code, until)) {
       lines.push(tx('Your away code is in the box on this screen only: it is not written to this session\'s log. The window inside Telegram asks for it once; after that your phone needs no code for 30 days, until you unpair or pair again. Keep it to yourself.'))
     } else {
