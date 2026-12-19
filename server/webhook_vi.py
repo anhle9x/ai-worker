@@ -519,6 +519,8 @@ VI = {
     "OK": "OK",
     "Open the window to allow it once or deny it, within 2 minutes. Not you? Deny it and turn away mode off.": "Mở khung để cho phép một lần hoặc từ chối, trong vòng 2 phút. Không phải bạn? Hãy từ chối và tắt chế độ rời máy.",
     "Pair your phone first: type /ai-worker:phone.": "Hãy ghép điện thoại trước: gõ /ai-worker:phone.",
+    "Approving from a phone is turned off.": "Việc duyệt từ điện thoại đang tắt.",
+    "Link your Telegram first: Telegram page, Link Telegram.": "Hãy liên kết Telegram trước: trang Telegram, Liên kết Telegram.",
     "This request was already answered or ran out.": "Yêu cầu này đã được trả lời hoặc đã hết hạn.",
     "Too many wrong codes. Try again in 10 minutes.": "Gõ sai mã quá nhiều lần. Thử lại sau 10 phút.",
     "Turned off on the server (PHONE_APPROVE is not 1).": "Đang tắt trên máy chủ (PHONE_APPROVE không phải 1).",

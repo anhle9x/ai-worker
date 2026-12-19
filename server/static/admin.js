@@ -18,7 +18,7 @@
     'location-auto-join': tx('A network joined a location by itself'), 'location-auto-new': tx('A location was found by itself'), 'telegram-new-place': tx('Told admins of a network with no location'), 'device-secret-rotated': tx('Renewed the secret of the computers\' keys'), 'menubar-pair-failed': tx('Menu bar pairing failed'), 'menubar-pair-refused': tx('Menu bar pairing refused'), 'menubar-self-pair': tx('Paired a menu bar app'), 'menubar-app-update': tx('A menu bar app downloaded its update'), 'project-rate-limited': tx('Key for an AI project sent too often'), 'telegram-alert': tx('Sent an alert to Telegram'), 'telegram-alerts-on': tx('Turned alerts on for a chat'), 'telegram-alerts-off': tx('Turned alerts off for a chat'), 'telegram-rate-limited': tx('Telegram chat asked too often'), 'telegram-stop': tx('A chat stopped the bot'),
     'tunnel-invite': tx('Made a Tunnel invite'), 'tunnel-invite-fetched': tx('A computer took its Tunnel invite'), 'tunnel-enroll': tx('A computer connected to Tunnel'),
     'tunnel-enroll-failed': tx('Tunnel invite refused'), 'tunnel-revoke': tx('Revoked a computer from Tunnel'), 'tunnel-leave': tx('A computer left Tunnel when AI Worker was removed'), 'telegram-tunnel': tx('Told admins of a Tunnel change'),
-    'share-screen-on': tx('Turned screen sharing on'), 'share-screen-off': tx('Turned screen sharing off'), 'phone-approve-on': tx('Turned approving from a phone on'), 'phone-approve-off': tx('Turned approving from a phone off'),
+    'share-screen-on': tx('Turned screen sharing on'), 'share-screen-off': tx('Turned screen sharing off'), 'phone-approve-on': tx('Turned approving from a phone on'), 'approve-verified-admin': tx('An admin verified their own phone with the OTP: no code for 30 days'), 'phone-approve-off': tx('Turned approving from a phone off'),
     'phone-code': tx('A computer asked for a code to pair a phone'), 'phone-pair': tx('Paired a phone with a computer'), 'phone-pair-refused': tx('Wrong code to pair a phone'), 'phone-unpair': tx('Unpaired a phone from its computers'), 'telegram-phone-alert': tx('Told a phone its computer waits'),
     'approve-away-on': tx('Turned away mode on'), 'approve-away-off': tx('Turned away mode off'), 'approve-open': tx('A computer asked its phone for a permission'), 'approve-allow': tx('Allowed once from a phone'), 'approve-deny': tx('Denied from a phone'), 'approve-expire': tx('A request to a phone ran out'), 'approve-refused': tx('Wrong away code typed on a phone'), 'approve-verified': tx('A phone typed its away code: no code for 30 days'), 'telegram-approve-ask': tx('Told a phone of a request'), 'telegram-protect-on': tx('Blocked screenshots of bot messages'), 'telegram-protect-off': tx('Allowed screenshots of bot messages'), 'gemma-server-set': tx('Set the Gemma server'), 'gemma-server-off': tx('Turned the Gemma server off'), 'gemma-check': tx('Checked a Gemma server'),
     'account-telegram-unlink': tx('Unlink Telegram'), 'telegram-link': tx('Link Telegram'), 'telegram-unlink': tx('Unlink Telegram'), 'telegram-link-failed': tx('Telegram link failed'),
@@ -1053,6 +1053,33 @@
         o('small', 'qt-muted', tx('Each person approves only their own computer, after turning on away mode there. Never shell commands. Every admin gets a Telegram message when this is turned on or off.')))
       approveRow.append(approve, words)
       botBox.append(approveRow)
+      // the admin's own phone: the second way to skip the away code, with the OTP; it writes the same record as typing the code, so the
+      // window, the computer and this page always agree
+      // điện thoại của chính quản trị: cách thứ hai để khỏi gõ mã rời máy, có OTP; nó ghi cùng một bản ghi với việc gõ mã, nên khung,
+      // máy tính và trang này luôn khớp nhau
+      const mine = snapshot.phoneApprove.mine
+      if (snapshot.phoneApprove.on && mine) {
+        const row = o('div', 'qt-bot-switch qt-phone-mine')
+        const words = o('span')
+        if (!mine.linked) words.append(o('small', 'qt-muted', tx('To verify your phone here, link your Telegram first on the Telegram page.')))
+        else if (!mine.paired) words.append(o('small', 'qt-muted', tx('Your Telegram is not paired with a computer yet: type /ai-worker:phone on your computer.')))
+        else {
+          words.append(o('span', '', mine.until ? tx('Your phone needs no away code until {time}.', { time: dateTime(mine.until) }) : tx('Your phone needs the away code.')), ' ',
+            o('small', 'qt-muted', tx('Verify it here with your OTP instead of typing the code your computer shows. Either way counts for 30 days.')))
+          const verify = o('button', 'qt-button', mine.until ? tx('Verify again for 30 days') : tx('Verify my phone for 30 days'))
+          verify.type = 'button'
+          verify.addEventListener('click', () => {
+            verify.disabled = true
+            post('/admin/phone-verify', {}, () => toast(tx('Your phone needs no away code for 30 days.'))).finally(() => { verify.disabled = false })
+          })
+          row.append(words, verify)
+          botBox.append(row)
+        }
+        if (!mine.paired) {
+          row.append(words)
+          botBox.append(row)
+        }
+      }
     }
     if (botBox.childNodes.length) p.append(botBox)
     if (tvRequest) {

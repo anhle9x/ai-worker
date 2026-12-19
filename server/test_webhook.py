@@ -915,14 +915,14 @@ class RoutePermissions(unittest.TestCase):
     POST_ADMIN = ("/locations", "/team-csv", "/team-sale", "/admin/confirm", "/admin/accounts", "/admin/sessions",
                      "/admin/tv-view", "/admin/tv-approve", "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-reload", "/admin/tv-app",
                      "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam", "/admin/gemma-server", "/admin/gemma-check",
-                     "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke", "/admin/phone-approve",
+                     "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke", "/admin/phone-approve", "/admin/phone-verify",
                      "/admin/viewer-open-limit", "/admin/viewer-open-control", "/admin/viewer-open-close",
                      "/admin/tunnel-update-pilot", "/admin/tunnel-update-release",
                      "/admin/plugin-tunnel.msi",
                      "/admin/plugin-tunnel.zip", "/admin/plugin-tunnel.deb")
     NEEDS_OTP_CONFIRM = ("/admin/accounts", "/admin/sessions", "/admin/tv-view", "/admin/tv-approve",
                         "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-app", "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam",
-                        "/admin/gemma-server", "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke", "/admin/phone-approve",
+                        "/admin/gemma-server", "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke", "/admin/phone-approve", "/admin/phone-verify",
                         "/admin/viewer-open-limit", "/admin/tunnel-update-release",
                         "/admin/plugin-tunnel.msi", "/admin/plugin-tunnel.zip", "/admin/plugin-tunnel.deb")
 
@@ -5576,6 +5576,7 @@ class PageMatchesServer(unittest.TestCase):
             "/admin/telegram-protect": body_reads(inspect.getsource(chat.set_protected)),
             "/admin/share-screen": body_reads(inspect.getsource(share.set_switch)),
             "/admin/phone-approve": body_reads(inspect.getsource(approvals.set_switch)),
+            "/admin/phone-verify": body_reads(branch("/admin/phone-verify")),
             "/admin/viewer-open-limit": body_reads(inspect.getsource(viewopen.set_limit)),
             "/admin/viewer-open-control": body_reads(branch("/admin/viewer-open-control")),
             "/admin/viewer-open-close": body_reads(branch("/admin/viewer-open-close")),
@@ -6683,6 +6684,64 @@ class PhoneApprove(unittest.TestCase):
                 self.assertEqual(self.answer(token, rid, "allow", "")[0], 403)
                 self.assertEqual(self.answer(token, rid, "allow", code)[0], 200)
                 self.assertEqual(self.device("/approve/away", {"on": False})[0], 200)
+
+    def admin_mine(self):
+        status, b = self.call("GET", "/admin/data", Cookie="session=tok-tg-adm")
+        self.assertEqual(status, 200, b)
+        return json.loads(b)["phoneApprove"]["mine"]
+
+    def test_an_admin_verifies_their_own_phone_with_the_otp_and_both_ways_agree(self):
+        """The second way: an admin who typed the OTP verifies the chat of their own linked Telegram, never another; it writes the
+        same record as the away code, so the window, the computer and the Admin page agree, and unpairing undoes both.
+        Cách thứ hai: quản trị đã gõ OTP xác minh chat của chính Telegram đã liên kết của họ, không bao giờ chat khác; nó ghi cùng bản
+        ghi với mã rời máy, nên khung, máy tính và trang Quản trị khớp nhau, và bỏ ghép thì huỷ cả hai."""
+        token = self.paired()
+        adm = stores.ACCOUNTS.d["accounts"]["adm"]
+        self.addCleanup(adm.pop, "telegramId", None)
+        # no linked Telegram: nothing to verify
+        # chưa liên kết Telegram: không có gì để xác minh
+        self.assertEqual(self.admin_mine(), {"linked": False, "paired": False, "until": 0})
+        self.assertEqual(self.admin("/admin/phone-verify", {})[0], 400)
+        # a linked Telegram that is not paired with a computer: still nothing, and the paired chat of someone else stays as it was
+        # Telegram đã liên kết nhưng chưa ghép với máy nào: vẫn không có gì, và chat đã ghép của người khác giữ nguyên
+        adm["telegramId"] = self.LAN
+        self.assertEqual(self.admin("/admin/phone-verify", {})[0], 400)
+        self.assertTrue(self.needs_code(token))
+        adm["telegramId"] = self.HOA
+        mine = self.admin_mine()
+        self.assertEqual((mine["linked"], mine["paired"], mine["until"]), (True, True, 0))
+        # the OTP is asked again first
+        # OTP được hỏi lại trước
+        login.SESSIONS.confirmed_at.pop("tok-tg-adm", None)
+        status, b = self.admin("/admin/phone-verify", {})
+        self.assertEqual(status, 403)
+        self.assertTrue(b["needsConfirm"])
+        self.assertTrue(self.needs_code(token))
+        login.SESSIONS.confirmed_at["tok-tg-adm"] = time.time()
+        self.assertEqual(self.admin("/admin/phone-verify", {})[0], 200)
+        row = all_audit_rows()[-1]
+        self.assertEqual((row["action"], row["days"], row["actor"]), ("approve-verified-admin", 30, "adm"))
+        # the window, the computer and the Admin page all say the same now
+        # giờ khung, máy tính và trang Quản trị đều nói như nhau
+        self.assertFalse(self.needs_code(token))
+        self.assertFalse(self.away_needs()[1])
+        self.assertAlmostEqual(self.admin_mine()["until"] / 1000, time.time() + 30 * 86400, delta=30)
+        self.assertEqual(self.answer(token, self.ask(), "allow", "")[0], 200)
+        # unpairing undoes it on every side; then the away code typed in the window shows on the Admin page too
+        # bỏ ghép thì huỷ ở mọi phía; sau đó mã rời máy gõ trong khung cũng hiện trên trang Quản trị
+        self.assertEqual(self.call("POST", "/tg/phone-unpair", "{}", Authorization="Bearer " + token)[0], 200)
+        self.assertEqual(self.admin_mine()["paired"], False)
+        status, d = self.code()
+        self.assertEqual(self.call("POST", "/tg/phone-pair", json.dumps({"code": d["code"]}), Authorization="Bearer " + token)[0], 200)
+        self.assertEqual(self.admin_mine()["until"], 0)
+        code, needs = self.away_needs()
+        self.assertTrue(needs)
+        self.assertEqual(self.answer(token, self.ask(), "allow", code)[0], 200)
+        self.assertGreater(self.admin_mine()["until"], 0)
+        # with approving from a phone off there is nothing to verify
+        # khi việc duyệt từ điện thoại tắt thì không có gì để xác minh
+        self.ap.SWITCH.mutate(lambda d: d.update(on=False))
+        self.assertEqual(self.admin("/admin/phone-verify", {})[0], 400)
 
     def test_the_admins_switch_needs_the_server_and_tells_every_admin(self):
         self.paired()

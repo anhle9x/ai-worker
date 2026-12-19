@@ -2,6 +2,12 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.84.0 - 2026-12-19
+
+### Added
+
+- **Admins can verify their own phone from the Admin page, with the OTP.** Next to **Allow approving from a phone**, an admin whose Telegram is linked to their board account (Telegram page) and paired with a computer sees whether their phone needs the away code and until when, and a button **Verify my phone for 30 days**. It asks for the OTP and then counts exactly as typing the away code once: both ways write the same record, so the window inside Telegram, `/ai-worker:phone away` and the Admin page always agree, and unpairing or pairing again undoes both. So an admin away from the computer can verify from a phone that opens the Admin page. Only the admin's own chat, never someone else's; staff without an admin account still use the code their computer shows. The audit log adds `approve-verified-admin`; the server adds `POST /admin/phone-verify`.
+
 ## 0.83.1 - 2026-12-19
 
 ### Fixed

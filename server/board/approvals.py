@@ -101,6 +101,40 @@ def too_many_wrong(telegram_id: str, now: float) -> bool:
         recent = [t for t in WRONG_CODE_LIMIT.seen.get(telegram_id, []) if t > now - WRONG_CODE_LIMIT.window_seconds]
     return len(recent) >= WRONG_CODE_LIMIT.per_window
 
+
+def own_phone(user: str, now: float) -> dict:
+    """The admin's own phone, through the Telegram linked to their board account: whether it is linked, whether its chat is paired with
+    a computer, and until when that chat needs no away code (ms, 0 when it does). The same row the away code writes, so both agree.
+    Điện thoại của chính quản trị, qua Telegram đã liên kết với tài khoản bảng của họ: đã liên kết chưa, chat của nó đã ghép với máy nào
+    chưa, và chat đó không cần mã rời máy tới lúc nào (ms, 0 khi cần). Cùng một dòng mà mã rời máy ghi, nên hai cách luôn khớp nhau."""
+    from board.stores import ACCOUNTS, TV, chat_key
+    KIND_TELEGRAM = settings.KIND_TELEGRAM
+    telegram_id = str(ACCOUNTS.d.get("accounts", {}).get(user, {}).get("telegramId") or "")
+    if not telegram_id:
+        return {"linked": False, "paired": False, "until": 0}
+    chat = TV.id_of(chat_key(telegram_id))
+    row = TV.d.get(chat) or {}
+    paired = row.get("kind") == KIND_TELEGRAM and row.get("expiresAt", 0) > now and row.get("app") is True and bool(row.get("phoneDevices"))
+    return {"linked": True, "paired": paired, "chat": chat if paired else "", "name": row.get("name", "") if paired else "",
+            "until": int(VERIFIED.until(chat, now) * 1000) if paired else 0}
+
+
+def verify_own_phone(user: str, now: float) -> dict:
+    """The second way to verify a phone: an admin who just typed their OTP marks the chat of their own linked Telegram, as if it had
+    typed the away code. Never someone else's chat. Raises when there is nothing to verify.
+    Cách thứ hai để xác minh điện thoại: quản trị vừa gõ OTP đánh dấu chat của chính Telegram đã liên kết của họ, như thể nó đã gõ
+    mã rời máy. Không bao giờ là chat của người khác. Báo lỗi khi không có gì để xác minh."""
+    if not turned_on():
+        raise ValueError(tx("Approving from a phone is turned off."))
+    mine = own_phone(user, now)
+    if not mine["linked"]:
+        raise ValueError(tx("Link your Telegram first: Telegram page, Link Telegram."))
+    if not mine["paired"]:
+        raise ValueError(tx("Pair your phone first: type /ai-worker:phone."))
+    VERIFIED.note(mine["chat"], now)
+    return {"action": "approve-verified-admin", "days": VERIFIED_DAYS, "tv": mine["name"], "id": mine["chat"], "kind": settings.KIND_TELEGRAM}
+
+
 SWITCH = DocumentStore(data_db(), "phone-approve")
 
 

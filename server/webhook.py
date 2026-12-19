@@ -2266,6 +2266,10 @@ class Handler(BaseHTTPRequestHandler):
                 # the admin's lock on approving from a phone; never gated by it, or it could not be turned back on
                 # khoá của quản trị cho việc duyệt từ điện thoại; tự nó không bị khoá đó chặn, nếu không sẽ không bật lại được
                 details = approvals.set_switch(body, user, time.time())
+            elif self.path == "/admin/phone-verify":
+                # the second way to verify a phone, next to typing the away code: the admin's own linked Telegram, after the OTP
+                # cách thứ hai để xác minh điện thoại, bên cạnh gõ mã rời máy: Telegram đã liên kết của chính quản trị, sau OTP
+                details = approvals.verify_own_phone(user, time.time())
             elif self.path == "/admin/viewer-open-limit":
                 # the longest time a staff computer may let admins in without asking (board/viewopen.py); 0 turns it off for everyone
                 # thời gian dài nhất máy nhân viên được cho quản trị vào không cần hỏi (board/viewopen.py); 0 tắt cho mọi người
@@ -2933,6 +2937,7 @@ POST_ROUTES = {
     "/admin/telegram-protect": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     "/admin/share-screen": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     "/admin/phone-approve": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
+    "/admin/phone-verify": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     # AI Worker Viewer's open window on staff computers (board/viewopen.py): the limit asks the OTP again; taking a password or closing
     # a window does not, but each is logged and told on Telegram
     # cửa mở của AI Worker Viewer trên máy nhân viên (board/viewopen.py): đổi mức hỏi lại OTP; lấy mật khẩu hay đóng cửa thì không,
