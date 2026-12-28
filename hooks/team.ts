@@ -840,21 +840,31 @@ export function mergeTeam(files: readonly unknown[], now: number, offlineMs: num
 /** Gửi lỗi lâu chừng này thì được coi là vấn đề đáng báo người dùng (rớt ngắn thì không). */
 export const SHARE_WARN_MS = 10 * 60_000
 
+/** Whether the webhook refused the send because the computer is linked to another person (409). */
+/** Webhook có từ chối lần gửi vì máy đang gắn với người khác (409) không. */
+export function needsRelink(err: unknown): boolean {
+  return /webhook 409\b/.test(String((err as { message?: unknown })?.message ?? err))
+}
+
 /** What went wrong sending to the webhook, in words for the user. */
 /** Điều gì sai khi gửi tới webhook, bằng lời cho người dùng. */
 export function shareProblem(err: unknown): string {
   const m = /webhook (\d+)/.exec(String((err as { message?: unknown })?.message ?? err))
   if (!m) return tx('Could not reach the team board server.')
   if (m[1] === '401') return tx('The team board server refused the key (old install or the key changed).')
+  if (m[1] === '409') return tx('The team board links this computer to another email or name than the one it sends now.')
   return tx('The team board server reported error {code}.', { code: m[1]! })
 }
 
 /** The warning for a send failing since `since`, once it has lasted SHARE_WARN_MS; undefined before. */
 /** Cảnh báo cho việc gửi lỗi từ `since`, một khi nó đã kéo dài SHARE_WARN_MS; trước đó là undefined. */
-export function shareWarning(fail: { since: number; error: string } | undefined, now: number): string | undefined {
+export function shareWarning(fail: { since: number; error: string; relink?: boolean } | undefined, now: number): string | undefined {
   if (!fail || now - fail.since < SHARE_WARN_MS) return undefined
   const mins = Math.round((now - fail.since) / 60_000)
   const span = mins < 120 ? tx('{n} min', { n: mins }) : tx('{n} hours', { n: Math.round(mins / 60) })
+  // this one never passes by itself, in the office or away: only an admin ends it
+  // lỗi này không bao giờ tự hết, dù ở văn phòng hay ở ngoài: chỉ quản trị gỡ được
+  if (fail.relink) return tx('{error} Data from this computer has not reached the team board for {span}. Ask your admin to click Change email on this computer\'s row of the Admin page.', { error: fail.error, span })
   return tx('{error} Data from this computer has not reached the team board for {span}. If you are on your organisation\'s network, tell your admin; away from it this is normal, and the computer sends it again when you are back.', { error: fail.error, span })
 }
 

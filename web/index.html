@@ -1313,7 +1313,14 @@
     box.hidden = !co
     if (!co) return
     const minutes = Math.round((nowMs - f.since) / 60000)
-    box.textContent = tx('{error} Data from this computer has not reached the team board since {since} ({elapsed}). If you are on your organisation\'s network, tell your admin; away from it this is normal, and the computer sends it again when you are back.', { error: f.error, since: timeOrDate(f.since), elapsed: minutes < 120 ? tx('{n} min', { n: minutes }) : tx('{n} hours', { n: Math.round(minutes / 60) }) })
+    const elapsed = minutes < 120 ? tx('{n} min', { n: minutes }) : tx('{n} hours', { n: Math.round(minutes / 60) })
+    /* linked to another email: it never passes by itself, only an admin ends it */
+    /* đang gắn với email khác: không bao giờ tự hết, chỉ quản trị gỡ được */
+    if (f.relink) {
+      box.textContent = tx('{error} Data from this computer has not reached the team board since {since} ({elapsed}). Ask your admin to click Change email on this computer\'s row of the Admin page.', { error: f.error, since: timeOrDate(f.since), elapsed })
+      return
+    }
+    box.textContent = tx('{error} Data from this computer has not reached the team board since {since} ({elapsed}). If you are on your organisation\'s network, tell your admin; away from it this is normal, and the computer sends it again when you are back.', { error: f.error, since: timeOrDate(f.since), elapsed })
   }
   function drawAll() {
     const ids = openSessions()

@@ -172,6 +172,19 @@ test('5. a refused key of its own is dropped, the refusals wait longer each time
   expect(await d.send(NOW)).toEqual({ kind: 'failed', status: 403 })
   expect(d.data.deviceKey).toBe(OWN)
   expect(d.data.shareRefused).toEqual({ until: NOW + 30_000, wait: 30_000 })
+
+  // 409 (linked to another email) keeps the key too, and is asked less and less, not every few seconds
+  // 409 (gắn với email khác) cũng giữ khoá, và được hỏi thưa dần, không phải vài giây một lần
+  const e = computer({ deviceKey: OWN })
+  e.answer(() => status(409))
+  expect(await e.send(NOW)).toEqual({ kind: 'failed', status: 409 })
+  expect(await e.send(NOW + 10_000)).toEqual({ kind: 'notDue', why: 'refused' })
+  expect(await e.send(NOW + 30_000)).toEqual({ kind: 'failed', status: 409 })
+  expect(e.data.shareRefused).toEqual({ until: NOW + 90_000, wait: 60_000 })
+  expect(e.data.deviceKey).toBe(OWN)
+  e.answer(() => ok({ ok: true }))
+  expect(await e.send(NOW + 90_000)).toMatchObject({ kind: 'sent' })
+  expect(e.data.shareRefused).toBeUndefined()
 })
 
 test('6. a route that ran out is asked again: a good answer is kept, no answer or a host not allowed sends to the webhook, and an empty list drops it', async () => {

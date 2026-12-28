@@ -1056,6 +1056,11 @@ def computer_keys(now: float) -> dict:
         # mã AI Worker Viewer máy gửi lần gần nhất, cho nút Điều khiển; đã làm sạch lúc nhận (devices.REMOTE_ID_RE)
         if last.get("remoteId"):
             row["remoteId"] = last["remoteId"]
+        # the person it sends as now and is refused for, for the button that accepts them
+        # người mà máy đang gửi dưới tên và đang bị từ chối, cho nút chấp nhận
+        ask = INGEST_GATE.asks.get(r["device"])
+        if ask and r["state"] != "revoked":
+            row["asks"] = dict(ask)
         rows.append(row)
     rows.sort(key=lambda r: (r["state"] != "revoked", (r["name"] or r["account"] or r["device"]).lower()))
     # officeNets: how many office networks the server knows (OFFICE_NETS); with none, only Caddy tells the office from outside

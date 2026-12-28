@@ -136,6 +136,16 @@ test('a webhook that does not answer backs the sends off and leaves a warning fo
   expect(data.error).toBe('The team board server reported error 0.')
 })
 
+test('a computer linked to another email leaves a warning that names the way out', async ($, on) => {
+  const seen = staffComputer(on, { deviceKey: OWN_KEY }, () => ({ ok: false, status: 409, headers: {}, text: '{"error":"this device is linked to another person"}' }))
+  await startAndSettle($, seen)
+  const state = seen.shareState.at(-1)!
+  const data = JSON.parse(state.slice(state.indexOf('{'), state.lastIndexOf('}') + 1)) as { error: string; relink?: boolean }
+  expect(data.relink).toBe(true)
+  expect(data.error).toContain('another email')
+  expect(seen.kept.shareRefused).toMatchObject({ wait: 30_000 })
+})
+
 test('a receiver that fails puts the send off: nothing goes to the webhook this time, and the route rests', async ($, on) => {
   const seen = staffComputer(on, { deviceKey: OWN_KEY, ingestRoute: { urls: [RECEIVER], until: NOW + 600_000 } }, url =>
     url.startsWith(RECEIVER) ? { ok: false, status: 500, headers: {}, text: '' } : ok({ ok: true }))

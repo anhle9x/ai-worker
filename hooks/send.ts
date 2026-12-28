@@ -174,9 +174,10 @@ export async function send(io: SendIo, target: SendTarget, mem: SendMem, summary
   // its own key refused (too old, or the server was set up again): drop it, so the next send asks for a new one
   // khoá riêng bị từ chối (quá cũ, hoặc máy chủ được cài lại): bỏ nó, để lần gửi sau xin khoá mới
   if (r.status === 401 && key !== ingestKey) await store.delete(DEVICE_KEY).catch(() => undefined)
-  // a refusal does not pass by itself: wait longer each time instead of asking again every second
-  // lần từ chối không tự hết: chờ lâu dần thay vì hỏi lại mỗi giây
-  if (r.status === 401 || r.status === 403) {
+  // a refusal does not pass by itself: wait longer each time instead of asking again every second. 409 is one too: the computer is linked
+  // to another email until an admin changes it
+  // lần từ chối không tự hết: chờ lâu dần thay vì hỏi lại mỗi giây. 409 cũng vậy: máy đang gắn với email khác cho tới khi quản trị đổi
+  if (r.status === 401 || r.status === 403 || r.status === 409) {
     await store.set(REFUSED_KEY, refusalAfter(refused, now))
   }
   // the gap the server asks, or when to come back after "busy", for every session of this computer

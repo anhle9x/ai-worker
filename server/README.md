@@ -37,7 +37,8 @@ All settings, with notes: [`ai-worker.env.example`](ai-worker.env.example).
 `INGEST_KEY` is in every staff member's install package: it is only for sending and cannot read anyone's numbers (viewing the team board needs an OTP login).
 Because anyone with the install package has the key, the webhook also blocks by itself:
 - **each device is tied to one person**: the first send writes `device-... → account + name` to the `identities` table; the same device sending
-  under another person's name is refused (409, written to the log). When a computer goes to someone else: stop the service, run
+  under another person's name is refused (409, written to the log). When a computer signs in with another email or goes to someone else, click
+  **Change email** on its row of the Admin page; for a computer with no key of its own, stop the service, run
   `sudo -u ai-worker env DATA_DIR=/opt/ai-worker/data KEYS_DIR=/opt/ai-worker/keys python3 /opt/ai-worker/webhook.py --forget-device <device-id>`, start the service;
 - each computer may send 20 times at once, then once a second; 10 new devices per day for each IP; 300 devices in total (`MAX_DEVICES`);
 - **each computer gets a key of its own** (`awd1.…`) at its first send, and sends with it from then on: the shared key can no longer send as a computer that has one. `SHARED_KEY_MODE` in the env file says what the shared key may still do: `allow` (enrol new computers, the default), `known-only` (only computers already on the board) or `off`. One computer is cut off with **Revoke** on the Admin page or `webhook.py --revoke-device <device-id>`; `webhook.py --rotate-device-secret` gives every computer a new key ([docs/RECEIVER.md](../docs/RECEIVER.md), section 6, has the steps);

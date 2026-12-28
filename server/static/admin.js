@@ -12,7 +12,7 @@
     'account-create': tx('Create account'), 'account-reissue': tx('Reissue key'), 'account-role': tx('Change role'), 'account-delete': tx('Delete account'), 'end-session': tx('End session'),
     'plugin-msi': tx('Downloaded the staff plugin installer'), 'plugin-mac': tx('Downloaded the staff installer for Mac'), 'plugin-ubuntu': tx('Downloaded the staff installer for Ubuntu'), 'tv-request-code': tx('Screen asked for code'), 'tv-refused': tx('Code request refused'), 'tv-view': tx('Viewed screen request'), 'tv-approve': tx('Approved screen'), 'tv-joined': tx('Screen joined board'), 'tv-revoke': tx('Revoked screen'), 'tv-self-exit': tx('Screen exited by itself'), 'tv-unpaired-itself': tx('Paired device unpaired itself'), 'tv-reload': tx('Reloaded screen remotely'), 'tv-rename': tx('Renamed screen'), 'tv-ip-changed': tx('Screen changed IP'), 'tv-renewed': tx('Renewed screen'),
     'tv-revoked-key-used': tx('Revoked device asked again'), 'telegram-seal': tx('Sent the day\'s fingerprint to Telegram'), 'mcp-rate-limited': tx('Key for an AI tool asked too often'),
-    'device-revoked': tx('Revoked a computer\'s key'), 'device-forgotten': tx('Let a computer enrol again'),
+    'device-revoked': tx('Revoked a computer\'s key'), 'device-forgotten': tx('Let a computer enrol again'), 'device-relinked': tx('Changed the person of a computer'),
     'device-deleted': tx('Deleted a silent computer'), 'plugin-policy': tx('Changed the plugin update settings'),
     'device-roaming-on': tx('Let a computer send from any network'), 'plugin-msi-tunnel': tx('Downloaded the Windows installer with Tunnel'), 'plugin-mac-tunnel': tx('Downloaded the Mac installer with Tunnel'), 'plugin-ubuntu-tunnel': tx('Downloaded the Ubuntu installer with Tunnel'), 'device-roaming-off': tx('Kept a computer to the office network'),
     'location-auto-join': tx('A network joined a location by itself'), 'location-auto-new': tx('A location was found by itself'), 'telegram-new-place': tx('Told admins of a network with no location'), 'device-secret-rotated': tx('Renewed the secret of the computers\' keys'), 'menubar-pair-failed': tx('Menu bar pairing failed'), 'menubar-pair-refused': tx('Menu bar pairing refused'), 'menubar-self-pair': tx('Paired a menu bar app'), 'menubar-app-update': tx('A menu bar app downloaded its update'), 'project-rate-limited': tx('Key for an AI project sent too often'), 'telegram-alert': tx('Sent an alert to Telegram'), 'telegram-alerts-on': tx('Turned alerts on for a chat'), 'telegram-alerts-off': tx('Turned alerts off for a chat'), 'telegram-rate-limited': tx('Telegram chat asked too often'), 'telegram-stop': tx('A chat stopped the bot'),
@@ -614,6 +614,22 @@
       const who = x.name || x.account || '—'
       const act = o('td', 'qt-action')
       const own = placeOf(x.device)
+      // the computer sends as another person (another Claude email, or another name) and is refused: say who, and let an admin accept them
+      // máy đang gửi dưới người khác (email Claude khác, hoặc tên khác) và bị từ chối: ghi rõ là ai, và cho quản trị chấp nhận
+      const person = o('td', '', x.asks ? '' : who)
+      if (x.asks) {
+        const mail = x.asks.account !== String(x.account || '').toLowerCase()
+        const next = mail ? x.asks.account : x.asks.name
+        const before = (mail ? x.account : x.name) || '—'
+        // one box for both lines: on a phone the cell is a label and a value side by side
+        // một khối cho cả hai dòng: trên điện thoại ô là nhãn và giá trị nằm cạnh nhau
+        const lines = o('div', '', who)
+        lines.append(o('div', 'qt-bad', mail ? tx('Now signed in as {next}: not taken because it is linked to {before}', { next, before }) : tx('Now sends as {next}: not taken because it is linked to {before}', { next, before })))
+        person.append(lines)
+        act.append(button(mail ? tx('Change email') : tx('Change name'), () => {
+          if (confirm(tx('Link {device} to {next} instead of {before}? Accept only if you know why it changed. Its last 7 days on the board move to {next}; older days stay under {before}. It sends again within about 10 minutes.', { device: x.device, next, before }))) post('/admin/device-relink', { device: x.device, account: x.asks.account, name: x.asks.name }, () => toast(tx('{device} is now linked to {next}', { device: x.device, next })))
+        }))
+      }
       // the door may be open on a place of the same person no computer has sent through yet (installed again, usage not sent since)
       // cửa có thể mở ở một chỗ của cùng người mà chưa máy nào gửi qua (vừa cài lại, chưa gửi số liệu từ đó)
       const door = own && doors.windows[own.address] ? own : places.find(d => !d.device && d.name === who && doors.windows[d.address])
@@ -669,7 +685,7 @@
       }
       const from = x.roamingSince ? tx('Any network') + ' · ' + dateTime(x.roamingSince) : tx('Office only')
       const place = placeOf(x.device)
-      h.append(o('td', '', who), o('td', '', x.device), o('td', 'qt-words', x.issuedAt ? dateTime(x.issuedAt) : '—'), o('td', 'qt-words', x.state === 'revoked' && x.revokedAt ? states.revoked + ' · ' + dateTime(x.revokedAt) : states[x.state] || x.state),
+      h.append(person, o('td', '', x.device), o('td', 'qt-words', x.issuedAt ? dateTime(x.issuedAt) : '—'), o('td', 'qt-words', x.state === 'revoked' && x.revokedAt ? states.revoked + ' · ' + dateTime(x.revokedAt) : states[x.state] || x.state),
         ...(linked ? [o('td', 'qt-keep', place ? place.address : '—'), o('td', '', place ? place.by || '—' : '—'),
           o('td', 'qt-words', !place ? '—' : place.lastHandshake ? dateTime(place.lastHandshake) : tx('Not yet')),
           o('td', place && place.viewer && ['failed', 'refused'].includes(place.viewer.result) ? 'qt-words qt-lines qt-bad' : 'qt-words qt-lines', place ? viewerText(place.viewer) +

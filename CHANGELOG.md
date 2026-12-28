@@ -2,6 +2,18 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.85.0 - 2026-12-28
+
+### Added
+
+- **Change the email of a computer from the Admin page.** When a person signs in to Claude with another email, the board refuses that computer's numbers (409), so nobody writes over someone else's. Until now the only way out was to stop the board and run `--forget-device`, which also took away the right to send from any network. The computer's row in **Computers and their keys** now says which email it uses, and **Change email** links it to that one, with your OTP and a line in the Admin log. Its key and its rights stay. The last 7 days move to the new email; older days stay under the old one. Only a computer sending with its own key can ask, and an admin can accept only the email shown.
+
+### Fixed
+
+- **The plugin says why the board refuses a computer with a new email.** It said "error 409"; it now says the board links this computer to another email or name, and to ask the admin to click **Change email**.
+- **A computer refused for its email no longer asks every few seconds.** It waits 30 seconds, then longer each time up to 10 minutes, as for a refused key. After the admin accepts, it sends again within about 10 minutes.
+- **A refused send changes nothing.** A send with a new email and another name could fill in a missing email in the board's memory before it was refused.
+
 ## 0.84.0 - 2026-12-19
 
 ### Added

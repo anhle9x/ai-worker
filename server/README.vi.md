@@ -37,7 +37,8 @@ Tất cả cài đặt kèm giải thích: [`ai-worker.env.example`](ai-worker.e
 `INGEST_KEY` nằm trong gói cài của mọi nhân viên: chỉ dùng để gửi, không đọc được số liệu của ai (xem bảng phải đăng nhập OTP).
 Vì ai có gói cài cũng có mã, webhook còn tự chặn:
 - **mỗi máy gắn với một người**: lần gửi đầu ghi `device-... → tài khoản + tên` vào bảng `identities`; máy đó gửi
-  dưới tên người khác thì bị từ chối (409, ghi vào nhật ký). Chuyển máy cho người khác: dừng dịch vụ, chạy
+  dưới tên người khác thì bị từ chối (409, ghi vào nhật ký). Máy đăng nhập email khác hoặc chuyển cho người khác: bấm
+  **Đổi email** ở dòng của máy trên trang Quản trị; máy chưa có khoá riêng thì dừng dịch vụ, chạy
   `sudo -u ai-worker env DATA_DIR=/opt/ai-worker/data KEYS_DIR=/opt/ai-worker/keys python3 /opt/ai-worker/webhook.py --forget-device <mã-máy>`, rồi bật lại dịch vụ;
 - mỗi máy được gửi dồn 20 lần, sau đó mỗi giây một lần; 10 máy mới / ngày cho mỗi IP; tổng tối đa 300 máy (`MAX_DEVICES`);
 - **mỗi máy nhận một khoá riêng** (`awd1.…`) ở lần gửi đầu và gửi bằng khoá đó từ đấy: mã chung không còn gửi thay được cho máy đã có khoá riêng. `SHARED_KEY_MODE` trong file env quy định mã chung còn làm được gì: `allow` (ghi nhận máy mới, mặc định), `known-only` (chỉ các máy đã có trên bảng) hoặc `off`. Cắt một máy bằng nút **Thu hồi** ở trang Quản trị hoặc `webhook.py --revoke-device <mã-máy>`; `webhook.py --rotate-device-secret` cấp khoá mới cho mọi máy (các bước ở [docs/RECEIVER.vi.md](../docs/RECEIVER.vi.md), mục 6);

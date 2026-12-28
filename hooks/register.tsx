@@ -12,7 +12,7 @@ import type { EngineInterface, Register, ToolCallResult } from 'claude-code'
 import type { Activity, BlockKind, Job, TeamState, WorkerId } from '../types'
 import { MAX_SHOT_BYTES, applyPlan, describeTool, finishPlan, folderName, mergeActivity, savedActivity, sayEntry, shotFile, shotName, staleSessionFiles, unusedShots, youEntry } from './activity'
 import { EDIT_TOOLS, addUsage, buildFileEdit, compactKeepInstructions, compactedNotice, contextAdvice, contextFill, contextNoteForClaude, contextWarning, costDelta, formatUsd, shortCount, toUsage } from './edits'
-import { answerModel, buildMachineSummary, parseViewerId, viewerPrograms, PACE_MIN_MS, quotaWarning, HARDWARE_ID_PROBES, hardwareMark, LAN_IP_PROBES, mergeShare, parseDefaultGateway, parseLocate, parseNeighborMac, ROUTER_PROBES, routerMark, mergeTeam, newDeviceId, OPEN_MS, parseHardwareId, parseLanIp, parseSessionFile, permissionPrompted, readShareConfig, SHARE_OFF, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, toQuota } from './team'
+import { answerModel, buildMachineSummary, parseViewerId, viewerPrograms, PACE_MIN_MS, quotaWarning, HARDWARE_ID_PROBES, hardwareMark, LAN_IP_PROBES, mergeShare, parseDefaultGateway, parseLocate, parseNeighborMac, ROUTER_PROBES, routerMark, mergeTeam, newDeviceId, OPEN_MS, parseHardwareId, parseLanIp, parseSessionFile, permissionPrompted, readShareConfig, SHARE_OFF, SHARE_WARN_MS, needsRelink, shareProblem, shareWarning, signedInEmail, signInAgain, toQuota } from './team'
 import { chatTitle, cleanTitle, newTitles, nextTitle, notePrompt, noteRename, titleDue } from './titles'
 import { lastCost, logSpend, readLedger, rememberCost, repairLedgerOnce, writeLedger, writeLongSpend, type LedgerIo } from './ledger'
 import { DEVICE_KEY, GEMMA_BOARD_KEY, PLACE_ASKED_KEY, POLICY_BOARD_KEY, ROUTER_ASKED_KEY, send, type SendMem, type SendTarget } from './send'
@@ -722,11 +722,11 @@ async function placeHintNow($: EngineInterface, now: number, net: string): Promi
 
 /** Sending has failed since `since` (undefined while it works); the page shows it, the app toasts it once per outage. */
 /** Việc gửi đã lỗi từ `since` (undefined khi đang chạy được); trang hiện nó, app báo một lần cho mỗi đợt sự cố. */
-let shareFail: { since: number; error: string } | undefined
+let shareFail: { since: number; error: string; relink?: boolean } | undefined
 let shareToastFor = 0
 
 async function noteShare($: EngineInterface, dir: string, now: number, err?: unknown) {
-  shareFail = err === undefined ? undefined : { since: shareFail?.since ?? now, error: shareProblem(err) }
+  shareFail = err === undefined ? undefined : { since: shareFail?.since ?? now, error: shareProblem(err), ...(needsRelink(err) ? { relink: true } : {}) }
   const text = shareWarning(shareFail, now)
   if (text && shareFail && shareToastFor !== shareFail.since) {
     shareToastFor = shareFail.since

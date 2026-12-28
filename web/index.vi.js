@@ -171,6 +171,7 @@ window.I18n.add({
   'one quarter': 'một quý',
   'one year': 'một năm',
   '{cost} for the whole session': '{cost} cả phiên',
+  '{error} Data from this computer has not reached the team board since {since} ({elapsed}). Ask your admin to click Change email on this computer\'s row of the Admin page.': '{error} Số liệu của máy này chưa lên bảng nhóm từ {since} ({elapsed}). Nhờ quản trị bấm Đổi email ở dòng của máy này trên trang Quản trị.',
   '{error} Data from this computer has not reached the team board since {since} ({elapsed}). If you are on your organisation\'s network, tell your admin; away from it this is normal, and the computer sends it again when you are back.': '{error} Số liệu của máy này chưa lên bảng nhóm từ {since} ({elapsed}). Đang dùng mạng của tổ chức thì báo người quản trị; ở ngoài mạng đó thì bình thường, khi vào lại mạng máy tự gửi bù.',
   '{label}: not used': '{label}: không dùng',
   '{n} hours': '{n} giờ',

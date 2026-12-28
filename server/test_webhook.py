@@ -914,14 +914,14 @@ class RoutePermissions(unittest.TestCase):
     }
     POST_ADMIN = ("/locations", "/team-csv", "/team-sale", "/admin/confirm", "/admin/accounts", "/admin/sessions",
                      "/admin/tv-view", "/admin/tv-approve", "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-reload", "/admin/tv-app",
-                     "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam", "/admin/gemma-server", "/admin/gemma-check",
+                     "/admin/device-revoke", "/admin/device-forget", "/admin/device-relink", "/admin/device-roam", "/admin/gemma-server", "/admin/gemma-check",
                      "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke", "/admin/phone-approve", "/admin/phone-verify",
                      "/admin/viewer-open-limit", "/admin/viewer-open-control", "/admin/viewer-open-close",
                      "/admin/tunnel-update-pilot", "/admin/tunnel-update-release",
                      "/admin/plugin-tunnel.msi",
                      "/admin/plugin-tunnel.zip", "/admin/plugin-tunnel.deb")
     NEEDS_OTP_CONFIRM = ("/admin/accounts", "/admin/sessions", "/admin/tv-view", "/admin/tv-approve",
-                        "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-app", "/admin/device-revoke", "/admin/device-forget", "/admin/device-roam",
+                        "/admin/tv-revoke", "/admin/tv-rename", "/admin/tv-app", "/admin/device-revoke", "/admin/device-forget", "/admin/device-relink", "/admin/device-roam",
                         "/admin/gemma-server", "/admin/device-delete", "/admin/plugin-policy", "/admin/telegram-protect", "/admin/share-screen", "/admin/tunnel-invite", "/admin/tunnel-revoke", "/admin/phone-approve", "/admin/phone-verify",
                         "/admin/viewer-open-limit", "/admin/tunnel-update-release",
                         "/admin/plugin-tunnel.msi", "/admin/plugin-tunnel.zip", "/admin/plugin-tunnel.deb")
@@ -5566,6 +5566,7 @@ class PageMatchesServer(unittest.TestCase):
             "/admin/project-delete": body_reads(branch("/admin/project-delete")),
             "/admin/device-revoke": body_reads(action.split('elif self.path in ("/admin/device-revoke", "/admin/device-forget"):')[1].split("elif self.path")[0]),
             "/admin/device-forget": body_reads(action.split('elif self.path in ("/admin/device-revoke", "/admin/device-forget"):')[1].split("elif self.path")[0]),
+            "/admin/device-relink": body_reads(branch("/admin/device-relink")),
             "/admin/device-roam": body_reads(action.split('elif self.path == "/admin/device-roam":')[1].split("elif self.path")[0]),
             "/admin/tunnel-invite": body_reads(action.split('elif self.path == "/admin/tunnel-invite":')[1].split("elif self.path")[0]),
             "/admin/tunnel-revoke": body_reads(action.split('elif self.path == "/admin/tunnel-revoke":')[1].split("elif self.path")[0]),
@@ -7724,6 +7725,66 @@ class DeviceKeys(unittest.TestCase):
         self.assertNotEqual(self.admin("/admin/device-revoke", {"device": "../etc"})[0], 200)
         self.assertEqual(self.admin("/admin/device-forget", {"device": "device-k12"})[0], 200)
         self.assertTrue(self.enrol("device-k12").startswith("awd1."))
+
+    def listed(self, device):
+        return {c["device"]: c for c in views.computer_keys(time.time())["computers"]}[device]
+
+    def test_an_admin_accepts_the_new_email_of_a_computer_without_stopping_the_board(self):
+        """The computer signs in to Claude with another email: refused until an admin accepts exactly that email; its key and rights stay.
+        Máy đăng nhập Claude bằng email khác: bị từ chối cho tới khi quản trị chấp nhận đúng email đó; khoá và quyền giữ nguyên."""
+        device, new = "device-k51", "new@example.com"
+        old_key = self.enrol(device)
+        self.assertEqual(self.send(device, old_key)[0], 200)
+        devicekeys.DEVICE_KEYS.set_roaming(device, True, "adm", time.time())
+        self.assertNotIn("asks", self.listed(device))
+        self.assertEqual(self.send(device, old_key, account=new), (409, {"error": "this device is linked to another person"}))
+        asks = self.listed(device)["asks"]
+        self.assertEqual((asks["account"], asks["name"]), (new, "Key 51"))
+        self.assertEqual(self.listed(device)["account"], device + "@example.com")
+        body = {"device": device, "account": new, "name": "Key 51"}
+        # without the OTP, for a person it does not ask for, or for an id that is not one: nothing changes
+        # chưa nhập OTP, cho người máy không xin, hay mã máy sai dạng: không gì đổi
+        self.assertNotEqual(self.admin("/admin/device-relink", body, confirmed=False)[0], 200)
+        self.assertEqual(self.admin("/admin/device-relink", dict(body, account="other@example.com"))[0], 400)
+        self.assertEqual(self.admin("/admin/device-relink", dict(body, device="../etc"))[0], 400)
+        self.assertEqual(self.send(device, old_key, account=new)[0], 409)
+        self.assertEqual(self.admin("/admin/device-relink", body)[0], 200)
+        row = all_audit_rows()[-1]
+        self.assertEqual((row["action"], row["personAccount"], row["beforeAccount"]), ("device-relinked", new, device + "@example.com"))
+        self.assertEqual(db.data_db().rows("SELECT account, name FROM identities WHERE device = ?", (device,)), [(new, "key 51")])
+        # the same key goes on, is changed once for one that carries the new person, and the right to send from anywhere stays
+        # khoá cũ vẫn dùng tiếp, được đổi một lần sang khoá mang người mới, và quyền gửi từ mọi nơi còn nguyên
+        status, answer = self.send(device, old_key, account=new)
+        self.assertEqual(status, 200)
+        self.assertNotIn("deviceKey", self.send(device, answer["deviceKey"], account=new)[1])
+        self.assertTrue(devicekeys.DEVICE_KEYS.roams(device))
+        self.assertEqual(self.listed(device)["account"], new)
+        self.assertNotIn("asks", self.listed(device))
+        # the old email is now the one refused, and accepting twice does nothing
+        # giờ email cũ mới là email bị từ chối, và chấp nhận lần hai không làm gì
+        self.assertEqual(self.admin("/admin/device-relink", body)[0], 400)
+        self.assertEqual(self.send(device, answer["deviceKey"])[0], 409)
+
+    def test_only_a_computers_own_key_can_ask_for_another_person(self):
+        """Anyone with the install package holds the shared key: a send with it under another name is refused and asks an admin nothing.
+        Ai có gói cài cũng có khoá chung: lần gửi bằng nó dưới tên khác bị từ chối và không xin quản trị điều gì."""
+        device = "device-k52"
+        key = self.enrol(device)
+        self.assertEqual(self.send(device, self.SHARED, account="thief@example.com")[0], 409)
+        self.assertNotIn(device, views.INGEST_GATE.asks)
+        # signed in with the old email again before an admin looked: it no longer asks
+        # đăng nhập lại email cũ trước khi quản trị xem: máy thôi xin
+        self.assertEqual(self.send(device, key, account="new@example.com")[0], 409)
+        self.assertIn(device, views.INGEST_GATE.asks)
+        self.assertEqual(self.send(device, key)[0], 200)
+        self.assertNotIn(device, views.INGEST_GATE.asks)
+
+    def test_a_refused_send_fills_in_nothing(self):
+        device = "device-k53"
+        key = self.enrol(device)
+        views.INGEST_GATE.identities[device] = ["", "key 53"]
+        self.assertEqual(self.send(device, key, account="thief@example.com", name="Someone Else")[0], 409)
+        self.assertEqual(views.INGEST_GATE.identities[device], ["", "key 53"])
 
     def test_the_admin_page_gets_the_viewer_id_of_a_computer(self):
         key = self.enrol("device-k31")

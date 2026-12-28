@@ -423,6 +423,7 @@ VI = {
     "◂ Dashboard": "◂ Bảng điều khiển",
     "Team board": "Bảng nhóm",
     "invalid computer": "mã máy không hợp lệ",
+    "This computer does not ask for that change now: reload the page": "Lúc này máy không xin đổi như vậy: tải lại trang",
     "This computer has no key to revoke": "Máy này chưa có khoá để thu hồi",
     "Only a computer sending with its own key can send from any network": "Chỉ máy đang gửi bằng khoá riêng mới được gửi từ mọi mạng",
     "This computer is not on the board": "Máy này không có trên bảng",

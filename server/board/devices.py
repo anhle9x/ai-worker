@@ -1489,6 +1489,11 @@ class IngestGate:
         self.new_devices = {}
         self.swept_at = 0.0
         self.identities = {k: [a, n] for k, a, n in database.rows("SELECT device, account, name FROM identities")}
+        # device -> {account, name, at (ms)}: the person a computer sending with its own key was last refused as, for an admin to accept
+        # on the Admin page. In memory: after a restart the computer's next send writes it again
+        # máy -> {account, name, at (ms)}: người mà một máy gửi bằng khoá riêng vừa bị từ chối, để quản trị chấp nhận ở trang Quản trị.
+        # Trong bộ nhớ: sau khi khởi động lại, lần gửi kế tiếp của máy ghi lại
+        self.asks = {}
 
     def forget(self, device: str) -> bool:
         """Untie a computer from its person, so its next send enrols it as a new computer; whether it was tied.
@@ -1496,16 +1501,35 @@ class IngestGate:
         with self.lock:
             with self.db.tx() as c:
                 gone = c.execute("DELETE FROM identities WHERE device = ?", (device,)).rowcount
+            self.asks.pop(device, None)
             return self.identities.pop(device, None) is not None or bool(gone)
+
+    def relink(self, device: str, account: str, name: str):
+        """Tie a computer to the person it asks for, keeping its key and its rights; [account, name] it was tied to before, or None when it
+        does not ask for exactly this person now, so an admin never accepts someone they did not see.
+        Gắn một máy với người nó đang xin, giữ nguyên khoá và quyền của nó; trả về [account, name] trước đó, hoặc None khi lúc này nó không
+        xin đúng người này, để quản trị không bao giờ chấp nhận một người mình chưa thấy."""
+        wanted = [account.strip().lower(), name.strip().lower()]
+        with self.lock:
+            ask, before = self.asks.get(device), self.identities.get(device)
+            if not ask or not before or [ask["account"].lower(), ask["name"].lower()] != wanted:
+                return None
+            with self.db.tx() as c:
+                c.execute("INSERT OR REPLACE INTO identities VALUES (?, ?, ?)", (device, wanted[0], wanted[1]))
+            self.identities[device] = wanted
+            del self.asks[device]
+            return list(before)
 
     def _save(self, device: str) -> None:
         account, name = self.identities[device]
         with self.db.tx() as c:
             c.execute("INSERT OR REPLACE INTO identities VALUES (?, ?, ?)", (device, account, name))
 
-    def check(self, d: dict, ip: str, now: float, device_count: int):
-        """None if sending is allowed; otherwise: (HTTP code, reason).
-        None nếu cho gửi; nếu không: (mã HTTP, lý do)."""
+    def check(self, d: dict, ip: str, now: float, device_count: int, own_key: bool = False):
+        """None if sending is allowed; otherwise: (HTTP code, reason). own_key: the send came with the computer's own key; only such a
+        send can ask to change the person, since anyone holding the shared key can name any computer.
+        None nếu cho gửi; nếu không: (mã HTTP, lý do). own_key: lần gửi dùng khoá riêng của máy; chỉ lần gửi như vậy mới xin đổi người
+        được, vì ai có khoá chung cũng khai được tên máy bất kỳ."""
         account = str(d.get("account") or "").strip().lower()[:120]
         name = str(d.get("name") or "").strip().lower()[:120]
         with self.lock:
@@ -1532,14 +1556,19 @@ class IngestGate:
                 self.identities[d["device"]] = [account, name]
                 self._save(d["device"])
                 return None
+            # looked at before anything is filled in: a refused send changes nothing about whose computer this is
+            # xét trước khi điền gì: lần gửi bị từ chối không làm đổi máy này là của ai
+            if any(v and k and v != k for v, k in zip((account, name), known)):
+                if own_key:
+                    self.asks[d["device"]] = {"account": account or known[0], "name": str(d.get("name") or "").strip()[:120] or known[1], "at": int(now * 1000)}
+                return 409, "this device is linked to another person"
+            self.asks.pop(d["device"], None)
             # the first time the email / name is not known yet (freshly installed device): fill it in, not counted as a change
             # lần đầu chưa biết email / tên (máy mới cài): điền thêm, không coi là đổi
             changed = False
             for i, v in enumerate((account, name)):
                 if v and not known[i]:
                     known[i], changed = v, True
-                elif v and known[i] and v != known[i]:
-                    return 409, "this device is linked to another person"
             if changed:
                 self._save(d["device"])
             # a device that leaves out its email or name stays with the person it is linked to

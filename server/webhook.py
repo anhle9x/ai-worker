@@ -1799,8 +1799,7 @@ class Handler(BaseHTTPRequestHandler):
         # a staff computer sending through Tunnel: remember which computer holds that place, for revoking (board/tunnel.py)
         # máy nhân viên gửi qua Tunnel: nhớ máy nào giữ chỗ đó, để thu hồi (board/tunnel.py)
         tunnel.link_device(d["ip"], d["device"])
-        known_before = list(INGEST_GATE.identities.get(d["device"]) or [])
-        rejection = INGEST_GATE.check(d, d["ip"], time.time(), DEVICES.count())
+        rejection = INGEST_GATE.check(d, d["ip"], time.time(), DEVICES.count(), own_key=self.device_claims is not None)
         if rejection:
             sys.stderr.write("rejected ingest from %s at %s: %s\n" % (d["device"], d["ip"], rejection[1]))
             return self.reply(rejection[0], {"error": rejection[1]})
@@ -1829,10 +1828,10 @@ class Handler(BaseHTTPRequestHandler):
         # a computer that sent with the shared key gets its own key; one whose key is getting old gets a new one
         # máy gửi bằng khoá chung nhận khoá riêng; máy có khoá sắp cũ nhận khoá mới
         claims = self.device_claims
-        # an email or a name filled in for the first time changes the person (pid) the key was signed for: a new key carries the new one
-        # email hay tên lần đầu được điền làm đổi người (pid) mà khoá đã ký cho: khoá mới mang người mới
-        filled = bool(known_before) and known_before != list(INGEST_GATE.identities.get(d["device"]) or [])
-        if claims is None or filled or DEVICE_KEYS.needs_renewal(claims, time.time()):
+        # an email or a name filled in for the first time, or changed by an admin, is not the person (pid) the key was signed for: a new
+        # key carries the new one
+        # email hay tên lần đầu được điền, hoặc được quản trị đổi, không còn là người (pid) mà khoá đã ký cho: khoá mới mang người mới
+        if claims is None or not DEVICE_KEYS.signed_for(claims, d.get("account", ""), d.get("name", "")) or DEVICE_KEYS.needs_renewal(claims, time.time()):
             answer["deviceKey"] = DEVICE_KEYS.issue(d["device"], d.get("account", ""), d.get("name", ""), time.time())
         # a computer sending with its own key, in v: 2, and chosen for the Go receiver is told where to send (docs/RECEIVER.md, section 4);
         # never one sending v: 1, whose whole book of 8 days in every send ran the receiver out of memory at 40,000 computers
@@ -2240,6 +2239,19 @@ class Handler(BaseHTTPRequestHandler):
                     # cho máy quay lại: ở lần gửi sau nó ghi danh lại bằng khoá chung, như một máy mới
                     DEVICE_KEYS.forget(device)
                     details = {"action": "device-forgotten", "device": device, "personName": name, "personAccount": account}
+            elif self.path == "/admin/device-relink":
+                # the computer signs in to Claude with another email, or changed hands: tie it to the person it asks for; its key and its
+                # rights stay. What it asks for is compared again, so a change since the page was loaded is refused
+                # máy đăng nhập Claude bằng email khác, hoặc đã đổi người dùng: gắn nó với người nó đang xin; khoá và quyền giữ nguyên.
+                # Điều nó xin được so lại, nên có thay đổi từ lúc tải trang thì bị từ chối
+                device, account, name = str(body.get("device") or ""), str(body.get("account") or ""), str(body.get("name") or "")
+                if not re.fullmatch(r"device-[a-z0-9]{1,40}", device):
+                    raise ValueError(tx("invalid computer"))
+                before = INGEST_GATE.relink(device, account, name)
+                if before is None:
+                    raise ValueError(tx("This computer does not ask for that change now: reload the page"))
+                details = {"action": "device-relinked", "device": device, "personName": name, "personAccount": account.strip().lower(),
+                           "beforeName": before[1], "beforeAccount": before[0]}
             elif self.path == "/admin/device-delete":
                 # a silent computer leaves the board now, with its hours and days; if it sends again it comes back as a new computer
                 # máy im lặng rời bảng ngay, cùng các giờ và ngày của nó; nếu nó gửi lại thì quay lại như một máy mới
@@ -2951,6 +2963,7 @@ POST_ROUTES = {
     "/admin/tunnel-update-release": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     # let one computer send numbers and fetch updates from any network, or take that back (OFFICE_NETS)
     # cho một máy gửi số liệu và tải bản cập nhật từ mọi mạng, hoặc thôi cho (OFFICE_NETS)
+    "/admin/device-relink": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     "/admin/device-roam": Route(Handler.admin_action, PERM_ADMIN, origin_policy=ORIGIN_REQUIRED, require_otp=True),
     # the .msi with a place in Tunnel for one staff computer: it holds that computer's Tunnel key, so the OTP is asked again (in the handler,
     # which answers with the file, not with JSON)

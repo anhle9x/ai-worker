@@ -293,6 +293,13 @@ class DeviceKeys:
             return "revoked"
         return "expired" if now - row[0] > KEY_DAYS * 86400 else "active"
 
+    def signed_for(self, claims: dict, account: str, name: str) -> bool:
+        """Whether a key was signed for this person: not when their email or name was filled in or changed since.
+        Khoá có được ký cho người này không: không, khi email hay tên của họ được điền hoặc đổi từ đó."""
+        with self.lock:
+            self._secrets()
+            return claims["pid"] == self._id("pid", (account or "").strip().lower() + "|" + (name or "").strip().lower())
+
     def needs_renewal(self, claims: dict, now: float) -> bool:
         with self.lock:
             self._secrets()

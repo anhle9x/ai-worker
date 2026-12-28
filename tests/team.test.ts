@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { buildHelp, skillLine } from '../hooks/help'
 import { claudeCandidate, isClaudeCodeVersion, findHostApp, parseLinuxHost, parseWindowsHost, hasSigningKeys, parseHash, parseSignatureResult, parseManifest, releaseKeys, shouldOfferUpdate, versionOlder, policyIn, autoInstallDue, AUTO_UPDATE_AFTER_MS } from '../hooks/update'
 import { WEBHOOK_BACKOFF_FIRST_MS, WEBHOOK_BACKOFF_MAX_MS, backoff, webhookDown, ROUTE_REST_FIRST_MS, ROUTE_REST_MAX_MS, ROUTE_TTL_DEFAULT_MS, ROUTE_TTL_MAX_MS, ROUTE_TTL_MIN_MS, receiverAllowed, receiverOutcome, routeFrom, routeRested, routeTarget } from '../hooks/team'
-import { BUSY_MAX_MS, DEVICE_ID_LENGTH, OPEN_MS, PACE_MAX_MS, PACE_MIN_MS, paceFrom, permissionPrompted, REFUSED_FIRST_MS, REFUSED_MAX_MS, buildMachineSummary, parseViewerId, viewerPrograms, deviceKeyIn, refusalAfter, newDeviceId, hardwareMark, parseHardwareId, parseDefaultGateway, parseNeighborMac, parseLocate, placeHintAsked, routerMark, routerMarkAsked, sha256Hex, isLanIp, mergeShare, mergeTeam, parseLanIp, parseSessionFile, readShareConfig, summarySignature, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, answerModel, toQuota, quotaForecast, quotaWarning, spanLabel } from '../hooks/team'
+import { needsRelink, BUSY_MAX_MS, DEVICE_ID_LENGTH, OPEN_MS, PACE_MAX_MS, PACE_MIN_MS, paceFrom, permissionPrompted, REFUSED_FIRST_MS, REFUSED_MAX_MS, buildMachineSummary, parseViewerId, viewerPrograms, deviceKeyIn, refusalAfter, newDeviceId, hardwareMark, parseHardwareId, parseDefaultGateway, parseNeighborMac, parseLocate, placeHintAsked, routerMark, routerMarkAsked, sha256Hex, isLanIp, mergeShare, mergeTeam, parseLanIp, parseSessionFile, readShareConfig, summarySignature, SHARE_WARN_MS, shareProblem, shareWarning, signedInEmail, signInAgain, answerModel, toQuota, quotaForecast, quotaWarning, spanLabel } from '../hooks/team'
 
 const H = 3_600_000
 const NOW = 500_000 * H
@@ -151,6 +151,15 @@ test('a failed send turns into a warning only after it lasts', () => {
   expect(shareWarning(fail, SHARE_WARN_MS - 1)).toBe(undefined)
   expect(shareWarning(fail, 15 * 60_000)).toContain('for 15 min')
   expect(shareWarning(fail, 3 * 3_600_000)).toContain('for 3 hours')
+  // 409: linked to another email; only an admin ends it, so the text says what to ask for and never that it is normal away
+  // 409: gắn với email khác; chỉ quản trị gỡ được, nên câu báo nói cần nhờ gì và không bao giờ nói ở ngoài thì bình thường
+  const other = new Error('webhook 409')
+  expect(shareProblem(other)).toContain('another email')
+  expect(needsRelink(other)).toBe(true)
+  expect(needsRelink(new Error('webhook 401'))).toBe(false)
+  const linked = shareWarning({ since: 0, error: shareProblem(other), relink: true }, 15 * 60_000)
+  expect(linked).toContain('Change email')
+  expect(linked).not.toContain('normal')
 })
 
 test('the signed-in email comes from Claude settings, and a typed one that differs is kept apart', () => {
