@@ -1,11 +1,16 @@
 // Approving a permission prompt from the person's own phone while they are away from this computer (server/board/approvals.py).
-// Only the kind of tool leaves this computer, one word of ApproveKind: never the command, the path, the file or the project.
+// Only the kind of tool leaves this computer, one word of ApproveKind, and for a file whether it is inside the folder Claude works in, one
+// word of ApprovePlace: never the command, the path, the file or the project. A file that looks like it holds a secret is not put to the phone.
 // Anything that goes wrong returns undefined, and the computer shows its own prompt as if nothing had happened (fail-open).
 // Duyệt hộp xin quyền từ điện thoại của chính người dùng khi họ rời máy này (server/board/approvals.py).
-// Chỉ loại công cụ rời khỏi máy này, một chữ của ApproveKind: không bao giờ có lệnh, đường dẫn, file hay dự án.
+// Chỉ loại công cụ rời khỏi máy này, một chữ của ApproveKind, và với file thì là nó nằm trong hay ngoài thư mục Claude đang làm, một chữ
+// của ApprovePlace: không bao giờ có lệnh, đường dẫn, file hay dự án. File có vẻ chứa bí mật thì không đưa lên điện thoại.
 // Trục trặc bất kỳ đều trả undefined, và máy hiện hộp hỏi của chính nó như chưa có gì xảy ra (fail-open).
 
+import { SECRET_FILE } from './edits'
+
 export type ApproveKind = 'edit' | 'read' | 'web' | 'mcp'
+export type ApprovePlace = 'inside' | 'outside'
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 const READ_TOOLS = new Set(['Read', 'Glob', 'Grep', 'LS', 'NotebookRead'])
@@ -34,6 +39,103 @@ export function approveKind(tool: unknown): ApproveKind | undefined {
   const mcp = /^mcp__[A-Za-z0-9_-]+?__([A-Za-z0-9_-]+)$/.exec(tool)
   if (mcp && !OWN_SERVERS.test(tool) && !words(mcp[1] ?? '').some(w => OUTWARD.has(w))) return 'mcp'
   return undefined
+}
+
+// folders and files that hold keys and sign-ins, on top of SECRET_FILE (edits.ts)
+// các thư mục và file giữ khoá và thông tin đăng nhập, thêm vào SECRET_FILE (edits.ts)
+const SECRET_PLACE = /(^|\/)(\.ssh|\.aws|\.gnupg|\.kube|\.azure|\.docker|gcloud|keychains|\.netrc|_netrc|\.npmrc|\.pypirc|\.pgpass|\.envrc)(\/|$)|(^|\/)\.env|id_ecdsa|\.(pfx|jks|keystore|kdbx|ppk)$/i
+
+/** A path as text only: forward slashes, a leading ~ opened, relative ones put under `base`, and . and .. worked out. */
+/** Đường dẫn chỉ xét theo chữ: gạch chéo xuôi, mở dấu ~ ở đầu, đường tương đối đặt dưới `base`, và tính xong . và .. */
+export function fullPath(path: string, base: string, home: string): string {
+  let p = path.replace(/\\/g, '/')
+  if (home && /^~(\/|$)/.test(p)) p = home.replace(/\\/g, '/') + p.slice(1)
+  if (!/^(\/|[A-Za-z]:\/)/.test(p)) p = `${base.replace(/\\/g, '/')}/${p}`
+  const drive = /^[A-Za-z]:/.exec(p)?.[0] ?? ''
+  const out: string[] = []
+  for (const part of p.slice(drive.length).split('/')) {
+    if (part === '..') out.pop()
+    else if (part && part !== '.') out.push(part)
+  }
+  return `${drive}/${out.join('/')}`
+}
+
+/** True when `path` is `folder` or below it; both from fullPath. */
+/** True khi `path` là `folder` hoặc nằm dưới nó; cả hai lấy từ fullPath. */
+function under(path: string, folder: string): boolean {
+  return path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`)
+}
+
+export type PlaceIo = {
+  /** What a relative path starts from, and the session's project folder: a cd in a shell moves only the first. */
+  /** Chỗ bắt đầu của đường tương đối, và thư mục dự án của phiên: lệnh cd trong shell chỉ dời cái thứ nhất. */
+  cwd: string
+  root: string
+  home: string
+  /** Where a path really leads once links are followed; undefined when nothing is there; rejects when that cannot be told. */
+  /** Đường dẫn thực sự dẫn tới đâu sau khi đi theo liên kết; undefined khi không có gì ở đó; từ chối khi không biết được. */
+  real: (path: string) => Promise<string | undefined>
+}
+
+/** Follows links; for a file not made yet, those of the nearest folder above it that exists. */
+/** Đi theo liên kết; với file chưa được tạo thì theo liên kết của thư mục gần nhất phía trên có thật. */
+async function landing(path: string, io: PlaceIo): Promise<string> {
+  let head = path
+  let tail = ''
+  for (let i = 0; i < 40; i++) {
+    const found = await io.real(head)
+    if (found !== undefined) return fullPath(found + tail, '/', '')
+    const cut = head.lastIndexOf('/')
+    if (cut <= 0 || /^[A-Za-z]:$/.test(head.slice(0, cut))) break
+    tail = head.slice(cut) + tail
+    head = head.slice(0, cut)
+  }
+  return path
+}
+
+/** Where the file or folder of an edit or read call is, worked out on this computer. 'keep' when the call must wait for the person at the computer: it looks like it holds a secret, it searches a folder that holds the home folder, or its place cannot be told. */
+/** File hay thư mục của một lệnh sửa hoặc đọc nằm ở đâu, tính ngay trên máy này. 'keep' khi lệnh phải chờ người dùng ở máy: nó có vẻ chứa bí mật, nó tìm trong thư mục chứa thư mục cá nhân, hoặc không biết được nó ở đâu. */
+export async function approvePlace(tool: string, input: unknown, io: PlaceIo): Promise<ApprovePlace | 'keep'> {
+  try {
+    if (!io.cwd || !io.root) return 'keep'
+    const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+    const search = tool === 'Glob' || tool === 'Grep' || tool === 'LS'
+    const named = args.file_path ?? args.notebook_path ?? args.path ?? (search ? '.' : undefined)
+    // no name, a network location, or a Windows drive with no slash: its place cannot be told
+    // không có tên, vị trí trên mạng, hoặc ổ đĩa Windows không có gạch chéo: không biết được nó ở đâu
+    if (typeof named !== 'string' || !named || /^[\\/]{2}|^[A-Za-z]:(?![\\/])/.test(named)) return 'keep'
+    // the names a search looks for may point elsewhere themselves (/etc/*, ../other/*), or ask for secrets by name
+    // tên mà lệnh tìm kiếm đang tìm có thể tự trỏ ra chỗ khác (/etc/*, ../other/*), hoặc hỏi đích danh file bí mật
+    const names = tool === 'Glob' ? args.pattern : tool === 'Grep' ? args.glob : undefined
+    const base = fullPath(named, io.cwd, io.home)
+    const written = [base]
+    if (typeof names === 'string' && names) {
+      if (SECRET_FILE.test(names.replace(/\\/g, '/')) || SECRET_PLACE.test(names.replace(/\\/g, '/'))) return 'keep'
+      // up to the first wildcard: the folder the search starts from
+      // tới ký tự đại diện đầu tiên: thư mục mà việc tìm bắt đầu
+      const fixed = names.split(/[*?[{]/)[0] ?? ''
+      written.push(fullPath(fixed.slice(0, fixed.lastIndexOf('/') + 1) || '.', base, io.home))
+      if (/(^|[/{,])\.\.\//.test(names.slice(fixed.length))) return 'keep'
+    }
+    const home = io.home ? await landing(fullPath(io.home, '/', ''), io) : ''
+    const work = await landing(fullPath(io.root, '/', ''), io)
+    // a working folder that holds the whole home folder is no project: nothing counts as inside it
+    // thư mục làm việc chứa cả thư mục cá nhân thì không phải dự án: không có gì được coi là nằm trong nó
+    const project = home && under(home, work) ? undefined : work
+    let place: ApprovePlace = 'inside'
+    for (const path of written) {
+      const real = await landing(path, io)
+      // inside the project only the part below it is read for words such as token: a project's own name does not keep all its files here
+      // trong dự án thì chỉ xét phần bên dưới nó để tìm chữ như token: tên của chính dự án không giữ hết file của nó ở lại đây
+      const below = (p: string) => (project !== undefined && under(p, project) ? p.slice(project.length) : p)
+      if ([path, real].some(p => SECRET_FILE.test(below(p)) || SECRET_PLACE.test(p))) return 'keep'
+      if (search && home && under(home, real)) return 'keep'
+      if (project === undefined || !under(real, project)) place = 'outside'
+    }
+    return place
+  } catch {
+    return 'keep'
+  }
 }
 
 /** The key a call is remembered by when a hook asked about it, so the phone never answers a hook's own question. */
@@ -71,10 +173,10 @@ function parse(text: string): Record<string, unknown> {
 
 /** Put one request to the phone and wait for its answer: 'allow', 'deny', or undefined for no answer, an error, or the feature off. */
 /** Đưa một yêu cầu lên điện thoại và chờ câu trả lời: 'allow', 'deny', hoặc undefined khi không có trả lời, có lỗi, hay tính năng đang tắt. */
-export async function askPhone(io: PhoneIo, kind: ApproveKind, waitMs = PHONE_WAIT_MS): Promise<'allow' | 'deny' | undefined> {
+export async function askPhone(io: PhoneIo, kind: ApproveKind, waitMs = PHONE_WAIT_MS, place?: ApprovePlace): Promise<'allow' | 'deny' | undefined> {
   try {
     const started = await io.now()
-    const opened = await io.post('/approve/open', { kind })
+    const opened = await io.post('/approve/open', place ? { kind, place } : { kind })
     const id = opened.status === 200 ? parse(opened.text).id : undefined
     if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(id)) return undefined
     // the server holds each poll up to 25 seconds, so this loop asks a few times in all; a sleep here would count against the hook's

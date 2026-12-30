@@ -252,11 +252,14 @@
       return
     }
     if (tab === 'waiting') {
-      waiting.sort(function (a, b) { return (a.waitingSince || 0) - (b.waitingSince || 0) })
+      // the minutes are those of the reason shown beside them; an older server sends only the whole wait
+      // số phút là của lý do hiện bên cạnh; máy chủ cũ hơn chỉ gửi cả lần chờ
+      var since = function (p) { return p.waitReasonSince || p.waitingSince || 0 }
+      waiting.sort(function (a, b) { return since(a) - since(b) })
       // no bar here: the minutes already say how long, and the name keeps the width
       // không có thanh ở đây: số phút đã nói chờ bao lâu, và tên giữ được bề ngang
       waiting.forEach(function (p) {
-        var m = minutesSince(p.waitingSince)
+        var m = minutesSince(since(p))
         var li = row('wait' + (m >= settings.notifyMinutes ? ' long' : '') + (p.waitReason === 'auth' ? ' auth' : ''), p.name, m ? t('{n} min', m) : t('just now'))
         var tag = why(p.waitReason)
         withVer(li, p)

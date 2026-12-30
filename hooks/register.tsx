@@ -28,7 +28,7 @@ import { buildHelp, skillLine } from './help'
 import { voiceSettingsCommand, voiceSteps } from './voice'
 import { WEB_FILES, servedUrl } from './page'
 import { dangerNote, dangerQuestion, destructiveCommand } from './guard'
-import { approveKind, askKey, askPhone, type ApproveKind } from './approve'
+import { approveKind, approvePlace, askKey, askPhone, type ApproveKind, type ApprovePlace } from './approve'
 import { findSecrets, secretRefusal } from './secrets'
 import { commitIn, commitQuestion, diffCommand, newFileDiffCommand, secretsInDiff, untrackedCommand } from './commitscan'
 import { trailNote, trailProblems } from './committrail'
@@ -2297,7 +2297,9 @@ function noteHookAsk(tool: unknown, input: unknown, now: number): void {
 const PHONE_AWAY_KEY = 'phoneAwayUntil'
 // what a kind of prompt asks for, in the person's language
 // một loại hộp hỏi xin làm gì, theo ngôn ngữ của người dùng
-function kindText(kind: ApproveKind): string {
+function kindText(kind: ApproveKind, place?: ApprovePlace): string {
+  if (kind === 'edit' && place) return place === 'inside' ? tx('edit a file inside the folder it works in') : tx('edit a file outside the folder it works in')
+  if (kind === 'read' && place) return place === 'inside' ? tx('read files inside the folder it works in') : tx('read files outside the folder it works in')
   if (kind === 'edit') return tx('edit a file')
   if (kind === 'read') return tx('read files')
   if (kind === 'web') return tx('fetch a web page')
@@ -2316,7 +2318,28 @@ async function phoneAnswer($: EngineInterface, tool: unknown, input: unknown, st
     if (!kind || (asked !== undefined && now - asked < 600_000)) return undefined
     const key = await $.store.get(DEVICE_KEY).catch(() => undefined)
     if (typeof key !== 'string' || !key.startsWith('awd1.')) return undefined
-    const what = kindText(kind)
+    // a file's place is worked out here and only the word leaves; a file that looks like it holds a secret waits for the person here
+    // vị trí của file được tính ngay ở đây và chỉ một chữ đó rời máy; file có vẻ chứa bí mật thì chờ người dùng ở đây
+    const place = kind === 'edit' || kind === 'read' ? await approvePlace(String(tool), input, {
+      cwd: await $.session.cwd(),
+      root: await $.session.root(),
+      home: (await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || '',
+      real: async path => {
+        const found = await $.fs.stat(path, { resolve: true }).catch((err: unknown) => {
+          // not there yet is an answer; anything else (no right to look, a network place) is not
+          // chưa có ở đó là một câu trả lời; còn lại (không có quyền xem, vị trí trên mạng) thì không
+          if (/ENOENT|no such file/i.test(`${(err as { code?: unknown })?.code ?? ''} ${String(err)}`)) return undefined
+          throw err
+        })
+        if (found && !found.realPath) throw new Error('leads nowhere')
+        return found?.realPath
+      },
+    }) : undefined
+    if (place === 'keep') {
+      $.ui.toast(tx('Away mode: this prompt waits for you here, because the file may hold a secret or its place is not clear. Your phone was not asked.'), { timeoutMs: 15_000 })
+      return undefined
+    }
+    const what = kindText(kind, place)
     $.ui.toast(tx('Away mode: asked your phone to approve ({what}). The prompt shows here if there is no answer within 2 minutes.', { what }), { timeoutMs: 15_000 })
     const answer = await askPhone({
       post: async (path, body) => {
@@ -2325,7 +2348,7 @@ async function phoneAnswer($: EngineInterface, tool: unknown, input: unknown, st
       },
       now: () => $.clock.now(),
       stopped,
-    }, kind)
+    }, kind, undefined, place)
     if (answer === 'allow') {
       $.ui.toast(tx('Allowed once from your phone ({what}).', { what }), { timeoutMs: 15_000 })
       return { behavior: 'allow' }

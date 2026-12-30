@@ -1,6 +1,6 @@
 """Approving a permission prompt of Claude Code from the person's own phone, while they are away from their own computer. Only the kind of
-tool leaves the computer (one word of KINDS), with a random id: never a command, a path, a file or a project. The computer asks, the
-server never calls it: /approve/open with the computer's own key (awd1.), then /approve/poll, which the server holds up to POLL_SECONDS.
+tool leaves the computer (one word of KINDS), and for a file whether it is inside the folder Claude works in (PLACES), with a random id:
+never a command, a path, a file or a project. The computer asks, the server never calls it: /approve/open with the computer's own key (awd1.), then /approve/poll, which the server holds up to POLL_SECONDS.
 Any trouble on the way and the computer shows its own prompt as if nothing had happened (fail-open).
 Three locks, all off by default: PHONE_APPROVE=1 on the server, the admin's switch with the OTP (SWITCH), and the person's own "away mode"
 on the computer (start_away), which ends by itself and comes with a long code. A chat types that code once: the server then keeps for
@@ -9,7 +9,8 @@ unpairing, a new pairing or VERIFIED_DAYS. Until then a leaked bot token, which 
 Only the owner of the computer approves: the chat paired with it (board/phone.py), never an admin for them. One answer per request,
 "allow once" or "deny", within REQUEST_SECONDS. Requests and away modes are in memory: a restart ends them all, not VERIFIED.
   Duyệt hộp xin quyền của Claude Code từ điện thoại của chính người dùng, khi họ rời máy của mình. Chỉ loại công cụ rời khỏi máy (một chữ
-  trong KINDS), kèm một mã ngẫu nhiên: không bao giờ có lệnh, đường dẫn, file hay dự án. Máy hỏi, máy chủ không bao giờ gọi máy:
+  trong KINDS), và với file thì là nó nằm trong hay ngoài thư mục Claude đang làm (PLACES), kèm một mã ngẫu nhiên: không bao giờ có lệnh,
+  đường dẫn, file hay dự án. Máy hỏi, máy chủ không bao giờ gọi máy:
   /approve/open bằng khoá riêng của máy (awd1.), rồi /approve/poll, máy chủ giữ lời gọi này tối đa POLL_SECONDS. Trục trặc bất kỳ ở giữa
   thì máy hiện hộp hỏi của chính nó như chưa có gì xảy ra (fail-open).
   Ba lớp khoá, đều tắt mặc định: PHONE_APPROVE=1 trên máy chủ, công tắc của quản trị có OTP (SWITCH), và "chế độ rời máy" do chính người
@@ -34,6 +35,10 @@ from board.stores import AUDIT_LOG, DocumentStore
 # the only words about a request that leave the computer; the plugin picks one from the tool's name (hooks/approve.ts)
 # những chữ duy nhất về một yêu cầu rời khỏi máy; plugin chọn một chữ theo tên công cụ (hooks/approve.ts)
 KINDS = ("edit", "read", "web", "mcp")
+# where the file of an edit or read is, worked out on the computer; "" from a plugin older than this word, and for the other kinds
+# file của lệnh sửa hay đọc nằm ở đâu, do máy tự tính; "" khi plugin cũ hơn chữ này, và với các loại khác
+PLACES = ("inside", "outside")
+PLACE_KINDS = ("edit", "read")
 REQUEST_SECONDS = 120
 POLL_SECONDS = 25
 OPEN_PER_DEVICE = 3
@@ -88,6 +93,12 @@ class Verified:
 
 
 VERIFIED = Verified(data_db())
+
+
+def place_field(place) -> dict:
+    """The place for a row of the audit log, left out when the computer sent none.
+    Vị trí cho một dòng nhật ký, bỏ đi khi máy không gửi."""
+    return {"place": place} if place in PLACES else {}
 
 
 def note_wrong(telegram_id: str, now: float) -> None:
@@ -218,13 +229,15 @@ class Requests:
             a = self.away.get(device)
             return a["until"] if a and a["until"] > now else 0
 
-    def open(self, device: str, kind, who: dict, now: float) -> tuple:
-        """A new request: (id, "") or ("", why). Refused when the kind is not one of KINDS, the computer is not in away mode, or it
-        has OPEN_PER_DEVICE requests open already.
-        Một yêu cầu mới: (mã, "") hoặc ("", lý do). Từ chối khi loại không thuộc KINDS, máy không ở chế độ rời máy, hoặc máy đã có
-        OPEN_PER_DEVICE yêu cầu đang mở."""
+    def open(self, device: str, kind, who: dict, now: float, place=None) -> tuple:
+        """A new request: (id, "") or ("", why). Refused when the kind is not one of KINDS, the place is not one of PLACES, the computer
+        is not in away mode, or it has OPEN_PER_DEVICE requests open already.
+        Một yêu cầu mới: (mã, "") hoặc ("", lý do). Từ chối khi loại không thuộc KINDS, vị trí không thuộc PLACES, máy không ở chế độ
+        rời máy, hoặc máy đã có OPEN_PER_DEVICE yêu cầu đang mở."""
         if kind not in KINDS:
             return "", "kind"
+        if place is not None and (place not in PLACES or kind not in PLACE_KINDS):
+            return "", "place"
         with self.lock:
             self._sweep(now)
             if device not in self.away:
@@ -232,7 +245,7 @@ class Requests:
             if sum(1 for r in self.rows.values() if r["device"] == device and r["state"] == OPEN) >= OPEN_PER_DEVICE:
                 return "", "busy"
             rid = secrets.token_urlsafe(16)
-            self.rows[rid] = {"device": device, "kind": kind, "at": now, "state": OPEN, "by": "", "who": dict(who)}
+            self.rows[rid] = {"device": device, "kind": kind, "place": place or "", "at": now, "state": OPEN, "by": "", "who": dict(who)}
             self.fresh.append(rid)
             del self.fresh[:-100]
             return rid, ""
@@ -263,12 +276,12 @@ class Requests:
                     del self.held[device]
 
     def open_for(self, devices: list, now: float) -> list:
-        """The open requests of these computers, oldest first, for the window: id, the computer's last 4 letters, kind, when.
-        Các yêu cầu đang mở của các máy này, cũ nhất trước, cho khung: mã, 4 ký tự cuối của máy, loại, lúc nào."""
+        """The open requests of these computers, oldest first, for the window: id, the computer's last 4 letters, kind, place, when.
+        Các yêu cầu đang mở của các máy này, cũ nhất trước, cho khung: mã, 4 ký tự cuối của máy, loại, vị trí, lúc nào."""
         with self.lock:
             self._sweep(now)
             rows = sorted((r["at"], rid, r) for rid, r in self.rows.items() if r["device"] in devices and r["state"] == OPEN)
-            return [{"id": rid, "computer": r["device"][-4:], "kind": r["kind"], "at": int(r["at"] * 1000)} for _, rid, r in rows]
+            return [{"id": rid, "computer": r["device"][-4:], "kind": r["kind"], "place": r["place"], "at": int(r["at"] * 1000)} for _, rid, r in rows]
 
     def decide(self, rid, devices: list, decision, code, chat: str, now: float, verified: bool = False) -> str:
         """The owner's answer: "ok", or why not ("gone", "code", "decision"). The away code of the request's computer must match,

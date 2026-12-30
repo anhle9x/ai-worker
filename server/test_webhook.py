@@ -6359,7 +6359,7 @@ class PhonePairing(unittest.TestCase):
         # a wait shorter than a minute is not told
         # lần chờ ngắn hơn một phút thì không báo
         self.assertEqual(self.tick(), [])
-        self.phone.WAITS.began[self.DEVICE] -= 125
+        self.phone.WAITS.began[(self.DEVICE, "permission")] -= 125
         sent = self.tick()
         self.assertEqual([m["to"] for m in sent], [int(self.HOA)])
         self.assertIn("2 min", sent[0]["text"])
@@ -6374,17 +6374,45 @@ class PhonePairing(unittest.TestCase):
         self.assertEqual(self.tick(), [])
         self.report(self.DEVICE, waiting=1, why="question")
         self.tick()
-        self.phone.WAITS.began[self.DEVICE] -= 125
+        self.phone.WAITS.began[(self.DEVICE, "waiting")] -= 125
         self.phone.WAITS.chats[self.HOA]["sent"] = []
         sent = self.tick()
         self.assertEqual(len(sent), 1)
         self.assertNotIn("permission", sent[0]["text"].split("\n")[0])
 
+    def test_a_permission_is_timed_and_told_apart_from_a_question_left_open(self):
+        token = self.paired()
+        minutes = lambda: [(c["state"], round((time.time() - c["since"] / 1000) / 60)) for c in self.mine(token)]
+        began = self.phone.WAITS.began
+        self.report(self.DEVICE, waiting=1, why="question")
+        self.tick()
+        began[(self.DEVICE, "waiting")] -= 24 * 60
+        self.assertEqual(len(self.tick()), 1)
+        # another session asks for a permission: it began now, not 24 minutes ago, and is told in its own time
+        # phiên khác xin quyền: lần này bắt đầu bây giờ, không phải 24 phút trước, và được báo theo giờ của chính nó
+        self.report(self.DEVICE, waiting=2, waitingFor={"question": 1, "permission": 1})
+        self.assertEqual(self.tick(), [])
+        self.assertEqual(minutes(), [("permission", 0)])
+        began[(self.DEVICE, "permission")] -= 125
+        self.phone.WAITS.chats[self.HOA]["sent"] = []
+        sent = self.tick()
+        self.assertEqual(len(sent), 1)
+        self.assertIn("2 min for your permission", sent[0]["text"].split("\n")[0])
+        # it is answered: the question still counts from its own start and is not told twice; the next permission starts again
+        # nó được trả lời: câu hỏi vẫn tính từ lúc của nó và không báo lại; lần xin quyền kế tiếp tính lại từ đầu
+        self.report(self.DEVICE, waiting=1, why="question")
+        self.phone.WAITS.chats[self.HOA]["sent"] = []
+        self.assertEqual(self.tick(), [])
+        self.assertEqual(minutes(), [("waiting", 24)])
+        self.report(self.DEVICE, waiting=2, waitingFor={"question": 1, "permission": 1})
+        self.tick()
+        self.assertEqual(minutes(), [("permission", 0)])
+
     def test_a_computer_nobody_paired_tells_nobody(self):
         self.allowed()
         self.report(self.DEVICE, waiting=1, why="permission")
         self.tick()
-        self.phone.WAITS.began[self.DEVICE] = time.time() - 300
+        self.phone.WAITS.began[(self.DEVICE, "permission")] = time.time() - 300
         self.assertEqual(self.tick(), [])
 
 
@@ -6476,6 +6504,26 @@ class PhoneApprove(unittest.TestCase):
         for _ in range(3):
             self.ask()
         self.assertEqual(self.device("/approve/open", {"kind": "read"}), (409, {"error": "busy"}))
+
+    def test_the_place_of_a_file_is_one_of_two_words(self):
+        token = self.paired()
+        code = self.away()
+        for bad in ("/Users/an/a.ts", "Inside", "", ["inside"], {"a": 1}, 1, True):
+            self.assertEqual(self.device("/approve/open", {"kind": "read", "place": bad}), (409, {"error": "place"}), bad)
+        # only a file has a place, and a plugin older than the word still works
+        # chỉ file mới có vị trí, và plugin cũ hơn chữ này vẫn chạy
+        self.assertEqual(self.device("/approve/open", {"kind": "web", "place": "inside"}), (409, {"error": "place"}))
+        old = self.ask("read")
+        rid = self.device("/approve/open", {"kind": "read", "place": "outside"})[1]["id"]
+        sent = [m["text"] for m in self.bot({"tick": True})[1]["send"] if "🔐" in m["text"]]
+        self.assertEqual(len(sent), 2)
+        self.assertIn("asks to read files.", sent[0])
+        self.assertIn("read files outside the folder it works in", sent[1])
+        got = json.loads(self.call("GET", "/tg/phone", Authorization="Bearer " + token)[1])
+        self.assertEqual({a["id"]: a["place"] for a in got["asks"]}, {old: "", rid: "outside"})
+        self.assertEqual(self.answer(token, rid, "allow", code), (200, {"ok": True}))
+        rows = [r for r in all_audit_rows() if r["action"] in ("approve-open", "approve-allow")]
+        self.assertEqual([r.get("place") for r in rows[-3:]], [None, "outside", "outside"])
 
     def test_the_owner_allows_once_with_the_away_code(self):
         token = self.paired()

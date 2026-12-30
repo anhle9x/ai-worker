@@ -102,6 +102,29 @@ def device_state(m, now: float) -> str:
     return IDLE
 
 
+def device_waits(m, now: float) -> set:
+    """Every kind of wait one computer's newest report holds, not only the most pressing: a question left open in one session and a
+    permission asked in another are two waits, each with its own beginning.
+    Mọi loại chờ trong báo cáo mới nhất của một máy, không chỉ loại gấp nhất: một câu hỏi bỏ ngỏ ở phiên này và một lần xin quyền ở phiên
+    khác là hai lần chờ, mỗi lần có lúc bắt đầu riêng."""
+    state = device_state(m, now)
+    if state == WAITING:
+        return {WAITING}
+    if state != PERMISSION:
+        return set()
+    return {PERMISSION, WAITING} if (m.get("waiting") or 0) > m["waitingFor"]["permission"] else {PERMISSION}
+
+
+def waits_of(device: str, identities: dict, now: float) -> set:
+    """The kinds of wait of a paired computer and what is watched with it.
+    Các loại chờ của một máy đã ghép và những gì được theo dõi cùng nó."""
+    kinds = set()
+    for one in watched(device, identities):
+        with DEVICES.lock:
+            kinds |= device_waits(DEVICES.get(one), now)
+    return kinds
+
+
 def watched(device: str, identities: dict) -> list:
     """The computers a chat paired with this computer hears about: the computer itself, and the connector of the same person (Codex,
     Cursor, Gemini CLI), which has no command to show a code.
@@ -122,9 +145,9 @@ def watched(device: str, identities: dict) -> list:
 
 def states(devices: list, identities: dict, now: float) -> list:
     """[{"id", "state", "since"}] of a chat's computers, for the window: "id" is the last 4 letters of the computer's id, enough to tell
-    two apart; "since" is when the wait began (server time, ms), 0 when not waiting.
+    two apart; "since" is when the wait in "state" began (server time, ms), 0 when not waiting.
     [{"id", "state", "since"}] các máy của một chat, cho khung: "id" là 4 ký tự cuối của mã máy, đủ để phân biệt hai máy;
-    "since" là lúc bắt đầu chờ (giờ máy chủ, ms), 0 khi không chờ."""
+    "since" là lúc bắt đầu lần chờ ghi ở "state" (giờ máy chủ, ms), 0 khi không chờ."""
     out = []
     for device in devices[:PAIRED_MAX]:
         best = OFFLINE
@@ -133,7 +156,7 @@ def states(devices: list, identities: dict, now: float) -> list:
                 state = device_state(DEVICES.get(one), now)
             if ORDER.index(state) < ORDER.index(best):
                 best = state
-        out.append({"id": device[-4:], "state": best, "since": int(WAITS.since(device, now) * 1000) if best in (PERMISSION, WAITING) else 0})
+        out.append({"id": device[-4:], "state": best, "since": int(WAITS.since(device, best, now) * 1000) if best in (PERMISSION, WAITING) else 0})
     return out
 
 
@@ -143,30 +166,33 @@ ORDER = (PERMISSION, WAITING, WORKING, IDLE, OFFLINE)
 
 
 class Waits:
-    """When each paired computer began to wait, as the server saw it, and which waits a chat was told of. In memory: after a restart a
-    wait still going is timed from then, and may be told once more.
-    Mỗi máy đã ghép bắt đầu chờ từ lúc nào, theo máy chủ thấy, và chat đã được báo những lần chờ nào. Trong bộ nhớ: sau khi khởi động lại,
+    """When each paired computer began each kind of wait, as the server saw it, and which waits a chat was told of. A permission is timed
+    apart from a question left open in another session. In memory: after a restart a wait still going is timed from then, and may be
+    told once more.
+    Mỗi máy đã ghép bắt đầu từng loại chờ từ lúc nào, theo máy chủ thấy, và chat đã được báo những lần chờ nào. Lần xin quyền được tính
+    giờ riêng với câu hỏi bỏ ngỏ ở phiên khác. Trong bộ nhớ: sau khi khởi động lại,
     lần chờ còn đang diễn ra được tính giờ từ lúc đó, và có thể được báo thêm một lần."""
 
     def __init__(self):
         self.lock = threading.Lock()
-        # device -> when its wait began; gone when it does not wait
-        # máy -> lúc bắt đầu chờ; không còn khi máy không chờ
+        # (device, PERMISSION or WAITING) -> when that wait began; gone when it is over
+        # (máy, PERMISSION hoặc WAITING) -> lúc bắt đầu lần chờ đó; không còn khi nó đã xong
         self.began = {}
-        # Telegram user's number -> {"told": set of (device, began), "sent": [times]}
-        # số người dùng Telegram -> {"told": tập (máy, lúc bắt đầu), "sent": [các thời điểm]}
+        # Telegram user's number -> {"told": set of (device, state, began), "sent": [times]}
+        # số người dùng Telegram -> {"told": tập (máy, trạng thái, lúc bắt đầu), "sent": [các thời điểm]}
         self.chats = {}
 
-    def note(self, device: str, waiting: bool, now: float) -> float:
+    def note(self, device: str, kinds: set, now: float) -> None:
         with self.lock:
-            if not waiting:
-                self.began.pop(device, None)
-                return 0
-            return self.began.setdefault(device, now)
+            for kind in (PERMISSION, WAITING):
+                if kind in kinds:
+                    self.began.setdefault((device, kind), now)
+                else:
+                    self.began.pop((device, kind), None)
 
-    def since(self, device: str, now: float) -> float:
+    def since(self, device: str, state: str, now: float) -> float:
         with self.lock:
-            return self.began.get(device, now)
+            return self.began.get((device, state), now)
 
     def due(self, chats: list, identities: dict, now: float) -> list:
         """[{"to", "text", "chat", "count"}] to send now. chats: the live Telegram chats that paired at least one computer.
@@ -180,14 +206,17 @@ class Waits:
             for device in [d for d in chat.get("phoneDevices") or [] if isinstance(d, str)][:PAIRED_MAX]:
                 rows = [s for s in states([device], identities, now)]
                 state = rows[0]["state"] if rows else OFFLINE
-                began = self.note(device, state in (PERMISSION, WAITING), now)
-                if began and TELL_AFTER_SECONDS <= now - began <= STALE_SECONDS:
+                self.note(device, waits_of(device, identities, now), now)
+                if state not in (PERMISSION, WAITING):
+                    continue
+                began = self.since(device, state, now)
+                if TELL_AFTER_SECONDS <= now - began <= STALE_SECONDS:
                     over.append((device, began, state))
             with self.lock:
                 mine = self.chats.setdefault(tg, {"told": set(), "sent": []})
-                live = {(d, b) for d, b, _ in over}
-                mine["told"] &= {(d, b) for d, b in mine["told"] if self.began.get(d) == b}
-                new = [w for w in over if (w[0], w[1]) not in mine["told"]]
+                live = {(d, s, b) for d, b, s in over}
+                mine["told"] = {(d, s, b) for d, s, b in mine["told"] if self.began.get((d, s)) == b}
+                new = [w for w in over if (w[0], w[2], w[1]) not in mine["told"]]
                 if not new:
                     continue
                 mine["sent"] = [t for t in mine["sent"] if now - t < 3600]

@@ -562,7 +562,7 @@ COMMON_FIELDS_BY_ROLE = {
 }
 PERSON_FIELDS_ALL = frozenset({
     "branch", "name", "account", "shared", "deviceCount", "status", "openSessions", "working", "waiting", "delegating", "subagents",
-    "usdToday", "usd7d", "tokensIn", "tokensOut", "tasks", "updatedAt", "waitingSince", "waitReason", "models", "assistants", "quota", "pluginVersion", "hourly24", "tools",
+    "usdToday", "usd7d", "tokensIn", "tokensOut", "tasks", "updatedAt", "waitingSince", "waitReason", "waitReasonSince", "models", "assistants", "quota", "pluginVersion", "hourly24", "tools",
     "updateState",
     # the code of the row, which the live feed of the Go receiver joins its numbers on; only there with RECEIVER=1 (see _raw_data)
     # mã dòng, thứ luồng số trực tiếp của bộ nhận Go dùng để ghép số; chỉ có khi RECEIVER=1 (xem _raw_data)
@@ -1276,6 +1276,9 @@ def _raw_data(now: float) -> dict:
             # why they wait: permission, question or auth, the most pressing of their computers; null when not known
             # vì sao họ chờ: permission, question hay auth, lý do gấp nhất trong các máy của họ; null khi không biết
             "waitReason": wait_reason_of(r),
+            # since when they wait for that reason; waitingSince is their whole wait, which the alerts go by
+            # họ chờ vì lý do đó từ lúc nào; waitingSince là cả lần chờ của họ, thứ các tin báo dựa vào
+            "waitReasonSince": WAIT_TRACKER.note_reason(r["account"] + "|" + r["name"], r["waitingFor"], wait_reason_of(r), now),
             "models": r["models"], "assistants": {"known": r["known"], "gemma": r["gemma"], "chatgpt": r["chatgpt"], "gemini": r["gemini"],
                                              "chatgptModels": r["chatgptModels"], "geminiModels": r["geminiModels"]},
             "quota": r["quota"],

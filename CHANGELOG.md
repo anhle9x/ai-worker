@@ -2,6 +2,20 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.86.0 - 2026-12-30
+
+### Added
+
+- **Your phone says whether a file is inside or outside the folder Claude works in.** A request to edit or read a file said only "read files", so a README and a key looked the same. The computer now works out where the file really is, following links, and sends one more word: inside or outside. The file's name and path still never leave the computer.
+
+### Fixed
+
+- **The minutes beside "waiting for your permission" are those of that permission.** The server timed a computer's whole wait, so a question left open in one session made a permission asked just now in another read 25 minutes, in the window inside Telegram and in the manager list. The bot could also stay silent about the new permission, taking it for the wait it had already told. Each kind of wait now has its own start. Alerts to managers still go by the person's whole wait.
+
+### Security
+
+- **A file that looks like it holds a secret is never put to your phone.** `.env`, `.ssh`, `.aws`, key files and names with words such as token or password wait for you at the computer, and so do a search that covers your home folder and a file whose place cannot be told. The plugin says so on the screen.
+
 ## 0.85.0 - 2026-12-28
 
 ### Added

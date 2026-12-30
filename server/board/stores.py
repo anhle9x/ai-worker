@@ -979,6 +979,24 @@ class WaitTracker:
     def __init__(self):
         self.lock = threading.Lock()
         self.since = {}
+        # key -> {reason: when the wait for it began (ms)}
+        # khoá -> {lý do: lúc bắt đầu chờ vì lý do đó (ms)}
+        self.reasons = {}
+
+    def note_reason(self, key: str, counts: dict, reason, now: float):
+        """When the wait for the reason on show began, called after note. The person's whole wait (note) goes on while anything waits: a
+        question left open for 20 minutes must not make a permission asked just now read 20 minutes. The first reasons seen began with it.
+        Lúc bắt đầu chờ vì lý do đang hiện, gọi sau note. Lần chờ chung của người đó (note) kéo dài khi còn bất kỳ thứ gì chờ: một câu hỏi
+        bỏ ngỏ 20 phút không được làm lần xin quyền vừa mở hiện 20 phút. Các lý do thấy đầu tiên bắt đầu cùng lúc với nó."""
+        with self.lock:
+            start = self.since.get(key)
+            if start is None:
+                self.reasons.pop(key, None)
+                return None
+            known = self.reasons.get(key)
+            fresh = start if known is None else int(now * 1000)
+            self.reasons[key] = {r: (known or {}).get(r, fresh) for r, n in counts.items() if n}
+            return self.reasons[key].get(reason, start)
 
     def note(self, key: str, waiting: int, now: float):
         with self.lock:

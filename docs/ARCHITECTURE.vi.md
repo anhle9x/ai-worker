@@ -454,7 +454,7 @@ sequenceDiagram
   participant B as telegram_bot.py
   participant P as Khung của chủ máy trong Telegram
   Note over C: Một hộp xin quyền, đang ở chế độ rời máy,<br/>loại được đưa lên điện thoại
-  C->>W: POST /approve/open {kind}, khoá riêng
+  C->>W: POST /approve/open {kind, place}, khoá riêng
   W-->>C: một mã ngẫu nhiên, dùng trong 2 phút
   B->>W: POST /bot/telegram {tick}
   W-->>B: "Claude trên máy của bạn xin sửa một file", nút mở khung
@@ -466,7 +466,7 @@ sequenceDiagram
   Note over C: cho phép: chỉ lệnh gọi này, không lưu quy tắc, không đổi đầu vào.<br/>Không có trả lời hay có lỗi: hộp hỏi hiện ở máy
 ```
 
-Chỉ một chữ về lệnh gọi rời khỏi máy: `edit`, `read`, `web` hoặc `mcp`, không bao giờ có lệnh, đường dẫn, file hay dự án. Lệnh shell, câu hỏi của chính plugin (mọi `ask` từ một hook `tool.check`, nhớ theo công cụ và đầu vào), `AskUserQuestion`, và công cụ kết nối có tên cho thấy nó gửi, đổi, xoá, chạy hay giao việc đi không bao giờ lên điện thoại, công cụ của chính plugin này cũng vậy. Câu trả lời là "cho phép một lần" hoặc "từ chối", không bao giờ là quy tắc được lưu hay đầu vào bị đổi. Mỗi yêu cầu được trả lời một lần, trong 2 phút, tối đa 3 yêu cầu mở mỗi máy; gõ sai mã rời máy 5 lần thì chat bị khoá 10 phút. Mỗi bước đều vào nhật ký kiểm toán: `approve-away-on`/`-off`, `approve-open`, `telegram-approve-ask`, `approve-allow`, `approve-deny`, `approve-expire`, `approve-refused`, chỉ kèm loại. Yêu cầu và chế độ rời máy nằm trong bộ nhớ: khởi động lại là hết. Đã kiểm trên Claude Code 2.1.318: khi hook đang chờ, hộp hỏi không hiện trên máy, nên điện thoại chỉ được hỏi trong chế độ rời máy; thời gian của hook không tính lúc một yêu cầu đang chờ, nên máy chủ giữ mỗi lần hỏi thay vì để hook ngủ. Máy chủ không bao giờ gọi máy. Connector cho Codex, Cursor và Gemini CLI có phần ghép và tin báo, không có phần duyệt.
+Chỉ một chữ về lệnh gọi rời khỏi máy, `edit`, `read`, `web` hoặc `mcp`, và với `edit` và `read` thì thêm chữ thứ hai, `inside` (trong) hay `outside` (ngoài) thư mục Claude đang làm, không bao giờ có lệnh, đường dẫn, file hay dự án. Máy tự tính vị trí (`approvePlace` trong `hooks/approve.ts`), có đi theo liên kết; file có vẻ chứa bí mật, lệnh tìm kiếm trùm lên thư mục cá nhân và file không rõ nằm ở đâu thì chờ ở máy. Plugin cũ hơn không gửi vị trí, và khi đó khung không hiện. Lệnh shell, câu hỏi của chính plugin (mọi `ask` từ một hook `tool.check`, nhớ theo công cụ và đầu vào), `AskUserQuestion`, và công cụ kết nối có tên cho thấy nó gửi, đổi, xoá, chạy hay giao việc đi không bao giờ lên điện thoại, công cụ của chính plugin này cũng vậy. Câu trả lời là "cho phép một lần" hoặc "từ chối", không bao giờ là quy tắc được lưu hay đầu vào bị đổi. Mỗi yêu cầu được trả lời một lần, trong 2 phút, tối đa 3 yêu cầu mở mỗi máy; gõ sai mã rời máy 5 lần thì chat bị khoá 10 phút. Mỗi bước đều vào nhật ký kiểm toán: `approve-away-on`/`-off`, `approve-open`, `telegram-approve-ask`, `approve-allow`, `approve-deny`, `approve-expire`, `approve-refused`, chỉ kèm loại và vị trí. Yêu cầu và chế độ rời máy nằm trong bộ nhớ: khởi động lại là hết. Đã kiểm trên Claude Code 2.1.318: khi hook đang chờ, hộp hỏi không hiện trên máy, nên điện thoại chỉ được hỏi trong chế độ rời máy; thời gian của hook không tính lúc một yêu cầu đang chờ, nên máy chủ giữ mỗi lần hỏi thay vì để hook ngủ. Máy chủ không bao giờ gọi máy. Connector cho Codex, Cursor và Gemini CLI có phần ghép và tin báo, không có phần duyệt.
 
 ### Đo một dự án hay ứng dụng AI
 

@@ -282,10 +282,12 @@ def phone_due(now: float) -> list:
     return out
 
 
-def kind_words(kind: str) -> str:
+def kind_words(kind: str, place: str = "") -> str:
     """The words a request's kind is told by, in the language being spoken: one fixed phrase each, never what the tool was asked to do.
     Chữ dùng để báo loại của một yêu cầu, theo ngôn ngữ đang nói: mỗi loại một cụm cố định, không bao giờ có việc công cụ được nhờ làm."""
-    return {"edit": tx("edit a file"), "read": tx("read files"), "web": tx("fetch a web page"), "mcp": tx("use a connected tool")}.get(kind, "")
+    placed = {("edit", "inside"): tx("edit a file inside the folder it works in"), ("edit", "outside"): tx("edit a file outside the folder it works in"),
+              ("read", "inside"): tx("read files inside the folder it works in"), ("read", "outside"): tx("read files outside the folder it works in")}
+    return placed.get((kind, place)) or {"edit": tx("edit a file"), "read": tx("read files"), "web": tx("fetch a web page"), "mcp": tx("use a connected tool")}.get(kind, "")
 
 
 def approvals_due(now: float) -> list:
@@ -313,7 +315,7 @@ def approvals_due(now: float) -> list:
                 continue
             language = c.get("notifyLang") if c.get("notifyLang") in ("en", "vi") else (lang.DEFAULT_LANG or "en")
             with speaking(language):
-                text = "🔐 AI Worker · " + tx("Claude on your computer asks to {what}.", what=kind_words(r["kind"])) + "\n\n" + \
+                text = "🔐 AI Worker · " + tx("Claude on your computer asks to {what}.", what=kind_words(r["kind"], r["place"])) + "\n\n" + \
                     tx("Open the window to allow it once or deny it, within 2 minutes. Not you? Deny it and turn away mode off.")
             AUDIT_LOG.write(action="telegram-approve-ask", tv=c["name"], id=c["id"], kind=KIND_TELEGRAM, tool=r["kind"])
             out.append({"to": int(c["telegramId"]), "text": text, "app": settings.TELEGRAM_APP_URL})

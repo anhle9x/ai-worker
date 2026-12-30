@@ -97,6 +97,7 @@
   // biết được mã này
   var awayCode = ''
   var kindWords = { edit: 'edit a file', read: 'read files', web: 'fetch a web page', mcp: 'use a connected tool' }
+  var placeWords = { inside: 'Inside the folder Claude works in', outside: 'Outside the folder Claude works in' }
   function answer (ask, decision, note) {
     post('/tg/approve', phone.needsCode ? { id: ask.id, decision: decision, code: awayCode } : { id: ask.id, decision: decision }).then(function (r) {
       if (r.d && r.d.needsCode) { awayCode = ''; phone.needsCode = true }
@@ -112,6 +113,9 @@
     var card = el('div', 'mine-ask')
     var left = Math.max(0, Math.round((ask.at + 120000 - Date.now()) / 1000))
     card.appendChild(el('b', null, w('Claude on your computer {id} asks to ' + (kindWords[ask.kind] || 'use a connected tool'), '…' + ask.computer)))
+    // the place of a file, one word the computer worked out; outside stands out, and an older plugin sends none
+    // vị trí của file, một chữ do máy tự tính; ngoài thì nổi bật, và plugin cũ không gửi
+    if (placeWords[ask.place]) card.appendChild(el('span', 'mine-place' + (ask.place === 'outside' ? ' out' : ''), w(placeWords[ask.place])))
     card.appendChild(el('span', 'mine-left', w('{n} s left', left)))
     var note = el('small', 'mine-note')
     note.setAttribute('role', 'status')

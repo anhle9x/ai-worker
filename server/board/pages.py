@@ -690,6 +690,8 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
             "Claude on your computer {id} asks to read files": tx("Claude on your computer {id} asks to read files"),
             "Claude on your computer {id} asks to fetch a web page": tx("Claude on your computer {id} asks to fetch a web page"),
             "Claude on your computer {id} asks to use a connected tool": tx("Claude on your computer {id} asks to use a connected tool"),
+            "Inside the folder Claude works in": tx("Inside the folder Claude works in"),
+            "Outside the folder Claude works in": tx("Outside the folder Claude works in"),
             "Allowed once": tx("Allowed once"),
             "Denied": tx("Denied"),
             "{n} s left": tx("{n} s left"),

@@ -1241,9 +1241,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def approve_device(self, y: "RequestCtx") -> None:
         """What the computer asks while its person is away: /approve/away turns away mode on or off (and gives its code), /approve/open
-        puts one request with only its kind, /approve/poll waits for the owner's answer. Only a computer paired with a chat (board/phone.py).
+        puts one request with only its kind and, for a file, inside or outside the folder Claude works in,
+        /approve/poll waits for the owner's answer. Only a computer paired with a chat (board/phone.py).
         Những gì máy hỏi khi người dùng vắng mặt: /approve/away bật hay tắt chế độ rời máy (và cấp mã của nó), /approve/open đặt một yêu cầu
-        chỉ kèm loại của nó, /approve/poll chờ câu trả lời của chủ máy. Chỉ máy đã ghép với một chat (board/phone.py)."""
+        chỉ kèm loại của nó và, với file, là trong hay ngoài thư mục Claude đang làm, /approve/poll
+        chờ câu trả lời của chủ máy. Chỉ máy đã ghép với một chat (board/phone.py)."""
         device = self.device_of(y)
         if device is None:
             return
@@ -1276,10 +1278,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {"code": phone.shown(code), "until": int(until * 1000), "needsCode": needs})
         if not paired or not approvals.OPEN_LIMIT.allow(device, y.now):
             return self.reply(409, {"error": "not now"}, quiet=True)
-        rid, why = approvals.REQUESTS.open(device, body.get("kind"), who, y.now)
+        rid, why = approvals.REQUESTS.open(device, body.get("kind"), who, y.now, body.get("place"))
         if not rid:
             return self.reply(409, {"error": why}, quiet=True)
-        AUDIT_LOG.write(action="approve-open", tool=body.get("kind"), **who)
+        AUDIT_LOG.write(action="approve-open", tool=body.get("kind"), **approvals.place_field(body.get("place")), **who)
         self.reply(200, {"id": rid, "seconds": approvals.REQUEST_SECONDS})
 
     def tg_approve(self, y: "RequestCtx") -> None:
@@ -1311,7 +1313,7 @@ class Handler(BaseHTTPRequestHandler):
             # mã đúng: chat này trả lời không cần mã trong VERIFIED_DAYS ngày, cho tới khi bỏ ghép hoặc ghép lại
             approvals.VERIFIED.note(chat_id, y.now)
             AUDIT_LOG.write(action="approve-verified", days=approvals.VERIFIED_DAYS, tv=row.get("name", ""), id=chat_id, kind=KIND_TELEGRAM, **(r.get("who") or {}))
-        AUDIT_LOG.write(action="approve-" + body["decision"], tool=r.get("kind", ""), tv=row.get("name", ""), id=chat_id, kind=KIND_TELEGRAM, **(r.get("who") or {}))
+        AUDIT_LOG.write(action="approve-" + body["decision"], tool=r.get("kind", ""), **approvals.place_field(r.get("place")), tv=row.get("name", ""), id=chat_id, kind=KIND_TELEGRAM, **(r.get("who") or {}))
         self.reply(200, {"ok": True})
 
     def share_key(self) -> str:

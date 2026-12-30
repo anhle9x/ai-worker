@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { type PhoneIo, approveKind, askKey, askPhone } from '../hooks/approve'
+import { type PhoneIo, type PlaceIo, approveKind, approvePlace, askKey, askPhone } from '../hooks/approve'
 
 test('shell commands and anything unlisted never go to the phone', () => {
   for (const tool of ['Bash', 'PowerShell', 'BashOutput', 'KillShell', 'Task', 'Agent', 'AskUserQuestion', 'ExitPlanMode', 'Skill', '', undefined, 42]) {
@@ -93,4 +93,69 @@ test('it stops waiting when the time is up or the person is back', async () => {
   const back = server([{ status: 200, body: { id: ID } }, ...open], () => ++n > 2)
   expect(await askPhone(back.io, 'mcp')).toBeUndefined()
   expect(back.sent.length).toBe(3)
+})
+
+/** A computer whose links are `links` and whose folders are `there`; anything else does not exist yet. */
+/** Một máy có các liên kết là `links` và các thư mục là `there`; mọi thứ khác chưa có. */
+function disk(cwd: string, links: Record<string, string> = {}, home = '/Users/an'): PlaceIo {
+  const there = new Set(['/Users/an', '/Users/an/app', '/Users/an/app/src', '/etc', '/Users/an/token-shop', 'C:/Users/an', 'C:/work/app'])
+  return { cwd, root: cwd, home, real: async p => links[p] ?? (there.has(p) ? p : undefined) }
+}
+const APP = '/Users/an/app'
+
+test('a file is told apart as inside or outside the folder Claude works in', async () => {
+  const io = disk(APP)
+  expect(await approvePlace('Edit', { file_path: `${APP}/src/a.ts` }, io)).toBe('inside')
+  expect(await approvePlace('Write', { file_path: 'src/new/deep/b.ts' }, io)).toBe('inside')
+  expect(await approvePlace('NotebookEdit', { notebook_path: `${APP}/n.ipynb` }, io)).toBe('inside')
+  expect(await approvePlace('Read', { file_path: '/Users/an/other/README.md' }, io)).toBe('outside')
+  expect(await approvePlace('Read', { file_path: `${APP}/../other/README.md` }, io)).toBe('outside')
+  // a folder whose name only starts the same is another folder
+  // thư mục chỉ có tên bắt đầu giống nhau là thư mục khác
+  expect(await approvePlace('Read', { file_path: '/Users/an/app-old/a.ts' }, io)).toBe('outside')
+  expect(await approvePlace('Glob', { pattern: '**/*.ts' }, io)).toBe('inside')
+  expect(await approvePlace('Glob', { pattern: '/etc/*.conf' }, io)).toBe('outside')
+  expect(await approvePlace('Grep', { pattern: 'x', path: '/etc' }, io)).toBe('outside')
+  // after a cd in a shell, a search with no folder of its own runs where the shell is
+  // sau lệnh cd trong shell, lệnh tìm không nêu thư mục chạy ở chỗ của shell
+  expect(await approvePlace('Grep', { pattern: 'x' }, { ...io, cwd: '/etc' })).toBe('outside')
+  // working in the home folder itself: nothing is inside a project
+  // làm việc ngay trong thư mục cá nhân: không có gì nằm trong một dự án
+  expect(await approvePlace('Edit', { file_path: '/Users/an/a.txt' }, disk('/Users/an'))).toBe('outside')
+  const win = disk('C:\\work\\app', {}, 'C:\\Users\\an')
+  expect(await approvePlace('Edit', { file_path: 'C:\\work\\app\\a.ts' }, win)).toBe('inside')
+  expect(await approvePlace('Edit', { file_path: 'C:\\other\\a.ts' }, win)).toBe('outside')
+})
+
+test('a link is followed: what counts is where it leads', async () => {
+  expect(await approvePlace('Read', { file_path: `${APP}/notes.txt` }, disk(APP, { [`${APP}/notes.txt`]: '/etc/hosts' }))).toBe('outside')
+  expect(await approvePlace('Read', { file_path: `${APP}/notes.txt` }, disk(APP, { [`${APP}/notes.txt`]: '/Users/an/.ssh/config' }))).toBe('keep')
+  expect(await approvePlace('Write', { file_path: `${APP}/out/new.txt` }, disk(APP, { [`${APP}/out`]: '/etc' }))).toBe('outside')
+  // the working folder itself reached through a link
+  // chính thư mục làm việc được mở qua một liên kết
+  expect(await approvePlace('Edit', { file_path: '/tmp/w/a.ts' }, disk('/tmp/w', { '/tmp/w': '/private/tmp/w' }))).toBe('inside')
+})
+
+test('a file that may hold a secret, or whose place is not clear, waits at the computer', async () => {
+  const io = disk(APP)
+  for (const file_path of [`${APP}/.env`, `${APP}/.env.local`, `${APP}/.envrc`, '~/.ssh/config', '/Users/an/.ssh/id_ed25519', '/Users/an/.SSH/config', '/Users/an/.aws/config', '/Users/an/.netrc',
+    '/Users/an/Library/Keychains/login.keychain-db', '/srv/server.pem', '/srv/a.pfx', `${APP}/credentials.json`, '//nas/share/a.txt', 'C:a.txt', '', undefined, 42]) {
+    expect(await approvePlace('Read', { file_path }, io)).toBe('keep')
+  }
+  expect(await approvePlace('Glob', { pattern: '**/.env*' }, io)).toBe('keep')
+  expect(await approvePlace('Glob', { pattern: '**/../../*' }, io)).toBe('keep')
+  expect(await approvePlace('Grep', { pattern: 'x', path: '/Users/an' }, io)).toBe('keep')
+  expect(await approvePlace('Grep', { pattern: 'x', path: '/' }, io)).toBe('keep')
+  expect(await approvePlace('Read', undefined, io)).toBe('keep')
+  expect(await approvePlace('Read', { file_path: `${APP}/a.ts` }, disk(''))).toBe('keep')
+  expect(await approvePlace('Read', { file_path: `${APP}/a.ts` }, { ...io, real: async () => { throw new Error('no right to look') } })).toBe('keep')
+  // a project whose own name has such a word still works from the phone
+  // dự án có tên chứa chữ như vậy vẫn duyệt được từ điện thoại
+  expect(await approvePlace('Edit', { file_path: '/Users/an/token-shop/a.ts' }, disk('/Users/an/token-shop'))).toBe('inside')
+})
+
+test('only the word for the place is sent with the kind', async () => {
+  const s = server([{ status: 200, body: { id: ID } }, { status: 200, body: { state: 'allow' } }])
+  expect(await askPhone(s.io, 'read', undefined, 'outside')).toBe('allow')
+  expect(s.sent[0]).toEqual({ path: '/approve/open', body: { kind: 'read', place: 'outside' } })
 })

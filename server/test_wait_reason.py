@@ -79,6 +79,19 @@ class Board(unittest.TestCase):
                 self.assertEqual({k: (p["status"], p["waitReason"]) for k, p in rows.items()},
                                  {"Auth Wait": ("waiting", "auth"), "Perm Wait": ("waiting", "permission"), "Old Wait": ("waiting", None)})
 
+    def test_the_reason_shown_has_its_own_start_and_the_whole_wait_keeps_its_own(self):
+        def at(minutes, waiting, reasons):
+            now = NOW + minutes * 60
+            devices.save_device(devices.clean_payload(dict(send("device-wq", "Two Wait", waiting=waiting, waitingFor=reasons), updatedAt=int(now * 1000)), now))
+            p = next(p for p in views.role_view(security.WALL, now)["people"] if p["name"] == "Two Wait")
+            return p["waitReason"], [None if p[k] is None else round((p[k] / 1000 - NOW) / 60) for k in ("waitReasonSince", "waitingSince")]
+        self.addCleanup(tw.drop_device, "device-wq")
+        self.assertEqual(at(0, 1, {"question": 1}), ("question", [0, 0]))
+        self.assertEqual(at(24, 2, {"question": 1, "permission": 1}), ("permission", [24, 0]))
+        self.assertEqual(at(26, 1, {"question": 1}), ("question", [0, 0]))
+        self.assertEqual(at(30, 2, {"question": 1, "permission": 1}), ("permission", [30, 0]))
+        self.assertEqual(at(31, 0, {}), (None, [None, None]))
+
     def test_the_menu_bar_reads_why_only_when_known(self):
         with mock.patch.object(pages.TV, "mini_settings", return_value={}):
             waiting = {p["name"]: p for p in pages.mini_state("tok", NOW)["waiting"] if p["name"].endswith(" Wait")}

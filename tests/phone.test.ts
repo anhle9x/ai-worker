@@ -15,10 +15,16 @@ function away(on: On, phone: Partial<Phone> = {}, kept: Record<string, unknown> 
   on('command.register', () => ({ value: { command: 'office' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('ui.toast', () => ({ value: undefined }))
-  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  let root = '/'
+  on('session.start', (_, e) => { root = e.cwd; return { cwd: e.cwd } })
+  on('session.root', () => ({ value: root }) as never)
+  on('session.cwd', () => ({ value: root }) as never)
   on('fs.exists', () => ({ value: false }))
   on('fs.write', () => ({ value: undefined }))
   on('fs.list', () => ({ value: [] }) as never)
+  // /private/tmp/link leads into the person's keys; nothing else on this disk is a link
+  // /private/tmp/link dẫn vào chỗ giữ khoá của người dùng; trên đĩa này không còn gì khác là liên kết
+  on('fs.stat', (_, e) => ({ value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false, realPath: e.path === '/private/tmp/link' ? '/Users/an/.ssh/config' : e.path } }) as never)
   on('fs.read', (_, e) => {
     if (e.path.endsWith('/web/company.json')) return { value: '{"sharing":{"enabled":true,"webhook":"https://board.example","ingestKey":"k"}}' }
     if (e.path.includes('/web/')) return { value: '' }
@@ -56,14 +62,30 @@ function away(on: On, phone: Partial<Phone> = {}, kept: Record<string, unknown> 
 const ask = async ($: Engine, tool_name: string, tool_input: unknown = { file_path: '/x/a.ts' }) =>
   (await $.classic.PermissionRequest({ hook_event_name: 'PermissionRequest', session_id: 's', transcript_path: '/t', cwd: '/', tool_name, tool_input } as never)) as { decision?: { behavior: string; message?: string } }
 
-test('in away mode the phone allows once, and only the kind leaves the computer', async ($, on) => {
+test('in away mode the phone allows once, and only the kind and the place leave the computer', async ($, on) => {
   const p = away(on, { poll: ['open', 'allow'] })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  const done = await ask($, 'Edit', { file_path: '/secret/project/a.ts', old_string: 'x', new_string: 'y' })
+  const done = await ask($, 'Edit', { file_path: '/hush/project/a.ts', old_string: 'x', new_string: 'y' })
   expect(done.decision).toEqual({ behavior: 'allow' })
   expect(p.calls.map(c => c.path)).toEqual(['/approve/open', '/approve/poll', '/approve/poll'])
-  expect(p.calls[0]).toEqual({ path: '/approve/open', body: { kind: 'edit' }, auth: 'Bearer awd1.own' })
-  expect(JSON.stringify(p.calls)).not.toContain('secret')
+  expect(p.calls[0]).toEqual({ path: '/approve/open', body: { kind: 'edit', place: 'outside' }, auth: 'Bearer awd1.own' })
+  expect(JSON.stringify(p.calls)).not.toContain('hush')
+})
+
+test('a file inside the folder Claude works in is told as inside', async ($, on) => {
+  const p = away(on)
+  await $.session.start({ cwd: '/Users/an/app', surface: 'desktop', isInteractive: true })
+  expect((await ask($, 'Edit', { file_path: '/Users/an/app/a.ts' })).decision).toEqual({ behavior: 'allow' })
+  expect(p.calls[0]?.body).toEqual({ kind: 'edit', place: 'inside' })
+})
+
+test('a file that may hold a secret never reaches the phone, nor does a link to one', async ($, on) => {
+  const p = away(on)
+  await $.session.start({ cwd: '/Users/an/app', surface: 'desktop', isInteractive: true })
+  for (const file_path of ['/Users/an/app/.env', '/Users/an/.ssh/id_rsa', '/private/tmp/link']) {
+    expect((await ask($, 'Read', { file_path })).decision).toBeUndefined()
+  }
+  expect(p.calls).toEqual([])
 })
 
 test('a deny from the phone is a deny with a message', async ($, on) => {
