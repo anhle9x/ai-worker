@@ -2,6 +2,16 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.86.2 - 2026-12-30
+
+### Changed
+
+- **Fewer questions when Claude tidies up after itself.** A command that made a temporary folder and deleted it at the end (`d=$(mktemp -d)` … `rm -rf "$d"`) was asked about as if it deleted your own work, because the folder's name was in a variable. The plugin now reads that variable when it is set once, in the same command, to a folder in the system's temporary folder. Anything it cannot be sure of is still asked about: a variable set elsewhere or twice, a path below a folder `mktemp` may have failed to make, a setting that may not have happened.
+
+### Security
+
+- **The question before a delete no longer misses one inside a loop.** `rm -rf`, `git reset --hard` and the other risky commands were seen only at the start of a command, so one in a `for` or `while` loop, after `then`, in `( )` or `{ }`, after a single `&`, or behind `xargs -0`, `sudo -u` or `timeout` went through with no question. They are asked about now.
+
 ## 0.86.1 - 2026-12-30
 
 ### Changed

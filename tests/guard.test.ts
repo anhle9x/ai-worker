@@ -60,6 +60,117 @@ test('what a build makes again, a temporary folder and a plain file are left alo
   }
 })
 
+test('a delete inside a loop, a test, a group or after a single & is caught too', () => {
+  for (const command of [
+    'sleep 1 & rm -rf src',
+    'rm -rf dist& rm -rf src',
+    'for f in a b; do rm -rf "$f"; done',
+    'for f in *\ndo\n  rm -rf $f\ndone',
+    'while true; do rm -rf src; done',
+    'if [ -d src ]; then rm -rf src; fi',
+    'if true; then ls; else rm -rf src; fi',
+    'if rm -rf src; then ls; fi',
+    '! rm -rf src',
+    '(rm -rf src)',
+    '(cd app && rm -rf src)',
+    '{ rm -rf src; }',
+    'f() { rm -rf src; }; f',
+    'x=$(rm -rf src)',
+    'case $1 in a) rm -rf src;; esac',
+    'ls 2>&1 & rm -rf src',
+    'd=$(mktemp -d); for d in *; do rm -rf "$d"; done',
+    'd=/tmp/x & rm -rf "$d/etc"',
+    'rm -rf $(cat list)',
+    'ls | xargs -0 rm -rf',
+    'ls | xargs -n 1 rm -rf',
+    'sudo -u an rm -rf src',
+    'sudo -n rm -rf src',
+    'sudo -E rm -rf src',
+    'time -p rm -rf src',
+    'command -p rm -rf src',
+    'ls | xargs -I {} rm -rf {}',
+    'env -i A=1 rm -rf src',
+    'timeout 5 rm -rf src',
+    'timeout -k 5 60 rm -rf src',
+    'nice -n 10 rm -rf src',
+  ]) {
+    expect([command, destructiveCommand(command)?.kind]).toEqual([command, 'delete-folder'])
+  }
+  expect(destructiveCommand('for i in 1 2; do git reset --hard; done')?.kind).toBe('reset-hard')
+  for (const command of [
+    'timeout 60 make', 'sudo -u an ls', 'sudo', 'timeout', 'make 2>&1 | tail', 'make &> log; ls', 'ls >&2', 'npm start & sleep 2', 'for f in a b; do rm -rf "dist"; done', '(cd app && rm -rf node_modules)', '(rm -rf /tmp/x)',
+    'for i in 1 2; do rm -f a.log; done', 'git commit -m "clean (rm -rf src) & more"', "echo 'do rm -rf src'", 'd=$(mktemp -d); (cd "$d" && make); rm -rf "$d"',
+  ]) {
+    expect([command, destructiveCommand(command)]).toEqual([command, undefined])
+  }
+  expect(shellWords('a 2>&1 & b &> c')).toEqual([['a', '2>&1'], ['b', '&>', 'c']])
+  expect(shellWords('(a b)')).toEqual([['(a', 'b)']])
+  expect(shellWords('(a b)', true)).toEqual([['a', 'b']])
+})
+
+test('a temporary folder the command made or named itself is left alone, through its variable too', () => {
+  for (const command of [
+    'd=$(mktemp -d); cp a "$d"/ && ls "$d"; rm -rf "$d"',
+    'cd app && d=$(mktemp -d) && make && rm -rf "$d"',
+    'd="$(mktemp -d)"\nrm -rf ${d}',
+    'work=$(mktemp -d -t probe) && rm -rf $work',
+    'work=$(mktemp -d /tmp/probe.XXXXXX) && rm -rf $work',
+    'work=$(mktemp -d "${TMPDIR:-/tmp}/probe.XXXXXX"); rm -rf "$work"',
+    'S=/private/tmp/claude/x; mkdir -p $S/a && rm -rf $S/a "$S/b"',
+    'A=1; S="/tmp/x"\nrm -rf $S',
+    'cd app; out=/tmp/x; rm -rf "$out" dist',
+    'cd app\nS=/tmp/x && mkdir -p "$S/a"\nrm -rf "$S/a"',
+    'N=$(date +%s); T=$(mktemp -d); rm -rf "$T"',
+  ]) {
+    expect([command, destructiveCommand(command)]).toEqual([command, undefined])
+  }
+})
+
+test('a variable that may hold anything else is still asked about', () => {
+  for (const command of [
+    'rm -rf "$d"',
+    'd=$(mktemp -d); rm -rf "$d" src',
+    'd=$(mktemp -d); rm -rf "$e"',
+    // empty when mktemp fails: this would be /etc
+    // rỗng khi mktemp hỏng: đích sẽ là /etc
+    'd=$(mktemp -d); rm -rf "$d/etc"',
+    'd=$(mktemp -d); rm -rf "$d"/*',
+    'false && d=/tmp/x; rm -rf "$d/etc"',
+    'false && HOME=/tmp/x; rm -rf "$HOME"',
+    'if false; then\nS=/tmp/x\nfi; rm -rf "$S"',
+    'd=/tmp/x | cat; rm -rf "$d/etc"',
+    'd=/tmp/x &\nrm -rf "$d/etc"',
+    'echo a \\\nS=/tmp/x\nrm -rf "$S/etc"',
+    'false &&\nS=/tmp/x\nrm -rf "$S/etc"',
+    'echo "a\nS=/tmp/x\n"; rm -rf "$S/etc"',
+    'cat <<E\nS=/tmp/x\nE\nrm -rf "$S/etc"',
+    'f() {\nS=/tmp/x\n}\nrm -rf "$S/etc"',
+    'while false; do\nS=/tmp/x\ndone; rm -rf "$S/etc"',
+    '(\nS=/tmp/x\n)\nrm -rf "$S/etc"',
+    'ls # note; S=/tmp/x\nrm -rf "$S/etc"',
+    'cd app && T=$(mktemp -d); rm -rf "$T"',
+    'd=/tmp/x make; rm -rf "$d/etc"',
+    'd=/tmp/x; d=$HOME/work; rm -rf "$d"',
+    'd=/tmp/x; d+=/../../Users; rm -rf "$d"',
+    'd=/tmp/x; read d; rm -rf "$d"',
+    'd=$(mktemp -d); for d in *\ndo\nrm -rf "$d"\ndone',
+    'd=$(mktemp -d); eval "$x"; rm -rf "$d"',
+    'd=$(mktemp -d); . ./env; rm -rf "$d"',
+    'd=$(mktemp -d); printf -v d %s /; rm -rf "$d"',
+    'd=/tmp/../Users; rm -rf "$d"',
+    'd=/tmp/x; rm -rf "$d/../../Users"',
+    'd=/tmp; rm -rf "$d"',
+    'd=$(mktemp -d "$HOME/my work/x.XXX"); rm -rf $d',
+    'TMPDIR="/Users/an/my work"; d=$(mktemp -d); rm -rf $d',
+    'd=$(mktemp -d || pwd); rm -rf "$d"',
+    'd=$(mktemp -d)/..; rm -rf "$d"',
+    'd=$(mktemp -d); rm -rf "$dx"',
+    'd=$(mktemp -d); bash -c \'rm -rf "$d"\'',
+  ]) {
+    expect([command, destructiveCommand(command)?.kind]).toEqual([command, 'delete-folder'])
+  }
+})
+
 test('the three git commands that lose work are caught, their careful forms are not', () => {
   expect(destructiveCommand('git reset --hard HEAD~2')?.kind).toBe('reset-hard')
   expect(destructiveCommand('git -C ../app reset --hard')?.kind).toBe('reset-hard')

@@ -18,7 +18,21 @@ export type Danger = { kind: 'delete-folder' | 'reset-hard' | 'force-push' | 'cl
 // các thư mục mà một lần build sẽ tạo lại, và thư mục tạm của hệ thống: xoá chúng không mất gì
 const SAFE_NAMES = new Set(['node_modules', 'dist', 'build', 'out', '.next', '.cache', '.turbo', '__pycache__', '.pytest_cache', 'coverage'])
 const SAFE_ROOTS = /^(\/private)?\/tmp\/.|^\/var\/folders\/./
-const PREFIXES = new Set(['sudo', 'command', 'time', 'nohup', 'exec', 'env', 'xargs'])
+const PREFIXES = new Set(['sudo', 'command', 'time', 'nohup', 'exec', 'env', 'xargs', 'timeout', 'gtimeout', 'nice'])
+// their options that take the next word as a value: sudo -u an, xargs -n 1
+// các tuỳ chọn của chúng lấy từ kế tiếp làm giá trị: sudo -u an, xargs -n 1
+const PREFIX_VALUES: Record<string, RegExp> = {
+  sudo: /^(?:-[ughpCDRTUrt]|--(?:user|group|host|prompt|chdir|chroot))$/,
+  xargs: /^(?:-[nPILsdEJRS]|--(?:max-args|max-procs|max-lines|max-chars|delimiter))$/,
+  env: /^(?:-[uCP]|--(?:unset|chdir))$/,
+  timeout: /^(?:-[ks]|--(?:kill-after|signal))$/,
+  gtimeout: /^(?:-[ks]|--(?:kill-after|signal))$/,
+  nice: /^(?:-n|--adjustment)$/,
+  exec: /^-a$/,
+}
+// words of the shell's own that stand before a command: a loop, a test, a group
+// các từ của chính shell đứng trước một lệnh: vòng lặp, phép thử, nhóm lệnh
+const OPENERS = new Set(['do', 'then', 'else', 'elif', 'if', 'while', 'until', '{', '!'])
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash'])
 const WINDOWS_DELETERS = new Set(['remove-item', 'ri', 'del', 'erase', 'rd', 'rmdir'])
 const DISK_ERASERS = new Set(['erasedisk', 'erasevolume', 'zerodisk', 'randomdisk', 'secureerase', 'partitiondisk', 'reformat'])
@@ -29,9 +43,9 @@ const RUN_DOWNLOAD = /\b(?:iex|invoke-expression)\b[^\n;]*\(\s*(?:iwr|irm|invoke
 const FETCHED = /^\s*(?:\$\(|`|<\()\s*(?:curl|wget)\b/
 const URL_IN = /https?:\/\/[^\s'"|;)]+/
 
-/** A command line cut into its commands (at `;`, `&&`, `||`, `|`, a new line), each cut into words; quotes keep a word whole. */
-/** Một dòng lệnh cắt thành từng lệnh (ở `;`, `&&`, `||`, `|`, xuống dòng), mỗi lệnh cắt thành từng từ; dấu nháy giữ nguyên một từ. */
-export function shellWords(command: string): string[][] {
+/** A command line cut into its commands (at `;`, `&&`, `||`, `|`, `&`, a new line), each cut into words; quotes keep a word whole. `groups` also cuts at round brackets, so what runs inside ( ) or $( ) is a command of its own. */
+/** Một dòng lệnh cắt thành từng lệnh (ở `;`, `&&`, `||`, `|`, `&`, xuống dòng), mỗi lệnh cắt thành từng từ; dấu nháy giữ nguyên một từ. `groups` còn cắt ở ngoặc tròn, để thứ chạy trong ( ) hay $( ) là một lệnh riêng. */
+export function shellWords(command: string, groups = false): string[][] {
   const lines: string[][] = [[]]
   let word = ''
   let has = false
@@ -63,10 +77,12 @@ export function shellWords(command: string): string[][] {
     if (c === '"' || c === "'") {
       quote = c
       has = true
-    } else if (c === ';' || c === '\n' || c === '|' || (c === '&' && command[i + 1] === '&')) {
+    } else if (c === ';' || c === '\n' || c === '|' || (c === '&' && next !== '>' && !/[<>]/.test(command[i - 1] ?? '')) || (groups && (c === '(' || c === ')'))) {
+      // the & of 2>&1, >&2 and &> joins outputs and ends no command
+      // dấu & trong 2>&1, >&2 và &> gộp đầu ra, không kết thúc lệnh nào
       flush()
       lines.push([])
-      if (command[i + 1] === c) i++
+      if (next === c && c !== '(' && c !== ')') i++
     } else if (/\s/.test(c)) {
       flush()
     } else {
@@ -86,6 +102,65 @@ function isSafeTarget(target: string): boolean {
   const path = target.replace(/[\\/]\*$/, '').replace(/[\\/]+$/, '')
   if (!path || /(^|[\\/])\.\.([\\/]|$)/.test(path) || /[$~*?`]/.test(path)) return false
   return SAFE_ROOTS.test(path) || SAFE_NAMES.has(base(path))
+}
+
+/** A temporary folder the command itself names in a variable. `whole`: only the variable alone counts, not a path below it. */
+/** Một thư mục tạm mà chính lệnh đặt tên trong một biến. `whole`: chỉ tính khi dùng riêng biến đó, không tính đường dẫn bên dưới nó. */
+type Temps = Map<string, { path: string; whole: boolean }>
+
+// a new folder from mktemp, in the system's temporary folder; or a plain path below it
+// một thư mục mới từ mktemp, trong thư mục tạm của hệ thống; hoặc một đường dẫn thường bên dưới thư mục đó
+const NEW_TEMP = String.raw`\$\(\s*mktemp\s+-d(?:\s+-t\s+[\w.-]+|\s+"?(?:(?:\/private)?\/tmp|\$TMPDIR|\$\{TMPDIR(?::-\/tmp)?\})\/[\w.-]+"?)?(?:\s+2>\s*\/dev\/null)?\s*\)`
+const TEMP_PATH = String.raw`(?:\/private)?\/tmp\/[\w.\/-]+|\/var\/folders\/[\w.\/-]+`
+const TEMP_SET = new RegExp(String.raw`(?<![^\s;&|])([A-Za-z_]\w*)=(?:"(${NEW_TEMP}|${TEMP_PATH})"|(${NEW_TEMP}|${TEMP_PATH}))(?=[\s;&|]|$)`, 'g')
+/** Whether a setting between `from` and `to` always happens: a line of its own, not after && or ||, not inside a test, a loop, a function, a pipe or quotes. */
+/** Một lệnh gán nằm giữa `from` và `to` có chắc chắn xảy ra không: đứng riêng một dòng, không sau && hay ||, không nằm trong phép thử, vòng lặp, hàm, ống hay dấu nháy. */
+function always(command: string, from: number, to: number): boolean {
+  if (!/^[ \t]*(?:;|\n|&&|\|\||$)/.test(command.slice(to))) return false
+  const before = command.slice(0, from).replace(/\\[^\n]/g, '_').replace(/'[^']*'|"[^"]*"/g, '_').replace(/\$\([^()]*\)|\$\{\w+\}/g, '_')
+  if (!before.trim()) return true
+  if (/["'`(){}\\]|<<|(?:^|[\s;&|])(?:if|then|else|elif|for|while|until|do|case|select|function)(?![\w=])/.test(before)) return false
+  // the rest of a line after # is a comment, and sets nothing
+  // phần còn lại của dòng sau dấu # là chú thích, không gán gì
+  return /[;\n][ \t]*$/.test(before) && !/#[^\n]*$/.test(before) && !/[&|]$/.test(before.trim())
+}
+
+/** The variables that can only hold a temporary folder: set once in this command, to one, and by nothing else. Unsure means left out, so the person is asked. */
+/** Các biến chỉ có thể chứa một thư mục tạm: được gán đúng một lần trong lệnh này, bằng một thư mục tạm, và không bị thứ gì khác gán. Không chắc thì bỏ ra, nên người dùng vẫn được hỏi. */
+function ownTemps(command: string): Temps {
+  const temps: Temps = new Map()
+  // these can set any variable from text that is not here; a changed TMPDIR puts mktemp's folder anywhere
+  // những lệnh này có thể gán bất kỳ biến nào từ chữ không có ở đây; TMPDIR bị đổi thì thư mục của mktemp nằm ở đâu cũng được
+  if (/(?<![^\s;&|(])(?:eval|source|\.)\s|\bTMPDIR\+?=/.test(command)) return temps
+  for (const m of command.matchAll(TEMP_SET)) {
+    const name = m[1]!
+    const value = (m[2] ?? m[3])!
+    const made = value.startsWith('$')
+    if (!made && !isSafeTarget(value)) continue
+    // set again, or by a command that sets variables: which value the delete sees is not known
+    // bị gán lại, hoặc bị một lệnh chuyên gán biến: không biết lệnh xoá sẽ thấy giá trị nào
+    if ([...command.matchAll(new RegExp(`(?<!\\w)${name}(?:\\[[^\\]]*\\])?\\s*[-+*/%&|^]?=`, 'g'))].length !== 1) continue
+    if (new RegExp(`\\b(?:read|for|select|mapfile|readarray|getopts|printf\\s+-v|unset)\\b[^;\\n]*(?<![$\\w{])${name}(?!\\w)|\\$\\{${name}:?=`).test(command)) continue
+    // where the setting may not have happened, or mktemp failed, the variable is empty: deleting "" does nothing, but "$d/x" would be /x. A name in
+    // capitals may come from outside instead, such as HOME, so it counts only when the setting always happens
+    // nơi lệnh gán có thể đã không xảy ra, hoặc mktemp hỏng, thì biến rỗng: xoá "" không làm gì, nhưng "$d/x" sẽ là /x. Tên viết hoa có thể mang giá trị
+    // từ bên ngoài, như HOME, nên chỉ được tính khi lệnh gán chắc chắn xảy ra
+    const sure = always(command, m.index, m.index + m[0].length)
+    if (!sure && !/[a-z]/.test(name)) continue
+    temps.set(name, { path: made ? '/tmp/new' : value, whole: made || !sure })
+  }
+  return temps
+}
+
+/** The target with a temporary folder's variable written out, or as it was. */
+/** Đích xoá với biến của thư mục tạm được viết ra, hoặc giữ nguyên. */
+function opened(word: string, temps: Temps): string {
+  // the ) that ends a group, left on the last word when the command is read as written
+  // dấu ) đóng một nhóm, dính vào từ cuối khi lệnh được đọc nguyên như đã viết
+  const target = word.includes('(') ? word : word.replace(/\)+$/, '')
+  const m = /^\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})(\/.*)?$/s.exec(target)
+  const temp = m && temps.get((m[1] ?? m[2])!)
+  return !temp || (temp.whole && m[3]) ? target : temp.path + (m[3] ?? '')
 }
 
 function inGit(words: string[]): Danger | undefined {
@@ -109,9 +184,15 @@ function inGit(words: string[]): Danger | undefined {
   }
 }
 
-function inOne(words: string[]): Danger | undefined {
+function inOne(words: string[], temps: Temps): Danger | undefined {
   let i = 0
-  while (i < words.length && (PREFIXES.has(words[i]!) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i]!))) i++
+  for (; i < words.length; i++) {
+    const word = words[i]!
+    if (OPENERS.has(word) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) continue
+    if (!PREFIXES.has(word)) break
+    while (words[i + 1]?.startsWith('-')) i += PREFIX_VALUES[word]?.test(words[i + 1]!) ? 2 : 1
+    if (/^g?timeout$/.test(word)) i++
+  }
   const program = base(words[i] ?? '').toLowerCase()
   const rest = words.slice(i + 1)
   if (program === 'git') return inGit(rest)
@@ -154,7 +235,7 @@ function inOne(words: string[]): Danger | undefined {
     const flags = after.filter(w => w.startsWith('-'))
     if (!flags.some(w => w === '--recursive' || /^-[A-Za-z]*[rR]/.test(w))) return undefined
     const targets = after.filter(w => !w.startsWith('-') && w !== '+' && w !== ';')
-    const unsafe = targets.find(t => !isSafeTarget(t))
+    const unsafe = targets.find(t => !isSafeTarget(opened(t, temps)))
     return unsafe !== undefined || !targets.length ? { kind: 'delete-folder', target: unsafe ?? '' } : undefined
   }
   if (WINDOWS_DELETERS.has(program)) {
@@ -179,8 +260,11 @@ export function destructiveCommand(command: string): Danger | undefined {
   // ký tự đã thoát không phải dấu nháy: curl … \" | sh \" vẫn đổ vào sh
   const bare = command.replace(/\\[\s\S]/g, '_').replace(/'[^']*'|"[^"]*"/g, '""')
   if (PIPE_TO_SHELL.test(bare) || RUN_DOWNLOAD.test(bare)) return { kind: 'pipe-to-shell', target: URL_IN.exec(command)?.[0] ?? '' }
-  for (const words of shellWords(command)) {
-    const found = inOne(words)
+  const temps = ownTemps(command)
+  // read twice, as written and cut at round brackets: bash <(curl …) shows only whole, (rm -rf src) only when cut
+  // đọc hai lần, nguyên như đã viết và cắt ở ngoặc tròn: bash <(curl …) chỉ thấy khi để nguyên, (rm -rf src) chỉ thấy khi cắt
+  for (const words of [...shellWords(command), ...shellWords(command, true)]) {
+    const found = inOne(words, temps)
     if (found) return found
   }
   return undefined
