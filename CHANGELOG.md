@@ -2,6 +2,16 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.86.1 - 2026-12-30
+
+### Changed
+
+- **The window inside Telegram says where to answer a permission that has no buttons.** While Claude waited for a shell command, the window only said that it was waiting, with no word on why there was nothing to tap. A line now says to answer it on the computer, and that a shell command is never approved from the phone. The computer sends nothing more than before.
+
+### Fixed
+
+- **The server starts again on Python 3.8 and 3.9.** Two functions that build the installers used a way of writing types that only Python 3.10 and later can read, so an older Python stopped with an error before the server could start. The documents promise Python 3.8 or later, and that is true again.
+
 ## 0.86.0 - 2026-12-30
 
 ### Added

@@ -489,6 +489,7 @@ VI = {
     "{by} turned screen sharing off.": "{by} đã tắt chia sẻ màn hình.",
     "Turned off on the server (SHARE_SCREEN=0).": "Đang bị tắt trên máy chủ (SHARE_SCREEN=0).",
     "Not you? Check the audit log on the Admin page.": "Không phải bạn? Xem nhật ký trên trang Quản trị.",
+    "Answer it on the computer: there are no buttons for it here. A shell command is never approved from the phone.": "Hãy duyệt tại máy: yêu cầu này không có nút ở đây. Lệnh shell không bao giờ duyệt được từ điện thoại.",
     "Answer it on the computer. Unpair it in the window's Settings.": "Trả lời trên máy. Bỏ ghép trong Cài đặt của khung.",
     "Claude on your computer has waited {m} min for your permission.": "Claude trên máy của bạn đã chờ bạn cho phép {m} phút.",
     "Claude on your computer {id} waits for your permission": "Claude trên máy {id} của bạn đang chờ bạn cho phép",

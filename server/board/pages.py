@@ -683,6 +683,7 @@ def page_mini(paired: bool, browser: bool = False, telegram: bool = False) -> by
             "Pair your own computer to hear here when Claude on it waits for your permission.": tx("Pair your own computer to hear here when Claude on it waits for your permission."),
             "Claude on your computer {id} waits for your permission": tx("Claude on your computer {id} waits for your permission"),
             "Your computer {id} waits for you": tx("Your computer {id} waits for you"),
+            "Answer it on the computer: there are no buttons for it here. A shell command is never approved from the phone.": tx("Answer it on the computer: there are no buttons for it here. A shell command is never approved from the phone."),
             "Waiting for your permission": tx("Waiting for your permission"),
             "Waiting for you": tx("Waiting for you"),
             "Idle": tx("Idle"),

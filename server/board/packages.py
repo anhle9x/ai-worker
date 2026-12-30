@@ -9,6 +9,7 @@ import os
 import re
 import tarfile
 import zipfile
+from typing import Optional
 
 from board import lang
 from board.settings import SERVER_DIR
@@ -238,7 +239,7 @@ def release_signers(releases_dir: str) -> str:
     return text if re.search(r"(?m)^\s*ai-worker\s+ssh-", text) else ""
 
 
-def plugin_msi(board_url: str, ingest_key: str, signers: str, viewer: dict | None = None, tunnel: dict | None = None):
+def plugin_msi(board_url: str, ingest_key: str, signers: str, viewer: Optional[dict] = None, tunnel: Optional[dict] = None):
     """The plugin .msi with this server's address, the send code and the signing keys filled in; None without a package or a send code,
     with an odd address, settings too long for the placeholder, or a placeholder not found exactly once.
     Gói .msi plugin đã điền địa chỉ máy chủ này, mã gửi và khoá ký; None khi không có gói hay mã gửi,
@@ -402,7 +403,7 @@ TUNNEL_PROGRAMS = ("aiw-tunnel", "aiw-tunnel-update")
 DEB_VIEWER = "opt/ai-worker/setup/viewer/"
 
 
-def plugin_deb_tunnel(tunnel: dict, viewer: dict | None = None):
+def plugin_deb_tunnel(tunnel: dict, viewer: Optional[dict] = None):
     """The staff Ubuntu installer with one computer's Tunnel lines; None without the plugin .deb or the two tunnel packages. When the
     package carries the Viewer, its role file takes this server's ID server and key (settings.VIEWER_SERVER / VIEWER_KEY), if set.
     Bộ cài nhân viên Ubuntu kèm các dòng Tunnel của một máy; None khi thiếu gói .deb plugin hay hai gói đường hầm. Khi gói mang Viewer,

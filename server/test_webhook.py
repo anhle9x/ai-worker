@@ -3,11 +3,13 @@
 All the data here is fake, kept in a temporary folder, deleted when the run ends.
   Test máy chủ, chỉ dùng thư viện chuẩn: python3 -m unittest test_webhook (chạy trong thư mục server).
 Mọi dữ liệu ở đây là giả, nằm trong thư mục tạm, xoá khi chạy xong."""
+import ast
 import base64
 import contextlib
 import glob
 import hashlib
 import hmac
+import html
 import http.client
 import http.server
 import inspect
@@ -417,6 +419,24 @@ class SafeDefaults(unittest.TestCase):
             self.assertIn('name="code"', b)
         finally:
             stores.ACCOUNTS.d["accounts"].pop("temp", None)
+
+
+class OldPython(unittest.TestCase):
+    def test_no_annotation_needs_python_3_10(self):
+        # "dict | None" in a signature stops the import on Python 3.8 and 3.9, which the server supports: write Optional[dict]
+        # "dict | None" trong chữ ký hàm làm Python 3.8 và 3.9 dừng ngay lúc nạp file, mà máy chủ hỗ trợ hai bản này: viết Optional[dict]
+        root = os.path.dirname(os.path.abspath(__file__))
+        files = glob.glob(os.path.join(root, "**", "*.py"), recursive=True)
+        self.assertIn(os.path.join(root, "board", "packages.py"), files)
+        found = []
+        for path in files:
+            with open(path, encoding="utf-8") as f:
+                tree = ast.parse(f.read())
+            for node in ast.walk(tree):
+                for note in (getattr(node, "annotation", None), getattr(node, "returns", None)):
+                    if note is not None and any(isinstance(part, ast.BitOr) for part in ast.walk(note)):
+                        found.append("%s:%d" % (os.path.relpath(path, root), note.lineno))
+        self.assertEqual(found, [])
 
 
 class BoardPage(unittest.TestCase):
@@ -6504,6 +6524,20 @@ class PhoneApprove(unittest.TestCase):
         for _ in range(3):
             self.ask()
         self.assertEqual(self.device("/approve/open", {"kind": "read"}), (409, {"error": "busy"}))
+
+    def test_a_permission_with_no_buttons_says_where_to_answer_it(self):
+        # the words the window's script asks for by name are all in the page, in both languages, this line among them
+        # mọi câu script của khung gọi theo tên đều có trong trang, ở cả hai ngôn ngữ, trong đó có câu này
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "tg-app.js"), encoding="utf-8") as f:
+            script = f.read()
+        asked = set(re.findall(r"\bw\('([^']+)'[,)]", script))
+        line = "Answer it on the computer: there are no buttons for it here. A shell command is never approved from the phone."
+        self.assertIn(line, asked)
+        for language in ("en", "vi"):
+            page = self.call("GET", "/tg/app?lang=" + language)[1].decode()
+            words = json.loads(html.unescape(re.search(r'data-words="([^"]*)"', page).group(1)))
+            self.assertEqual({t for t in asked if t not in words}, set(), language)
+            self.assertEqual(words[line] == line, language == "en")
 
     def test_the_place_of_a_file_is_one_of_two_words(self):
         token = self.paired()

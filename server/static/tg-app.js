@@ -177,11 +177,17 @@
     box.hidden = !waiting.length && !asks.length
     box.textContent = ''
     asks.forEach(function (a) { drawAsk(box, a) })
-    waiting.forEach(function (c) {
+    var last = waiting.map(function (c) { return c.state }).lastIndexOf('permission')
+    waiting.forEach(function (c, i) {
       var line = el('div', 'mine-line')
       line.appendChild(el('b', null, w(c.state === 'permission' ? 'Claude on your computer {id} waits for your permission' : 'Your computer {id} waits for you', '…' + c.id)))
       line.appendChild(el('span', null, w('{n} min', minutes(c.since))))
       box.appendChild(line)
+      // a permission with no buttons: say where to answer it. The computer tells no reason, so the words hold for each one: a shell
+      // command, a file that may hold a secret, away mode off, or no answer in time
+      // hộp xin quyền không có nút: nói rõ trả lời ở đâu. Máy không báo lý do, nên câu này đúng với mọi lý do: lệnh shell, file có thể
+      // chứa bí mật, chưa bật chế độ rời máy, hoặc không trả lời kịp
+      if (i === last) box.appendChild(el('p', 'mine-why', w('Answer it on the computer: there are no buttons for it here. A shell command is never approved from the phone.')))
     })
   }
   // built once, so a code being typed is not wiped by the next refresh; only the list and what shows change

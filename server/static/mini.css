@@ -288,7 +288,8 @@ li.auth .dot{background:var(--bad)} li.auth .val{color:var(--bad)} li.auth .bar 
 .mine{margin:0 0 10px;padding:8px 10px;border-radius:8px;background:var(--warn-bg);color:var(--warn)}
 .mine-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px}
 .mine-line span{flex:none;white-space:nowrap}
-.mine-line+.mine-line{margin-top:4px}
+.mine-line+.mine-line,.mine-why+.mine-line{margin-top:4px}
+.mine-why{margin:4px 0 0;font-size:13px;color:var(--fg)}
 .phone{display:flex;flex-direction:column;gap:6px}
 .phone .phone-list{max-height:none}
 .phone .phone-list .name{flex:none;white-space:nowrap}
