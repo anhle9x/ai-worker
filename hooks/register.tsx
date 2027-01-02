@@ -27,8 +27,10 @@ import { readBoard, readPairing, runBoard as runBoardOn, type BoardIo } from './
 import { buildHelp, skillLine } from './help'
 import { voiceSettingsCommand, voiceSteps } from './voice'
 import { WEB_FILES, servedUrl } from './page'
-import { dangerNote, dangerQuestion, destructiveCommand } from './guard'
-import { approveKind, approvePlace, askKey, askPhone, type ApproveKind, type ApprovePlace } from './approve'
+import { type Danger, dangerNote, dangerQuestion, destructiveCommand } from './guard'
+import { approveKind, approvePlace, askKey, askPhone, landing, type ApproveKind, type ApprovePlace, type PhoneIo, type PlaceIo } from './approve'
+import { SHELL_KEY_MS, checkAnswer as checkSealed, newShellCode, sealAsk, shellKeys, shownCode } from './shellbox'
+import { nearEnough, projectRoots, shellGate, type StayReason } from './shellgate'
 import { findSecrets, secretRefusal } from './secrets'
 import { commitIn, commitQuestion, diffCommand, newFileDiffCommand, secretsInDiff, untrackedCommand } from './commitscan'
 import { trailNote, trailProblems } from './committrail'
@@ -2306,6 +2308,181 @@ function kindText(kind: ApproveKind, place?: ApprovePlace): string {
   return tx('use a connected tool')
 }
 
+/** How the phone is reached: the team server, with this computer's own key. */
+/** Cách tới điện thoại: máy chủ nhóm, bằng khoá riêng của máy này. */
+function phoneIo($: EngineInterface, key: string, stopped: () => boolean): PhoneIo {
+  return {
+    post: async (path, body) => {
+      const r = await net($, 29_000)(`${share.webhook}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      return { status: r.status, text: r.text }
+    },
+    now: () => $.clock.now(),
+    stopped,
+  }
+}
+
+/** The folders of this session and how links are followed here. */
+/** Các thư mục của phiên này và cách đi theo liên kết ở đây. */
+async function placeIo($: EngineInterface): Promise<PlaceIo> {
+  return {
+    cwd: await $.session.cwd(),
+    root: await $.session.root(),
+    home: (await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || '',
+    real: async path => {
+      const found = await $.fs.stat(path, { resolve: true }).catch((err: unknown) => {
+        // not there yet is an answer; anything else (no right to look, a network place) is not
+        // chưa có ở đó là một câu trả lời; còn lại (không có quyền xem, vị trí trên mạng) thì không
+        if (/ENOENT|no such file/i.test(`${(err as { code?: unknown })?.code ?? ''} ${String(err)}`)) return undefined
+        throw err
+      })
+      if (found && !found.realPath) throw new Error('leads nowhere')
+      return found?.realPath
+    },
+  }
+}
+
+// --- shell commands on the phone: off until /phone shell on, and only what hooks/shellgate.ts lets through ---
+// the store keys: the shell code of this computer, which is never sent anywhere, and what this away mode has done so far
+// --- lệnh shell trên điện thoại: tắt cho tới khi /phone shell on, và chỉ những gì hooks/shellgate.ts cho qua ---
+// các khoá trong kho: mã shell của máy này, không bao giờ gửi đi đâu, và những gì lần rời máy này đã làm tới giờ
+const PHONE_SHELL_KEY = 'phoneShell'
+const PHONE_SHELL_COUNT = 'phoneShellAway'
+const SHELL_ALLOWED_MAX = 30
+const SHELL_RISKY_MAX = 5
+type ShellCount = { until: number; server: boolean; allowed: number; risky: number }
+
+/** This computer's shell code while it is good; undefined when off or older than 30 days. */
+/** Mã shell của máy này khi còn dùng được; undefined khi đang tắt hoặc đã quá 30 ngày. */
+async function shellCode($: EngineInterface, now: number): Promise<string | undefined> {
+  const kept = (await $.store.get(PHONE_SHELL_KEY).catch(() => undefined)) as { code?: unknown; at?: unknown } | undefined
+  return kept && typeof kept.code === 'string' && typeof kept.at === 'number' && kept.at <= now && now - kept.at < SHELL_KEY_MS ? kept.code : undefined
+}
+
+async function shellCount($: EngineInterface): Promise<ShellCount | undefined> {
+  const c = (await $.store.get(PHONE_SHELL_COUNT).catch(() => undefined)) as ShellCount | undefined
+  return c && typeof c.until === 'number' && typeof c.allowed === 'number' && typeof c.risky === 'number' ? c : undefined
+}
+
+// what this plugin's own check said last about each command: only a question it saw, and that no other hook asked, goes to the phone
+// phép kiểm của chính plugin này nói gì gần nhất về mỗi lệnh: chỉ câu hỏi mà nó đã thấy, và không hook nào khác hỏi, mới lên điện thoại
+const shellAsks = new Map<string, { at: number; open: boolean }>()
+function noteShellAsk(command: string, open: boolean, now: number): void {
+  shellAsks.delete(command)
+  shellAsks.set(command, { at: now, open })
+  if (shellAsks.size > 200) shellAsks.delete(shellAsks.keys().next().value!)
+}
+
+function stayText(reason: StayReason | 'limit' | 'hook'): string {
+  switch (reason) {
+    case 'long': return tx('it is too long for a phone')
+    case 'hidden': return tx('it holds characters a screen does not show')
+    case 'secret': return tx('it may show a password or a key')
+    case 'danger': return tx('it can harm the whole computer or the shared git server')
+    case 'admin': return tx('it asks for administrator rights')
+    case 'runs-text': return tx('it runs something you could not read on the phone')
+    case 'autostart': return tx('it touches the settings of Claude or of this computer')
+    case 'outward': return tx('it reaches another computer or publishes something')
+    case 'delete': return tx('it deletes outside the project, or its target is not clear')
+    case 'limit': return tx('this away mode has reached its limit of shell commands')
+    default: return tx('its options or its question are for you alone')
+  }
+}
+
+/** Every danger of a command in the words of the permission box, a delete with all it takes. */
+/** Mọi nguy cơ của một lệnh bằng lời của hộp xin phép, lệnh xoá thì kèm tất cả những gì nó lấy đi. */
+function phoneWarning(dangers: Danger[], deletes: string[]): string {
+  const kinds = dangers.filter((d, i) => dangers.findIndex(x => x.kind === d.kind) === i)
+  const gone = deletes.filter(p => p !== '/tmp/aiw-new')
+  const list = gone.slice(0, 8).join(', ') + (gone.length > 8 ? ', …' : '')
+  return kinds.map(d => dangerQuestion(d.kind === 'delete-folder' && list ? { ...d, target: list } : d)).join(' ')
+}
+
+/** The phone's answer to one Bash command, or undefined. The command leaves only sealed (hooks/shellbox.ts), and an answer counts only with the phone's own signature on it. */
+/** Câu trả lời của điện thoại cho một lệnh Bash, hoặc undefined. Lệnh chỉ rời máy khi đã niêm phong (hooks/shellbox.ts), và câu trả lời chỉ được tính khi có chữ ký của chính điện thoại trên đó. */
+async function shellAnswer($: EngineInterface, input: unknown, until: number, stopped: () => boolean): Promise<{ behavior: 'allow' } | { behavior: 'deny'; message: string } | undefined> {
+  const started = await $.clock.now()
+  const code = await shellCode($, started)
+  const keys = shellKeys(code)
+  const count = await shellCount($)
+  if (!code || !keys || !count || count.until !== until || !count.server) return undefined
+  const key = await $.store.get(DEVICE_KEY).catch(() => undefined)
+  if (typeof key !== 'string' || !key.startsWith('awd1.')) return undefined
+  const stay = (reason: Parameters<typeof stayText>[0]) => {
+    $.ui.toast(tx('Away mode: this command waits for you here, because {why}. Your phone was not asked.', { why: stayText(reason) }), { timeoutMs: 15_000 })
+    return undefined
+  }
+  const io = await placeIo($)
+  const v = shellGate(input, io)
+  if (v.stay) return stay(v.stay)
+  const command = (input as { command: string }).command
+  const seen = shellAsks.get(command)
+  if (!seen?.open || started - seen.at > 600_000 || (await commitSecretQuestion($, command))) return stay('hook')
+  // a folder that is a link may lead out of the project
+  // một thư mục là liên kết có thể dẫn ra ngoài dự án
+  const roots = await Promise.all(projectRoots(io).map(r => landing(r, io)))
+  for (const path of v.deletes) if (!nearEnough(await landing(path, io), roots) && !roots.includes(path)) return stay('delete')
+  const risky = v.dangers.length > 0
+  const full = (c: ShellCount) => c.allowed >= SHELL_ALLOWED_MAX || (risky && c.risky >= SHELL_RISKY_MAX)
+  if (full(count)) return stay('limit')
+  const sealed = sealAsk(keys, { command, folder: io.cwd, warning: phoneWarning(v.dangers, v.deletes), marks: v.marks }, started + 120_000)
+  if (!sealed) return stay('long')
+  const what = tx('run a shell command')
+  $.ui.toast(tx('Away mode: asked your phone to approve ({what}). The prompt shows here if there is no answer within 2 minutes.', { what }), { timeoutMs: 15_000 })
+  const answer = await askPhone(phoneIo($, key, stopped), 'shell', undefined, undefined, {
+    box: sealed.box,
+    check: async (state, seal) => checkSealed(keys, sealed, state, seal, await $.clock.now()),
+  })
+  if (!answer || stopped()) return undefined
+  // things may have changed while the phone was asked: back at the computer, a new code, or other commands allowed meanwhile
+  // trong lúc hỏi điện thoại mọi thứ có thể đã đổi: đã về lại máy, có mã mới, hoặc lệnh khác vừa được cho phép
+  const now = await $.clock.now()
+  const latest = await shellCount($)
+  if ((await $.store.get(PHONE_AWAY_KEY).catch(() => undefined)) !== until || until <= now || (await shellCode($, now)) !== code || !latest || latest.until !== until) return undefined
+  if (answer === 'deny') {
+    $.ui.toast(tx('Denied from your phone ({what}).', { what }), { timeoutMs: 15_000 })
+    return { behavior: 'deny', message: tx('The person denied this from their phone.') }
+  }
+  if (full(latest)) return stay('limit')
+  // counted before it is allowed: a count that cannot be kept allows nothing
+  // đếm trước rồi mới cho phép: không ghi được số đếm thì không cho phép gì
+  await $.store.set(PHONE_SHELL_COUNT, { ...latest, allowed: latest.allowed + 1, risky: latest.risky + (risky ? 1 : 0) })
+  $.ui.toast(tx('Allowed once from your phone ({what}).', { what }), { timeoutMs: 15_000 })
+  return { behavior: 'allow' }
+}
+
+/** /phone shell on|off: a new shell code for this computer, shown once in a window or a box the session's log does not keep, and never sent; off forgets it. */
+/** /phone shell on|off: một mã shell mới cho máy này, hiện một lần trong cửa sổ hay khung mà nhật ký phiên không giữ, và không bao giờ gửi đi; off thì quên nó. */
+async function runPhoneShell($: EngineInterface, on: boolean): Promise<{ text: string }> {
+  const off = async () => { await $.store.delete(PHONE_SHELL_KEY) }
+  try {
+    if (!on) {
+      await off()
+      return { text: tx('Shell commands are off for your phone: they wait for you on this computer. The old shell code no longer works.') }
+    }
+    const now = await $.clock.now()
+    const code = newShellCode()
+    const shown = shownCode(code)
+    await $.store.set(PHONE_SHELL_KEY, { code, at: now })
+    const lines = [tx('Shell commands are on for your phone, for 30 days. A code from before no longer works.')]
+    if (await windowAwayCode($, `${tx('Your shell code: {code}', { code: shown })}\n\n${tx('Type it on your phone: the AI Worker window inside Telegram, Settings, Shell commands. Give it to nobody: whoever has it can read and allow commands on this computer.')}`)) {
+      lines.push(tx('Your shell code is in a window that opened on this computer. It is not in this session\'s log and is never sent to the team server.'))
+    } else if (await placeAwayCode($, shown, now + 600_000, true)) {
+      lines.push(tx('Your shell code is in the box on this screen for 10 minutes. It is not in this session\'s log and is never sent to the team server.'))
+    } else {
+      await off()
+      return { text: tx('This screen has no place to show the shell code outside the session\'s log, so shell commands stay off for your phone.') }
+    }
+    lines.push(
+      tx('Type it on your phone: the AI Worker window inside Telegram, Settings, Shell commands. Give it to nobody: whoever has it can read and allow commands on this computer.'),
+      tx('It works while away mode is on: /ai-worker:phone away. Turn shell commands off again: /ai-worker:phone shell off'),
+    )
+    return { text: lines.join('\n') }
+  } catch {
+    await off().catch(() => undefined)
+    return { text: tx('Could not make a shell code on this computer, so shell commands stay off for your phone.') }
+  }
+}
+
 /** The phone's answer to one prompt, as a PermissionRequest decision, or undefined: not in away mode, a kind that never goes to the phone, a hook's own question, or no answer. Allow is for this one call only: no rule is saved, the input is not changed. */
 /** Câu trả lời của điện thoại cho một hộp hỏi, dưới dạng quyết định của PermissionRequest, hoặc undefined: không ở chế độ rời máy, loại không bao giờ lên điện thoại, câu hỏi của chính một hook, hoặc không có trả lời. Cho phép chỉ cho đúng lệnh gọi này: không lưu quy tắc nào, không đổi đầu vào. */
 async function phoneAnswer($: EngineInterface, tool: unknown, input: unknown, stopped: () => boolean): Promise<{ behavior: 'allow' } | { behavior: 'deny'; message: string } | undefined> {
@@ -2313,6 +2490,7 @@ async function phoneAnswer($: EngineInterface, tool: unknown, input: unknown, st
     const now = await $.clock.now()
     const until = await $.store.get(PHONE_AWAY_KEY).catch(() => undefined)
     if (typeof until !== 'number' || until <= now || !share.webhook) return undefined
+    if (tool === 'Bash') return await shellAnswer($, input, until, stopped)
     const kind = approveKind(tool)
     const asked = hookAsks.get(askKey(tool, input))
     if (!kind || (asked !== undefined && now - asked < 600_000)) return undefined
@@ -2320,35 +2498,14 @@ async function phoneAnswer($: EngineInterface, tool: unknown, input: unknown, st
     if (typeof key !== 'string' || !key.startsWith('awd1.')) return undefined
     // a file's place is worked out here and only the word leaves; a file that looks like it holds a secret waits for the person here
     // vị trí của file được tính ngay ở đây và chỉ một chữ đó rời máy; file có vẻ chứa bí mật thì chờ người dùng ở đây
-    const place = kind === 'edit' || kind === 'read' ? await approvePlace(String(tool), input, {
-      cwd: await $.session.cwd(),
-      root: await $.session.root(),
-      home: (await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || '',
-      real: async path => {
-        const found = await $.fs.stat(path, { resolve: true }).catch((err: unknown) => {
-          // not there yet is an answer; anything else (no right to look, a network place) is not
-          // chưa có ở đó là một câu trả lời; còn lại (không có quyền xem, vị trí trên mạng) thì không
-          if (/ENOENT|no such file/i.test(`${(err as { code?: unknown })?.code ?? ''} ${String(err)}`)) return undefined
-          throw err
-        })
-        if (found && !found.realPath) throw new Error('leads nowhere')
-        return found?.realPath
-      },
-    }) : undefined
+    const place = kind === 'edit' || kind === 'read' ? await approvePlace(String(tool), input, await placeIo($)) : undefined
     if (place === 'keep') {
       $.ui.toast(tx('Away mode: this prompt waits for you here, because the file may hold a secret or its place is not clear. Your phone was not asked.'), { timeoutMs: 15_000 })
       return undefined
     }
     const what = kindText(kind, place)
     $.ui.toast(tx('Away mode: asked your phone to approve ({what}). The prompt shows here if there is no answer within 2 minutes.', { what }), { timeoutMs: 15_000 })
-    const answer = await askPhone({
-      post: async (path, body) => {
-        const r = await net($, 29_000)(`${share.webhook}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-        return { status: r.status, text: r.text }
-      },
-      now: () => $.clock.now(),
-      stopped,
-    }, kind, undefined, place)
+    const answer = await askPhone(phoneIo($, key, stopped), kind, undefined, place)
     if (answer === 'allow') {
       $.ui.toast(tx('Allowed once from your phone ({what}).', { what }), { timeoutMs: 15_000 })
       return { behavior: 'allow' }
@@ -2368,14 +2525,14 @@ async function phoneAnswer($: EngineInterface, tool: unknown, input: unknown, st
 // mã rời máy cần hiện, chỉ trong bộ nhớ của mô-đun này: một dòng đặt vào (ui.place) vẽ nó lên màn hình, còn nhật ký phiên, nơi giữ chữ
 // của lệnh, không bao giờ chứa nó; mất khi chế độ rời máy hết hoặc Claude khởi động lại
 const AWAY_ROW = 'phone-away-code'
-let awayShown: { row: string; code: string; until: number } | undefined
+let awayShown: { row: string; code: string; until: number; shell: boolean } | undefined
 let awayRows = 0
 
 /** Shows the away code in a row of its own that the session's log does not keep; false when no screen can draw it. */
 /** Hiện mã rời máy trong một dòng riêng mà nhật ký phiên không giữ; false khi không màn hình nào vẽ được nó. */
-async function placeAwayCode($: EngineInterface, code: string, until: number): Promise<boolean> {
+async function placeAwayCode($: EngineInterface, code: string, until: number, shell = false): Promise<boolean> {
   const row = `${AWAY_ROW}-${++awayRows}`
-  awayShown = { row, code, until }
+  awayShown = { row, code, until, shell }
   const placed = await $.ui.place({ id: row }).catch(() => undefined)
   if (placed?.isPlaced) return true
   awayShown = undefined
@@ -2427,21 +2584,28 @@ async function runPhoneAway($: EngineInterface, on: boolean, hours: number | und
   if (!share.webhook) return { text: tx('This computer is not connected to a team server.') }
   const key = await $.store.get(DEVICE_KEY).catch(() => undefined)
   if (typeof key !== 'string' || !key.startsWith('awd1.')) return { text: tx('This computer has no key of its own from the team server yet. Try again after Claude has run here for a few minutes.') }
+  let off = ''
   if (!on) {
+    const was = await $.store.get(PHONE_AWAY_KEY).catch(() => undefined)
+    const count = await shellCount($)
     await $.store.set(PHONE_AWAY_KEY, 0).catch(() => undefined)
     awayShown = undefined
+    off = tx('Away mode is off. Prompts show only on this computer.')
+    if (count && was && count.until === was && count.allowed > 0) off += `\n${tx('Shell commands you allowed from your phone this time: {n}, of which {risky} could not be undone.', { n: count.allowed, risky: count.risky })}`
   }
   try {
     const r = await net($)(`${share.webhook}/approve/away`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(on ? { on: true, ...(hours ? { hours } : {}) } : { on: false }) })
-    if (!on) return { text: tx('Away mode is off. Prompts show only on this computer.') }
+    if (!on) return { text: off }
     if (r.status === 404) return { text: tx('Approving from a phone is not turned on on the team server. Ask an admin.') }
     if (r.status === 409) return { text: tx('Pair your phone first: type /ai-worker:phone.') }
     if (!r.ok) return { text: tx('server returned {code}', { code: r.status }) }
-    const got = JSON.parse(r.text) as { code?: unknown; until?: unknown; needsCode?: unknown }
+    const got = JSON.parse(r.text) as { code?: unknown; until?: unknown; needsCode?: unknown; shell?: unknown }
     const code = typeof got.code === 'string' && /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(got.code) ? got.code : ''
     const until = typeof got.until === 'number' ? got.until : 0
     if (!code || !until) return { text: tx('The team server gave an answer this plugin does not understand.') }
+    await $.store.set(PHONE_SHELL_COUNT, { until, server: got.shell === true, allowed: 0, risky: 0 } satisfies ShellCount)
     await $.store.set(PHONE_AWAY_KEY, until)
+    const shell = await shellCode($, await $.clock.now())
     const at = new Date(until)
     // a server older than needsCode asks for the code at every away mode
     // máy chủ cũ hơn needsCode hỏi mã ở mỗi lần rời máy
@@ -2462,12 +2626,15 @@ async function runPhoneAway($: EngineInterface, on: boolean, hours: number | und
       )
     }
     lines.push(
-      tx('While away, a prompt to edit or read files, fetch a web page or use a connected tool waits up to 2 minutes for your phone, then shows here. Shell commands and the plugin\'s own questions always wait for you here.'),
+      shell && got.shell === true
+        ? tx('While away, a prompt waits up to 2 minutes for your phone, then shows here. Shell commands go there too, sealed so that only your phone can read them; the riskiest ones, and any that may show a secret, still wait for you here.')
+        : tx('While away, a prompt to edit or read files, fetch a web page or use a connected tool waits up to 2 minutes for your phone, then shows here. Shell commands and the plugin\'s own questions always wait for you here.'),
+      ...(shell && got.shell !== true ? [tx('You turned shell commands on, but the team server does not allow them from a phone yet. Ask an admin.')] : []),
       tx('Back at the computer: /ai-worker:phone back'),
     )
     return { text: lines.join('\n') }
   } catch (e) {
-    return { text: on ? tx('Could not reach the team server: {error}', { error: e instanceof Error ? e.message : String(e) }) : tx('Away mode is off. Prompts show only on this computer.') }
+    return { text: on ? tx('Could not reach the team server: {error}', { error: e instanceof Error ? e.message : String(e) }) : off }
   }
 }
 
@@ -2501,8 +2668,8 @@ async function runPhone($: EngineInterface): Promise<{ text: string }> {
   }
 }
 
-/** /phone with no word: a pairing code; away [hours]: away mode on; back: away mode off. */
-/** /phone không kèm chữ: mã ghép; away [số giờ]: bật chế độ rời máy; back: tắt chế độ rời máy. */
+/** /phone with no word: a pairing code; away [hours]: away mode on; back: away mode off; shell on|off: shell commands on the phone. */
+/** /phone không kèm chữ: mã ghép; away [số giờ]: bật chế độ rời máy; back: tắt chế độ rời máy; shell on|off: lệnh shell trên điện thoại. */
 function runPhoneCommand($: EngineInterface, args: unknown): Promise<{ text: string }> {
   const words = typeof args === 'string' ? args.trim().toLowerCase().split(/\s+/).filter(Boolean) : []
   if (words[0] === 'away') {
@@ -2510,6 +2677,9 @@ function runPhoneCommand($: EngineInterface, args: unknown): Promise<{ text: str
     return runPhoneAway($, true, Number.isInteger(hours) && hours >= 1 && hours <= 8 ? hours : undefined)
   }
   if (words[0] === 'back') return runPhoneAway($, false, undefined)
+  if (words[0] === 'shell') {
+    return words[1] === 'on' || words[1] === 'off' ? runPhoneShell($, words[1] === 'on') : Promise.resolve({ text: tx('Type /ai-worker:phone shell on, or /ai-worker:phone shell off.') })
+  }
   return runPhone($)
 }
 
@@ -2869,19 +3039,25 @@ export const register: Register = on => {
       return { decision: 'deny' as const, reason: secretRefusal(found, outside[1] === 'ask_chatgpt' ? 'ChatGPT' : 'Gemini') }
     }
     const verdict = await next(e)
-    // a hook beneath asked about this call: the phone must never answer it (hooks/approve.ts); shell commands never reach the phone at all
-    // một hook bên dưới đã hỏi về lệnh gọi này: điện thoại không bao giờ được trả lời thay (hooks/approve.ts); lệnh shell thì không bao giờ lên điện thoại
+    // a hook beneath asked about this call: the phone must never answer it (hooks/approve.ts); a shell command is noted apart, below
+    // một hook bên dưới đã hỏi về lệnh gọi này: điện thoại không bao giờ được trả lời thay (hooks/approve.ts); lệnh shell được ghi riêng, ở dưới
     if (verdict.decision === 'ask' && verdict.plugin) noteHookAsk(e.tool, e.input, await $.clock.now())
     if (!SHELL_TOOL.test(e.tool) || verdict.decision === 'deny') return verdict
     const command = (e.input as Record<string, unknown> | undefined)?.command
     if (typeof command !== 'string') return verdict
+    // a question another hook or a setting asked is for the person here; so is one that comes although nothing was asked in this check
+    // câu hỏi mà một hook khác hay một thiết lập đặt ra là dành cho người ở đây; câu hỏi tới dù phép kiểm này không hỏi gì cũng vậy
+    const others = verdict.plugin !== undefined || verdict.hook !== undefined || verdict.setting !== undefined
+    const note = async (asked: boolean) => { if (e.tool === 'Bash') noteShellAsk(command, asked && !others, await $.clock.now()) }
     const danger = askBeforeDestructive ? destructiveCommand(command) : undefined
     if (danger) {
       await noteBlock($, 'risky', command)
+      await note(true)
       return { decision: 'ask' as const, reason: dangerQuestion(danger) }
     }
     const secret = await commitSecretQuestion($, command)
     if (secret) await noteBlock($, 'commit', command)
+    await note(!secret && verdict.decision === 'ask')
     return secret ? { decision: 'ask' as const, reason: secret } : verdict
   })
 
@@ -3168,7 +3344,7 @@ export const register: Register = on => {
     if (!shown) return <Text dimColor>{tx('The away code is no longer shown.')}</Text>
     return (
       <Box flexDirection="column" borderStyle="round" paddingX={1}>
-        <Text>{tx('Your away code (shown only here, not in the session\'s log):')}</Text>
+        <Text>{shown.shell ? tx('Your shell code (shown only here, not in the session\'s log):') : tx('Your away code (shown only here, not in the session\'s log):')}</Text>
         <Text bold>{shown.code}</Text>
       </Box>
     )

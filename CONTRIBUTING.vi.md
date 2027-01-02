@@ -20,7 +20,7 @@ Cảm ơn bạn đã giúp. Báo lỗi, sửa lỗi, dịch và viết tài li�
 
 ## Các bước kiểm
 
-Chạy đủ mười ba bước từ thư mục gốc repo trước khi gửi thay đổi. GitHub Actions chạy đúng các bước này.
+Chạy đủ mười bốn bước từ thư mục gốc repo trước khi gửi thay đổi. GitHub Actions chạy đúng các bước này.
 
 ```bash
 claude plugin test .
@@ -32,6 +32,7 @@ python3 tests/connectors/test_connectors.py
 python3 tests/appmeter/test_appmeter.py
 node tests/extension/check-extension.js
 node tests/check-map-layout.js
+node tests/check-tg-shell.js
 python3 tests/check-i18n.py
 python3 tests/setup-window/run_cases.py
 python3 tests/check-maps.py

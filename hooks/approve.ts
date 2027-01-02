@@ -1,9 +1,11 @@
 // Approving a permission prompt from the person's own phone while they are away from this computer (server/board/approvals.py).
-// Only the kind of tool leaves this computer, one word of ApproveKind, and for a file whether it is inside the folder Claude works in, one
+// A shell command goes another way, sealed so that only the phone can read it (hooks/shellbox.ts, hooks/shellgate.ts). For the rest,
+// only the kind of tool leaves this computer, one word of ApproveKind, and for a file whether it is inside the folder Claude works in, one
 // word of ApprovePlace: never the command, the path, the file or the project. A file that looks like it holds a secret is not put to the phone.
 // Anything that goes wrong returns undefined, and the computer shows its own prompt as if nothing had happened (fail-open).
 // Duyệt hộp xin quyền từ điện thoại của chính người dùng khi họ rời máy này (server/board/approvals.py).
-// Chỉ loại công cụ rời khỏi máy này, một chữ của ApproveKind, và với file thì là nó nằm trong hay ngoài thư mục Claude đang làm, một chữ
+// Lệnh shell đi đường khác, niêm phong để chỉ điện thoại đọc được (hooks/shellbox.ts, hooks/shellgate.ts). Với các loại còn lại,
+// chỉ loại công cụ rời khỏi máy này, một chữ của ApproveKind, và với file thì là nó nằm trong hay ngoài thư mục Claude đang làm, một chữ
 // của ApprovePlace: không bao giờ có lệnh, đường dẫn, file hay dự án. File có vẻ chứa bí mật thì không đưa lên điện thoại.
 // Trục trặc bất kỳ đều trả undefined, và máy hiện hộp hỏi của chính nó như chưa có gì xảy ra (fail-open).
 
@@ -29,8 +31,8 @@ function words(name: string): string[] {
 }
 const OWN_SERVERS = /^mcp__(ai-workers?|plugin_ai-worker(_[A-Za-z0-9-]+)?)__/
 
-/** The kind a tool's prompt may be put to the phone as, or undefined when it never may: shell commands and anything not listed. */
-/** Loại mà hộp hỏi của một công cụ được đưa lên điện thoại, hoặc undefined khi không bao giờ được: lệnh shell và mọi thứ không có trong danh sách. */
+/** The kind a tool's prompt may be put to the phone as, or undefined when it never may by this way: shell commands (phoneAnswer in register.tsx has their own) and anything not listed. */
+/** Loại mà hộp hỏi của một công cụ được đưa lên điện thoại, hoặc undefined khi không bao giờ được theo đường này: lệnh shell (phoneAnswer trong register.tsx có đường riêng) và mọi thứ không có trong danh sách. */
 export function approveKind(tool: unknown): ApproveKind | undefined {
   if (typeof tool !== 'string') return undefined
   if (EDIT_TOOLS.has(tool)) return 'edit'
@@ -43,7 +45,7 @@ export function approveKind(tool: unknown): ApproveKind | undefined {
 
 // folders and files that hold keys and sign-ins, on top of SECRET_FILE (edits.ts)
 // các thư mục và file giữ khoá và thông tin đăng nhập, thêm vào SECRET_FILE (edits.ts)
-const SECRET_PLACE = /(^|\/)(\.ssh|\.aws|\.gnupg|\.kube|\.azure|\.docker|gcloud|keychains|\.netrc|_netrc|\.npmrc|\.pypirc|\.pgpass|\.envrc)(\/|$)|(^|\/)\.env|id_ecdsa|\.(pfx|jks|keystore|kdbx|ppk)$/i
+export const SECRET_PLACE = /(^|\/)(\.ssh|\.aws|\.gnupg|\.kube|\.azure|\.docker|gcloud|keychains|\.netrc|_netrc|\.npmrc|\.pypirc|\.pgpass|\.envrc)(\/|$)|(^|\/)\.env|id_ecdsa|\.(pfx|jks|keystore|kdbx|ppk)$/i
 
 /** A path as text only: forward slashes, a leading ~ opened, relative ones put under `base`, and . and .. worked out. */
 /** Đường dẫn chỉ xét theo chữ: gạch chéo xuôi, mở dấu ~ ở đầu, đường tương đối đặt dưới `base`, và tính xong . và .. */
@@ -79,7 +81,7 @@ export type PlaceIo = {
 
 /** Follows links; for a file not made yet, those of the nearest folder above it that exists. */
 /** Đi theo liên kết; với file chưa được tạo thì theo liên kết của thư mục gần nhất phía trên có thật. */
-async function landing(path: string, io: PlaceIo): Promise<string> {
+export async function landing(path: string, io: PlaceIo): Promise<string> {
   let head = path
   let tail = ''
   for (let i = 0; i < 40; i++) {
@@ -171,12 +173,16 @@ function parse(text: string): Record<string, unknown> {
   }
 }
 
+/** A shell command's sealed box (hooks/shellbox.ts), and the check of the answer's seal: the server's word alone is never enough for one. */
+/** Hộp niêm phong của một lệnh shell (hooks/shellbox.ts), và phép kiểm chữ ký của câu trả lời: với lệnh shell, riêng lời của máy chủ không bao giờ đủ. */
+export type Sealed = { box: string; check: (state: 'allow' | 'deny', seal: unknown) => Promise<'allow' | 'deny' | undefined> }
+
 /** Put one request to the phone and wait for its answer: 'allow', 'deny', or undefined for no answer, an error, or the feature off. */
 /** Đưa một yêu cầu lên điện thoại và chờ câu trả lời: 'allow', 'deny', hoặc undefined khi không có trả lời, có lỗi, hay tính năng đang tắt. */
-export async function askPhone(io: PhoneIo, kind: ApproveKind, waitMs = PHONE_WAIT_MS, place?: ApprovePlace): Promise<'allow' | 'deny' | undefined> {
+export async function askPhone(io: PhoneIo, kind: ApproveKind | 'shell', waitMs = PHONE_WAIT_MS, place?: ApprovePlace, sealed?: Sealed): Promise<'allow' | 'deny' | undefined> {
   try {
     const started = await io.now()
-    const opened = await io.post('/approve/open', place ? { kind, place } : { kind })
+    const opened = await io.post('/approve/open', { kind, ...(place ? { place } : {}), ...(sealed ? { box: sealed.box } : {}) })
     const id = opened.status === 200 ? parse(opened.text).id : undefined
     if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(id)) return undefined
     // the server holds each poll up to 25 seconds, so this loop asks a few times in all; a sleep here would count against the hook's
@@ -187,8 +193,8 @@ export async function askPhone(io: PhoneIo, kind: ApproveKind, waitMs = PHONE_WA
       if (io.stopped() || (await io.now()) - started > waitMs) return undefined
       const r = await io.post('/approve/poll', { id })
       if (r.status !== 200) return undefined
-      const state = parse(r.text).state
-      if (state === 'allow' || state === 'deny') return state
+      const { state, seal } = parse(r.text)
+      if (state === 'allow' || state === 'deny') return sealed ? await sealed.check(state, seal) : state
       if (state !== 'open') return undefined
     }
     return undefined

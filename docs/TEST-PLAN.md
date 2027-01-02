@@ -10,7 +10,7 @@ GitHub Actions runs `.github/workflows/test-install.yml` on every push to a publ
 
 | Job | Machine | Checks | Files |
 |---|---|---|---|
-| `code-check` | Ubuntu | Python lint (ruff); hook tests through the Claude Code CLI; every test module of the server (`python3 -m unittest`, with Node 22 for the one that sends as the plugin does); the Go receiver (`go vet`, `go test`, with the Python server as the judge); the connector for Codex, Cursor and Gemini CLI; the meter for AI projects and applications; the Chrome extension logic against a real local server; where the maps put the office labels | `ruff.toml`, `tests/*.test.ts(x)`, `server/test_webhook.py` and every other `server/test_*.py`, `receiver/`, `tests/connectors/test_connectors.py`, `tests/appmeter/test_appmeter.py`, `tests/extension/check-extension.js`, `tests/check-map-layout.js` |
+| `code-check` | Ubuntu | Python lint (ruff); hook tests through the Claude Code CLI; every test module of the server (`python3 -m unittest`, with Node 22 for the one that sends as the plugin does); the Go receiver (`go vet`, `go test`, with the Python server as the judge); the connector for Codex, Cursor and Gemini CLI; the meter for AI projects and applications; the Chrome extension logic against a real local server; where the maps put the office labels | `ruff.toml`, `tests/*.test.ts(x)`, `server/test_webhook.py` and every other `server/test_*.py`, `receiver/`, `tests/connectors/test_connectors.py`, `tests/appmeter/test_appmeter.py`, `tests/extension/check-extension.js`, `tests/check-map-layout.js`, `tests/check-tg-shell.js` |
 | `build` | Ubuntu | Package build; the private-data check; skill front matter; the two-language rules; the map shader and flight names | `packaging/build.sh`, `tests/test-check-clean.sh`, `tests/check-frontmatter.py`, `tests/check-i18n.py`, `tests/check-maps.py` |
 | `ubuntu` | Ubuntu | Installer on a clean machine, case by case; server install with systemd; the Go receiver built for the server, then its installer; the Tunnel server and the move from the older setup; menu bar script; the `.deb` installed and removed by apt; the steps behind the Mac installer app; the `@@` lines read the same by the three setup windows (Python, Swift, pwsh); notification badge picture | `tests/linux/test-install.sh`, `tests/linux/test-server.sh`, `packaging/build-receiver.sh`, `tests/linux/test-receiver.sh`, `packaging/build-tunnel-server.sh`, `tests/linux/test-tunnel-server.sh`, `tests/linux/test-tunnel-migrate.sh`, `tests/menubar/test-menubar.sh`, `tests/menubar/test-deb.sh`, `tests/macos-installer/test-install-steps.sh`, `tests/setup-window/run_cases.py` |
 | `windows` | Windows | Installer on a clean machine, case by case; the scripts that close and reopen the Claude app after `/update`, in Windows PowerShell 5; the connector's PowerShell hook and installer; icon next to the clock; notification badge picture | `tests/windows/test-install.ps1`, `tests/windows/dump-restart-scripts.mjs`, `tests/windows/test-restart.ps1`, `tests/connectors/test_connectors.py`, `tests/menubar/test-menubar.ps1` |
@@ -39,6 +39,7 @@ GitHub Actions runs `.github/workflows/test-install.yml` on every push to a publ
 | A computer cannot send for another person; send limits | `test_webhook.py` |
 | A computer's own key: issued at the first send, revoke and let back, forget, sending from any network only when an admin allowed it | `test_webhook.py`, class `DeviceKeys` |
 | The live feed: tickets from the Python server against the shared sample `tests/contract/ticket/`, feeds refused or ended, only what changed sent, a slow board holding nothing | `receiver/internal/feed`, `receiver/internal/live`, `server/test_receiver.py` |
+| A shell command on the phone: the box sealed on the computer opens in the window and is signed the same way; a changed box has no buttons; Allow locked until read to the end and 3 seconds, held for one that cannot be undone; the server keeps no trace of it; the server's word alone allows nothing | `tests/shellbox.test.ts`, `tests/shellgate.test.ts`, `tests/phone.test.ts`, `tests/check-tg-shell.js`, `server/test_webhook.py` (class `PhoneApprove`) |
 | Office labels and pins on the maps: pins that meet are drawn side by side; with many offices the labels with no free place are hidden; no label covers another label, another office's pin or the list of offices, none leaves the frame | `tests/check-map-layout.js` |
 | A manager's Claude plugin and the board: pairing by code, reading only the wall view, revoke, unpair, refused network, denied permission | `test_webhook.py` (class `ExtensionPairing`), `tests/board.test.ts` |
 | Text for ChatGPT or Gemini: asked about in a permission mode that asks nothing, kept on the computer on a no, sent without a question only under an allow rule | `tests/sending.test.ts`, `tests/workers.test.ts` |
@@ -80,7 +81,7 @@ GitHub Actions runs `.github/workflows/test-install.yml` on every push to a publ
 
 ## 2. Run locally
 
-Run all thirteen before calling a change done. Run each at the repository root. GitHub Actions runs the same checks, every test module of the server included (`python3 -m unittest` finds them by name, so a new one needs no list).
+Run all fourteen before calling a change done. Run each at the repository root. GitHub Actions runs the same checks, every test module of the server included (`python3 -m unittest` finds them by name, so a new one needs no list).
 
 ```bash
 claude plugin test .
@@ -111,6 +112,10 @@ node tests/check-map-layout.js
 ```
 
 ```bash
+node tests/check-tg-shell.js
+```
+
+```bash
 python3 tests/check-i18n.py
 ```
 
@@ -134,7 +139,7 @@ bash tests/test-check-clean.sh
 uvx ruff check .
 ```
 
-Correct result of each of these nine: exit code 0. Without `uv`, the last one is `pipx run ruff check .`.
+Correct result of each of these ten: exit code 0. Without `uv`, the last one is `pipx run ruff check .`.
 
 ```bash
 cd receiver && go test ./...
@@ -144,7 +149,7 @@ Correct result: `ok` for every package. It needs Go 1.22 or later and `python3`:
 
 ### Load test
 
-Not one of the thirteen: it takes about 20 minutes and its numbers depend on the computer. Run it before a release that changes how the server takes a send or builds the board, and compare with [BENCHMARK.md](BENCHMARK.md).
+Not one of the fourteen: it takes about 20 minutes and its numbers depend on the computer. Run it before a release that changes how the server takes a send or builds the board, and compare with [BENCHMARK.md](BENCHMARK.md).
 
 ```bash
 python3 tests/load/load_test.py --json load.json

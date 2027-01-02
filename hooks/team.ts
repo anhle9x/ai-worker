@@ -405,10 +405,10 @@ export function parseViewerId(out: string): string | undefined {
   return REMOTE_ID_RE.test(id) ? id : undefined
 }
 
-/** SHA-256 of a string's UTF-8 bytes, in hex. Plain code: the plugin engine has no crypto module. */
-/** SHA-256 của chuỗi (byte UTF-8), dạng hex. Viết tay vì engine plugin không có thư viện mã hoá. */
-export function sha256Hex(text: string): string {
-  const bytes = Array.from(new TextEncoder().encode(text))
+/** SHA-256 of a string's UTF-8 bytes, or of the bytes given, in hex. Plain code: the plugin engine has no crypto module. */
+/** SHA-256 của chuỗi (byte UTF-8), hoặc của các byte đưa vào, dạng hex. Viết tay vì engine plugin không có thư viện mã hoá. */
+export function sha256Hex(text: string | Uint8Array): string {
+  const bytes = Array.from(typeof text === 'string' ? new TextEncoder().encode(text) : text)
   const bits = bytes.length * 8
   bytes.push(0x80)
   while (bytes.length % 64 !== 56) bytes.push(0)

@@ -287,7 +287,8 @@ def kind_words(kind: str, place: str = "") -> str:
     Chữ dùng để báo loại của một yêu cầu, theo ngôn ngữ đang nói: mỗi loại một cụm cố định, không bao giờ có việc công cụ được nhờ làm."""
     placed = {("edit", "inside"): tx("edit a file inside the folder it works in"), ("edit", "outside"): tx("edit a file outside the folder it works in"),
               ("read", "inside"): tx("read files inside the folder it works in"), ("read", "outside"): tx("read files outside the folder it works in")}
-    return placed.get((kind, place)) or {"edit": tx("edit a file"), "read": tx("read files"), "web": tx("fetch a web page"), "mcp": tx("use a connected tool")}.get(kind, "")
+    return placed.get((kind, place)) or {"edit": tx("edit a file"), "read": tx("read files"), "web": tx("fetch a web page"), "mcp": tx("use a connected tool"),
+                                        "shell": tx("run a shell command")}.get(kind, "")
 
 
 def approvals_due(now: float) -> list:

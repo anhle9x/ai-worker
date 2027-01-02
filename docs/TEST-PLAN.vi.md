@@ -10,7 +10,7 @@ GitHub Actions chạy `.github/workflows/test-install.yml` ở mỗi lần đẩ
 
 | Việc | Máy | Kiểm gì | File |
 |---|---|---|---|
-| `code-check` | Ubuntu | Soát lỗi code Python (ruff); test các hook qua Claude Code CLI; mọi module test của máy chủ (`python3 -m unittest`, có Node 22 cho bài gửi như plugin gửi); bộ nhận Go (`go vet`, `go test`, có máy chủ Python làm trọng tài); bộ nối cho Codex, Cursor và Gemini CLI; bộ đo cho dự án hay ứng dụng AI; logic tiện ích Chrome với máy chủ thật chạy trong máy; chỗ các bản đồ đặt nhãn văn phòng | `ruff.toml`, `tests/*.test.ts(x)`, `server/test_webhook.py` và mọi `server/test_*.py` khác của `server/`, `receiver/`, `tests/connectors/test_connectors.py`, `tests/appmeter/test_appmeter.py`, `tests/extension/check-extension.js`, `tests/check-map-layout.js` |
+| `code-check` | Ubuntu | Soát lỗi code Python (ruff); test các hook qua Claude Code CLI; mọi module test của máy chủ (`python3 -m unittest`, có Node 22 cho bài gửi như plugin gửi); bộ nhận Go (`go vet`, `go test`, có máy chủ Python làm trọng tài); bộ nối cho Codex, Cursor và Gemini CLI; bộ đo cho dự án hay ứng dụng AI; logic tiện ích Chrome với máy chủ thật chạy trong máy; chỗ các bản đồ đặt nhãn văn phòng | `ruff.toml`, `tests/*.test.ts(x)`, `server/test_webhook.py` và mọi `server/test_*.py` khác của `server/`, `receiver/`, `tests/connectors/test_connectors.py`, `tests/appmeter/test_appmeter.py`, `tests/extension/check-extension.js`, `tests/check-map-layout.js`, `tests/check-tg-shell.js` |
 | `build` | Ubuntu | Đóng gói; kiểm dữ liệu riêng; phần đầu YAML của skill; quy tắc hai ngôn ngữ; shader bản đồ và tên chuyến bay | `packaging/build.sh`, `tests/test-check-clean.sh`, `tests/check-frontmatter.py`, `tests/check-i18n.py`, `tests/check-maps.py` |
 | `ubuntu` | Ubuntu | File cài trên máy sạch, từng tình huống; cài máy chủ với systemd; dựng bộ nhận Go cho máy chủ, rồi bộ cài của nó; máy chủ Tunnel và việc chuyển từ cách dựng cũ; script thanh menu; gói `.deb` được apt cài và gỡ; các bước sau bộ cài có cửa sổ cho Mac; ba cửa sổ cài đọc các dòng `@@` như nhau (Python, Swift, pwsh); ảnh huy hiệu thông báo | `tests/linux/test-install.sh`, `tests/linux/test-server.sh`, `packaging/build-receiver.sh`, `tests/linux/test-receiver.sh`, `packaging/build-tunnel-server.sh`, `tests/linux/test-tunnel-server.sh`, `tests/linux/test-tunnel-migrate.sh`, `tests/menubar/test-menubar.sh`, `tests/menubar/test-deb.sh`, `tests/macos-installer/test-install-steps.sh`, `tests/setup-window/run_cases.py` |
 | `windows` | Windows | File cài trên máy sạch, từng tình huống; các script đóng rồi mở lại app Claude sau `/update`, trong Windows PowerShell 5; hook và bộ cài PowerShell của bộ nối; biểu tượng cạnh đồng hồ; ảnh huy hiệu thông báo | `tests/windows/test-install.ps1`, `tests/windows/dump-restart-scripts.mjs`, `tests/windows/test-restart.ps1`, `tests/connectors/test_connectors.py`, `tests/menubar/test-menubar.ps1` |
@@ -39,6 +39,7 @@ GitHub Actions chạy `.github/workflows/test-install.yml` ở mỗi lần đẩ
 | Một máy không gửi thay người khác được; giới hạn gửi | `test_webhook.py` |
 | Khoá riêng của một máy: cấp ở lần gửi đầu, thu hồi và cho vào lại, quên, chỉ gửi từ mọi mạng khi quản trị cho phép | `test_webhook.py`, lớp `DeviceKeys` |
 | Luồng số trực tiếp: vé từ máy chủ Python đối chiếu với bộ mẫu chung `tests/contract/ticket/`, luồng bị từ chối hay bị kết thúc, chỉ gửi phần thay đổi, một bảng chậm không giữ gì | `receiver/internal/feed`, `receiver/internal/live`, `server/test_receiver.py` |
+| Lệnh shell trên điện thoại: hộp niêm phong ở máy mở được trong khung và được ký giống nhau; hộp bị sửa thì không có nút; nút Cho phép khoá tới khi đọc hết và đủ 3 giây, lệnh không hoàn tác được thì phải nhấn giữ; máy chủ không giữ dấu vết nào; riêng lời của máy chủ không cho phép được gì | `tests/shellbox.test.ts`, `tests/shellgate.test.ts`, `tests/phone.test.ts`, `tests/check-tg-shell.js`, `server/test_webhook.py` (lớp `PhoneApprove`) |
 | Nhãn và ghim văn phòng trên bản đồ: ghim chạm nhau được vẽ cạnh nhau; khi nhiều văn phòng thì nhãn không còn chỗ trống bị ẩn; không nhãn nào đè nhãn khác, đè ghim của văn phòng khác hay đè danh sách văn phòng, không nhãn nào ra khỏi khung | `tests/check-map-layout.js` |
 | Plugin Claude của quản lý và bảng: ghép bằng mã, chỉ đọc phần treo tường, thu hồi, bỏ ghép, mạng bị từ chối, quyền bị chặn | `test_webhook.py` (lớp `ExtensionPairing`), `tests/board.test.ts` |
 | Chữ gửi cho ChatGPT hay Gemini: vẫn hỏi ở chế độ quyền không hỏi gì, ở lại trên máy khi bị từ chối, chỉ gửi không hỏi khi có quy tắc cho phép | `tests/sending.test.ts`, `tests/workers.test.ts` |
@@ -80,7 +81,7 @@ GitHub Actions chạy `.github/workflows/test-install.yml` ở mỗi lần đẩ
 
 ## 2. Chạy trên máy mình
 
-Chạy đủ mười ba bước trước khi coi một thay đổi là xong. Mỗi lệnh chạy ở thư mục gốc repo. GitHub Actions chạy cùng các bước này, gồm mọi module test của máy chủ (`python3 -m unittest` tìm chúng theo tên, nên module mới không cần thêm vào danh sách nào).
+Chạy đủ mười bốn bước trước khi coi một thay đổi là xong. Mỗi lệnh chạy ở thư mục gốc repo. GitHub Actions chạy cùng các bước này, gồm mọi module test của máy chủ (`python3 -m unittest` tìm chúng theo tên, nên module mới không cần thêm vào danh sách nào).
 
 ```bash
 claude plugin test .
@@ -111,6 +112,10 @@ node tests/check-map-layout.js
 ```
 
 ```bash
+node tests/check-tg-shell.js
+```
+
+```bash
 python3 tests/check-i18n.py
 ```
 
@@ -134,7 +139,7 @@ bash tests/test-check-clean.sh
 uvx ruff check .
 ```
 
-Kết quả đúng của cả chín lệnh này: thoát với mã 0. Không có `uv` thì lệnh cuối là `pipx run ruff check .`.
+Kết quả đúng của cả mười lệnh này: thoát với mã 0. Không có `uv` thì lệnh cuối là `pipx run ruff check .`.
 
 ```bash
 cd receiver && go test ./...
@@ -144,7 +149,7 @@ Kết quả đúng: `ok` ở mọi gói. Cần Go 1.22 trở lên và `python3`:
 
 ### Đo chịu tải
 
-Không nằm trong mười ba bước: chạy mất khoảng 20 phút và số đo tuỳ máy. Chạy trước khi phát hành bản có đổi cách máy chủ nhận số hay dựng bảng, rồi so với [BENCHMARK.vi.md](BENCHMARK.vi.md).
+Không nằm trong mười bốn bước: chạy mất khoảng 20 phút và số đo tuỳ máy. Chạy trước khi phát hành bản có đổi cách máy chủ nhận số hay dựng bảng, rồi so với [BENCHMARK.vi.md](BENCHMARK.vi.md).
 
 ```bash
 python3 tests/load/load_test.py --json load.json

@@ -1066,7 +1066,9 @@
       }))
       const words = o('span')
       words.append(o('span', '', tx('Allow approving from a phone')), ' ',
-        o('small', 'qt-muted', tx('Each person approves only their own computer, after turning on away mode there. Never shell commands. Every admin gets a Telegram message when this is turned on or off.')))
+        o('small', 'qt-muted', snapshot.phoneApprove.shell
+          ? tx('Each person approves only their own computer, after turning on away mode there. Shell commands too, once the person turns them on at their computer. Every admin gets a Telegram message when this is turned on or off.')
+          : tx('Each person approves only their own computer, after turning on away mode there. Never shell commands. Every admin gets a Telegram message when this is turned on or off.')))
       approveRow.append(approve, words)
       botBox.append(approveRow)
       // the admin's own phone: the second way to skip the away code, with the OTP; it writes the same record as typing the code, so the

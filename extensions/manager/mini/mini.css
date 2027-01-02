@@ -311,3 +311,32 @@ li.auth .dot{background:var(--bad)} li.auth .val{color:var(--bad)} li.auth .bar 
 .mine-buttons .btn{padding:9px 8px;font-size:14px}
 .mine .btn.primary{background:var(--accent);color:var(--on-accent);border-color:transparent}
 .mine-note:empty{display:none}
+/* a shell command to approve from the phone: the warning on top, the whole command in its own scrolling box with line numbers, what
+   deletes in red, and the two answers far apart; a command that cannot be undone needs a finger held down */
+/* một lệnh shell cần duyệt từ điện thoại: cảnh báo trên cùng, trọn lệnh trong khung cuộn riêng có số dòng, đoạn xoá tô đỏ, và hai câu trả
+   lời cách xa nhau; lệnh không hoàn tác được thì phải giữ ngón tay */
+.phone-shell[hidden],.phone-shell [hidden]{display:none}
+.phone-pair.long{flex-wrap:wrap}
+.phone-pair.long input{flex:1 1 100%;letter-spacing:0}
+.phone-pair.long .btn{flex:1}
+.mine-shell:not(:empty)+.mine-rest:not(:empty){margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.shell-body{display:flex;flex-direction:column;gap:8px}
+.shell-body p{margin:0}
+.shell-warn{padding:8px 10px;border-radius:7px;background:rgba(192,57,43,.12);color:var(--bad);font-weight:600;overflow-wrap:anywhere}
+.shell-folder{font-size:12px;overflow-wrap:anywhere}
+.shell-folder span{color:var(--muted)}
+.shell-code{max-height:42vh;overflow:auto;overscroll-behavior:contain;padding:8px 0;border:1px solid var(--line);border-radius:7px;background:var(--card);font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.shell-code:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.shell-line{display:flex}
+.shell-num{flex:none;width:30px;padding-right:8px;text-align:right;color:var(--muted);user-select:none;-webkit-user-select:none}
+.shell-text{flex:1;min-width:0;min-height:1.5em;padding-right:8px;white-space:break-spaces;overflow-wrap:anywhere}
+.shell-text mark{background:rgba(192,57,43,.16);color:var(--bad);font-weight:600;border-radius:3px}
+.shell-hint{min-height:1.45em}
+.shell-buttons{display:flex;justify-content:space-between;gap:48px}
+.shell-buttons .btn{flex:none;min-width:104px;min-height:44px;padding:9px 12px;font-size:14px}
+.shell-buttons .btn:disabled{opacity:.45;cursor:default}
+.shell-buttons .hold{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:var(--bad)!important;color:#fff}
+.shell-buttons .hold:after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.32);transform:scaleX(0);transform-origin:left}
+.shell-buttons .holding:after{transform:none;transition:transform 1.5s linear}
+@media (prefers-color-scheme:dark){.shell-buttons .hold{color:#2a0f0c}}
+.phone-shell:not([hidden]){display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--line)}

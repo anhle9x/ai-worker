@@ -246,6 +246,11 @@ TELEGRAM_CHATS_MAX = 50
 # dự án. Tắt trừ khi PHONE_APPROVE=1 ở đây, và kể cả khi đó quản trị phải bật bằng OTP (trang Quản trị) và người dùng phải tự bật
 # "chế độ rời máy" trên máy của mình, chế độ này tự tắt. Cần khung bên trong Telegram (TELEGRAM_APP=1).
 PHONE_APPROVE_ENABLED = os.environ.get("PHONE_APPROVE", "0").strip() == "1"
+# Shell commands too: a lock of its own on top of the ones above, off unless PHONE_APPROVE_SHELL=1. The command then passes through this
+# server inside a box only the person's computer and phone can open (hooks/shellbox.ts): kept in memory until it is answered, never written.
+# Cả lệnh shell: một khoá riêng nằm trên các khoá ở trên, tắt trừ khi PHONE_APPROVE_SHELL=1. Lệnh khi đó đi qua máy chủ này trong một hộp chỉ
+# máy và điện thoại của người dùng mở được (hooks/shellbox.ts): giữ trong bộ nhớ tới khi được trả lời, không bao giờ ghi lại.
+PHONE_APPROVE_SHELL_ENABLED = os.environ.get("PHONE_APPROVE_SHELL", "0").strip() == "1"
 # "Let IT see my screen" (board/share.py): a person shares their screen in the browser, view only, with an admin who typed the code the
 # page shows. Off unless SHARE_SCREEN=1: updating the server opens no new path by itself. The picture goes from browser to browser; when the
 # two cannot reach each other (home, 4G, another branch), they need a TURN relay of your own (coturn, docs/INSTALL.md), named in

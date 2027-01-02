@@ -1173,7 +1173,7 @@ def phone_approve_switch(user: str = "", now: float = 0) -> dict:
     """The switch, and the admin's own phone: whether it needs the away code, the same answer the window and the computer get.
     Công tắc, và điện thoại của chính quản trị: có cần mã rời máy không, cùng câu trả lời mà khung và máy nhận được."""
     from board import approvals
-    out = {"server": settings.PHONE_APPROVE_ENABLED and settings.TELEGRAM_APP_ENABLED, "on": approvals.SWITCH.read().get("on") is True}
+    out = {"server": settings.PHONE_APPROVE_ENABLED and settings.TELEGRAM_APP_ENABLED, "on": approvals.SWITCH.read().get("on") is True, "shell": settings.PHONE_APPROVE_SHELL_ENABLED}
     if out["server"] and user:
         mine = approvals.own_phone(user, now)
         out["mine"] = {k: mine[k] for k in ("linked", "paired", "until")}

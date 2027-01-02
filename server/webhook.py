@@ -1186,6 +1186,7 @@ class Handler(BaseHTTPRequestHandler):
             # whether this chat still has to type the away code: once in VERIFIED_DAYS, not at every away mode
             # chat này còn phải gõ mã rời máy không: một lần trong VERIFIED_DAYS ngày, không phải mỗi lần rời máy
             out["needsCode"] = not approvals.VERIFIED.until(chat_id, y.now)
+            out["shell"] = approvals.shell_on()
         self.reply(200, out)
 
     def tg_phone_pair(self, y: "RequestCtx") -> None:
@@ -1249,15 +1250,21 @@ class Handler(BaseHTTPRequestHandler):
         device = self.device_of(y)
         if device is None:
             return
-        body = self.read_small_json(512)
+        # only a shell command, with its sealed box, may be longer than the few words of the others
+        # chỉ lệnh shell, kèm hộp niêm phong của nó, mới được dài hơn vài chữ của các loại khác
+        boxed = self.path == "/approve/open" and approvals.shell_on()
+        body = self.read_small_json(approvals.SHELL_BODY_MAX if boxed else approvals.BODY_MAX)
         if body is None:
             return
+        if boxed and body.get("kind") != approvals.SHELL and int(self.headers.get("Content-Length") or 0) > approvals.BODY_MAX:
+            return self.reply(413, {"error": tx("Too large")})
         who = self.who_of(device)
         if self.path == "/approve/poll":
             state = approvals.REQUESTS.wait(device, body.get("id"), time.time(), time.time)
             if not state:
                 return self.reply(404, {"error": tx("Not found")}, quiet=True)
-            return self.reply(200, {"state": state}, quiet=True)
+            seal = approvals.REQUESTS.seal_of(device, body.get("id"))
+            return self.reply(200, dict({"state": state}, **({"seal": seal} if seal else {})), quiet=True)
         chats = [k for k, v in TV.d.items() if v.get("kind") == KIND_TELEGRAM and v["expiresAt"] > y.now and v.get("app") is True and device in (v.get("phoneDevices") or [])]
         paired = bool(chats)
         if self.path == "/approve/away":
@@ -1275,10 +1282,10 @@ class Handler(BaseHTTPRequestHandler):
             # máy chỉ hiện mã khi có chat đã ghép với nó phải gõ mã trước khi lần rời máy này hết; mã vẫn được gửi, cho plugin cũ hơn needsCode
             needs = any(approvals.VERIFIED.until(chat, y.now) < until for chat in chats)
             AUDIT_LOG.write(action="approve-away-on", hours=round((until - y.now) / 3600), needsCode=needs, **who)
-            return self.reply(200, {"code": phone.shown(code), "until": int(until * 1000), "needsCode": needs})
+            return self.reply(200, {"code": phone.shown(code), "until": int(until * 1000), "needsCode": needs, "shell": approvals.shell_on()})
         if not paired or not approvals.OPEN_LIMIT.allow(device, y.now):
             return self.reply(409, {"error": "not now"}, quiet=True)
-        rid, why = approvals.REQUESTS.open(device, body.get("kind"), who, y.now, body.get("place"))
+        rid, why = approvals.REQUESTS.open(device, body.get("kind"), who, y.now, body.get("place"), body.get("box"))
         if not rid:
             return self.reply(409, {"error": why}, quiet=True)
         AUDIT_LOG.write(action="approve-open", tool=body.get("kind"), **approvals.place_field(body.get("place")), **who)
@@ -1301,13 +1308,14 @@ class Handler(BaseHTTPRequestHandler):
         with approvals.REQUESTS.lock:
             r = dict(approvals.REQUESTS.rows.get(body.get("id")) or {}) if isinstance(body.get("id"), str) else {}
         verified = approvals.VERIFIED.until(chat_id, y.now) > 0
-        result = approvals.REQUESTS.decide(body.get("id"), devices, body.get("decision"), body.get("code"), chat_id, y.now, verified)
+        result = approvals.REQUESTS.decide(body.get("id"), devices, body.get("decision"), body.get("code"), chat_id, y.now, verified, body.get("seal"))
         if result == "code":
             approvals.note_wrong(telegram_id, y.now)
             AUDIT_LOG.write(action="approve-refused", reason="code", tv=row.get("name", ""), id=chat_id, kind=KIND_TELEGRAM)
             return self.reply(403, {"error": tx("Wrong away code. Use the code your computer showed when you turned away mode on."), "needsCode": True})
         if result != "ok":
-            return self.reply(410 if result == "gone" else 400, {"error": tx("This request was already answered or ran out.") if result == "gone" else tx("Invalid settings")})
+            return self.reply(410 if result == "gone" else 400, {"error": tx("This request was already answered or ran out.") if result == "gone" else
+                                                                        tx("This window is too old to answer a shell command. Close it and open it again.") if result == "seal" else tx("Invalid settings")})
         if not verified:
             # the right code: this chat answers without it for VERIFIED_DAYS, until it unpairs or pairs again
             # mã đúng: chat này trả lời không cần mã trong VERIFIED_DAYS ngày, cho tới khi bỏ ghép hoặc ghép lại

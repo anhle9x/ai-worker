@@ -12,6 +12,10 @@
 # "Decide whether the Windows jobs run") hoặc khi workflow được bấm chạy tay.
 # Only the normal package is used (no packaging/company.json, no company send code).
 # Chỉ dùng gói thường (không có packaging/company.json, không có mã gửi của công ty).
+# In a private repository the files a run keeps go away after 7 days: left alone they stay 90 days and fill the account's storage,
+# and then no run can pass. A public one keeps them for its default time (0 means that): the two fetch-msi.sh download them there.
+# Ở repo riêng tư, file mà một lần chạy giữ lại tự xoá sau 7 ngày: để mặc thì chúng nằm 90 ngày, làm đầy chỗ lưu của tài khoản, và
+# không lần chạy nào đạt được nữa. Repo công khai giữ theo hạn mặc định (số 0 nghĩa là vậy): hai file fetch-msi.sh tải chúng ở đó.
 name: Test install
 
 on:
@@ -63,6 +67,8 @@ jobs:
         run: node tests/extension/check-extension.js
       - name: Check where the maps put the office labels
         run: node tests/check-map-layout.js
+      - name: Check the phone's half of a sealed shell command
+        run: node tests/check-tg-shell.js
   build:
     if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
@@ -108,6 +114,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: package
+          retention-days: ${{ github.event.repository.private && 7 || 0 }}
           path: dist/*.zip
 
   ubuntu:
@@ -168,6 +175,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ubuntu-badge
+          retention-days: ${{ github.event.repository.private && 7 || 0 }}
           path: ${{ runner.temp }}/badge.png
           if-no-files-found: ignore
 
@@ -196,6 +204,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-installer-window
+          retention-days: ${{ github.event.repository.private && 7 || 0 }}
           path: ${{ runner.temp }}\window-*.png
           if-no-files-found: ignore
       - uses: actions/setup-node@v4
@@ -228,6 +237,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-badge
+          retention-days: ${{ github.event.repository.private && 7 || 0 }}
           path: ${{ runner.temp }}\badge-windows.png
           if-no-files-found: ignore
 
@@ -265,6 +275,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ai-worker-msi
+          retention-days: ${{ github.event.repository.private && 7 || 0 }}
           path: server/menubar/windows-app/AI Worker.msi
 
   # The plugin installer for staff computers (packaging/windows-msi): a thin .msi around the normal package built above,
@@ -332,6 +343,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: msi-installer-window
+          retention-days: ${{ github.event.repository.private && 7 || 0 }}
           path: ${{ runner.temp }}\window-msi.png
           if-no-files-found: ignore
         timeout-minutes: 25
@@ -339,4 +351,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ai-worker-plugin-msi
+          retention-days: ${{ github.event.repository.private && 7 || 0 }}
           path: dist-msi/AI Worker plugin.msi

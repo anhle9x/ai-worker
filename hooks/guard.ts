@@ -184,7 +184,9 @@ function inGit(words: string[]): Danger | undefined {
   }
 }
 
-function inOne(words: string[], temps: Temps): Danger | undefined {
+/** Where the program's own name is in one command's words: past the shell's words, settings, and prefixes such as sudo with their options. */
+/** Tên của chính chương trình nằm ở đâu trong các từ của một lệnh: sau các từ của shell, lệnh gán, và tiền tố như sudo cùng tuỳ chọn của nó. */
+export function programAt(words: string[]): number {
   let i = 0
   for (; i < words.length; i++) {
     const word = words[i]!
@@ -193,6 +195,20 @@ function inOne(words: string[], temps: Temps): Danger | undefined {
     while (words[i + 1]?.startsWith('-')) i += PREFIX_VALUES[word]?.test(words[i + 1]!) ? 2 : 1
     if (/^g?timeout$/.test(word)) i++
   }
+  return i
+}
+
+/** The script of `sh -c "…"`, or undefined when these words are not that. */
+/** Script của `sh -c "…"`, hoặc undefined khi các từ này không phải vậy. */
+export function innerScript(words: string[]): string | undefined {
+  const i = programAt(words)
+  if (!SHELLS.has(base(words[i] ?? '').toLowerCase())) return undefined
+  const c = words.findIndex((w, n) => n > i && /^-[a-z]*c[a-z]*$/.test(w))
+  return c >= 0 ? words[c + 1] : undefined
+}
+
+function inOne(words: string[], temps: Temps): Danger | undefined {
+  const i = programAt(words)
   const program = base(words[i] ?? '').toLowerCase()
   const rest = words.slice(i + 1)
   if (program === 'git') return inGit(rest)
@@ -249,9 +265,48 @@ function inOne(words: string[], temps: Temps): Danger | undefined {
   return undefined
 }
 
+// python reading a download as data: `python3 -m json.tool`, or `python3 -c` with code written in the command itself that reads JSON and
+// has no way to run what it read. `python3` alone and `python3 -` run the download, and are never this
+// python đọc một bản tải về như dữ liệu: `python3 -m json.tool`, hoặc `python3 -c` với code viết ngay trong lệnh, đọc JSON và không có
+// cách nào chạy thứ nó đọc. `python3` trần và `python3 -` chạy bản tải về, nên không bao giờ là trường hợp này
+const PY_READER = /\|[ \t]*python3?(?:[ \t]+-[IESsBbuq]+)*[ \t]+(?:-m[ \t]+json\.tool(?![\w.])|-c[ \t]*\u0001(\d+)\u0001(?=[\s;&|)]|$))/g
+const PY_IMPORTS = new Set(['json', 'sys', 're', 'datetime', 'collections', 'itertools', 'textwrap', 'math', 'html', 'csv', 'time', 'string', 'operator', 'functools', 'statistics'])
+const PY_RUNS = /\b(?:exec|eval|compile|system|popen|subprocess|spawn\w*|fork\w*|getattr|setattr|globals|locals|vars|builtins|breakpoint|input|open|pickle|marshal|ctypes|runpy|importlib|modules)\b|__/i
+function readsJson(quoted: string): boolean {
+  // in double quotes the shell writes into the code before python sees it
+  // trong nháy kép, shell viết vào code trước khi python thấy nó
+  if (quoted.startsWith('"') && /[$`]/.test(quoted)) return false
+  const code = quoted.slice(1, -1)
+  if (!/\bjson\.loads?\s*\(/.test(code) || PY_RUNS.test(code)) return false
+  if (/\bfrom\b[^\n;]*\bimport\b/.test(code)) return false
+  return [...code.matchAll(/\bimport\b([^\n;]*)/g)].every(m => m[1]!.split(',').every(n => PY_IMPORTS.has(n.trim().split(/\s+as\s+/)[0]!)))
+}
+
+/** Whether every download piped to a program in this line only goes to python reading it as JSON. */
+/** Mọi bản tải về được đổ vào một chương trình trong dòng này có đều chỉ tới python đọc nó như JSON không. */
+function onlyReadsJson(command: string): boolean {
+  // a $'…' string or a here-document is quoted by other rules than those read here: not sure, so no
+  // chuỗi $'…' hay here-document theo luật nháy khác với luật đọc ở đây: không chắc, nên là không
+  if (/\$['"]|<<|\u0001/.test(command)) return false
+  const kept: string[] = []
+  const bare = command.replace(/\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"/g, m => (m[0] === '\\' ? '_' : `\u0001${kept.push(m) - 1}\u0001`))
+  if (!PIPE_TO_SHELL.test(bare)) return false
+  // the reader is taken out, so what follows it is seen: curl … | python3 -c '…' | sh is still a download into sh
+  // phần đọc được bỏ ra, để thấy thứ đi sau nó: curl … | python3 -c '…' | sh vẫn là tải về rồi đổ vào sh
+  return !PIPE_TO_SHELL.test(bare.replace(PY_READER, (all, n?: string) => (n === undefined || readsJson(kept[Number(n)]!) ? ' ' : all)))
+}
+
 /** The first thing in a command line that destroys work, or undefined when there is none. */
 /** Thứ đầu tiên trong một dòng lệnh phá huỷ công việc, hoặc undefined khi không có. */
 export function destructiveCommand(command: string): Danger | undefined {
+  return dangersIn(command, true)[0]
+}
+
+/** Everything in a command line that destroys work, each kind and target once; `first` stops at the first. */
+/** Mọi thứ trong một dòng lệnh phá huỷ công việc, mỗi loại và đích một lần; `first` thì dừng ở cái đầu tiên. */
+export function dangersIn(command: string, first = false): Danger[] {
+  const all: Danger[] = []
+  const add = (d: Danger) => { if (!all.some(x => x.kind === d.kind && x.target === d.target)) all.push(d) }
   // a pipe joins two commands, so it is read on the line itself, with what is inside quotes left out (a commit message
   // that mentions curl | sh runs nothing); bash -c "…" is read again below, on its own
   // ống nối hai lệnh, nên được đọc trên chính dòng lệnh, bỏ qua phần trong dấu nháy (lời commit nhắc tới curl | sh
@@ -259,15 +314,18 @@ export function destructiveCommand(command: string): Danger | undefined {
   // an escaped character is no quote: curl … \" | sh \" still pipes into sh
   // ký tự đã thoát không phải dấu nháy: curl … \" | sh \" vẫn đổ vào sh
   const bare = command.replace(/\\[\s\S]/g, '_').replace(/'[^']*'|"[^"]*"/g, '""')
-  if (PIPE_TO_SHELL.test(bare) || RUN_DOWNLOAD.test(bare)) return { kind: 'pipe-to-shell', target: URL_IN.exec(command)?.[0] ?? '' }
+  if ((PIPE_TO_SHELL.test(bare) && !onlyReadsJson(command)) || RUN_DOWNLOAD.test(bare)) add({ kind: 'pipe-to-shell', target: URL_IN.exec(command)?.[0] ?? '' })
   const temps = ownTemps(command)
   // read twice, as written and cut at round brackets: bash <(curl …) shows only whole, (rm -rf src) only when cut
   // đọc hai lần, nguyên như đã viết và cắt ở ngoặc tròn: bash <(curl …) chỉ thấy khi để nguyên, (rm -rf src) chỉ thấy khi cắt
   for (const words of [...shellWords(command), ...shellWords(command, true)]) {
+    if (first && all.length) break
     const found = inOne(words, temps)
-    if (found) return found
+    if (found) add(found)
+    const inner = first ? undefined : innerScript(words)
+    if (inner) dangersIn(inner).forEach(add)
   }
-  return undefined
+  return all
 }
 
 // The note a destructive command carries into the permission box. The app's box shows the command's own description,

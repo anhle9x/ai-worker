@@ -584,6 +584,7 @@ window.I18n.add({
   "Denied from a phone": "Từ chối từ điện thoại",
   "A phone typed its away code: no code for 30 days": "Điện thoại đã gõ mã rời máy: không cần mã trong 30 ngày",
   "Each person approves only their own computer, after turning on away mode there. Never shell commands. Every admin gets a Telegram message when this is turned on or off.": "Mỗi người chỉ duyệt máy của chính mình, sau khi bật chế độ rời máy trên máy đó. Không bao giờ duyệt lệnh shell. Mọi quản trị nhận tin Telegram khi công tắc này được bật hay tắt.",
+  "Each person approves only their own computer, after turning on away mode there. Shell commands too, once the person turns them on at their computer. Every admin gets a Telegram message when this is turned on or off.": "Mỗi người chỉ duyệt máy của chính mình, sau khi bật chế độ rời máy ở đó. Cả lệnh shell, khi người dùng đã bật tại máy của họ. Mọi quản trị nhận tin Telegram khi mục này được bật hoặc tắt.",
   "Paired a phone with a computer": "Ghép điện thoại với một máy",
   "Told a phone its computer waits": "Báo điện thoại rằng máy của nó đang chờ",
   "Told a phone of a request": "Báo điện thoại có yêu cầu",

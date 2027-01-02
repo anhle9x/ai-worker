@@ -6457,6 +6457,8 @@ class PhoneApprove(unittest.TestCase):
         approvals.REQUESTS.__init__()
         for limit, n in ((approvals.OPEN_LIMIT, 30), (approvals.AWAY_LIMIT, 10), (approvals.DECIDE_LIMIT, 30), (approvals.WRONG_CODE_LIMIT, 5)):
             limit.__init__(n, 600)
+        self.shell_was = settings.PHONE_APPROVE_SHELL_ENABLED
+        settings.PHONE_APPROVE_SHELL_ENABLED = False
         self.phone_was = settings.PHONE_APPROVE_ENABLED
         settings.PHONE_APPROVE_ENABLED = True
         approvals.SWITCH.mutate(lambda d: d.update(on=True))
@@ -6465,6 +6467,7 @@ class PhoneApprove(unittest.TestCase):
 
     def tearDown(self):
         settings.PHONE_APPROVE_ENABLED = self.phone_was
+        settings.PHONE_APPROVE_SHELL_ENABLED = self.shell_was
         self.ap.SWITCH.mutate(lambda d: d.clear())
         self.ap.REQUESTS.__init__()
         PhonePairing.tearDown(self)
@@ -6524,6 +6527,85 @@ class PhoneApprove(unittest.TestCase):
         for _ in range(3):
             self.ask()
         self.assertEqual(self.device("/approve/open", {"kind": "read"}), (409, {"error": "busy"}))
+
+    # the shape of a sealed box (hooks/shellbox.ts), with words in it that must turn up nowhere else
+    # dạng của một hộp niêm phong (hooks/shellbox.ts), có các chữ không được hiện ra ở bất cứ đâu khác
+    BOX = ".".join(["1", "KEYKEYKEYKEY", "R" * 22, "1800000000000", "N" * 22, "SEALEDCOMMAND" * 60, "M" * 43])
+    SEAL = "SIGNATURE" + "s" * 34
+
+    def test_a_shell_command_crosses_sealed_and_leaves_no_trace(self):
+        token = self.paired()
+        self.assertFalse(self.device("/approve/away", {"on": True})[1]["shell"])
+        settings.PHONE_APPROVE_SHELL_ENABLED = True
+        status, d = self.device("/approve/away", {"on": True})
+        self.assertTrue(d["shell"])
+        code = d["code"]
+        before = len(all_audit_rows())
+        status, d = self.device("/approve/open", {"kind": "shell", "box": self.BOX})
+        self.assertEqual(status, 200, d)
+        rid = d["id"]
+        # the bot says only that a shell command asks
+        # bot chỉ nói là có một lệnh shell đang hỏi
+        told = [m["text"] for m in self.bot({"tick": True})[1]["send"] if "🔐" in m["text"]]
+        self.assertEqual(len(told), 1)
+        self.assertIn("run a shell command", told[0])
+        got = json.loads(self.call("GET", "/tg/phone", Authorization="Bearer " + token)[1])
+        self.assertEqual((got["shell"], [(a["kind"], a["box"]) for a in got["asks"]]), (True, [("shell", self.BOX)]))
+        approve = lambda **more: self.call("POST", "/tg/approve", json.dumps(dict({"id": rid, "decision": "allow", "code": code}, **more)), Authorization="Bearer " + token)[0]
+        # without the phone's signature there is no answer, and the request stays open
+        # không có chữ ký của điện thoại thì không có câu trả lời, và yêu cầu vẫn mở
+        for seal in (None, "", "short", "!" * 43, ["x"], self.SEAL + "s"):
+            self.assertEqual(approve(seal=seal), 400, seal)
+        self.assertEqual(approve(seal=self.SEAL), 200)
+        self.assertEqual(self.poll(rid), (200, {"state": "allow", "seal": self.SEAL}))
+        self.assertEqual(self.ap.REQUESTS.rows[rid]["box"], "")
+        # the record says that a shell command was asked and allowed, never which one
+        # nhật ký ghi rằng một lệnh shell đã được hỏi và cho phép, không bao giờ ghi lệnh nào
+        rows = all_audit_rows()[before:]
+        self.assertEqual([r["tool"] for r in rows if r["action"] in ("approve-open", "approve-allow")], ["shell", "shell"])
+        private = ("SEALEDCOMMAND", "KEYKEYKEYKEY", "SIGNATURE")
+        kept = json.dumps(rows) + "".join(told)
+        with db.data_db().tx() as c:
+            kept += "\n".join(c.iterdump() if hasattr(c, "iterdump") else c.connection.iterdump())
+        self.assertIn("approve-allow", kept)
+        for word in private:
+            self.assertNotIn(word, kept)
+        for folder, _, names in os.walk(settings.DATA_DIR):
+            for name in names:
+                with open(os.path.join(folder, name), "rb") as f:
+                    blob = f.read()
+                for word in private:
+                    self.assertNotIn(word.encode(), blob, name)
+
+    def test_a_shell_request_needs_its_box_and_nothing_else_may_be_long(self):
+        self.paired()
+        settings.PHONE_APPROVE_SHELL_ENABLED = True
+        self.away()
+        for bad in (None, "", "rm -rf build", self.BOX + "x", self.BOX.replace("1.", "2.", 1), self.BOX + "\n", [self.BOX], 1):
+            self.assertEqual(self.device("/approve/open", {"kind": "shell", "box": bad}), (409, {"error": "box"}), str(bad)[:20])
+        self.assertEqual(self.device("/approve/open", {"kind": "shell"}), (409, {"error": "box"}))
+        self.assertEqual(self.device("/approve/open", {"kind": "edit", "box": self.BOX})[0], 413)
+        self.assertEqual(self.device("/approve/open", {"kind": "edit", "x": "y" * 600})[0], 413)
+        self.assertEqual(self.device("/approve/open", {"kind": "shell", "box": "1" * 30000})[0], 413)
+        # off again, on the server or on the admin's switch: the box is not even read
+        # tắt lại, ở máy chủ hoặc ở công tắc của quản trị: hộp còn không được đọc
+        settings.PHONE_APPROVE_SHELL_ENABLED = False
+        self.assertEqual(self.device("/approve/open", {"kind": "shell", "box": self.BOX})[0], 413)
+        self.assertEqual(self.device("/approve/open", {"kind": "shell"}), (409, {"error": "kind"}))
+
+    def test_a_sealed_box_goes_with_its_time_and_only_to_the_owner(self):
+        self.paired()
+        settings.PHONE_APPROVE_SHELL_ENABLED = True
+        self.away()
+        rid = self.device("/approve/open", {"kind": "shell", "box": self.BOX})[1]["id"]
+        now = time.time()
+        self.assertEqual(self.ap.REQUESTS.open_for([self.OTHER], now), [])
+        self.assertEqual(self.ap.REQUESTS.seal_of(self.OTHER, rid), "")
+        self.assertEqual(self.ap.REQUESTS.open_for([self.DEVICE], now + 121), [])
+        self.assertEqual(self.ap.REQUESTS.rows[rid]["box"], "")
+        rid = self.device("/approve/open", {"kind": "shell", "box": self.BOX})[1]["id"]
+        self.device("/approve/away", {"on": False})
+        self.assertEqual(self.ap.REQUESTS.rows[rid]["box"], "")
 
     def test_a_permission_with_no_buttons_says_where_to_answer_it(self):
         # the words the window's script asks for by name are all in the page, in both languages, this line among them
@@ -6635,16 +6717,20 @@ class PhoneApprove(unittest.TestCase):
         self.assertEqual(self.answer(token, rid, "allow", code)[0], 410)
 
     def test_held_polls_have_a_ceiling(self):
-        """A held poll keeps one server thread: one per computer, and HELD_MAX for the whole server, past which a poll answers at once.
-        Một lần hỏi bị giữ chiếm một luồng của máy chủ: một cho mỗi máy, và HELD_MAX cho cả máy chủ, quá đó thì lần hỏi trả lời ngay."""
+        """A held poll keeps one server thread: one per open request of a computer, and HELD_MAX for the whole server, past which a poll answers at once.
+        Một lần hỏi bị giữ chiếm một luồng của máy chủ: một cho mỗi yêu cầu đang mở của một máy, và HELD_MAX cho cả máy chủ, quá đó thì lần hỏi trả lời ngay."""
         self.paired()
         self.away()
-        first, second = self.ask(), self.ask()
+        first, second, third = self.ask(), self.ask(), self.ask()
         self.assertGreaterEqual(self.ap.HELD_MAX, 4)
         self.assertLessEqual(self.ap.HELD_MAX, max(4, settings.MAX_CONNECTIONS // 8))
-        holding = threading.Thread(target=self.ap.REQUESTS.wait, args=(self.DEVICE, first, time.time(), time.time, 1.5))
-        holding.start()
+        # three commands asked at the same time all wait; a poll past them answers at once
+        # ba lệnh hỏi cùng lúc đều được chờ; lần hỏi vượt quá số đó thì trả lời ngay
+        holding = [threading.Thread(target=self.ap.REQUESTS.wait, args=(self.DEVICE, rid, time.time(), time.time, 1.5)) for rid in (first, second, third)]
+        for h in holding:
+            h.start()
         time.sleep(0.2)
+        self.assertEqual(self.ap.REQUESTS.held, {self.DEVICE: 3})
         started = time.time()
         self.assertEqual(self.poll(second), (200, {"state": "open"}))
         self.assertLess(time.time() - started, 1)
@@ -6654,7 +6740,8 @@ class PhoneApprove(unittest.TestCase):
             started = time.time()
             self.assertEqual(self.ap.REQUESTS.wait(self.OTHER, other, time.time(), time.time, 5), "open")
             self.assertLess(time.time() - started, 1)
-        holding.join()
+        for h in holding:
+            h.join()
         self.assertEqual(self.ap.REQUESTS.held, {})
 
     def test_too_many_wrong_codes(self):

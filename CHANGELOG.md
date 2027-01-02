@@ -2,6 +2,20 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.87.0 - 2027-01-02
+
+### Added
+
+- **Shell commands can be approved from your phone, deletes included (off by default).** With `PHONE_APPROVE_SHELL=1` on the server, on top of `PHONE_APPROVE=1` and the admin's switch, type `/ai-worker:phone shell on` at your computer: it shows a shell code once, and you type it once in the AI Worker window inside Telegram, under Settings. From then on, in away mode, a Bash command shows on your phone whole, with its folder and a warning when it cannot be undone. **Allow once** stays locked until you scrolled to the end and 3 seconds passed; a command that cannot be undone needs a held press. The command leaves your computer sealed: the server and Telegram carry it but cannot read it, nothing logs it, and the computer runs it only with your phone's own signature. The riskiest commands, and any that may show a secret, still wait at the computer: `sudo`, a delete outside the project or written in Python, Node or similar code, a forced push, a download run at once and more. At most 30 commands per away mode, 5 of them ones that cannot be undone. `/ai-worker:phone shell off` turns it off. The limits, among them what a taken-over server could do, are in SECURITY.md. Older plugins and servers keep working as before.
+
+### Changed
+
+- **Fewer questions about a download that is only read.** `curl … | python3 -c "…json.load…"` and `curl … | python3 -m json.tool` were asked about as a script downloaded and run at once. The plugin now sees that the program is in the command itself and only reads the answer as JSON. A download that a program runs is still asked about.
+
+### Fixed
+
+- **Two requests to the phone at the same time both wait for their answer.** The server held only one waiting call per computer, so a second request, from a command run in parallel or from another session, gave up at once: the phone said **Allowed once**, and the computer still showed its own prompt. Nothing was ever allowed by mistake. Each open request now has its own waiting call.
+
 ## 0.86.2 - 2026-12-30
 
 ### Changed

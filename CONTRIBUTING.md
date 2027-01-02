@@ -20,7 +20,7 @@ Thank you for helping. Bug reports, fixes, translations and documents are all we
 
 ## Checks to run
 
-Run all thirteen from the repository root before sending a change. GitHub Actions runs the same ones.
+Run all fourteen from the repository root before sending a change. GitHub Actions runs the same ones.
 
 ```bash
 claude plugin test .
@@ -32,6 +32,7 @@ python3 tests/connectors/test_connectors.py
 python3 tests/appmeter/test_appmeter.py
 node tests/extension/check-extension.js
 node tests/check-map-layout.js
+node tests/check-tg-shell.js
 python3 tests/check-i18n.py
 python3 tests/setup-window/run_cases.py
 python3 tests/check-maps.py

@@ -1,6 +1,6 @@
 """Approving a permission prompt of Claude Code from the person's own phone, while they are away from their own computer. Only the kind of
 tool leaves the computer (one word of KINDS), and for a file whether it is inside the folder Claude works in (PLACES), with a random id:
-never a command, a path, a file or a project. The computer asks, the server never calls it: /approve/open with the computer's own key (awd1.), then /approve/poll, which the server holds up to POLL_SECONDS.
+never a command, a path, a file or a project. The one exception, a shell command, crosses this server sealed (SHELL). The computer asks, the server never calls it: /approve/open with the computer's own key (awd1.), then /approve/poll, which the server holds up to POLL_SECONDS.
 Any trouble on the way and the computer shows its own prompt as if nothing had happened (fail-open).
 Three locks, all off by default: PHONE_APPROVE=1 on the server, the admin's switch with the OTP (SWITCH), and the person's own "away mode"
 on the computer (start_away), which ends by itself and comes with a long code. A chat types that code once: the server then keeps for
@@ -10,7 +10,7 @@ Only the owner of the computer approves: the chat paired with it (board/phone.py
 "allow once" or "deny", within REQUEST_SECONDS. Requests and away modes are in memory: a restart ends them all, not VERIFIED.
   Duyệt hộp xin quyền của Claude Code từ điện thoại của chính người dùng, khi họ rời máy của mình. Chỉ loại công cụ rời khỏi máy (một chữ
   trong KINDS), và với file thì là nó nằm trong hay ngoài thư mục Claude đang làm (PLACES), kèm một mã ngẫu nhiên: không bao giờ có lệnh,
-  đường dẫn, file hay dự án. Máy hỏi, máy chủ không bao giờ gọi máy:
+  đường dẫn, file hay dự án. Ngoại lệ duy nhất, lệnh shell, đi qua máy chủ này trong hộp niêm phong (SHELL). Máy hỏi, máy chủ không bao giờ gọi máy:
   /approve/open bằng khoá riêng của máy (awd1.), rồi /approve/poll, máy chủ giữ lời gọi này tối đa POLL_SECONDS. Trục trặc bất kỳ ở giữa
   thì máy hiện hộp hỏi của chính nó như chưa có gì xảy ra (fail-open).
   Ba lớp khoá, đều tắt mặc định: PHONE_APPROVE=1 trên máy chủ, công tắc của quản trị có OTP (SWITCH), và "chế độ rời máy" do chính người
@@ -22,6 +22,7 @@ Only the owner of the computer approves: the chat paired with it (board/phone.py
 
 import hashlib
 import hmac
+import re
 import secrets
 import threading
 
@@ -35,6 +36,14 @@ from board.stores import AUDIT_LOG, DocumentStore
 # the only words about a request that leave the computer; the plugin picks one from the tool's name (hooks/approve.ts)
 # những chữ duy nhất về một yêu cầu rời khỏi máy; plugin chọn một chữ theo tên công cụ (hooks/approve.ts)
 KINDS = ("edit", "read", "web", "mcp")
+# a shell command, only with PHONE_APPROVE_SHELL=1: it comes with a sealed box this server carries and cannot open (hooks/shellbox.ts), and
+# its answer with the phone's signature, handed back as it came: the computer checks it, this server cannot make one
+# một lệnh shell, chỉ khi có PHONE_APPROVE_SHELL=1: nó đi kèm một hộp niêm phong mà máy chủ này chở nhưng không mở được
+# (hooks/shellbox.ts), và câu trả lời kèm chữ ký của điện thoại, trao lại y nguyên: máy tự kiểm, máy chủ này không tạo ra được
+SHELL = "shell"
+BOX = re.compile(r"1\.[A-Za-z0-9_-]{12}\.[A-Za-z0-9_-]{22}\.[0-9]{13}\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{600,22000}\.[A-Za-z0-9_-]{43}")
+SEAL = re.compile(r"[A-Za-z0-9_-]{43}")
+BODY_MAX, SHELL_BODY_MAX = 512, 23000
 # where the file of an edit or read is, worked out on the computer; "" from a plugin older than this word, and for the other kinds
 # file của lệnh sửa hay đọc nằm ở đâu, do máy tự tính; "" khi plugin cũ hơn chữ này, và với các loại khác
 PLACES = ("inside", "outside")
@@ -49,7 +58,9 @@ OPEN_PER_DEVICE = 3
 # bị giữ không bao giờ chiếm quá một phần tám số đó và /ingest vẫn còn chỗ; quá trần thì lần hỏi trả lời ngay, và việc chờ của máy kết
 # thúc sớm hơn rồi hiện hộp hỏi của nó (fail-open)
 HELD_MAX = max(4, settings.MAX_CONNECTIONS // 8)
-HELD_PER_DEVICE = 1
+# one for each request a computer may have open: with fewer, a second command asked at the same time stops waiting at once
+# mỗi yêu cầu một máy được mở thì một lần giữ: ít hơn thì lệnh thứ hai hỏi cùng lúc sẽ thôi chờ ngay
+HELD_PER_DEVICE = OPEN_PER_DEVICE
 AWAY_HOURS, AWAY_HOURS_MAX = 4, 8
 OPEN_LIMIT = CallLimit(30, 600)
 AWAY_LIMIT = CallLimit(10, 600)
@@ -155,6 +166,12 @@ def turned_on() -> bool:
     return settings.TELEGRAM_APP_ENABLED and settings.PHONE_APPROVE_ENABLED and SWITCH.read().get("on") is True
 
 
+def shell_on() -> bool:
+    """Whether shell commands may be put to the phone: every lock above and PHONE_APPROVE_SHELL=1.
+    Lệnh shell có được đưa lên điện thoại không: mọi khoá ở trên và PHONE_APPROVE_SHELL=1."""
+    return turned_on() and settings.PHONE_APPROVE_SHELL_ENABLED
+
+
 def set_switch(body: dict, user: str, now: float) -> dict:
     """The admin's switch (with the OTP). Turning it off drops every request and away mode at once. Every admin chat is told.
     Công tắc của quản trị (có OTP). Tắt thì bỏ ngay mọi yêu cầu và chế độ rời máy. Mọi chat của quản trị đều được báo."""
@@ -182,8 +199,8 @@ class Requests:
     def __init__(self):
         self.lock = threading.Lock()
         self.changed = threading.Condition(self.lock)
-        # request id -> {"device", "kind", "at", "state", "by"}
-        # mã yêu cầu -> {"device", "kind", "at", "state", "by"}
+        # request id -> {"device", "kind", "at", "state", "by"}; a shell command also has "box" and "seal", in this memory only
+        # mã yêu cầu -> {"device", "kind", "at", "state", "by"}; lệnh shell còn có "box" và "seal", chỉ nằm trong bộ nhớ này
         self.rows = {}
         # device -> {"until", "hash"}: away mode, with the hash of its code
         # máy -> {"until", "hash"}: chế độ rời máy, kèm băm của mã
@@ -200,6 +217,7 @@ class Requests:
         for r in self.rows.values():
             if r["state"] == OPEN and now - r["at"] >= REQUEST_SECONDS:
                 r["state"] = EXPIRED
+                r["box"] = ""
                 AUDIT_LOG.write(action="approve-expire", tool=r["kind"], **r["who"])
         self.rows = {rid: r for rid, r in self.rows.items() if now - r["at"] < REQUEST_SECONDS + 60}
         self.away = {d: a for d, a in self.away.items() if a["until"] > now}
@@ -221,6 +239,7 @@ class Requests:
             for r in self.rows.values():
                 if r["device"] == device and r["state"] == OPEN:
                     r["state"] = EXPIRED
+                    r["box"] = ""
             self.changed.notify_all()
             return gone
 
@@ -229,13 +248,15 @@ class Requests:
             a = self.away.get(device)
             return a["until"] if a and a["until"] > now else 0
 
-    def open(self, device: str, kind, who: dict, now: float, place=None) -> tuple:
+    def open(self, device: str, kind, who: dict, now: float, place=None, box=None) -> tuple:
         """A new request: (id, "") or ("", why). Refused when the kind is not one of KINDS, the place is not one of PLACES, the computer
         is not in away mode, or it has OPEN_PER_DEVICE requests open already.
         Một yêu cầu mới: (mã, "") hoặc ("", lý do). Từ chối khi loại không thuộc KINDS, vị trí không thuộc PLACES, máy không ở chế độ
         rời máy, hoặc máy đã có OPEN_PER_DEVICE yêu cầu đang mở."""
-        if kind not in KINDS:
+        if kind not in KINDS and not (kind == SHELL and shell_on()):
             return "", "kind"
+        if (kind == SHELL) != (box is not None) or (box is not None and not (isinstance(box, str) and BOX.fullmatch(box))):
+            return "", "box"
         if place is not None and (place not in PLACES or kind not in PLACE_KINDS):
             return "", "place"
         with self.lock:
@@ -245,7 +266,7 @@ class Requests:
             if sum(1 for r in self.rows.values() if r["device"] == device and r["state"] == OPEN) >= OPEN_PER_DEVICE:
                 return "", "busy"
             rid = secrets.token_urlsafe(16)
-            self.rows[rid] = {"device": device, "kind": kind, "place": place or "", "at": now, "state": OPEN, "by": "", "who": dict(who)}
+            self.rows[rid] = {"device": device, "kind": kind, "place": place or "", "at": now, "state": OPEN, "by": "", "who": dict(who), "box": box or "", "seal": ""}
             self.fresh.append(rid)
             del self.fresh[:-100]
             return rid, ""
@@ -275,15 +296,23 @@ class Requests:
                 if not self.held[device]:
                     del self.held[device]
 
+    def seal_of(self, device: str, rid) -> str:
+        """The phone's signature on the answer to this computer's own shell request, as it came; "" when there is none.
+        Chữ ký của điện thoại trên câu trả lời cho yêu cầu shell của chính máy này, y nguyên như đã tới; "" khi không có."""
+        with self.lock:
+            r = self.rows.get(rid) if isinstance(rid, str) else None
+            return r["seal"] if r and r["device"] == device else ""
+
     def open_for(self, devices: list, now: float) -> list:
         """The open requests of these computers, oldest first, for the window: id, the computer's last 4 letters, kind, place, when.
         Các yêu cầu đang mở của các máy này, cũ nhất trước, cho khung: mã, 4 ký tự cuối của máy, loại, vị trí, lúc nào."""
         with self.lock:
             self._sweep(now)
             rows = sorted((r["at"], rid, r) for rid, r in self.rows.items() if r["device"] in devices and r["state"] == OPEN)
-            return [{"id": rid, "computer": r["device"][-4:], "kind": r["kind"], "place": r["place"], "at": int(r["at"] * 1000)} for _, rid, r in rows]
+            return [dict({"id": rid, "computer": r["device"][-4:], "kind": r["kind"], "place": r["place"], "at": int(r["at"] * 1000)}, **({"box": r["box"]} if r["box"] else {}))
+                    for _, rid, r in rows]
 
-    def decide(self, rid, devices: list, decision, code, chat: str, now: float, verified: bool = False) -> str:
+    def decide(self, rid, devices: list, decision, code, chat: str, now: float, verified: bool = False, seal=None) -> str:
         """The owner's answer: "ok", or why not ("gone", "code", "decision"). The away code of the request's computer must match,
         unless the chat is verified (VERIFIED); a request is answered once.
         Câu trả lời của chủ máy: "ok", hoặc vì sao không ("gone", "code", "decision"). Mã rời máy của máy có yêu cầu phải khớp, trừ
@@ -301,6 +330,12 @@ class Requests:
                 return "gone"
             if not verified and (not given or not hmac.compare_digest(away["hash"], _hash(given))):
                 return "code"
+            # an answer to a shell command counts only with the phone's signature; a window too old to sign one is refused here
+            # câu trả lời cho lệnh shell chỉ được tính khi có chữ ký của điện thoại; khung quá cũ để ký thì bị từ chối ở đây
+            if r["kind"] == SHELL:
+                if not isinstance(seal, str) or not SEAL.fullmatch(seal):
+                    return "seal"
+                r["seal"], r["box"] = seal, ""
             r["state"], r["by"] = decision, chat
             self.changed.notify_all()
             return "ok"
@@ -310,7 +345,7 @@ class Requests:
         Các yêu cầu mở từ lần hỏi trước và vẫn đang mở: [(mã, dòng)]."""
         with self.lock:
             self._sweep(now)
-            out = [(rid, dict(self.rows[rid])) for rid in self.fresh if rid in self.rows and self.rows[rid]["state"] == OPEN]
+            out = [(rid, {k: v for k, v in self.rows[rid].items() if k not in ("box", "seal")}) for rid in self.fresh if rid in self.rows and self.rows[rid]["state"] == OPEN]
             self.fresh = []
             return out
 
