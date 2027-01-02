@@ -296,6 +296,17 @@ class Requests:
                 if not self.held[device]:
                     del self.held[device]
 
+    def close(self, device: str, rid) -> bool:
+        """The computer no longer waits for its own request: its card leaves the phone. False when it is not open any more.
+        Máy không còn chờ yêu cầu của chính nó: thẻ của nó rời điện thoại. False khi nó không còn mở."""
+        with self.lock:
+            r = self.rows.get(rid) if isinstance(rid, str) else None
+            if not r or r["device"] != device or r["state"] != OPEN:
+                return False
+            r["state"], r["box"] = EXPIRED, ""
+            self.changed.notify_all()
+            return True
+
     def seal_of(self, device: str, rid) -> str:
         """The phone's signature on the answer to this computer's own shell request, as it came; "" when there is none.
         Chữ ký của điện thoại trên câu trả lời cho yêu cầu shell của chính máy này, y nguyên như đã tới; "" khi không có."""

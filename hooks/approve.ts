@@ -158,6 +158,9 @@ export type PhoneIo = {
   /** True once the person interrupted or the dispatch moved on. */
   /** True khi người dùng đã ngắt hoặc lượt xử lý đã đi tiếp. */
   stopped: () => boolean
+  /** Told the id while a request is open on the phone, and undefined once the server says it is over. */
+  /** Được báo mã trong lúc một yêu cầu đang mở trên điện thoại, và undefined khi máy chủ nói nó đã xong. */
+  waiting?: (id: string | undefined) => void
 }
 
 /** How long the computer waits for the phone at most, a little less than the server keeps a request (120 seconds). */
@@ -185,6 +188,7 @@ export async function askPhone(io: PhoneIo, kind: ApproveKind | 'shell', waitMs 
     const opened = await io.post('/approve/open', { kind, ...(place ? { place } : {}), ...(sealed ? { box: sealed.box } : {}) })
     const id = opened.status === 200 ? parse(opened.text).id : undefined
     if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(id)) return undefined
+    io.waiting?.(id)
     // the server holds each poll up to 25 seconds, so this loop asks a few times in all; a sleep here would count against the hook's
     // own time, a request in flight does not
     // máy chủ giữ mỗi lần hỏi tối đa 25 giây, nên vòng này chỉ hỏi vài lần; ngủ ở đây sẽ bị tính vào thời gian riêng của hook, còn một
@@ -194,6 +198,7 @@ export async function askPhone(io: PhoneIo, kind: ApproveKind | 'shell', waitMs 
       const r = await io.post('/approve/poll', { id })
       if (r.status !== 200) return undefined
       const { state, seal } = parse(r.text)
+      if (state !== 'open') io.waiting?.(undefined)
       if (state === 'allow' || state === 'deny') return sealed ? await sealed.check(state, seal) : state
       if (state !== 'open') return undefined
     }

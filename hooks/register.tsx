@@ -2310,7 +2310,8 @@ function kindText(kind: ApproveKind, place?: ApprovePlace): string {
 
 /** How the phone is reached: the team server, with this computer's own key. */
 /** Cách tới điện thoại: máy chủ nhóm, bằng khoá riêng của máy này. */
-function phoneIo($: EngineInterface, key: string, stopped: () => boolean): PhoneIo {
+function phoneIo($: EngineInterface, key: string, stopped: () => boolean, tool: string, input: unknown): PhoneIo {
+  let mine: PhoneOpen | undefined
   return {
     post: async (path, body) => {
       const r = await net($, 29_000)(`${share.webhook}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -2318,7 +2319,34 @@ function phoneIo($: EngineInterface, key: string, stopped: () => boolean): Phone
     },
     now: () => $.clock.now(),
     stopped,
+    waiting: id => {
+      if (id) phoneOpen.add((mine = { id, key, tool, input }))
+      else if (mine) phoneOpen.delete(mine)
+    },
   }
+}
+
+// the requests still open on the phone, with the call each is for
+// các yêu cầu còn mở trên điện thoại, kèm lệnh gọi của từng cái
+type PhoneOpen = { id: string; key: string; tool: string; input: unknown }
+const phoneOpen = new Set<PhoneOpen>()
+/** Whether a request is for this call: tool.call carries the arguments next to the tool's name. A command by its words alone, since a hook may rewrite the line that describes it. */
+/** Một yêu cầu có phải của lệnh gọi này không: tool.call mang các tham số ngay cạnh tên công cụ. Lệnh shell thì chỉ theo chữ của nó, vì một hook có thể viết lại dòng mô tả. */
+function phoneAskOf(open: PhoneOpen, call: Record<string, unknown>): boolean {
+  const input = (open.input ?? {}) as Record<string, unknown>
+  const names = open.tool === 'Bash' ? ['command'] : Object.keys(input)
+  return open.tool === call.tool && names.every(n => JSON.stringify(input[n]) === JSON.stringify(call[n]))
+}
+
+/** The call is over, so was its prompt, answered here or interrupted: takes its card off the phone, where a tap would no longer do anything. */
+/** Lệnh gọi đã xong nên hộp hỏi của nó cũng xong, được trả lời ở đây hoặc bị ngắt: gỡ thẻ của nó khỏi điện thoại, nơi bấm vào không còn tác dụng gì. */
+async function closePhoneAsk($: EngineInterface, call: Record<string, unknown>): Promise<void> {
+  const open = [...phoneOpen].find(o => phoneAskOf(o, call))
+  if (!open) return
+  phoneOpen.delete(open)
+  // a server from before "close" holds this like any poll: 3 seconds, then on
+  // máy chủ từ trước khi có "close" giữ lời gọi này như mọi lần hỏi: chờ 3 giây rồi đi tiếp
+  await net($, 3_000)(`${share.webhook}/approve/poll`, { method: 'POST', headers: { Authorization: `Bearer ${open.key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: open.id, close: true }) }).catch(() => undefined)
 }
 
 /** The folders of this session and how links are followed here. */
@@ -2428,7 +2456,7 @@ async function shellAnswer($: EngineInterface, input: unknown, until: number, st
   if (!sealed) return stay('long')
   const what = tx('run a shell command')
   $.ui.toast(tx('Away mode: asked your phone to approve ({what}). The prompt shows here if there is no answer within 2 minutes.', { what }), { timeoutMs: 15_000 })
-  const answer = await askPhone(phoneIo($, key, stopped), 'shell', undefined, undefined, {
+  const answer = await askPhone(phoneIo($, key, stopped, 'Bash', input), 'shell', undefined, undefined, {
     box: sealed.box,
     check: async (state, seal) => checkSealed(keys, sealed, state, seal, await $.clock.now()),
   })
@@ -2505,7 +2533,7 @@ async function phoneAnswer($: EngineInterface, tool: unknown, input: unknown, st
     }
     const what = kindText(kind, place)
     $.ui.toast(tx('Away mode: asked your phone to approve ({what}). The prompt shows here if there is no answer within 2 minutes.', { what }), { timeoutMs: 15_000 })
-    const answer = await askPhone(phoneIo($, key, stopped), kind, undefined, place)
+    const answer = await askPhone(phoneIo($, key, stopped, String(tool), input), kind, undefined, place)
     if (answer === 'allow') {
       $.ui.toast(tx('Allowed once from your phone ({what}).', { what }), { timeoutMs: 15_000 })
       return { behavior: 'allow' }
@@ -2897,6 +2925,7 @@ export const register: Register = on => {
     try {
       return await next(e)
     } finally {
+      await closePhoneAsk($, e as unknown as Record<string, unknown>)
       // the flag, not the state: a read inside this call does not see what the prompt's own event wrote meanwhile
       // dùng cờ, không dùng trạng thái: đọc bên trong lệnh gọi này không thấy thứ sự kiện của hộp hỏi vừa ghi trong lúc đó
       if (permissionOpen) {

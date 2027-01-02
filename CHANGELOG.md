@@ -2,6 +2,14 @@
 
 Changes that matter to people who install or run AI Worker. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.87.1 - 2027-01-02
+
+### Fixed
+
+- **A Telegram chat that only opens the window no longer ends after 30 days.** A paired chat ends after 30 days without use, but only a message to the bot counted as use. Someone who just opened the AI Worker window every day was cut off on day 30 with no word, and the window said the chat may not open it. Opening the window now counts as use too. A chat still ends after a year at most, and one that already ended needs a new code: send `/start` to the bot.
+- **A request answered at the computer leaves the phone at once.** When you answered a prompt at the computer, or stopped Claude, its card stayed in the window inside Telegram until its 2 minutes ran out. The same command asked again then showed twice, and a tap on the old card said **Allowed once** and did nothing. Needs both the new server and the new plugin; Caddy needs no change.
+- **The logo shows in the window inside Telegram on a phone away from the office.** It was asked for at an address that only the office network may open.
+
 ## 0.87.0 - 2027-01-02
 
 ### Added

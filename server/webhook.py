@@ -78,6 +78,7 @@ Only numbers are stored (sessions, tokens, money, tasks delegated); a computer n
 
   Chỉ lưu số liệu (số phiên, token, tiền, số việc giao); máy gửi không bao giờ gửi nội dung chat hay tên file.
 """
+import base64
 import contextlib
 import csv
 import json
@@ -726,11 +727,14 @@ class Handler(BaseHTTPRequestHandler):
     def get_mini_logo(self, y: "RequestCtx") -> None:
         """The logo at the top of the small window, the same one the menu bar icon uses (MENUBAR_ICON_DIR, else the shipped one); black or white for a light or dark background.
         Logo ở đầu khung nhỏ, đúng logo biểu tượng thanh menu đang dùng (MENUBAR_ICON_DIR, không thì logo đi kèm); bản đen hoặc trắng cho nền sáng hay tối."""
-        color = "white" if self.path.endswith("white.png") else "black"
+        self.reply_page(200, self.mini_logo("white" if self.path.endswith("white.png") else "black"), content_type="image/png", cache_control="private, max-age=86400")
+
+    @staticmethod
+    def mini_logo(color: str) -> bytes:
         own = os.path.join(MENUBAR_ICON_DIR, "icon-%s.png" % color) if MENUBAR_ICON_DIR else ""
         path = own if own and os.path.isfile(own) else os.path.join(packages.MENUBAR_DIR, "icons", "generic-%s.png" % color)
         with open(path, "rb") as f:
-            self.reply_page(200, f.read(), content_type="image/png", cache_control="private, max-age=86400")
+            return f.read()
 
     def get_mini_pair(self, y: "RequestCtx") -> None:
         self.reply_page(200, page_mini_pair())
@@ -1037,7 +1041,13 @@ class Handler(BaseHTTPRequestHandler):
         Script riêng của khung và script, kiểu trình bày của khung thanh menu, phục vụ dưới /tg/ không cần đăng nhập."""
         file_name = {"/tg/app.js": "tg-app.js", "/tg/mini.js": "mini.js", "/tg/mini.css": "mini.css"}[self.path.split("?", 1)[0]]
         with open(os.path.join(assets.STATIC_DIR, file_name), "rb") as f:
-            self.reply_page(200, f.read(), content_type=("text/css" if file_name.endswith(".css") else "text/javascript") + "; charset=utf-8", cache_control="no-cache")
+            data = f.read()
+        if file_name == "mini.css":
+            # the logo inside the style: a phone away from the office may reach only the /tg/ paths, not /mini/
+            # logo nằm ngay trong kiểu trình bày: điện thoại ở ngoài văn phòng chỉ tới được các đường /tg/, không tới được /mini/
+            for color in ("black", "white"):
+                data = data.replace(b"/mini/logo-%s.png" % color.encode(), b"data:image/png;base64," + base64.b64encode(self.mini_logo(color)))
+        self.reply_page(200, data, content_type=("text/css" if file_name.endswith(".css") else "text/javascript") + "; charset=utf-8", cache_control="no-cache")
 
     def tg_session(self, y: "RequestCtx") -> None:
         """Telegram's signed fields in, a session out, for a chat an admin approved and allowed the window. A wrong signature counts as
@@ -1077,6 +1087,9 @@ class Handler(BaseHTTPRequestHandler):
             AUDIT_LOG.write(action="telegram-app-refused", reason="away", telegramId=telegram_id, clientIp=ip)
             return self.reply(403, {"error": tx("This chat opens the board's window from the office network only. Ask an admin of the board.")}, quiet=True)
         token = tgapp.SESSIONS.issue(telegram_id, y.now)
+        # opening the window is use of the chat, as a message to the bot is: without this a chat that only opens it ends after 30 days
+        # mở khung là có dùng chat, như nhắn tin cho bot: thiếu dòng này thì chat chỉ mở khung sẽ hết hạn sau 30 ngày
+        TV.touch(chat_key(telegram_id), "", y.now, KIND_TELEGRAM)
         chat_id = TV.id_of(chat_key(telegram_id))
         TV_STATUS.mark_seen(chat_id, "", y.now)
         AUDIT_LOG.write(action="telegram-app-open", tv=chat_row["name"], id=chat_id, kind=KIND_TELEGRAM, clientIp=ip)
@@ -1260,6 +1273,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(413, {"error": tx("Too large")})
         who = self.who_of(device)
         if self.path == "/approve/poll":
+            # the prompt was answered at the computer: no new path, so a Caddy file that lists the paths needs no change
+            # hộp hỏi đã được trả lời ở máy: không thêm đường mới, nên file Caddy liệt kê các đường không phải sửa
+            if body.get("close") is True and approvals.REQUESTS.close(device, body.get("id")):
+                AUDIT_LOG.write(action="approve-close", **who)
             state = approvals.REQUESTS.wait(device, body.get("id"), time.time(), time.time)
             if not state:
                 return self.reply(404, {"error": tx("Not found")}, quiet=True)

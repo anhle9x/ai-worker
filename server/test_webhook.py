@@ -5812,6 +5812,26 @@ class TelegramApp(unittest.TestCase):
         self.assertEqual(status, 200, d)
         return d["token"]
 
+    def test_opening_the_window_renews_the_chat_as_a_message_does(self):
+        """A person who only opens the window is using the chat: its 30 days start again, never past its ceiling of a year.
+        Người chỉ mở khung vẫn là đang dùng chat: 30 ngày tính lại từ đầu, không bao giờ vượt trần một năm."""
+        chat_id = self.allowed()
+        now = time.time()
+        for ceiling, expected in ((now + 300 * 86400, now + 30 * 86400), (now + 5 * 86400, now + 5 * 86400)):
+            stores.TV.mutate(lambda d, top=ceiling: d[chat_id].update(expiresAt=int(now + 2 * 86400), ceilingAt=int(top)))
+            self.open_window()
+            self.assertAlmostEqual(stores.TV.d[chat_id]["expiresAt"], expected, delta=60)
+
+    def test_a_chat_refused_the_window_is_not_renewed(self):
+        """Only a window that opens counts as use: an expired chat stays expired, one not allowed the window keeps its date.
+        Chỉ khung mở được mới tính là có dùng: chat hết hạn vẫn hết hạn, chat không được mở khung giữ nguyên hạn."""
+        chat_id = self.allowed()
+        for left, app in ((-60, True), (2 * 86400, False)):
+            until = int(time.time() + left)
+            stores.TV.mutate(lambda d, t=until, on=app: d[chat_id].update(expiresAt=t, app=on))
+            self.assertEqual(self.session(self.signed())[0], 403)
+            self.assertEqual(stores.TV.d[chat_id]["expiresAt"], until)
+
     def test_a_chat_allowed_the_window_reads_the_wall_view(self):
         self.allowed()
         token = self.open_window()
@@ -6606,6 +6626,27 @@ class PhoneApprove(unittest.TestCase):
         rid = self.device("/approve/open", {"kind": "shell", "box": self.BOX})[1]["id"]
         self.device("/approve/away", {"on": False})
         self.assertEqual(self.ap.REQUESTS.rows[rid]["box"], "")
+
+    def test_a_prompt_answered_at_the_computer_leaves_the_phone(self):
+        token = self.paired()
+        code = self.away()
+        rid, kept = self.ask(), self.ask()
+        self.assertFalse(self.ap.REQUESTS.close(self.OTHER, rid))
+        self.assertEqual(self.device("/approve/poll", {"id": rid, "close": True}), (200, {"state": "expired"}))
+        self.assertEqual([r["id"] for r in self.ap.REQUESTS.open_for([self.DEVICE], time.time())], [kept])
+        # a tap that comes too late is told so, never "allowed"
+        # cái bấm tới quá muộn được báo như vậy, không bao giờ là "đã cho phép"
+        self.assertEqual(self.answer(token, rid, "allow", code)[0], 410)
+        self.assertEqual(self.answer(token, kept, "allow", code)[0], 200)
+        # an answer that came first stays the answer
+        # câu trả lời tới trước thì vẫn là câu trả lời
+        self.assertEqual(self.device("/approve/poll", {"id": kept, "close": True}), (200, {"state": "allow"}))
+
+    def test_the_logo_needs_no_path_outside_tg(self):
+        css = self.call("GET", "/tg/mini.css")[1]
+        css = css if isinstance(css, str) else css.decode()
+        self.assertNotIn("/mini/logo-", css)
+        self.assertEqual(css.count('url("data:image/png;base64,'), 2)
 
     def test_a_permission_with_no_buttons_says_where_to_answer_it(self):
         # the words the window's script asks for by name are all in the page, in both languages, this line among them

@@ -570,6 +570,7 @@ window.I18n.add({
   "A computer asked for a code to pair a phone": "Một máy xin mã để ghép điện thoại",
   "A computer asked its phone for a permission": "Một máy xin điện thoại của nó cho phép",
   "A request to a phone ran out": "Một yêu cầu gửi điện thoại đã hết hạn",
+  "A request to a phone was answered at the computer": "Yêu cầu gửi điện thoại đã được trả lời ở máy",
   "Allow approving from a phone": "Cho phép duyệt từ điện thoại",
   "An admin verified their own phone with the OTP: no code for 30 days": "Một quản trị đã xác minh điện thoại của mình bằng OTP: không cần mã trong 30 ngày",
   "To verify your phone here, link your Telegram first on the Telegram page.": "Muốn xác minh điện thoại ở đây, hãy liên kết Telegram của bạn trước ở trang Telegram.",

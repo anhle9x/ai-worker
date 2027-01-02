@@ -270,6 +270,29 @@ test('what the gate keeps, what another hook asked and what no check saw stay on
   expect(p.calls).toEqual([])
 })
 
+test('a prompt answered at the computer takes its card off the phone, and only its own', async ($, on) => {
+  const p = away(on, {}, shellOn())
+  on('tool.check', () => ({ decision: 'ask' }) as never)
+  on('tool.call', () => ({ result: 'ran' }) as never)
+  await start($)
+  const call = (description: string) => $.tool.call({ tool: 'Bash', command: 'npm test', description } as never).catch(() => undefined)
+  const closed = () => p.calls.filter(c => c.body.close === true).length
+  // the phone is still asked when the call ends: the prompt was answered here
+  // điện thoại vẫn đang được hỏi khi lệnh gọi kết thúc: hộp hỏi đã được trả lời ở đây
+  p.poll = ['open', 500]
+  await call('one')
+  expect(p.calls.at(-1)).toEqual({ path: '/approve/poll', body: { id: 'abcdefghijklmnop', close: true }, auth: 'Bearer awd1.own' })
+  expect(closed()).toBe(1)
+  // the phone answered, or its time ran out: nothing to take off
+  // điện thoại đã trả lời, hoặc đã hết giờ: không có gì để gỡ
+  for (const state of ['deny', 'expired']) {
+    p.poll = [state]
+    await call(state)
+  }
+  expect(p.calls.filter(c => c.path === '/approve/open').length).toBe(3)
+  expect(closed()).toBe(1)
+})
+
 test('without a code, with an old one, or where the server does not allow it, no shell command is sent', async ($, on) => {
   const kept = shellOn({ phoneShell: undefined })
   const p = away(on, { seal: signs('allow') }, kept)
